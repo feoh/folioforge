@@ -385,9 +385,11 @@ fn comment(lexer: &mut Lexer<'_>) -> bool {
     let is_documentation = ["///", "//!", "/**", "/*!"]
         .iter()
         .any(|open| rest.starts_with(open))
-        && !rest.starts_with("/**/");
+        && !["/**/", "/***", "////"]
+            .iter()
+            .any(|open| rest.starts_with(open));
     if is_documentation {
-        lexer.documented_comment(length, &['@', '\\']);
+        super::doxygen::documentation(lexer, length);
     } else {
         lexer.comment(length);
     }

@@ -397,13 +397,14 @@ pub(super) fn run(lexer: &mut Lexer<'_>, is_typescript: bool) {
         if character.is_whitespace() {
             lexer.take_span(TokenKind::Normal, char::is_whitespace);
         } else if lexer.starts_with("//") {
-            lexer.comment(lexer.line_length());
+            match super::doxygen::line_length(lexer.rest()) {
+                0 => lexer.comment(lexer.line_length()),
+                length => super::doxygen::documentation(lexer, length),
+            }
         } else if lexer.starts_with("/*") {
-            let length = lexer.length_through(2, "*/");
-            if lexer.starts_with("/**") && length > 4 {
-                lexer.documented_comment(length, &['@']);
-            } else {
-                lexer.comment(length);
+            match super::doxygen::block_length(lexer.rest()) {
+                0 => lexer.comment(lexer.length_through(2, "*/")),
+                length => super::doxygen::documentation(lexer, length),
             }
         } else if matches!(character, '"' | '\'') {
             string(lexer, character);

@@ -31,6 +31,32 @@
     ],
     "#!/bin/awk\nBEGIN { RS = \"\"; IGNORECASE = 1; srand(); x = rand() }\n{\n    line = $0\n    if (match(line, \"[0-9]+\")) {\n        n = substr(line, RSTART, RLENGTH) + 0\n        do { n -= 1 } while (n > 10)\n    } else if (!(line in seen)) {\n        seen[line] = NF\n    }\n    sub(\"a\", \"b&\", $NF)\n    print FILENAME \":\" FNR \": \" $NF | \"sort -u\"\n    close(\"sort -u\")\n    y = sprintf(\"%c\", 65) index(line, \"b\") int(3.7) % 2 ^ 3\n    system(\"date\")\n    cmd = ENVIRON[\"HOME\"] tolower(\"A\")\n    switch (n) { case 1: break; default: exit }\n    print \"a\\\"b\\\\n\" >> \"out.txt\"\n}\n$1 == \"x\", $1 == \"y\" { print; nextfile }\n!/skip/ && NF { print $(NF - 1) }"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "awk"
+     ],
+     []
+    ],
+    "#!/usr/bin/gawk -f\n@include \"lib.awk\"\nBEGIN { RS = \"\"; FS = \"[ \\t]+\"; while ((\"ls -l\" | getline line) > 0) n++; close(\"ls -l\") }\n$1 == \"a\" || !($2 in seen) { seen[$2]++; next }\n/^[[:space:]]*$/, /end/ { gsub(/[A-Z]+[.,]?/, \"<&>\", $0); print > \"out.txt\" }\n{ s = s $0 \"\\n\"; $3 = substr($3, 1, 4) ; x = x ^ 2 % 5 }\nNF { for (i = 1; i <= NF; i++) if ($i ~ \"x\\\\.y\") printf(\"%d %s\\n\", i, toupper($i)) | \"sort\" }\nEND { delete seen; do { n-- } while (n > 0); print length(s), 1.5e3; exit n != 0 }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "awk"
+     ],
+     []
+    ],
+    "#!/usr/bin/awk -f\nBEGIN { FS = \",\"; OFS = \"\\t\"; total = 0 }\nNR > 1 && $3 ~ /^[0-9.]+$/ {\n    sum[$1] += $3\n    total += $3\n}\n/^#/ { next }\nfunction max(a, b) { return a > b ? a : b }\nEND {\n    for (name in sum) {\n        printf \"%-10s %.2f\\n\", name, sum[name]\n    }\n    print \"total\", total, length(sum)\n    if (total == 0) exit 1\n}"
+   ]
   }
  ]
 }

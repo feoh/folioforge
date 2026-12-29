@@ -31,6 +31,19 @@
     ],
     "using namespace System.IO\nImport-Module Pester\nSet-StrictMode -Version Latest\n\nclass Gauge {\n    [string] $Name\n    hidden [int] $Count = 0\n    Gauge([string] $name) { $this.Name = $name }\n    [void] Add() { $this.Count++ }\n}\n\nenum Season { Winter = 1; Summer }\n\n$text = @\"\nDear $Name,\nthe tide is $(Get-Date).\n\"@\n$raw = @'\nNo $expansion here.\n'@\n\ntry {\n    $response = Invoke-RestMethod -Uri 'https://example.org/api' -Method Get\n    $total = $response.items | Measure-Object -Sum\n    switch ($total.Count) {\n        0 { Write-Warning \"none\"; break }\n        { $_ -gt 10 } { Write-Output \"many\" }\n        default { Write-Verbose \"some\" }\n    }\n} catch [System.Net.WebException] {\n    Write-Error $_.Exception.Message\n    exit 1\n} finally {\n    Remove-Item ./tmp -Force -ErrorAction SilentlyContinue\n}\n\nwhile ($true) { if ($i -ge 5) { break } else { $i += 1 } }\nfor ($i = 0; $i -lt 10; $i++) { $global:sum += $i * 2.5 }\n$list = 1..10 | % { $_ * 2 } | ? { $_ -ne 4 }\n$ok = $null -eq $list -and \"abc\" -match '^a'\nls | select Name\nfilter Show-It { \"$_\" }\n& \"C:\\Program Files\\tool.exe\" --flag\n$h['key'].Trim() -replace 'a','b' > out.txt"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "powershell"
+     ],
+     []
+    ],
+    "using namespace System.IO\n$ErrorActionPreference = \"Stop\"\nImport-Module ActiveDirectory\nclass Ship { [string]$Name; [int] $Seats = 5; Ship([string]$n) { $this.Name = $n } }\n$ships = @([Ship]::new('a'), [Ship]::new(\"b\"))\n$text = @\"\nHello $($ships.Count)\n\"@\nswitch -Regex ($text) { '^H' { 'yes'; break } default { \"no\" } }\nfor ($i = 0; $i -lt 10; $i++) { if ($i -eq 5 -and -not $false) { continue } }\n$env:PATH += \";C:\\bin\"\nGet-Process | Sort-Object CPU -Descending | Select-Object -First 5 Name, Id | Format-Table -AutoSize\n$r = Invoke-RestMethod -Uri \"https://example.org/api?x=1\" -Method Post -Body ($map | ConvertTo-Json)\ndo { Start-Sleep -Seconds 1 } until ((Test-Path ./done) -or $n -ge 0x10)\nfunction Set-Ship { [CmdletBinding()] param([Parameter(ValueFromPipeline)] $InputObject) process { $InputObject.Name } }\n& \"$PSScriptRoot\\run.ps1\" @args 2>&1 | Out-Null\nexit $LASTEXITCODE"
+   ]
   }
  ]
 }

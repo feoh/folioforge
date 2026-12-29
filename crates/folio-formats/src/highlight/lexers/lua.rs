@@ -140,7 +140,7 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
                 None => lexer.line_length(),
             };
             if lexer.starts_with("---") {
-                lexer.documented_comment(length, &['@']);
+                super::doxygen::documentation(lexer, length);
             } else {
                 lexer.comment(length);
             }

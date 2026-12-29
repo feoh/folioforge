@@ -1,0 +1,62 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fortranfree"
+     ],
+     []
+    ],
+    "! Sums the heights.\nprogram tides\n  implicit none\n  integer :: i\n  real, dimension(3) :: h = (/ 1.5, 2.0, 3.5 /)\n  do i = 1, 3\n    print *, \"height\", h(i)\n  end do\nend program tides"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "racket"
+     ],
+     []
+    ],
+    "#lang racket\n;; Doubles a height.\n(define (double h) (* h 2))\n(displayln (double 3.5))"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mathematica"
+     ],
+     []
+    ],
+    "(* Doubles a height. *)\ndouble[h_] := 2 h\nPlot[Sin[x], {x, 0, 2 Pi}]"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "stata"
+     ],
+     []
+    ],
+    "* Reads the tides.\nuse tides.dta, clear\ngenerate double metres = feet * 0.3048\nsummarize metres if metres > 1"
+   ]
+  }
+ ]
+}

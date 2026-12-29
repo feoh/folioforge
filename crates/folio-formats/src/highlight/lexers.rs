@@ -12,6 +12,7 @@ mod config;
 mod css;
 mod curly;
 mod diff;
+mod doxygen;
 mod functional;
 mod go;
 mod haskell;
@@ -46,7 +47,7 @@ pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
     match language {
         "bash" => bash::run(&mut lexer),
         "c" => c::run(&mut lexer, false),
-        "c++" => c::run(&mut lexer, true),
+        "c++" | "iso c++" => c::run(&mut lexer, true),
         "css" => css::run(&mut lexer),
         "diff" => diff::run(&mut lexer),
         "go" => go::run(&mut lexer),
@@ -215,57 +216,6 @@ impl<'s> Lexer<'s> {
         rest[open..]
             .find(close)
             .map_or(rest.len(), |index| open + index + close.len())
-    }
-
-    /// Take a comment, with documentation tags if it is a documentation comment.
-    fn documented_comment(&mut self, length: usize, tag_marks: &[char]) {
-        let end = self.position + length;
-        while self.position < end {
-            let rest = &self.source[self.position..end];
-            let is_tag = |index: &usize| {
-                let mut after = rest[*index..].chars();
-                after.next();
-                after
-                    .next()
-                    .is_some_and(|character| character.is_ascii_alphabetic())
-                    && !rest[..*index]
-                        .chars()
-                        .next_back()
-                        .is_some_and(is_word_character)
-            };
-            let tag = rest
-                .match_indices(tag_marks)
-                .map(|(index, _)| index)
-                .find(is_tag);
-            let Some(start) = tag else {
-                return self.comment(end - self.position);
-            };
-            self.comment(start);
-            let name = 1 + rest[start + 1..]
-                .find(|character: char| !character.is_ascii_alphanumeric())
-                .unwrap_or(rest.len() - start - 1);
-            let tag = &rest[start + 1..start + name];
-            let names_file = tag == "file" && tag_marks.contains(&'\\');
-            let is_parameter = tag == "param" || names_file;
-            self.take(TokenKind::Annotation, name);
-            if is_parameter {
-                let rest = &self.source[self.position..end];
-                let spaces = rest.len() - rest.trim_start_matches(' ').len();
-                self.take(TokenKind::Comment, spaces);
-                let rest = &self.source[self.position..end];
-                let length = if rest.starts_with('{') {
-                    rest.find('}').map_or(0, |index| index + 1)
-                } else if names_file {
-                    rest.find(char::is_whitespace).unwrap_or(rest.len())
-                } else if tag_marks.contains(&'\\') {
-                    rest.find(|character| !is_word_character(character))
-                        .unwrap_or(rest.len())
-                } else {
-                    0
-                };
-                self.take(TokenKind::CommentVariable, length);
-            }
-        }
     }
 
     fn word(&self) -> &'s str {
@@ -662,6 +612,32 @@ mod tests {
             ] {
                 let start = std::time::Instant::now();
                 classes(language, &unit.repeat(20_000));
+                assert!(start.elapsed().as_secs() < 10, "{language}: {unit:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn long_documentation_takes_linear_time() {
+        for language in ["c", "dart", "java", "javascript", "lua", "php"] {
+            for unit in [
+                "@code ",
+                "@code\n/// ",
+                "@param ",
+                "@typedef <",
+                "<a b=",
+                "{@code ",
+                "{@link ",
+                " * ",
+                "é.\t",
+                "&a",
+                "\\",
+            ] {
+                let start = std::time::Instant::now();
+                for open in ["/** ", "/// ", "--- "] {
+                    classes(language, &format!("{open}{}", unit.repeat(20_000)));
+                    classes(language, &format!("{open}{unit}*/ {unit}"));
+                }
                 assert!(start.elapsed().as_secs() < 10, "{language}: {unit:?}");
             }
         }

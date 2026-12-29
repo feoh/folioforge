@@ -161,7 +161,10 @@ fn arguments(lexer: &mut Lexer<'_>, command: &str) {
         _ if command.starts_with("target_") => Targets::Next,
         _ => Targets::No,
     };
-    let known = names.arguments.get(command);
+    let known = names.arguments.get(match command {
+        "elseif" => "if",
+        _ => command,
+    });
     let takes_properties = matches!(
         command,
         "set_target_properties" | "get_target_property" | "get_property" | "set_property"

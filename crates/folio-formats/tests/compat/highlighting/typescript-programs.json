@@ -31,6 +31,19 @@
     ],
     "type Handler = (event: CustomEvent<number>, retries?: number) => void;\n\ndeclare module \"tides\" {\n  export function next(port: string): Date;\n}\n\nexport const handlers: Record<string, Handler> = {\n  default: () => {},\n  async open(event) {\n    const { detail } = event;\n    let total = 0;\n    try {\n      total += detail! * 2;\n    } catch (error: unknown) {\n      if (error instanceof RangeError) return;\n    } finally {\n      window.dispatchEvent(new Event('done'));\n    }\n  },\n};\n\nfunction isPort(value: unknown): value is Port {\n  return typeof value === 'object' && value !== null && 'depth' in value;\n}\n\n@Component({ selector: 'tide-list' })\nexport default class TideList<T> {\n  @Input() items: ReadonlyArray<T> = [];\n  static readonly limit = 1_000;\n  #open = false;\n\n  constructor(private http: HttpClient) {}\n\n  ngOnInit(): void {\n    this.http.get<T[]>('/api/tides').subscribe(items => (this.items = items));\n    const port = <Port>this.items[0];\n    switch (this.items.length) {\n      case 0:\n        break;\n      default:\n        this.#open = true;\n    }\n  }\n}"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typescript"
+     ],
+     []
+    ],
+    "declare module \"ferry\" {\n  export function book(seats: number): void;\n}\ninterface Ticket { readonly id: symbol; price?: bigint; [key: string]: unknown }\ntype Keys = keyof Ticket & string;\ntype Partialish<T> = { [K in keyof T]?: T[K] extends infer U ? U : never };\n@Injectable()\nclass Desk {\n  #sold = 0;\n  private async *queue(): AsyncGenerator<number> { for await (const n of [1, 2]) yield n; }\n  sell = <T,>(x: T): T => { this.#sold++; return x!; };\n}\nlet a: Array<string> = [], b = new Set<number>([1, 0b11, 1_000]);\nswitch (a.length) { case 0: break; default: debugger; }\ndo { b.delete(1); } while (b.size > 0 && !a.includes(\"x\"));\nexport default Desk;\nexport const pick = async ({ id, ...rest }: Ticket) => ({ ...rest, id }) satisfies object;\nlabel: for (let i = 0; i < 3; i++) { if (i === 1) continue label; }\ndocument.querySelector<HTMLElement>(\"#x\")!.innerText = `a ${b.size > 1 ? `many ${b.size}` : 'one'}`;"
+   ]
   }
  ]
 }

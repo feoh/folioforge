@@ -31,6 +31,19 @@
     ],
     "class virtual station (name : string) = object (self)\n  val mutable count = 0\n  method name = name\n  method virtual close : unit -> unit\n  method private incr = count <- count + 1\nend\n\ntype 'a tree = Leaf | Node of 'a tree * 'a * 'a tree\n[@@deriving show]\n\nlet parse text =\n  try Some (int_of_string text) with\n  | Failure msg -> prerr_endline msg; None\n  | Not_found | Invalid_argument _ -> None\n\nlet table : (string, int) Hashtbl.t = Hashtbl.create 16\nlet xs = [ 1; 2; 3 ] @ [ 4 ]\nlet arr = [| 1.0; 2.5 |]\nlet s = {|raw \"text\"|} ^ \"a\\\"b\"\nlet sum = List.fold_left ( + ) 0 xs\nlet rec loop i = while i < 10 && true do print_int i done\nlet polymorphic = `Tag 3\nlet f ~label x = label + x\nlet x = match xs with [] -> 1 | _ -> 1_000 mod 7\nlet lazy_value = lazy (assert (x <> 0))\nlet compose f g x = x |> f |> g\nlet () = if Array.length arr > 0 then arr.(0) <- 1. else exit 1\nexternal now : unit -> float = \"caml_now\"\ninclude Set\nlet y = let open List in length xs\nlet z = (x land 3) lor 0b11"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ocaml"
+     ],
+     []
+    ],
+    "module type S = sig type t val make : int -> t end\nmodule Make (X : S) : S with type t = X.t = struct\n  include X\n  let make = X.make\nend\nclass ship n = object (self)\n  val mutable seats = n\n  method load k = seats <- seats + k; self#show\n  method private show = print_endline (string_of_int seats)\nend\ntype ('a, 'b) tree = Leaf | Node of 'a * ('a, 'b) tree [@@deriving show]\nlet rec sum ?(acc = 0) ~f = function\n  | Leaf -> acc | Node (x, t) when x > 0 -> sum ~acc:(acc + f x) ~f t\n  | _ -> assert false\nlet () =\n  for i = 0 to 10 do incr r done;\n  let a = [| 1; 0xFF |] and c = 'x' and s = {|raw|} in\n  if a.(0) = 1 && not (c == 'y') then ignore s else begin raise Not_found end;\n  List.iter (fun (k, v) -> Printf.printf \"%d %s\\n\" k v) [ (1, \"a\") ] |> ignore;\n  let open Unix in let* x = f () in x >>= fun _ -> lazy (1.5e3 *. 2.)"
+   ]
   }
  ]
 }

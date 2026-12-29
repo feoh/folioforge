@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "python"
+     ],
+     []
+    ],
+    "import csv\nfrom dataclasses import dataclass\n\n\n@dataclass\nclass Reading:\n    \"\"\"One reading of the gauge.\"\"\"\n\n    height: float\n    note: str | None = None\n\n\n# Keeps only the newest readings.\ndef load(path: str, limit: int = 100) -> list[Reading]:\n    readings = []\n    with open(path, encoding=\"utf-8\") as file:\n        for row in csv.reader(file):\n            if not row or len(readings) >= limit:\n                continue\n            readings.append(Reading(float(row[0]) * 1.5e3))\n    return readings\n\n\nif __name__ == \"__main__\":\n    try:\n        print(f\"{len(load('tides.csv'))} readings\\n\")\n    except OSError as error:\n        raise SystemExit(1) from error"
+   ]
+  }
+ ]
+}

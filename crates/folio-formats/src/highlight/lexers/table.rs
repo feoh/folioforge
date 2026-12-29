@@ -133,8 +133,6 @@ pub(super) struct Context {
     kind: TokenKind,
     rules: &'static [Rule],
     line_end: Go,
-    /// Where an empty line goes, if not on as every line does.
-    empty_line: Option<Go>,
     /// Where to go when no rule matches.
     otherwise: Option<Go>,
     /// The text is a comment, in which some words stand out.
@@ -151,7 +149,6 @@ pub(super) const fn context(
         kind,
         rules,
         line_end: Go::Stay,
-        empty_line: None,
         otherwise: None,
         is_comment: false,
     }
@@ -176,13 +173,6 @@ pub(super) const fn block_comment(name: &'static str, rules: &'static [Rule]) ->
 impl Context {
     pub(super) const fn line_end(self, line_end: Go) -> Self {
         Self { line_end, ..self }
-    }
-
-    pub(super) const fn empty_line(self, go: Go) -> Self {
-        Self {
-            empty_line: Some(go),
-            ..self
-        }
     }
 
     pub(super) const fn otherwise(self, go: Go) -> Self {
@@ -438,11 +428,7 @@ pub(super) fn run(lexer: &mut Lexer<'_>, grammar: &Grammar) {
         if !joins_lines {
             for _ in 0..MAX_IDLE_MOVES {
                 let current = stack.last().copied().unwrap_or(0);
-                let context = &grammar.contexts[current];
-                let go = context
-                    .empty_line
-                    .filter(|_| line_start == line_end)
-                    .unwrap_or(context.line_end);
+                let go = grammar.contexts[current].line_end;
                 apply(&mut stack, grammar.target(go));
                 if !matches!(go, Go::Leave(_)) || stack.len() == 1 {
                     break;

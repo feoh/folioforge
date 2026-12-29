@@ -31,6 +31,19 @@
     ],
     "@file:JvmName(\"Tides\")\npackage tides\n\nimport kotlinx.coroutines.*\n\ntypealias Handler = suspend (String) -> Unit\n\nenum class Season(val months: Int) { WINTER(3), SUMMER(0x1F) }\n\ninterface Store {\n    suspend fun load(port: String): List<Int>\n}\n\n@Serializable\nopen class FileStore<T : Any> @Inject constructor(val dir: String) : Store {\n    companion object {\n        @JvmStatic\n        val DEFAULT = FileStore<String>(\"/var\")\n    }\n\n    private lateinit var cache: Map<String, Long>\n    protected var count = 1_000L\n        private set\n\n    override suspend fun load(port: String): List<Int> = withContext(Dispatchers.IO) {\n        val text = \"\"\"\n            port: $port\n            dir: ${dir.trim()}\n        \"\"\".trimIndent()\n        when (val size = text.length) {\n            0 -> emptyList()\n            in 1..9 -> listOf(size)\n            is Int -> listOf(size, -1)\n            else -> error(\"bad size\")\n        }\n    }\n\n    inline fun <reified R> cast(value: Any): R? = value as? R\n}\n\nfun String.shout() = this.uppercase() + '!'\n\n/* A block\n   comment. */\nfun run() = runBlocking {\n    val job = launch { delay(100) }\n    var i = 0\n    while (true) {\n        if (i++ > 10 || job.isCompleted) break\n        try { job.join() } catch (e: Exception) { return@runBlocking } finally { i-- }\n    }\n    val same = i === 3 && i != 4\n    do { i -= 1 } while (i > 0)\n}"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "kotlin"
+     ],
+     []
+    ],
+    "@file:JvmName(\"Ferry\")\npackage ferry\nimport java.util.Date as D\ntypealias Row = Map<String, Any?>\nenum class State(val code: Int) { IDLE(0), RUNNING(1); fun next() = values()[(ordinal + 1) % 2] }\nabstract class Ship<out T : Any>(open val name: String) : Comparable<Ship<*>> {\n    init { require(name.isNotEmpty()) { \"empty\" } }\n    var speed: Float = 1.5f\n        private set\n        get() = field * 2\n    abstract fun load(vararg items: T): Boolean\n    operator fun plus(n: Int) = this\n}\ninline fun <reified T> List<*>.pick(): List<T> = filterIsInstance<T>()\ninfix fun Int.knots(other: Int): Long = (this shl 2 or other).toLong()\nfun run() {\n    val text = \"\"\"\n        raw $name\n    \"\"\".trimIndent()\n    /* block */\n    var i = 0x1F\n    do { i-- } while (i !in 1..10 step 2)\n    try { throw IllegalStateException(\"x\") } catch (e: Exception) { return } finally { println('c') }\n    val o = object : Runnable { override fun run() = Unit }\n    outer@ for (x in listOf(1, 2)) { if (x == 1) continue@outer; break@outer }\n    val s = text as? String ?: error(\"no\"); s!!.length\n}"
+   ]
   }
  ]
 }
