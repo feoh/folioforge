@@ -57,9 +57,12 @@ impl Writer for JatsWriter {
         &self,
         mut document: Document,
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        crate::math::warn_about_tex(&document, context, |source, kind| {
+            crate::texmath::tex_to_mathml(source, kind).map(|_| ())
+        });
         if let Cow::Owned(blocks) = open_references(&document.blocks) {
             document.blocks = blocks;
         }

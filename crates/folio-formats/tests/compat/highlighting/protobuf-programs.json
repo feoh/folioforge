@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "protobuf"
+     ],
+     []
+    ],
+    "// The harbor service.\nsyntax = \"proto3\";\n\npackage harbor.tides.v1;\n\nimport \"google/protobuf/timestamp.proto\";\nimport public \"other.proto\";\n\noption java_package = \"org.harbor.tides\";\noption java_multiple_files = true;\n\nenum Season {\n  SEASON_UNSPECIFIED = 0;\n  SEASON_WINTER = 1;\n}\n\n/* One reading\n   of the gauge. */\nmessage Reading {\n  string harbor = 1;\n  double height = 2 [deprecated = true];\n  repeated int32 samples = 3 [packed = true];\n  google.protobuf.Timestamp at = 4;\n  map<string, uint64> counts = 5;\n  oneof source {\n    bytes raw = 6;\n    Season season = 7;\n  }\n  reserved 8, 10 to 12;\n  reserved \"old\";\n\n  message Nested {\n    bool ok = 1;\n  }\n}\n\nservice Tides {\n  rpc Get(GetRequest) returns (Reading);\n  rpc Watch(stream GetRequest) returns (stream Reading) {\n    option (google.api.http) = { get: \"/v1/tides\" };\n  }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "protobuf"
+     ],
+     []
+    ],
+    "syntax = \"proto2\";\nmessage Old {\n  required string name = 1;\n  optional int64 count = 2 [default = 0x1F];\n  optional float ratio = 3 [default = 1.5];\n  optional sint32 a = 4;\n  optional fixed32 b = 5;\n  optional sfixed64 c = 6;\n  optional group Extra = 7 { optional bool x = 8; }\n  extensions 100 to max;\n  optional string text = 9 [default = \"a\\\"b\\n\"];\n}\nextend Old {\n  optional int32 more = 126;\n}"
+   ]
+  }
+ ]
+}

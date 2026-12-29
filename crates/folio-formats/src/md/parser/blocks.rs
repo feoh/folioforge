@@ -98,7 +98,10 @@ impl Parser<'_> {
             self.block_quote(out);
             return;
         }
-        if matches!(first, Some('*' | '-' | '_')) && self.is_rule(self.source.pos) {
+        if matches!(first, Some('*' | '-' | '_'))
+            && self.is_rule(self.source.pos)
+            && self.is_ended(self.source.pos)
+        {
             self.source.pos = self.next_line(self.source.pos);
             out.push(Block::HorizontalRule);
             return;
@@ -109,7 +112,7 @@ impl Parser<'_> {
         if self.ext.definition_lists && self.definition_list(out) {
             return;
         }
-        if nonindent && first == Some('[') {
+        if nonindent && first == Some('[') && self.is_ended(self.source.pos) {
             if self.ext.footnotes && self.footnote_definition() {
                 return;
             }
@@ -509,7 +512,7 @@ impl Parser<'_> {
         let text = self.text();
         let mut at = self.source.pos;
         let mut lines = Vec::new();
-        while text[at..].starts_with('|') {
+        while text[at..].starts_with('|') && self.is_ended(at) {
             let end = self.line_end(at);
             let body = &text[at + 1..end];
             if !body.is_empty() && !body.starts_with(' ') {
@@ -523,7 +526,7 @@ impl Parser<'_> {
                 "\u{a0}".repeat(indent) + body[indent..].trim_end_matches(scan::BLANK)
             };
             at = (end + 1).min(text.len());
-            while text[at..].starts_with(' ') && !self.blank_at(at) {
+            while text[at..].starts_with(' ') && !self.blank_at(at) && self.is_ended(at) {
                 line.push(' ');
                 line.push_str(text[at..self.line_end(at)].trim_matches(scan::BLANK));
                 at = self.next_line(at);
@@ -563,7 +566,9 @@ impl Parser<'_> {
 
     fn heading(&mut self, out: &mut Vec<Block>) -> bool {
         self.setext_heading(out)
-            || (self.rest().starts_with(self.atx_mark()) && self.atx_heading(out))
+            || (self.rest().starts_with(self.atx_mark())
+                && self.is_ended(self.source.pos)
+                && self.atx_heading(out))
     }
 
     /// In literate Haskell a `#` in the first column belongs to the compiler.
@@ -665,7 +670,7 @@ impl Parser<'_> {
         text[underline..self.line_end(underline)]
             .trim_end_matches(scan::BLANK)
             .chars()
-            .all(|ch| Some(ch) == mark)
+            .all(|ch| Some(ch) == mark && self.is_ended(underline))
             .then_some((level, underline))
     }
 
@@ -705,7 +710,8 @@ impl Parser<'_> {
     /// End of a closing `:::` fence line at `at`.
     pub(super) fn div_fence_end(&self, at: usize) -> Option<usize> {
         let line = &self.source.text[at..self.line_end(at)];
-        (line.starts_with(":::")
+        (self.is_ended(at)
+            && line.starts_with(":::")
             && line
                 .trim_start_matches(':')
                 .trim_matches(scan::BLANK)

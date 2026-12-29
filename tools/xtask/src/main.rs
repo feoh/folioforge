@@ -298,6 +298,16 @@ impl Config {
             .collect()
     }
 
+    /// ConTeXt builds its format file on first use. Two runs that build it at the
+    /// same time in the new home directory leave a broken file.
+    fn jobs(&self, wanted: usize) -> usize {
+        let is_context = self
+            .pdf_engine
+            .as_ref()
+            .is_some_and(|engine| engine.file_stem().is_some_and(|name| name == "context"));
+        if is_context { 1 } else { wanted }
+    }
+
     /// Only PDF output may find the tools beside the engine: with rsvg-convert
     /// on its path, Pandoc also puts a PNG of each SVG picture into packages.
     fn paths_for(&self, writer: &str) -> Vec<PathBuf> {
@@ -1805,7 +1815,7 @@ fn conformance_report(
     selected: &[&Case],
     route: &str,
 ) -> Result<Value, String> {
-    let rows = in_parallel(selected, default_jobs(), |case| {
+    let rows = in_parallel(selected, config.jobs(default_jobs()), |case| {
         let needs_engine = route != "reader" && base_format(&case.writer) == "pdf";
         let (status, detail, outcome) =
             if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
@@ -2441,7 +2451,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                 && candidate_writers.contains(base_format(&case.writer))
         })
         .collect::<Vec<_>>();
-    let mut results = in_parallel(&registered_cases, jobs, |case| {
+    let mut results = in_parallel(&registered_cases, config.jobs(jobs), |case| {
         let (status, detail, outcome) = if base_format(&case.writer) == "pdf"
             && !pdf_engine_ready(&config, case.compare_as == "pdf-raster")
         {

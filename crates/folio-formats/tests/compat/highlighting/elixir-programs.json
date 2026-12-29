@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "elixir"
+     ],
+     []
+    ],
+    "defmodule Harbor.Gauge do\n  @moduledoc \"\"\"\n  Keeps the readings of one gauge.\n  \"\"\"\n  use GenServer\n  alias Harbor.{Reading, Store}\n  require Logger\n\n  @limit 100\n\n  defstruct name: \"north\", readings: []\n\n  @doc \"Starts the gauge.\"\n  def start_link(opts \\\\ []) do\n    GenServer.start_link(__MODULE__, opts, name: __MODULE__)\n  end\n\n  @impl true\n  def init(opts) do\n    {:ok, %__MODULE__{name: Keyword.get(opts, :name)}}\n  end\n\n  # Keeps only the newest readings.\n  def handle_call({:add, height}, _from, %{readings: readings} = state)\n      when is_float(height) do\n    if length(readings) >= @limit do\n      {:reply, {:error, :full}, state}\n    else\n      Logger.info(\"#{state.name} has #{length(readings)}\\n\")\n      {:reply, :ok, %{state | readings: [height | readings]}}\n    end\n  end\n\n  defp highest(readings) do\n    readings\n    |> Enum.map(fn reading -> reading.height * 1.5e3 end)\n    |> Enum.max(&>=/2, fn -> nil end)\n  end\nend"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "elixir"
+     ],
+     []
+    ],
+    "defmodule HarborWeb.TideController do\n  use HarborWeb, :controller\n  import Ecto.Query, only: [from: 2]\n\n  @type port_name :: String.t()\n  @spec index(map(), map()) :: map()\n  def index(conn, %{\"port\" => port} = params) do\n    query = from t in Tide, where: t.port == ^port and t.height > 0x1F, select: t.id\n\n    case Repo.all(query) do\n      [] -> send_resp(conn, 404, 'none')\n      [first | _] when first != nil -> json(conn, %{id: first, atom: :\"odd name\"})\n      _other -> raise ArgumentError, message: \"bad\"\n    end\n  end\n\n  def parse(text) do\n    with {:ok, date} <- Date.from_iso8601(text),\n         true <- Regex.match?(~r/^\\d+$/i, text) do\n      date\n    else\n      {:error, _} -> :error\n    end\n  rescue\n    e in RuntimeError -> e\n  after\n    IO.puts(\"done\")\n  end\n\n  defmacro unless_nil(value, do: block) do\n    quote do\n      if unquote(value) != nil, do: unquote(block)\n    end\n  end\n\n  def words, do: ~w(oban leith)a ++ [1_000, 2.5, ?a, true && false]\n  def loop, do: for(x <- 1..10, rem(x, 2) == 0, into: [], do: x)\n  def wait do\n    receive do\n      {:tide, h} -> h\n    end\n  end\n  def concat(a, b), do: a <> b <> \"\\t\" <> ~s(x #{a})\nend"
+   ]
+  }
+ ]
+}

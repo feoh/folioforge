@@ -223,7 +223,9 @@ impl Parser<'_> {
 
     pub(super) fn bullet_list(&mut self, out: &mut Vec<Block>) -> bool {
         let mut items = Vec::new();
-        while let Some(marker) = self.bullet_marker(self.source.pos) {
+        while self.is_ended(self.source.pos)
+            && let Some(marker) = self.bullet_marker(self.source.pos)
+        {
             items.push(self.list_item(&marker));
             if self.error.is_some() {
                 break;
@@ -238,7 +240,10 @@ impl Parser<'_> {
     }
 
     pub(super) fn ordered_list(&mut self, out: &mut Vec<Block>) -> bool {
-        let Some(first) = self.ordered_marker(self.source.pos, None) else {
+        let Some(first) = self
+            .ordered_marker(self.source.pos, None)
+            .filter(|_| self.is_ended(self.source.pos))
+        else {
             return false;
         };
         let MarkerKind::Ordered {
@@ -272,7 +277,9 @@ impl Parser<'_> {
             return false;
         }
         let mut items = Vec::new();
-        while let Some(marker) = self.ordered_marker(self.source.pos, Some((style, delimiter))) {
+        while self.is_ended(self.source.pos)
+            && let Some(marker) = self.ordered_marker(self.source.pos, Some((style, delimiter)))
+        {
             if let MarkerKind::Ordered {
                 example: Some(label),
                 ..
@@ -337,7 +344,7 @@ impl Parser<'_> {
         let mut raw = String::new();
         let mut at = self.copy_line(content, &mut raw);
         // Lines of the first paragraph may be indented less than the content.
-        while at < text.len()
+        while self.is_ended(at)
             && !self.blank_at(at)
             && self.list_start(at).is_none()
             && !self.opens_code_fence(at)
@@ -361,7 +368,10 @@ impl Parser<'_> {
             }
             let continues = next < text.len()
                 && scan::spaces(&text[next..]) >= indent
-                && !self.closes_container(next);
+                && !self.closes_container(next)
+                && (next > at
+                    || self.is_ended(at)
+                    || self.list_start(at + scan::spaces(&text[at..])).is_some());
             at = next;
             if !continues {
                 break;
@@ -377,6 +387,7 @@ impl Parser<'_> {
             }
         }
         self.source.pos = at;
+        end_line(&mut raw);
         raw
     }
 
@@ -422,7 +433,7 @@ impl Parser<'_> {
         if self.blank_at(next) {
             next = self.next_line(next);
         }
-        (next < self.source.text.len() && self.definition_marker(next).is_some()).then_some(next)
+        (self.is_ended(next) && self.definition_marker(next).is_some()).then_some(next)
     }
 
     pub(super) fn definition_list(&mut self, out: &mut Vec<Block>) -> bool {
@@ -444,14 +455,15 @@ impl Parser<'_> {
             loop {
                 let blank = self.blank_at(at);
                 let start = if blank { self.next_line(at) } else { at };
-                if start >= text.len() {
+                if !self.is_ended(start) {
                     break;
                 }
                 let Some(width) = self.definition_marker(start) else {
                     break;
                 };
                 let indent = if self.ext.four_space_rule { 4 } else { width };
-                let (raw, end) = self.definition_text(start + width, indent);
+                let (mut raw, end) = self.definition_text(start + width, indent);
+                end_line(&mut raw);
                 raws.push(raw);
                 at = end;
             }
@@ -513,6 +525,13 @@ impl Parser<'_> {
             }
             at = self.copy_line(next + indent, &mut raw);
         }
+    }
+}
+
+/// The text of an item that ends the text around it can lack its line feed.
+fn end_line(raw: &mut String) {
+    if !raw.ends_with('\n') {
+        raw.push('\n');
     }
 }
 

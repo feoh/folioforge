@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nix"
+     ],
+     []
+    ],
+    "# The tide package.\n{ lib, stdenv, fetchFromGitHub, openssl ? null, ... }@args:\n\nlet\n  pname = \"tides\";\n  version = \"2.1.0\";\n  helper = x: y: x + y * 2;\nin\nstdenv.mkDerivation rec {\n  inherit pname version;\n\n  src = fetchFromGitHub {\n    owner = \"harbor\";\n    repo = pname;\n    rev = \"v${version}\";\n    hash = \"sha256-AAAA\";\n  };\n\n  buildInputs = [ openssl ] ++ lib.optionals stdenv.isLinux [ ./patch.diff ];\n  doCheck = true;\n\n  installPhase = ''\n    mkdir -p $out/bin\n    cp ${pname} $out/bin # ''${not}\n  '';\n\n  meta = with lib; {\n    description = \"Reports the tides\";\n    homepage = \"https://example.org/tides\";\n    license = licenses.mit;\n    platforms = platforms.unix;\n  };\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nix"
+     ],
+     []
+    ],
+    "/* A block\n   comment. */\n{ config, pkgs, ... }:\n{\n  imports = [ ./hardware.nix <nixpkgs/nixos> ../common ];\n  boot.loader.grub.enable = false;\n  networking.firewall.allowedTCPPorts = [ 22 8080 ];\n  environment.systemPackages = with pkgs; [ vim git ];\n  services.tides = {\n    enable = true;\n    port = if config.services.x.enable then 80 else 8080;\n    path = /var/lib/tides;\n    ratio = 2.5;\n    names = map (n: toString n) [ 1 2 ];\n    value = args.value or null;\n    merged = { a = 1; } // { b = 2; };\n    ok = 1 < 2 && !false || true -> false;\n  };\n  users.users.\"harbor\" = { isNormalUser = true; };\n  x = assert 1 == 1; builtins.readFile ./file.txt;\n  y = import ./lib.nix { inherit (pkgs) lib; };\n  url = https://example.org/x;\n  text = \"a\\n\\\"b\\\" ${toString (1 + 2)}\";\n  z = throw \"bad\" + abort \"x\";\n}"
+   ]
+  }
+ ]
+}

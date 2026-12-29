@@ -223,11 +223,14 @@ fn meta_value(value: yaml::Value, extensions: &Extensions) -> Result<MetaValue, 
         ),
         yaml::Value::Number(number) => MetaValue::Inlines(vec![Inline::Str(number)]),
         yaml::Value::Text(text) => {
-            let blocks = parse_document_blocks(text.trim_start_matches(' '), extensions, None)?;
+            let mut blocks = parse_document_blocks(text.trim_start_matches(' '), extensions, None)?;
             if text.trim_end_matches([' ', '\t']).ends_with('\n') {
                 MetaValue::Blocks(blocks)
             } else {
-                MetaValue::Inlines(yaml::blocks_to_inlines(blocks))
+                if let Some(Block::RawBlock(_, html)) = blocks.last_mut() {
+                    html.truncate(html.trim_end_matches('\n').len());
+                }
+                MetaValue::Inlines(crate::xml_doc::blocks_to_inlines(&blocks))
             }
         }
     })

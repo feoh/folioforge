@@ -1086,8 +1086,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The document ends in raw text with line ends of its own; Pandoc keeps one more of them at the end of the output."
+    "expected_warnings": []
   },
   {
     "id": "rst-writer-raw-block-final-line-ends",

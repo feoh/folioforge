@@ -1,80 +1,187 @@
 //! JavaScript and TypeScript.
 use super::{Lexer, TokenKind, Words, is_word_character, word_kind};
 
+/// Objects of the language, of browsers and of Node.
+const BUILT_IN: &[&str] = &[
+    "Array",
+    "ArrayBuffer",
+    "ArrayBufferView",
+    "Atomics",
+    "Attr",
+    "AudioContext",
+    "BigInt",
+    "BigInt64Array",
+    "BigUint64Array",
+    "Blob",
+    "Boolean",
+    "Buffer",
+    "CSSStyleDeclaration",
+    "CSSStyleSheet",
+    "CanvasRenderingContext2D",
+    "CharacterData",
+    "CloseEvent",
+    "Comment",
+    "Console",
+    "Crypto",
+    "CryptoKey",
+    "CustomEvent",
+    "DOMException",
+    "DOMTokenList",
+    "DataView",
+    "Date",
+    "Document",
+    "DocumentFragment",
+    "DocumentType",
+    "DragEvent",
+    "Element",
+    "Error",
+    "ErrorEvent",
+    "EvalError",
+    "Event",
+    "EventEmitter",
+    "EventListener",
+    "EventSource",
+    "EventTarget",
+    "File",
+    "FileList",
+    "FileReader",
+    "FinalizationRegistry",
+    "Float32Array",
+    "Float64Array",
+    "FormData",
+    "Function",
+    "Generator",
+    "GeneratorFunction",
+    "HTMLAnchorElement",
+    "HTMLAudioElement",
+    "HTMLBodyElement",
+    "HTMLButtonElement",
+    "HTMLCanvasElement",
+    "HTMLCollection",
+    "HTMLDivElement",
+    "HTMLDocument",
+    "HTMLElement",
+    "HTMLFormElement",
+    "HTMLHeadElement",
+    "HTMLHeadingElement",
+    "HTMLHtmlElement",
+    "HTMLIFrameElement",
+    "HTMLImageElement",
+    "HTMLInputElement",
+    "HTMLLIElement",
+    "HTMLLabelElement",
+    "HTMLLinkElement",
+    "HTMLMediaElement",
+    "HTMLMetaElement",
+    "HTMLOptionElement",
+    "HTMLParagraphElement",
+    "HTMLScriptElement",
+    "HTMLSelectElement",
+    "HTMLSpanElement",
+    "HTMLTableElement",
+    "HTMLTextAreaElement",
+    "HTMLUListElement",
+    "HTMLVideoElement",
+    "HashChangeEvent",
+    "History",
+    "ImageData",
+    "InputEvent",
+    "Int16Array",
+    "Int32Array",
+    "Int8Array",
+    "InternalError",
+    "Intl",
+    "JSON",
+    "KeyboardEvent",
+    "Location",
+    "Map",
+    "Math",
+    "MessageChannel",
+    "MessageEvent",
+    "MessagePort",
+    "MouseEvent",
+    "MutationObserver",
+    "NamedNodeMap",
+    "Navigator",
+    "Node",
+    "NodeFilter",
+    "NodeIterator",
+    "NodeList",
+    "Notification",
+    "Number",
+    "Object",
+    "Performance",
+    "PerformanceEntry",
+    "PerformanceMark",
+    "PerformanceMeasure",
+    "PerformanceObserver",
+    "PerformanceObserverEntryList",
+    "PerformanceResourceTiming",
+    "PointerEvent",
+    "PopStateEvent",
+    "ProcessingInstruction",
+    "ProgressEvent",
+    "Promise",
+    "Proxy",
+    "Range",
+    "RangeError",
+    "ReferenceError",
+    "Reflect",
+    "RegExp",
+    "SVGElement",
+    "SVGSVGElement",
+    "ServiceWorker",
+    "Set",
+    "SharedArrayBuffer",
+    "SharedWorker",
+    "Storage",
+    "StorageEvent",
+    "String",
+    "StyleSheet",
+    "SubtleCrypto",
+    "Symbol",
+    "SyntaxError",
+    "Text",
+    "TimeRanges",
+    "Touch",
+    "TouchEvent",
+    "TouchList",
+    "TreeWalker",
+    "TypeError",
+    "UIEvent",
+    "URIError",
+    "Uint16Array",
+    "Uint32Array",
+    "Uint8Array",
+    "Uint8ClampedArray",
+    "ValidityState",
+    "WeakMap",
+    "WeakRef",
+    "WeakSet",
+    "WebGLRenderingContext",
+    "WebSocket",
+    "WheelEvent",
+    "Window",
+    "Worker",
+    "XMLHttpRequest",
+    "XMLSerializer",
+    "XPathResult",
+    "XSLTProcessor",
+    "__dirname",
+    "__filename",
+    "console",
+    "document",
+    "event",
+    "global",
+    "navigator",
+    "performance",
+    "process",
+    "screen",
+    "window",
+];
+
 const JAVASCRIPT_WORDS: Words = &[
-    (
-        TokenKind::BuiltIn,
-        &[
-            "Array",
-            "ArrayBuffer",
-            "Atomics",
-            "BigInt",
-            "BigInt64Array",
-            "Blob",
-            "Boolean",
-            "Buffer",
-            "DataView",
-            "Date",
-            "Document",
-            "Element",
-            "Error",
-            "EvalError",
-            "Event",
-            "EventTarget",
-            "File",
-            "FileReader",
-            "Float32Array",
-            "Float64Array",
-            "FormData",
-            "Function",
-            "Generator",
-            "HTMLElement",
-            "Int16Array",
-            "Int32Array",
-            "Int8Array",
-            "Intl",
-            "JSON",
-            "Map",
-            "Math",
-            "Node",
-            "Number",
-            "Object",
-            "Promise",
-            "Proxy",
-            "RangeError",
-            "ReferenceError",
-            "Reflect",
-            "RegExp",
-            "Set",
-            "SharedArrayBuffer",
-            "String",
-            "Symbol",
-            "SyntaxError",
-            "Text",
-            "TypeError",
-            "URIError",
-            "Uint16Array",
-            "Uint32Array",
-            "Uint8Array",
-            "Uint8ClampedArray",
-            "WeakMap",
-            "WeakRef",
-            "WeakSet",
-            "WebSocket",
-            "Window",
-            "Worker",
-            "XMLHttpRequest",
-            "__dirname",
-            "__filename",
-            "console",
-            "document",
-            "global",
-            "navigator",
-            "process",
-            "screen",
-            "window",
-        ],
-    ),
+    (TokenKind::BuiltIn, BUILT_IN),
     (
         TokenKind::ControlFlow,
         &[
@@ -127,79 +234,7 @@ const JAVASCRIPT_WORDS: Words = &[
 ];
 
 const TYPESCRIPT_WORDS: Words = &[
-    (
-        TokenKind::BuiltIn,
-        &[
-            "Array",
-            "ArrayBuffer",
-            "Atomics",
-            "BigInt",
-            "BigInt64Array",
-            "Blob",
-            "Boolean",
-            "Buffer",
-            "DataView",
-            "Date",
-            "Document",
-            "Element",
-            "Error",
-            "EvalError",
-            "Event",
-            "EventTarget",
-            "File",
-            "FileReader",
-            "Float32Array",
-            "Float64Array",
-            "FormData",
-            "Function",
-            "Generator",
-            "HTMLElement",
-            "Int16Array",
-            "Int32Array",
-            "Int8Array",
-            "Intl",
-            "JSON",
-            "Map",
-            "Math",
-            "Node",
-            "Number",
-            "Object",
-            "Promise",
-            "Proxy",
-            "RangeError",
-            "ReferenceError",
-            "Reflect",
-            "RegExp",
-            "Set",
-            "SharedArrayBuffer",
-            "String",
-            "Symbol",
-            "SyntaxError",
-            "Text",
-            "TypeError",
-            "URIError",
-            "Uint16Array",
-            "Uint32Array",
-            "Uint8Array",
-            "Uint8ClampedArray",
-            "WeakMap",
-            "WeakRef",
-            "WeakSet",
-            "WebSocket",
-            "Window",
-            "Worker",
-            "XMLHttpRequest",
-            "__dirname",
-            "__filename",
-            "console",
-            "document",
-            "global",
-            "navigator",
-            "process",
-            "screen",
-            "window",
-        ],
-    ),
+    (TokenKind::BuiltIn, BUILT_IN),
     (
         TokenKind::ControlFlow,
         &[
@@ -281,6 +316,41 @@ const TYPES: &[&str] = &[
     "undefined",
     "unknown",
     "void",
+];
+
+/// Constants of `Math` and `Number`.
+const CONSTANTS: &[&str] = &[
+    "E",
+    "EPSILON",
+    "LN10",
+    "LN2",
+    "LOG10E",
+    "LOG2E",
+    "MAX_SAFE_INTEGER",
+    "MAX_VALUE",
+    "MIN_SAFE_INTEGER",
+    "MIN_VALUE",
+    "NEGATIVE_INFINITY",
+    "PI",
+    "POSITIVE_INFINITY",
+    "SQRT1_2",
+    "SQRT2",
+];
+
+/// Types made from other types, which stand out where a type is expected.
+const UTILITY_TYPES: &[&str] = &[
+    "Exclude",
+    "Extract",
+    "InstanceType",
+    "NonNullable",
+    "Omit",
+    "Partial",
+    "Pick",
+    "Readonly",
+    "Record",
+    "Required",
+    "ReturnType",
+    "ThisType",
 ];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -433,6 +503,12 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
             before == Previous::Symbol('.') || lexer.source[..lexer.position].ends_with(".#");
         let kind = match (is_property, next) {
             (_, Some('(')) => TokenKind::Function,
+            (true, _) if CONSTANTS.contains(&word) && follows_constant_owner(lexer) => {
+                TokenKind::Constant
+            }
+            (_, Some('<')) if state.is_typescript && calls_with_types(&lexer.rest()[length..]) => {
+                TokenKind::Function
+            }
             (true, _) => TokenKind::Attribute,
             (false, _) => TokenKind::Normal,
         };
@@ -440,6 +516,9 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
     }
     let is_key =
         !state.is_typescript && next == Some(':') && matches!(before, Previous::Symbol('{' | ','));
+    let names_member = state.is_typescript
+        && matches!(before, Previous::Symbol('(' | ',' | '{' | ';'))
+        && lexer.rest()[length..].starts_with([':', '?']);
     let is_constructor = word == "constructor" && !state.is_typescript;
     let words = if state.is_typescript {
         TYPESCRIPT_WORDS
@@ -459,6 +538,10 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
         TokenKind::Type
     } else if state.is_typescript && matches!(word, "this" | "asserts") && next == Some(':') {
         TokenKind::Normal
+    } else if state.is_typescript && state.in_type && UTILITY_TYPES.contains(&word) {
+        TokenKind::BuiltIn
+    } else if names_member && BUILT_IN.binary_search(&word).is_ok() {
+        TokenKind::Normal
     } else if let Some(kind) = word_kind(words, word).filter(|_| !is_constructor) {
         kind
     } else if state.is_typescript
@@ -466,6 +549,8 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
         && next.is_some_and(is_word_character)
     {
         TokenKind::Keyword
+    } else if CONSTANTS.contains(&word) {
+        TokenKind::Constant
     } else if word == "require" && next == Some('(') {
         TokenKind::Preprocessor
     } else if next == Some('(')
@@ -520,6 +605,12 @@ fn word(lexer: &mut Lexer<'_>, state: &mut State) {
     }
 }
 
+/// Whether the name before the last dot is an object with constants.
+fn follows_constant_owner(lexer: &Lexer<'_>) -> bool {
+    let before = &lexer.source[..lexer.position];
+    before.ends_with("Math.") || before.ends_with("Number.")
+}
+
 /// Whether type arguments and then an opening parenthesis follow a name.
 fn calls_with_types(rest: &str) -> bool {
     let mut depth = 0usize;
@@ -532,7 +623,7 @@ fn calls_with_types(rest: &str) -> bool {
                     return rest[index + 1..].starts_with('(');
                 }
             }
-            ';' | '(' | ')' | '{' | '}' => return false,
+            ';' | '(' | ')' => return false,
             _ => {}
         }
     }

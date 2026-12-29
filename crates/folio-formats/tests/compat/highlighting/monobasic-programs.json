@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "monobasic"
+     ],
+     []
+    ],
+    "Imports System\nImports System.Collections.Generic\n\nNamespace Harbor.Tides\n    ''' <summary>One gauge.</summary>\n    Public Class Gauge\n        Implements IDisposable\n\n        Private Const Limit As Integer = 100\n        Private ReadOnly _readings As New List(Of Double)\n        Public Property Name As String = \"north\"\n\n        Public Sub New(name As String)\n            Me.Name = name\n        End Sub\n\n        ' Keeps only the newest readings.\n        Public Function Add(height As Double, Optional force As Boolean = False) As Boolean\n            If _readings.Count >= Limit AndAlso Not force Then\n                Throw New InvalidOperationException(\"full: \" & _readings.Count)\n            End If\n            _readings.Add(height * 1.5)\n            Return True\n        End Function\n\n        Public Sub Dispose() Implements IDisposable.Dispose\n            For Each reading As Double In _readings\n                Console.WriteLine(\"{0}\", reading)\n            Next\n            _readings.Clear()\n        End Sub\n    End Class\nEnd Namespace"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "monobasic"
+     ],
+     []
+    ],
+    "#Region \"Startup\"\nOption Strict On\nModule Program\n    Sub Main(args As String())\n        Dim total As Integer = &H1F\n        Dim names() As String = {\"oban\", \"leith\"}\n        For i = 0 To names.Length - 1 Step 1\n            total += i\n        Next i\n        While total > 10\n            total -= 1\n        End While\n        Do Until total = 0\n            total = total \\ 2\n            If total Mod 3 = 1 Then Exit Do\n        Loop\n        Select Case total\n            Case 0, 1\n                Console.WriteLine(\"low\")\n            Case Else\n                Console.WriteLine(\"high\")\n        End Select\n        Try\n            Dim x = CInt(\"12\")\n        Catch ex As FormatException When x Is Nothing\n            MsgBox(ex.Message)\n        Finally\n            GC.Collect()\n        End Try\n        Dim q = From n In names Where n.StartsWith(\"o\") Select n\n        Dim d = 2.5R\n        Rem An old comment\n        With total\n        End With\n        Using r = New Reader() : End Using\n    End Sub\nEnd Module\n#End Region"
+   ]
+  }
+ ]
+}
