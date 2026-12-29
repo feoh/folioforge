@@ -743,7 +743,8 @@ impl Parser<'_> {
             return None;
         }
         let close = marks.closing(at)?.single?;
-        if text[..close].ends_with(scan::is_space)
+        // Other spaces, such as a no-break space, can end it.
+        if text[..close].ends_with([' ', '\t', '\n'])
             || text[close + 1..].starts_with(|ch: char| ch.is_ascii_digit())
         {
             return None;
