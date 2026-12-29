@@ -198,6 +198,8 @@ impl<'a> Roff<'a> {
                 .above(content);
         }
         let width = (self.options.wrap == WrapMode::Auto).then_some(self.options.columns);
+        let format = if self.is_man() { "man" } else { "ms" };
+        let width = self.options.template.body_columns(format, width);
         *features = self.features;
         features.ends_in_space_line = document.ends_in_space_line();
         match self.error {

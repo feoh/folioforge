@@ -488,8 +488,11 @@ impl From<Doc> for crate::layout::Doc {
                         current.push(Node::Text(text));
                     }
                 }
-                Token::Text(text, _) | Token::Control(text) => current.push(Node::Text(text)),
-
+                Token::Text(text, columns) if columns != crate::layout::width(&text) => {
+                    current.push(Node::Sized(columns, text));
+                }
+                Token::Text(text, _) => current.push(Node::Text(text)),
+                Token::Control(text) => current.push(Node::Sized(0, text)),
                 Token::Space => current.push(Node::Space),
                 Token::CarriageReturn => current.push(Node::Cr),
                 Token::NewLine => current.push(Node::NewLine),

@@ -102,7 +102,13 @@ impl Writer for MarkdownWriter {
         let blocks = renderer.without_bibliography(&document.blocks);
         let body = renderer.blocks_and_notes(blocks)?;
         let columns = crate::layout::blocks::wrap_columns(options);
-        let mut body = laid_out_between_breaks(body, columns);
+        let body_columns = options.template.body_columns(self.format, columns);
+        let body = if body_columns == columns {
+            body
+        } else {
+            body.nowrap_nested()
+        };
+        let mut body = laid_out_between_breaks(body, body_columns);
         if options.markup.reference_location == BlockPosition::Document {
             if renderer.ends_with_links {
                 body = body.chomp();

@@ -126,7 +126,8 @@ pub(crate) fn render(
     if let Some(variables) = variables {
         // The line end of code is part of its text.
         let ends_in_text = body.ends_in_newline();
-        let mut marked = body.render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
+        let columns = options.template.body_columns("ansi", wrap_columns(options));
+        let mut marked = body.render_with(columns, PREFIX_START, PREFIX_END);
         let text_end = marked.trim_end_matches('\n').len();
         marked.truncate(text_end);
         // Styles without any text at the end do not start a line.

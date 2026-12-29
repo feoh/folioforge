@@ -41,7 +41,8 @@ pub(crate) struct Cli {
     pub list_of_tables: bool,
     pub top_level_division: Option<TopLevelDivision>,
     pub pdf_engine: Option<String>,
-    pub pdf_engine_options: Vec<PdfEngineOption>,
+    /// As given: only a conversion to PDF checks them.
+    pub pdf_engine_options: Vec<String>,
     pub shift_heading_level_by: Option<i64>,
     pub template: Option<PathBuf>,
     pub reference_doc: Option<PathBuf>,
@@ -1107,9 +1108,7 @@ impl Cli {
             "columns" => self.columns = Some(number(name, value, 1.., POSITIVE)?),
             "tab-stop" => self.tab_stop = Some(number(name, value, 1.., POSITIVE)?),
             "pdf-engine" => self.pdf_engine = Some(parse_pdf_engine(value)?),
-            "pdf-engine-opt" => self
-                .pdf_engine_options
-                .push(parse_pdf_engine_option(value)?),
+            "pdf-engine-opt" => self.pdf_engine_options.push(value.to_owned()),
             "reference-doc" => self.reference_doc = Some(path()),
             "request-header" | "typst-input" => {}
             "abbreviations" => self.abbreviations = Some(path()),
@@ -1265,7 +1264,7 @@ impl Cli {
 
 /// Where a user keeps data files: the directory for application data, or the
 /// older `~/.pandoc` if there is none.
-fn default_data_directory() -> Option<PathBuf> {
+pub(crate) fn default_data_directory() -> Option<PathBuf> {
     let variable = |name| {
         std::env::var_os(name)
             .map(PathBuf::from)
@@ -1368,7 +1367,8 @@ fn parse_pdf_engine(value: &str) -> Result<String, Failure> {
         .and_then(|name| name.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if PDF_ENGINES.contains(&name.as_str()) {
+    // No engine route runs the last two, but other output ignores the name.
+    if PDF_ENGINES.contains(&name.as_str()) || matches!(value, "pdflatex-dev" | "lualatex-dev") {
         return Ok(value.to_owned());
     }
     Err(failure::option(format!(
@@ -1377,7 +1377,8 @@ fn parse_pdf_engine(value: &str) -> Result<String, Failure> {
     )))
 }
 
-fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, Failure> {
+/// The options that an engine may get: others can run programs or write files.
+pub(crate) fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, Failure> {
     match value {
         "-file-line-error" => Ok(PdfEngineOption::FileLineError),
         "-synctex=0" => Ok(PdfEngineOption::Synctex(false)),
@@ -1390,11 +1391,11 @@ fn parse_pdf_engine_option(value: &str) -> Result<PdfEngineOption, Failure> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cli, LineEnding, Verbosity, parse_args};
+    use super::{Cli, LineEnding, Verbosity, parse_args, parse_pdf_engine_option};
     use crate::failure::Failure;
     use folio_formats::MetaValue;
     use folio_formats::registry::{
-        EmailObfuscation, MathMethod, PdfEngineOption, SyntaxHighlighting, TopLevelDivision,
+        EmailObfuscation, MathMethod, SyntaxHighlighting, TopLevelDivision,
     };
     use serde_json::json;
     use std::ffi::OsString;
@@ -1453,7 +1454,6 @@ mod tests {
             "--top-level-division=nonesuch",
             "--syntax-highlighting=nonesuch",
             "--pdf-engine=nonesuch",
-            "--pdf-engine-opt=-shell-escape",
             "--variable-json=a:[1",
         ] {
             message(&[wrong]);
@@ -1526,7 +1526,9 @@ mod tests {
         assert_eq!(cli.shift_heading_level_by, Some(1));
         assert_eq!(cli.syntax_highlighting, Some(SyntaxHighlighting::Idiomatic));
         assert_eq!(cli.line_ending, LineEnding::CrLf);
-        assert_eq!(cli.pdf_engine_options, [PdfEngineOption::Synctex(true)]);
+        assert_eq!(cli.pdf_engine_options, ["-synctex=1"]);
+        assert!(parse_pdf_engine_option("-synctex=1").is_ok());
+        assert!(parse_pdf_engine_option("-shell-escape").is_err());
         assert_eq!(cli.indented_code_classes, ["a", "b", "c"]);
         assert_eq!(cli.identifier_prefix, "x-");
         assert_eq!(cli.email_obfuscation, EmailObfuscation::References);
