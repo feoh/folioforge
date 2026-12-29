@@ -1370,8 +1370,7 @@ fn parse_pdf_engine(value: &str) -> Result<String, Failure> {
         .and_then(|name| name.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    // No engine route runs the last two, but other output ignores the name.
-    if PDF_ENGINES.contains(&name.as_str()) || matches!(value, "pdflatex-dev" | "lualatex-dev") {
+    if PDF_ENGINES.contains(&name.as_str()) {
         return Ok(value.to_owned());
     }
     Err(failure::option(format!(
