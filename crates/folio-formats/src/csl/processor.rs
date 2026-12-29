@@ -955,7 +955,11 @@ impl<'a> Processor<'a> {
                     Some(target) => {
                         let count = count_names(target);
                         let people = evaluator.people.iter().take(count);
-                        let names = people.map(|person| person.id).collect();
+                        let mut names = people.map(|person| person.id).collect::<Vec<_>>();
+                        // The last name behind an ellipsis is not among those.
+                        if names.len() < count {
+                            names.extend(evaluator.listed.last());
+                        }
                         let text = if count == 0 {
                             target.plain(budget)
                         } else {
@@ -1148,7 +1152,8 @@ fn run_end(pieces: &[Piece<'_>], start: usize) -> usize {
     if end > start + 1 { end } else { start }
 }
 
-/// Items with the same names, brought together at the first of them.
+/// Items with the same names, brought together at the first of them. Only that
+/// one is compared with later items.
 fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
     let mut known: HashMap<GroupKey, usize> = HashMap::new();
@@ -1156,14 +1161,14 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
         let found = piece.groups.iter().find_map(|key| known.get(key).copied());
         // An author on its own does not join citations before it.
         let found = found.filter(|_| !piece.is_name());
-        let group = found.unwrap_or(groups.len());
+        if let Some(group) = found {
+            groups[group].push(piece);
+            continue;
+        }
         for key in &piece.groups {
-            known.entry(key.clone()).or_insert(group);
+            known.entry(key.clone()).or_insert(groups.len());
         }
-        match groups.get_mut(group) {
-            Some(group) => group.push(piece),
-            None => groups.push(vec![piece]),
-        }
+        groups.push(vec![piece]);
     }
     groups
 }
@@ -1221,9 +1226,10 @@ fn substitute_names(
     let same_list = *names == before.names && shown.listed == before.listed;
     // Nothing stands between names that are gone.
     let vanishes = same_list && substitute.is_empty() && shown.listed.len() == names.len();
-    let shared = names
+    let shared = shown
+        .listed
         .iter()
-        .zip(&before.names)
+        .zip(&before.listed)
         .take_while(|(left, right)| left == right)
         .count();
     let substitute = Node::text(substitute);
@@ -1244,7 +1250,7 @@ fn substitute_names(
                 replace_names(target, &substitute, &mut names.iter(), &|_| true);
             }
             Some(SubstituteRule::PartialEach) if shared > 0 => {
-                let repeated = &names[..shared];
+                let repeated = &before.listed[..shared];
                 replace_names(target, &substitute, &mut names.iter(), &|name| {
                     repeated.contains(name)
                 });
@@ -1273,8 +1279,20 @@ fn replace_names(
             }
         }
         Node::Join(_, children) => {
-            for child in children {
-                replace_names(child, text, names, accept);
+            // Nothing stands between names that are gone.
+            let vanish = text.is_empty();
+            let mut separator = None;
+            for index in 0..children.len() {
+                let gone = vanish && is_name(&children[index]);
+                replace_names(&mut children[index], text, names, accept);
+                if gone && children[index].is_empty() {
+                    if let Some(before) = separator.filter(|before| before + 1 == index) {
+                        children[before] = Node::Empty;
+                    }
+                    separator = Some(index + 1);
+                } else if gone {
+                    separator = None;
+                }
             }
         }
         Node::Format(_, child)

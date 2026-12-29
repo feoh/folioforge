@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "swift"
+     ],
+     []
+    ],
+    "import Foundation\n\n/// One reading of the gauge.\nstruct Reading: Codable, Equatable {\n    let at: Date\n    var height: Double\n    var note: String?\n}\n\nenum GaugeError: Error {\n    case full(name: String, count: Int)\n    case closed\n}\n\nprotocol Station: AnyObject {\n    var name: String { get }\n    func add(_ height: Double, force: Bool) throws -> Reading\n}\n\nfinal class Gauge: Station {\n    static let limit = 100\n    let name: String\n    private(set) var readings: [Reading] = []\n\n    init(name: String = \"north\") {\n        self.name = name\n    }\n\n    // Keeps only the newest readings.\n    @discardableResult\n    func add(_ height: Double, force: Bool = false) throws -> Reading {\n        guard readings.count < Gauge.limit || force else {\n            throw GaugeError.full(name: name, count: readings.count)\n        }\n        let reading = Reading(at: Date(), height: max(height, 0.5), note: nil)\n        readings.append(reading)\n        return reading\n    }\n\n    var highest: Double {\n        readings.map { $0.height }.max() ?? 0\n    }\n\n    deinit {\n        for reading in readings where reading.height > 1.5e3 {\n            print(\"at \\(reading.at)\\t\\(reading.height)\")\n        }\n    }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "swift"
+     ],
+     []
+    ],
+    "import SwiftUI\n\n@main\nstruct TideApp: App {\n    @State private var ports: [String: Int] = [\"Oban\": 3, \"Leith\": 0x1F]\n    @Environment(\\.colorScheme) var scheme\n\n    var body: some Scene {\n        WindowGroup {\n            List(ports.keys.sorted(), id: \\.self) { port in\n                Text(\"Port \\(port)\")\n                    .font(.headline)\n                    .padding()\n            }\n        }\n    }\n}\n\nextension Array where Element == Int {\n    mutating func double() {\n        for i in 0..<count { self[i] *= 2 }\n    }\n    subscript(safe index: Int) -> Int? {\n        return indices.contains(index) ? self[index] : nil\n    }\n}\n\n/* A block\n   comment. */\nfunc load<T: Decodable>(_ url: URL, as type: T.Type) async throws -> T {\n    let (data, _) = try await URLSession.shared.data(from: url)\n    defer { print(\"done\") }\n    #if DEBUG\n    print(\"size: \\(data.count)\", terminator: \"\\n\")\n    #endif\n    let text = \"\"\"\n        Read \\(data.count) bytes\n        from \"here\".\n        \"\"\"\n    if let first = data.first, first != 0 {\n        switch first {\n        case 1...9: break\n        case let x where x > 10: fallthrough\n        default: throw URLError(.badURL)\n        }\n    }\n    do {\n        return try JSONDecoder().decode(type, from: data)\n    } catch let error as DecodingError {\n        fatalError(\"\\(error)\")\n    }\n}\n\ntypealias Handler = (String) -> Void\nlet big = 1_000_000\nvar closure: Handler = { [weak self] name in self?.show(name) }\nwhile true { continue }"
+   ]
+  }
+ ]
+}

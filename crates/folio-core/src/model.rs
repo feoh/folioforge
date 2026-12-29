@@ -455,6 +455,8 @@ pub enum DiagnosticCode {
     ResourceLimitExceeded,
     ResourceTimeout,
     MathConversionFallback,
+    /// Code stays plain because a syntax definition is wrong.
+    HighlightingFallback,
     /// A heading was written in a form that does not mark it as one.
     HeadingFallback,
     InvalidMediaPath,

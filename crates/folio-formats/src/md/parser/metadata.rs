@@ -140,7 +140,7 @@ impl Parser<'_> {
         true
     }
 
-    fn metadata_value(&mut self, value: yaml::Value) -> MetaValue {
+    pub(super) fn metadata_value(&mut self, value: yaml::Value) -> MetaValue {
         match value {
             yaml::Value::Null => MetaValue::String(String::new()),
             yaml::Value::Bool(value) => MetaValue::Bool(value),
@@ -162,15 +162,9 @@ impl Parser<'_> {
                 if text.trim_end_matches([' ', '\t']).ends_with('\n') {
                     return MetaValue::Blocks(self.nested_blocks(text));
                 }
-                let (inlines, complete) = self.nested(text.clone(), |parser| {
-                    let inlines = sequence::trim(parser.all_inlines());
-                    (inlines, parser.source.pos >= parser.source.text.len())
-                });
-                MetaValue::Inlines(if complete {
-                    inlines
-                } else {
-                    yaml::blocks_to_inlines(self.nested_blocks(text))
-                })
+                let text = text.trim_start_matches(scan::BLANK).to_owned();
+                let blocks = self.nested(text, |parser| parser.blocks());
+                MetaValue::Inlines(crate::xml_doc::blocks_to_inlines(&blocks))
             }
         }
     }

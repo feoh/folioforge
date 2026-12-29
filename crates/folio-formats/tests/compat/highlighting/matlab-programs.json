@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "matlab"
+     ],
+     []
+    ],
+    "function [best, count] = highest(readings, limit)\n%HIGHEST Finds the highest reading.\n%   One line for each argument.\n    if nargin < 2\n        limit = 100;\n    end\n    best = -Inf;\n    count = numel(readings);\n    for k = 1:count\n        value = readings(k);\n        if value > best && ~isnan(value)\n            best = value; % the newest\n        elseif value == 0\n            continue\n        end\n    end\n    A = [1, 2.5; 3 4e-2]';\n    names = {'oban', \"leith\"};\n    while count >= limit || isempty(A)\n        count = count - 1;\n    end\n    fprintf('%d is the best of %s\\n', best, names{1});\n    x = A .* 2 + A(:, end) ./ 3;\n    tide.height = x(1)';\n    try\n        load('tides.mat');\n    catch err\n        disp(err.message);\n        error('Tides:bad', 'No file');\n    end\n    switch names{1}\n        case 'oban'\n            f = @(t) sin(2 * pi * t) + 1i;\n        otherwise\n            return\n    end\nend"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "matlab"
+     ],
+     []
+    ],
+    "classdef Gauge < handle\n    properties (Access = private)\n        Name = 'north'\n        Readings\n    end\n    methods\n        function obj = Gauge(name)\n            obj.Name = name;\n        end\n        function add(obj, height)\n            obj.Readings(end + 1) = height;\n        end\n    end\nend\n\n%% Plot the tides\n%{\nA block\ncomment.\n%}\nclear all; close all; clc\nt = linspace(0, 10, 1000);\ny = zeros(size(t));\nglobal total\nparfor i = 1:10\n    y(i) = i^2;\nend\nfigure; hold on\nplot(t, y, 'r--', 'LineWidth', 2)\nxlabel('time'); ylabel('height');\nlegend(\"a\", \"b\");\nM = [1 2 3 ...\n     4 5 6];\ns = sprintf('it''s %5.2f', 3.14);\nok = true & false | ~isempty(M) ~= 1;\nB = M.'; C = M'; D = M \\ B;\nz = 3 + 4j; h = 0xFF;"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cmake"
+     ],
+     []
+    ],
+    "cmake_minimum_required(VERSION 3.20)\nproject(tides VERSION 2.1.0 LANGUAGES C CXX)\n\n# Options for the build.\noption(TIDES_TESTS \"Build the tests\" ON)\nset(CMAKE_CXX_STANDARD 20)\nset(CMAKE_CXX_STANDARD_REQUIRED TRUE)\nset(SOURCES\n  src/main.cpp\n  src/gauge.cpp\n)\n\nfind_package(Threads REQUIRED)\n\nadd_library(gauge STATIC ${SOURCES})\ntarget_include_directories(gauge PUBLIC \"${CMAKE_CURRENT_SOURCE_DIR}/include\")\ntarget_link_libraries(gauge PRIVATE Threads::Threads)\n\nif(TIDES_TESTS AND NOT WIN32)\n  enable_testing()\n  add_executable(gauge_test tests/gauge.cpp)\n  add_test(NAME gauge COMMAND gauge_test --all)\nelseif(MSVC)\n  message(STATUS \"No tests for ${PROJECT_NAME}\\n\")\nelse()\n  message(FATAL_ERROR \"Unknown system\")\nendif()\n\nforeach(name IN LISTS SOURCES)\n  message(\"${name}\")\nendforeach()\n\ninstall(TARGETS gauge DESTINATION lib)"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cmake"
+     ],
+     []
+    ],
+    "include(FetchContent)\nFetchContent_Declare(\n  json\n  URL https://example.org/json-3.11.tar.xz\n  URL_HASH SHA256=abc123\n)\nFetchContent_MakeAvailable(json)\n\nfunction(add_tool name)\n  cmake_parse_arguments(ARG \"QUIET\" \"OUTPUT\" \"SOURCES\" ${ARGN})\n  add_executable(${name} ${ARG_SOURCES})\n  set_target_properties(${name} PROPERTIES OUTPUT_NAME \"${ARG_OUTPUT}\" CXX_EXTENSIONS OFF)\n  return()\nendfunction()\n\nmacro(note text)\n  message(STATUS ${text})\nendmacro()\n\n#[[ A block\n    comment ]]\nif(NOT DEFINED ENV{HOME} OR \"${CMAKE_BUILD_TYPE}\" STREQUAL \"Debug\")\n  list(APPEND FLAGS -Wall -Wextra)\n  string(REPLACE \"a\" \"b\" OUT ${IN})\n  target_compile_options(app PRIVATE $<$<CONFIG:Debug>:-g>)\nendif()\nwhile(COUNT LESS 10)\n  math(EXPR COUNT \"${COUNT} + 1\")\nendwhile()\nfile(GLOB HEADERS include/*.h)\nconfigure_file(config.h.in config.h @ONLY)\nadd_custom_command(TARGET app POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy a b)\nif(EXISTS file.txt AND A VERSION_GREATER_EQUAL 3.1)\nendif()"
+   ]
+  }
+ ]
+}
