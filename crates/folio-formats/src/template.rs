@@ -19,15 +19,32 @@ pub use value::{FragmentWriter, TemplateContext, TemplateValue, words};
 
 const MAX_TEMPLATE_BYTES: u64 = 16 * 1024 * 1024;
 
+/// What is wrong with a template.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TemplateFault {
+    /// The template or a partial is not there.
+    Missing,
+    Syntax,
+    /// It would have to be fetched, which is never done.
+    Remote,
+    Other,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TemplateError {
     pub message: String,
+    pub fault: TemplateFault,
 }
 
 impl TemplateError {
     fn new(message: impl Into<String>) -> Self {
+        Self::with_fault(TemplateFault::Other, message)
+    }
+
+    fn with_fault(fault: TemplateFault, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            fault,
         }
     }
 }
@@ -168,31 +185,59 @@ pub struct TemplateOptions {
 }
 
 impl TemplateOptions {
-    /// The file name of the template the user chose if there is none like it.
-    pub fn missing_template(&self, format: &str) -> Option<String> {
-        let chosen = self.template.as_deref()?;
-        let requested = self.requested(format);
-        let is_missing = |path| matches!(self.read(path, true), Ok(None));
-        (is_missing(&requested) && is_missing(chosen)).then(|| {
-            let name = requested.file_name().unwrap_or(requested.as_os_str());
-            name.to_string_lossy().into_owned()
+    /// Whether the chosen template, or the default one that a `standalone`
+    /// document in the format uses, can be loaded.
+    pub fn check(&self, format: &str, standalone: bool) -> Result<(), TemplateError> {
+        let has_template = self.template.is_some()
+            || standalone && self.read(&self.requested(format)?, false)?.is_some();
+        if has_template {
+            self.load(format)?;
+        }
+        Ok(())
+    }
+
+    fn requested(&self, format: &str) -> Result<PathBuf, TemplateError> {
+        Ok(match self.chosen()? {
+            Some(path) if path.extension().is_none() => path.with_extension(format),
+            Some(path) => path,
+            None => PathBuf::from(format!("default.{}", template_format(format))),
         })
     }
 
-    fn requested(&self, format: &str) -> PathBuf {
-        match &self.template {
-            Some(path) if path.extension().is_none() => path.with_extension(format),
-            Some(path) => path.clone(),
-            None => PathBuf::from(format!("default.{}", template_format(format))),
+    /// The path of the template that the user chose, which can be a `file:`
+    /// address.
+    fn chosen(&self) -> Result<Option<PathBuf>, TemplateError> {
+        let Some(path) = &self.template else {
+            return Ok(None);
+        };
+        let Some((scheme, rest)) = path.to_str().and_then(|address| address.split_once(':')) else {
+            return Ok(Some(path.clone()));
+        };
+        match scheme.to_ascii_lowercase().as_str() {
+            "file" => {
+                let local = match rest.strip_prefix("//") {
+                    Some(rest) => &rest[rest.find('/').unwrap_or(rest.len())..],
+                    None => rest,
+                };
+                Ok(Some(PathBuf::from(local)))
+            }
+            "http" | "https" | "ftp" | "data" => Err(TemplateError::with_fault(
+                TemplateFault::Remote,
+                format!(
+                    "Could not fetch {}: templates are read from local files only",
+                    path.display()
+                ),
+            )),
+            _ => Ok(Some(path.clone())),
         }
     }
 
     /// The template the user chose, or the default one of the format.
     pub fn load(&self, format: &str) -> Result<Template, TemplateError> {
-        let requested = self.requested(format);
+        let requested = self.requested(format)?;
         let source = match self.read(&requested, self.template.is_some())? {
             Some(source) => source,
-            None => match self.template.as_deref().map(|path| self.read(path, true)) {
+            None => match self.chosen()?.map(|path| self.read(&path, true)) {
                 Some(result) => result?.ok_or_else(|| not_found(&requested))?,
                 None => return Err(not_found(&requested)),
             },
@@ -262,7 +307,14 @@ impl TemplateOptions {
 }
 
 fn not_found(path: &Path) -> TemplateError {
-    TemplateError::new(format!("cannot find template {}", path.display()))
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    TemplateError::with_fault(
+        TemplateFault::Missing,
+        format!(
+            "Could not find data file 'templates/{}'",
+            name.to_string_lossy()
+        ),
+    )
 }
 
 fn read_text(path: &Path) -> Result<String, TemplateError> {
