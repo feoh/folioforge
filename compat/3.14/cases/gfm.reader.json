@@ -265,5 +265,52 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/gfm-reader-sweep-1247f856.expected.json",
     "reader": "gfm",
     "writer": "json"
+  },
+  {
+    "id": "gfm-reader-sourcepos-blocks",
+    "reader": "gfm+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.gfm.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-sourcepos-tabs-crlf",
+    "reader": "gfm+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-tabs-crlf.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-tabs-crlf.gfm.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos",
+      "preserve-tabs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "reader_options": [
+      "--preserve-tabs",
+      "--tab-stop=2"
+    ]
+  },
+  {
+    "id": "gfm-reader-sourcepos-extensions",
+    "reader": "gfm+sourcepos+attributes+bracketed_spans",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-extensions.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-extensions.gfm.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

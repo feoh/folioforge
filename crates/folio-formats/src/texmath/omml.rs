@@ -326,10 +326,6 @@ impl Writer {
             Expr::Group(children) => self.sequence(children, style, output),
             Expr::Delimited(open, content, close) => {
                 // Pandoc leaves sized delimiters alone directly inside others.
-                let content = match content.as_slice() {
-                    [Expr::Group(children)] => children,
-                    _ => content,
-                };
                 self.fenced([open, close], content, false, style, output);
             }
             Expr::Script { base, sub, sup } => {

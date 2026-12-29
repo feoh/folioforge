@@ -1,12 +1,16 @@
 //! CommonMark, `commonmark_x` and GFM input: profile extensions, block-tree
 //! conversion to the document model, metadata blocks and heading identifiers.
 use super::Profile;
-use super::attributes::{append_attributes, parse_attributes, parse_raw_attribute};
+use super::attributes::{
+    append_attributes, parse_attributes, parse_raw_attribute, prepend_attributes,
+};
 use super::blocks::{
-    AlertKind, BlockTree, CodeFence, Kind, ListKind, MAX_BLOCK_DEPTH, parse_blocks,
+    AlertKind, BlockTree, CodeFence, Kind, ListKind, MAX_BLOCK_DEPTH, Node, parse_blocks,
+    table_row_cells,
 };
 use super::inlines::{InlineContext, MAX_INLINE_DEPTH, parse_inlines};
 use super::scan::{LinkRefDefinition, normalize_label, unescape};
+use super::source_pos::{Places, Point, SourceNames};
 use crate::md::yaml;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::identifiers::{IdentifierOptions, inline_list_to_identifier};
@@ -40,6 +44,7 @@ pub(super) struct Extensions {
     pub raw_attribute: bool,
     pub rebase_relative_paths: bool,
     pub smart: bool,
+    pub sourcepos: bool,
     pub strikeout: bool,
     pub subscript: bool,
     pub superscript: bool,
@@ -76,6 +81,7 @@ impl Extensions {
             raw_attribute: has("raw_attribute"),
             rebase_relative_paths: has("rebase_relative_paths"),
             smart: has("smart"),
+            sourcepos: has("sourcepos"),
             strikeout: has("strikeout"),
             subscript: has("subscript"),
             superscript: has("superscript"),
@@ -104,12 +110,6 @@ impl CommonMarkReader {
     fn extensions(&self, options: &FormatOptions) -> Result<Extensions, FormatError> {
         let name = profile_name(self.0);
         let known = crate::extensions::Extensions::of_reader(name, options)?;
-        if known.has("sourcepos") {
-            return Err(FormatError::new(
-                name,
-                "extension \"sourcepos\" is not implemented by the CommonMark reader",
-            ));
-        }
         Ok(Extensions::new(&known, options))
     }
 }
@@ -128,6 +128,12 @@ impl Reader for CommonMarkReader {
         let source = std::str::from_utf8(source).map_err(|error| {
             FormatError::new(name, format!("input is not valid UTF-8: {error}"))
         })?;
+        // The blank line after the last of several inputs is the line end that
+        // `normalize_source` keeps after a single one.
+        let source = match context.input_lines() {
+            [] => source,
+            _ => source.strip_suffix('\n').unwrap_or(source),
+        };
         let source = normalize_source(
             source.strip_prefix('\u{feff}').unwrap_or(source),
             options.preserve_tabs,
@@ -138,6 +144,10 @@ impl Reader for CommonMarkReader {
         let mut document = Document::empty();
         document.api_version = vec![1, 23, 1, 2];
         let mut body = source.as_str();
+        let mut names = SourceNames::default();
+        if extensions.sourcepos {
+            names.inputs = input_names(context);
+        }
         if extensions.yaml_metadata_block
             && let Some((yaml_text, length)) = yaml::metadata_block(&source)
         {
@@ -146,12 +156,17 @@ impl Reader for CommonMarkReader {
             })?;
             // A block whose YAML is not a mapping is ordinary CommonMark text.
             if let Some(entries) = entries {
+                let extensions = Extensions {
+                    sourcepos: false,
+                    ..extensions
+                };
                 for (key, value) in entries {
                     let value = meta_value(value, &extensions)
                         .map_err(|error| FormatError::new(name, error))?;
                     document.metadata.insert(key, value);
                 }
                 body = &source[length..];
+                names.skipped_lines = source[..length].matches('\n').count();
             }
         }
         let link_base = if extensions.rebase_relative_paths {
@@ -165,7 +180,7 @@ impl Reader for CommonMarkReader {
         } else {
             None
         };
-        document.blocks = parse_normalized_document_blocks(body, &extensions, link_base)
+        document.blocks = parse_normalized_document_blocks(body, &extensions, link_base, &names)
             .map_err(|error| FormatError::new(name, error))?;
         if options.reading.strip_comments {
             crate::walk::strip_comments(&mut document.blocks);
@@ -175,6 +190,18 @@ impl Reader for CommonMarkReader {
             super::east_asian::remove_soft_breaks(&mut document);
         }
         Ok(document)
+    }
+}
+
+/// The first line and the name of each input; standard input has none.
+fn input_names(context: &ConversionContext) -> Vec<(usize, String)> {
+    let name = |name: &str| if name == "-" { "" } else { name }.to_owned();
+    match context.input_lines() {
+        [] => vec![(0, name(context.source().unwrap_or_default()))],
+        inputs => inputs
+            .iter()
+            .map(|(line, input)| (*line, name(input)))
+            .collect(),
     }
 }
 
@@ -253,6 +280,10 @@ fn normalize_source(source: &str, preserve_tabs: bool, tab_stop: usize) -> Resul
         }
         normalized.push('\n');
     }
+    // The filter that expands tabs also completes the last line.
+    if preserve_tabs && !source.ends_with('\n') {
+        normalized.pop();
+    }
     let nfc = icu_normalizer::ComposingNormalizerBorrowed::new_nfc();
     match nfc.normalize(&normalized) {
         std::borrow::Cow::Borrowed(_) => Ok(normalized),
@@ -277,19 +308,20 @@ fn parse_document_blocks(
         extensions.preserve_tabs,
         extensions.tab_stop.unwrap_or(TAB_STOP),
     )?;
-    parse_normalized_document_blocks(&source, extensions, link_base)
+    parse_normalized_document_blocks(&source, extensions, link_base, &SourceNames::default())
 }
 
 fn parse_normalized_document_blocks(
     source: &str,
     extensions: &Extensions,
     link_base: Option<&str>,
+    names: &SourceNames,
 ) -> Result<Vec<Block>, String> {
     let tree = parse_blocks(source, extensions);
     if tree.depth_exceeded {
         return Err(format!("block nesting limit {MAX_BLOCK_DEPTH} exceeded"));
     }
-    let mut blocks = convert_tree(&tree, extensions, &tree.references, link_base)?;
+    let mut blocks = convert_tree(&tree, extensions, &tree.references, link_base, names)?;
     if !extensions.implicit_header_references {
         return Ok(blocks);
     }
@@ -323,7 +355,7 @@ fn parse_normalized_document_blocks(
         added = true;
     }
     if added {
-        convert_tree(&tree, extensions, &references, link_base)
+        convert_tree(&tree, extensions, &references, link_base, names)
     } else {
         Ok(blocks)
     }
@@ -358,6 +390,7 @@ fn convert_tree(
     extensions: &Extensions,
     references: &HashMap<String, LinkRefDefinition>,
     link_base: Option<&str>,
+    names: &SourceNames,
 ) -> Result<Vec<Block>, String> {
     let no_footnotes = HashMap::new();
     let mut footnotes = HashMap::new();
@@ -371,13 +404,12 @@ fn convert_tree(
     let footnote_converter = Converter {
         tree,
         ctx: footnote_context,
+        names,
         attribute_ids: Default::default(),
     };
-    for &child in &tree.nodes[BlockTree::ROOT].children {
-        if let Kind::FootnoteDefinition(label) = &tree.nodes[child].kind
-            && !footnotes.contains_key(label)
-        {
-            let blocks = footnote_converter.children(child, false);
+    for (node, label) in footnote_definitions(tree) {
+        if !footnotes.contains_key(label) {
+            let blocks = footnote_converter.children(node, false);
             footnotes.insert(label.clone(), blocks);
         }
     }
@@ -390,6 +422,7 @@ fn convert_tree(
             link_base,
             depth_exceeded: std::cell::Cell::new(false),
         },
+        names,
         attribute_ids: Default::default(),
     };
     let mut blocks = converter.children(BlockTree::ROOT, false);
@@ -407,29 +440,46 @@ fn convert_tree(
 struct Converter<'a> {
     tree: &'a BlockTree,
     ctx: InlineContext<'a>,
+    names: &'a SourceNames,
     /// Identifiers given by attribute lines; automatic heading IDs avoid them.
     attribute_ids: std::cell::RefCell<Vec<String>>,
 }
 
 impl Converter<'_> {
-    fn inlines(&self, text: &str) -> Vec<Inline> {
-        parse_inlines(text, &self.ctx)
+    /// The inlines of a block's text, of which `text` is the start.
+    fn inlines(&self, node: &Node, text: &str) -> Vec<Inline> {
+        let places = node
+            .source
+            .as_deref()
+            .map(|source| Places::of_block(self.names, source, text));
+        parse_inlines(text, &self.ctx, places)
     }
 
     fn children(&self, node: usize, tight: bool) -> Vec<Block> {
+        self.children_after(node, tight, None)
+    }
+
+    /// The blocks in a container, the first of which takes `pending` attributes.
+    fn children_after(&self, node: usize, tight: bool, mut pending: Option<Attr>) -> Vec<Block> {
         let mut blocks = Vec::new();
-        let mut pending: Option<Attr> = None;
         for &child in &self.tree.nodes[node].children {
             if let Kind::AttributeBlock(attr) = &self.tree.nodes[child].kind {
                 pending = Some(attr.clone());
                 continue;
             }
             let Some(block) = self.block(child, tight) else {
-                // A footnote definition swallows a preceding attribute line.
-                if matches!(self.tree.nodes[child].kind, Kind::FootnoteDefinition(_)) {
-                    pending = None;
+                // A definition swallows a preceding attribute line.
+                if matches!(
+                    self.tree.nodes[child].kind,
+                    Kind::FootnoteDefinition(_) | Kind::ReferenceDefinitions
+                ) {
+                    pending = trailing_attributes(self.tree, child).cloned();
                 }
                 continue;
+            };
+            let block = match self.tree.nodes[child].source.as_deref() {
+                Some(source) => self.names.ranged_block(block, source),
+                None => block,
             };
             blocks.push(match pending.take() {
                 // The term paragraph absorbed the attribute line when the list formed.
@@ -444,6 +494,7 @@ impl Converter<'_> {
                 }
                 None => block,
             });
+            pending = trailing_attributes(self.tree, child).cloned();
         }
         blocks
     }
@@ -456,9 +507,10 @@ impl Converter<'_> {
             | Kind::FootnoteDefinition(_)
             | Kind::AttributeBlock(_)
             | Kind::DefinitionTerm
+            | Kind::ReferenceDefinitions
             | Kind::Definition(..) => return None,
             Kind::Paragraph => {
-                let mut inlines = self.inlines(&node.content);
+                let mut inlines = self.inlines(node, &node.content);
                 if tight {
                     Block::Plain(inlines)
                 } else if self.ctx.ext.implicit_figures
@@ -486,7 +538,7 @@ impl Converter<'_> {
                 } else {
                     (node.content.as_str(), Attr::empty())
                 };
-                Block::Header(i64::from(*level), attr, self.inlines(content))
+                Block::Header(i64::from(*level), attr, self.inlines(node, content))
             }
             Kind::ThematicBreak => Block::HorizontalRule,
             Kind::CodeBlock(CodeFence { fence, info }) => {
@@ -509,7 +561,12 @@ impl Converter<'_> {
                     .next()
                     .unwrap_or_default()
                     .to_owned();
-                if self.ctx.ext.tex_math_gfm && language == "math" && attr == Attr::empty() {
+                if self.ctx.ext.tex_math_gfm
+                    && language == "math"
+                    && attr == Attr::empty()
+                    // The range is an attribute too, and Pandoc leaves such code alone.
+                    && !self.ctx.ext.sourcepos
+                {
                     return Some(Block::Para(vec![Inline::Math(
                         MathType::DisplayMath,
                         text.trim_end().to_owned(),
@@ -530,7 +587,8 @@ impl Converter<'_> {
                     match &self.tree.nodes[child].kind {
                         Kind::DefinitionTerm => {
                             is_loose = false;
-                            items.push((self.inlines(&self.tree.nodes[child].content), Vec::new()))
+                            let term = &self.tree.nodes[child];
+                            items.push((self.inlines(term, &term.content), Vec::new()))
                         }
                         Kind::Definition(_, tight) => {
                             is_loose |= !tight;
@@ -573,7 +631,13 @@ impl Converter<'_> {
                 let items: Vec<Vec<Block>> = node
                     .children
                     .iter()
-                    .map(|item| self.list_item(*item, data.tight))
+                    .enumerate()
+                    .map(|(index, item)| {
+                        let previous = index.checked_sub(1).map(|index| node.children[index]);
+                        let pending = previous
+                            .and_then(|previous| trailing_attributes(self.tree, previous).cloned());
+                        self.list_item(*item, data.tight, pending)
+                    })
                     .collect();
                 match data.kind {
                     ListKind::Bullet(_) => Block::BulletList(items),
@@ -589,27 +653,30 @@ impl Converter<'_> {
             }
             Kind::Table(table) => {
                 let columns = table.alignments.len();
-                let row = |cells: &[String]| Row {
-                    attr: Attr::empty(),
-                    cells: (0..crate::table_fill::row_width(cells.len(), columns))
-                        .map(|column| {
-                            let inlines = cells
-                                .get(column)
-                                .map(|cell| self.inlines(cell))
-                                .unwrap_or_default();
-                            Cell {
+                let row = |index: usize, cells: &[String]| {
+                    let source = node
+                        .source
+                        .as_deref()
+                        .and_then(|source| source.rows.get(index));
+                    let places = source.map(|(start, line)| self.cell_places(*start, line));
+                    let blocks = |column: usize| {
+                        let cell = cells.get(column)?;
+                        let places = places.as_ref().and_then(|places| places.get(column));
+                        let inlines = parse_inlines(cell, &self.ctx, places.cloned());
+                        (!inlines.is_empty()).then(|| vec![Block::Plain(inlines)])
+                    };
+                    Row {
+                        attr: Attr::empty(),
+                        cells: (0..crate::table_fill::row_width(cells.len(), columns))
+                            .map(|column| Cell {
                                 attr: Attr::empty(),
                                 alignment: Alignment::Default,
                                 row_span: 1,
                                 column_span: 1,
-                                blocks: if inlines.is_empty() {
-                                    Vec::new()
-                                } else {
-                                    vec![Block::Plain(inlines)]
-                                },
-                            }
-                        })
-                        .collect(),
+                                blocks: blocks(column).unwrap_or_default(),
+                            })
+                            .collect(),
+                    }
                 };
                 Block::Table(Box::new(Table {
                     attr: Attr::empty(),
@@ -627,13 +694,16 @@ impl Converter<'_> {
                         .collect(),
                     head: TableHead {
                         attr: Attr::empty(),
-                        rows: vec![row(&table.header)],
+                        rows: vec![row(0, &table.header)],
                     },
                     bodies: vec![TableBody {
                         attr: Attr::empty(),
                         row_head_columns: 0,
                         intermediate_head: Vec::new(),
-                        body_rows: table.rows.iter().map(|cells| row(cells)).collect(),
+                        body_rows: (1..)
+                            .zip(&table.rows)
+                            .map(|(index, cells)| row(index, cells))
+                            .collect(),
                     }],
                     foot: TableFoot {
                         attr: Attr::empty(),
@@ -644,11 +714,34 @@ impl Converter<'_> {
         })
     }
 
-    fn list_item(&self, item: usize, tight: bool) -> Vec<Block> {
-        let mut blocks = self.children(item, tight);
+    /// The source places of the cells of a table row.
+    fn cell_places(&self, start: Point, line: &str) -> Vec<Places<'_>> {
+        let mut point = start;
+        let mut rest = 0;
+        table_row_cells(line)
+            .into_iter()
+            .map(|cell| {
+                let offset = cell.start;
+                point = point.after(&line[rest..offset]);
+                rest = offset;
+                Places::of_cell(self.names, point, &line[cell])
+            })
+            .collect()
+    }
+
+    fn list_item(&self, item: usize, tight: bool, pending: Option<Attr>) -> Vec<Block> {
+        let mut blocks = self.children_after(item, tight, pending);
         if let Kind::Item(_, Some(checked)) = &self.tree.nodes[item].kind {
             let checkbox = Inline::Str(if *checked { "\u{2612}" } else { "\u{2610}" }.into());
-            match blocks.first_mut() {
+            let first = match blocks.first_mut() {
+                // A paragraph with a source range is in a div.
+                Some(Block::Div(_, blocks)) if self.ctx.ext.sourcepos => blocks.first_mut(),
+                first => first,
+            };
+            match first {
+                Some(Block::Plain(inlines)) if inlines.is_empty() => {
+                    blocks[0] = Block::Plain(vec![checkbox]);
+                }
                 Some(Block::Plain(inlines) | Block::Para(inlines)) => {
                     inlines.insert(0, Inline::Space);
                     inlines.insert(0, checkbox);
@@ -664,6 +757,13 @@ impl Converter<'_> {
 /// otherwise through a `wrapper` div.
 fn attach_block_attributes(kind: &Kind, block: Block, mut attr: Attr) -> Block {
     let own = match (kind, block) {
+        // The wrapper div of a source range takes the attributes.
+        (kind, Block::Div(mut own, content))
+            if !matches!(kind, Kind::FencedDiv(..) | Kind::Alert(_)) =>
+        {
+            prepend_attributes(&mut own, attr);
+            return Block::Div(own, content);
+        }
         (_, Block::Header(level, own, content)) => {
             append_attributes(&mut attr, own);
             return Block::Header(level, attr, content);
@@ -708,20 +808,39 @@ fn split_trailing_attributes(content: &str) -> (&str, Attr) {
     (content, Attr::empty())
 }
 
-/// A fenced code info string is either `{attributes}` or `language {attributes}`.
+/// The attributes at the end of a fenced code info string, and the text before.
 fn split_code_attributes(info: &str) -> (&str, Attr) {
-    let attribute_start = if info.starts_with('{') {
-        0
-    } else {
-        let word = info.find(char::is_whitespace).unwrap_or(info.len());
-        word + (info[word..].len() - info[word..].trim_start().len())
-    };
-    match parse_attributes(&info[attribute_start..]) {
-        Some((attr, consumed)) if attribute_start + consumed == info.len() => {
-            (info[..attribute_start].trim_end(), attr)
-        }
-        _ => (info, Attr::empty()),
+    info.match_indices('{')
+        .find_map(|(start, _)| {
+            let (attr, consumed) = parse_attributes(&info[start..])?;
+            (start + consumed == info.len()).then(|| (info[..start].trim_end(), attr))
+        })
+        .unwrap_or((info, Attr::empty()))
+}
+
+/// Attributes at the end of a container, which have no block there and so go to
+/// the next one after it.
+fn trailing_attributes(tree: &BlockTree, mut node: usize) -> Option<&Attr> {
+    while let Some(last) = tree.nodes[node].children.last() {
+        node = *last;
     }
+    match &tree.nodes[node].kind {
+        Kind::AttributeBlock(attr) => Some(attr),
+        _ => None,
+    }
+}
+
+/// Every footnote definition, also those inside other blocks.
+fn footnote_definitions(tree: &BlockTree) -> Vec<(usize, &String)> {
+    let mut found = Vec::new();
+    let mut open = vec![BlockTree::ROOT];
+    while let Some(node) = open.pop() {
+        if let Kind::FootnoteDefinition(label) = &tree.nodes[node].kind {
+            found.push((node, label));
+        }
+        open.extend(tree.nodes[node].children.iter().rev());
+    }
+    found
 }
 
 /// GitHub-style identifiers: lowercase, drop punctuation, spaces become `-`.

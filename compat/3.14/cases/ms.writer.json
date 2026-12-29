@@ -1324,5 +1324,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-office-math-operands",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-office-math-operands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: a matrix whose first row is shorter than a later one: Pandoc writes only as many columns as the first row has, so that the later cells are lost. Folioforge writes them in columns of their own. See ms-writer-math-longer-later-row."
   }
 ]

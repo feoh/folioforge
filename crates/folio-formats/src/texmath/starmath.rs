@@ -496,14 +496,19 @@ impl StarMath {
         under: &Option<Box<Expr>>,
         over: &Option<Box<Expr>>,
     ) -> Piece {
+        let limit = |content: &Expr| match self.group(content) {
+            empty if empty.is_empty() => "{}".to_owned(),
+            text => text,
+        };
         if let Some(under) = under {
-            base.text.push_str(&format!(" from {}", self.group(under)));
+            base.text.push_str(&format!(" from {}", limit(under)));
         }
         if let Some(over) = over {
-            base.text.push_str(&format!(" to {}", self.group(over)));
+            base.text.push_str(&format!(" to {}", limit(over)));
         }
         base.word = true;
         base.limited = true;
+        base.accented = true;
         base
     }
 
@@ -748,6 +753,10 @@ impl StarMath {
             )),
             Expr::Scaled(_, inner) => match inner.as_ref() {
                 Expr::Symbol(_, text) if text == "|" => Piece::tight("mline"),
+                Expr::Symbol(Class::Close, text) if text != "∥" => Piece {
+                    word: false,
+                    ..self.piece(inner)
+                },
                 inner => self.piece(inner),
             },
             Expr::Array(array) => self.array(array),

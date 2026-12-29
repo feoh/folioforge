@@ -788,22 +788,16 @@ impl Parser<'_> {
             parser.source.pos += scan::spaces(parser.rest());
             parser.blocks_until(|parser| parser.closes_html_block(parser.source.pos))
         });
-        if self.closes_html_block(self.source.pos) {
-            self.skip_tag();
+        if self.closes_html_block(self.source.pos)
+            && let Some(close) = self.source.html_tag(self.source.pos)
+        {
+            self.source.pos += close.length;
         } else {
             self.warn_unclosed_div(start);
         }
         self.html_block = outer;
         out.push(Block::Div(html_attr(tag), blocks));
         true
-    }
-
-    /// Step over the tag at the current position and the blanks after it.
-    fn skip_tag(&mut self) {
-        if let Some(tag) = self.source.html_tag(self.source.pos) {
-            self.source.pos += tag.length;
-            self.source.pos += scan::spaces(self.rest());
-        }
     }
 
     fn html_block(&mut self, out: &mut Vec<Block>) -> bool {
@@ -826,7 +820,7 @@ impl Parser<'_> {
                 && closes
                 && let Some(length) = scan::html_balanced(self.rest())
             {
-                self.raw_html_block(start + length, out);
+                self.raw_html(start + length, out);
                 return true;
             }
             if self.ext.markdown_attribute {
@@ -858,9 +852,15 @@ impl Parser<'_> {
     }
 
     fn raw_html_block(&mut self, end: usize, out: &mut Vec<Block>) {
+        self.raw_html(end, out);
+        self.source.pos += scan::spaces(self.rest());
+    }
+
+    /// Raw HTML up to `end`. The blanks after it stay, and indent what follows.
+    fn raw_html(&mut self, end: usize, out: &mut Vec<Block>) {
         let raw = self.source.text[self.source.pos..end].to_owned();
         out.push(Block::RawBlock("html".into(), raw));
-        self.source.pos = end + scan::spaces(&self.source.text[end..]);
+        self.source.pos = end;
     }
 
     /// An element whose content is Markdown: raw tags around parsed blocks.
@@ -910,7 +910,7 @@ impl Parser<'_> {
             && let Some(close) = self.source.html_tag(self.source.pos)
         {
             out[opening] = Block::RawBlock("html".into(), tag.render_without("markdown"));
-            self.raw_html_block(self.source.pos + close.length, out);
+            self.raw_html(self.source.pos + close.length, out);
         }
         self.html_block = outer;
     }

@@ -1535,8 +1535,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "After a raw HTML block that ends within a line, Pandoc reads an element that follows on the same line, such as <video>, as inline content of a paragraph; Folioforge starts a new raw block."
+    "expected_warnings": []
   },
   {
     "id": "markdown-reader-quotations-and-headings-in-items",

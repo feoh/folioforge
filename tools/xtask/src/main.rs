@@ -1720,14 +1720,6 @@ fn run_case(
         None
     } else if !on_route || case.extension_baseline.is_none() {
         Some(extension_cases::Evidence::InvocationOnly)
-    } else if case
-        .features
-        .iter()
-        .any(|feature| feature == extension_cases::REFUSED_FEATURE)
-    {
-        extension_cases::check_sourcepos(reader, &reference.stdout, &native.stderr)
-            .map_err(|error| format!("{}: {error}", case.id))?;
-        Some(extension_cases::Evidence::Refused)
     } else {
         // Keep the input path, working directory and options identical: relative
         // path extensions may behave differently with stdin or a second file.

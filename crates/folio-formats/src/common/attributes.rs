@@ -10,10 +10,24 @@ pub(super) fn parse_attributes(text: &str) -> Option<(Attr, usize)> {
     while let Some(length) = parse_group(&text[consumed..], &mut attr) {
         consumed += length;
     }
+    drop_repeated_classes(&mut attr);
     (consumed > 0).then_some((attr, consumed))
 }
 
-/// Merge parsed attributes in front of existing ones, as Pandoc does for spans.
+/// Attributes that stand together name a class once, where it comes last.
+pub(super) fn drop_repeated_classes(attr: &mut Attr) {
+    let mut index = 0;
+    while index < attr.classes.len() {
+        if attr.classes[index + 1..].contains(&attr.classes[index]) {
+            attr.classes.remove(index);
+        } else {
+            index += 1;
+        }
+    }
+}
+
+/// Merge parsed attributes in front of existing ones, whose identifier and
+/// keys win, as Pandoc does for spans.
 pub(super) fn prepend_attributes(existing: &mut Attr, added: Attr) {
     if existing.identifier.is_empty() {
         existing.identifier = added.identifier;
@@ -21,12 +35,10 @@ pub(super) fn prepend_attributes(existing: &mut Attr, added: Attr) {
     let mut classes = added.classes;
     classes.append(&mut existing.classes);
     existing.classes = classes;
-    for (key, value) in added.key_values {
-        existing
-            .key_values
-            .retain(|(existing_key, _)| *existing_key != key);
-        existing.key_values.push((key, value));
-    }
+    let mut key_values = added.key_values;
+    key_values.retain(|(key, _)| existing.key_values.iter().all(|(known, _)| known != key));
+    key_values.append(&mut existing.key_values);
+    existing.key_values = key_values;
 }
 
 /// Merge later attributes after earlier ones: the first identifier wins, classes

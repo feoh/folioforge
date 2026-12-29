@@ -10,6 +10,7 @@ mod inlines;
 pub(crate) mod media;
 mod reader;
 mod scan;
+mod source_pos;
 
 pub use reader::CommonMarkReader;
 use reader::Extensions;
