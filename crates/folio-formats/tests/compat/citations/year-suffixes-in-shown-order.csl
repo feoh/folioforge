@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="note" version="1.0">
+  <info>
+    <title>year-suffixes-in-shown-order</title>
+    <id>year-suffixes-in-shown-order</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation disambiguate-add-year-suffix="true">
+    <sort>
+      <key variable="issued" sort="descending" />
+    </sort>
+    <layout delimiter="; ">
+      <choose>
+        <if position="near-note">
+          <text value="Op" />
+        </if>
+        <else>
+          <names variable="author" />
+        </else>
+      </choose>
+      <text variable="year-suffix" prefix="-" />
+    </layout>
+  </citation>
+  <bibliography>
+    <layout>
+      <text variable="title" />
+      <text variable="year-suffix" />
+    </layout>
+  </bibliography>
+</style>

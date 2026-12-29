@@ -183,8 +183,13 @@ impl Disambiguator<'_, '_> {
         });
         let mut groups = groups.collect::<Vec<_>>();
         groups.retain(|group| group.len() > 1);
-        let id = |group: &[usize]| self.processor.entries[group[0]].item.id.as_str();
-        groups.sort_by(|left, right| id(left).cmp(id(right)));
+        let ids = |group: &[usize]| {
+            let ids = group
+                .iter()
+                .map(|entry| &self.processor.entries[*entry].item.id);
+            ids.cloned().collect::<Vec<_>>()
+        };
+        groups.sort_by_cached_key(|group| ids(group));
         Ok(groups)
     }
 

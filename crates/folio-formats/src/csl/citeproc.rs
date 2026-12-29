@@ -70,11 +70,13 @@ fn process_within(
     let words = locales.locator_words();
     let order = |items: &[(Option<usize>, bool, bool)]| processor.citation_order(items);
     // Pandoc also looks at how each reference would be cited after the last
-    // citation, one at a time.
+    // citation, one at a time. It counts these notes from one that is earlier
+    // by the number of citations in `nocite`.
     let count = collected.groups.len();
     let mut ids = by_id.keys().collect::<Vec<_>>();
     ids.sort_unstable();
     let mut note = collected.groups.last().map_or(0, |group| group.note);
+    note -= i64::try_from(collected.nocite.len()).unwrap_or(i64::MAX);
     let later = ids.into_iter().map(|id| {
         note += 1;
         Group {
@@ -90,7 +92,14 @@ fn process_within(
         }
     });
     collected.groups.extend(later);
-    let mut groups = positioned(&collected.groups, &by_id, &words, style.is_note, order);
+    let mut groups = positioned(
+        &collected.groups,
+        count,
+        &by_id,
+        &words,
+        style.is_note,
+        order,
+    );
     let later = groups.split_off(count);
     for (group, items) in collected.groups.iter().zip(&groups) {
         for entry in items
@@ -102,7 +111,16 @@ fn process_within(
     }
     // Citations that leave out the author do not count.
     let shows_author = |item: &&CitationItem| item.mode != CitationMode::SuppressAuthor;
-    let cited = groups.iter().chain(&later).flatten().filter(shows_author);
+    // Year suffixes follow the order in which citations show their items.
+    let shown = groups.iter().chain(&later).flat_map(|group| {
+        let places = group.iter().map(|item| {
+            let ends = !item.suffix.is_empty();
+            (item.entry, ends || !item.prefix.is_empty(), ends)
+        });
+        let order = processor.citation_order(&places.collect::<Vec<_>>());
+        order.into_iter().map(|index| &group[index])
+    });
+    let cited = shown.filter(shows_author);
     let cited = cited.filter_map(|item| {
         let position = match item.cite.position {
             // All citations look the same then.
@@ -112,7 +130,8 @@ fn process_within(
         };
         Some((item.entry?, position))
     });
-    processor.disambiguate(&cited.collect::<Vec<_>>())?;
+    let cited = cited.collect::<Vec<_>>();
+    processor.disambiguate(&cited)?;
     let mut rendered = Vec::with_capacity(groups.len());
     for group in &groups {
         rendered.push(processor.citation(group)?);
@@ -470,9 +489,11 @@ fn written_ids(value: &MetaValue, ids: &mut Vec<String>) {
 const NEAR_NOTES: i64 = 5;
 
 /// Resolve every citation to its reference, locator and position. Positions
-/// follow the order that the style sorts the items of a citation in.
+/// follow the order that the style sorts the items of a citation in. Only so
+/// many groups are in the document; those after them ignore locators.
 fn positioned(
     groups: &[Group],
+    count: usize,
     by_id: &HashMap<String, usize>,
     words: &[(String, &'static str)],
     is_note: bool,
@@ -510,11 +531,12 @@ fn positioned(
         });
         let order = order(&places.collect::<Vec<_>>());
         let mut items: Vec<(usize, CitationItem)> = Vec::with_capacity(group.citations.len());
-        for index in order {
-            let citation = &group.citations[index];
-            let (found, suffix) = split[index].clone();
+        for place in order {
+            let citation = &group.citations[place];
+            let (found, suffix) = split[place].clone();
             let position = match (&previous, last_note.contains_key(&citation.id)) {
                 (_, false) => Position::First,
+                (Some((id, _)), true) if *id == citation.id && index >= count => Position::Ibid,
                 (Some((id, before)), true) if *id == citation.id => match (before, &found) {
                     (None, None) => Position::Ibid,
                     (None, Some(_)) => Position::IbidWithLocator,
@@ -544,7 +566,7 @@ fn positioned(
                 suffix,
                 cite,
             };
-            items.push((index, item));
+            items.push((place, item));
         }
         if items.len() > 1 {
             previous = None;

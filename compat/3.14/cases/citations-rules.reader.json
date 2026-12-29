@@ -1198,8 +1198,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Year suffixes also look at one later citation of each reference, in notes that are numbered on from the last one. Here, with nocite, Folioforge takes such a note as no longer near and adds suffixes; Pandoc adds none."
+    "expected_warnings": []
   },
   {
     "id": "citations-range-of-numbers-before-suffix",
@@ -1805,6 +1804,82 @@
     "feature_ids": [
       "citeproc",
       "citations-marks-before-a-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffixes-in-shown-order",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffixes-in-shown-order.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffixes-in-shown-order.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffixes-in-shown-order.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffixes-in-shown-order"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-of-ibid-after-locator",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-of-ibid-after-locator.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-of-ibid-after-locator.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-of-ibid-after-locator.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-of-ibid-after-locator"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-year-suffix-of-near-notes-with-nocite",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/year-suffix-of-near-notes-with-nocite.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/year-suffix-of-near-notes-with-nocite.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=year-suffix-of-near-notes-with-nocite.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-year-suffix-of-near-notes-with-nocite"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-groups-by-first-list-of-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/groups-by-first-list-of-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/groups-by-first-list-of-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=groups-by-first-list-of-names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-groups-by-first-list-of-names"
     ],
     "expected_exit": 0,
     "expected_errors": [],

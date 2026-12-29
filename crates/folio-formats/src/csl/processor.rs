@@ -310,7 +310,9 @@ impl<'a> Processor<'a> {
                 Position::NearNote => Position::Subsequent,
                 position => position,
             },
-            near_note: position == Position::NearNote,
+            // "Ibid." always follows a note that is near.
+            near_note: self.style.is_note
+                && !matches!(position, Position::First | Position::Subsequent),
             first_note: self.first_notes[entry],
             ..Cite::default()
         };

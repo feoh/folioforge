@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>groups-by-first-list-of-names</title>
+    <id>groups-by-first-list-of-names</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="year">
+    <layout delimiter="; ">
+      <names variable="editor translator" />
+      <date variable="issued" prefix=" ">
+        <date-part name="year" />
+      </date>
+    </layout>
+  </citation>
+</style>
