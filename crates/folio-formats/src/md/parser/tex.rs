@@ -837,7 +837,6 @@ mod tests {
 
     #[test]
     fn open_groups_take_linear_time() {
-        let start = std::time::Instant::now();
         for unit in [
             "\\foo{",
             "\\foo{a\n\n",
@@ -847,10 +846,12 @@ mod tests {
             "# a \\begin{b}\n",
             "a \\begin{equation} ",
         ] {
-            let source = format!("{}}}] \\end{{b}}\n", unit.repeat(20_000));
-            assert!(crate::md::parser::parse(&source, &Default::default()).is_ok());
+            let limit = std::time::Duration::from_secs(10);
+            crate::linear_time::assert_linear(unit, 20_000, limit, |size| {
+                let source = format!("{}}}] \\end{{b}}\n", unit.repeat(size));
+                assert!(crate::md::parser::parse(&source, &Default::default()).is_ok());
+            });
         }
-        assert!(start.elapsed().as_secs() < 20);
         // An environment does not end where it begins.
         let ends = environments(r"\end{q}\begin{q}\begin{q}\end{q}");
         assert_eq!(ends[&7], EnvironmentEnd::First(32));
