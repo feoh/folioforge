@@ -1088,5 +1088,25 @@
     "normalization_exceptions": [
       "fodt-meta-timestamps"
     ]
+  },
+  {
+    "id": "fodt-writer-starmath-braces-and-tex",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/starmath-braces-and-tex.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/starmath-braces-and-tex.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "fodt-writer-starmath-braces-and-tex"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ]
   }
 ]

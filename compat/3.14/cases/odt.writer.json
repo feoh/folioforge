@@ -1764,5 +1764,25 @@
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
     ],
     "known_gap": "StarMath spacing after special parts: a script or fraction before a function or a sized fraction, a capital Greek letter in \\boldsymbol, an upright function name, \\hbar after a letter and \\ldots before a comma. In some of these Pandoc joins two words into one (\"p orneg q\", \"sum_iint\", \"lim_xsize*0.7\"), which StarMath reads as another name; Folioforge keeps the space."
+  },
+  {
+    "id": "odt-writer-starmath-braces-and-tex",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/starmath-braces-and-tex.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/starmath-braces-and-tex.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer-starmath-braces-and-tex"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ]
   }
 ]

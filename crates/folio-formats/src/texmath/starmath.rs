@@ -124,6 +124,9 @@ const SPACED_SYMBOLS: &[&str] = &["+", "!", ":"];
 
 const BUILT_IN_FUNCTIONS: &[&str] = &["cos", "cosh", "cot", "exp", "ln", "log", "sin", "sinh"];
 
+/// Stands for what StarMath cannot say. A formula with it is written as TeX.
+const NOT_STARMATH: char = '\0';
+
 struct Piece {
     text: String,
     /// Wants a space before it when it follows something.
@@ -210,7 +213,11 @@ fn fence(text: &str, left: bool) -> &str {
 
 impl StarMath {
     pub(super) fn render(self, expression: &Expr) -> String {
-        self.group(expression).trim_start().to_owned()
+        let formula = self.group(expression);
+        if formula.contains(NOT_STARMATH) {
+            return tex_writer::render(expression.sequence());
+        }
+        formula.trim_start().to_owned()
     }
 
     fn group(self, expression: &Expr) -> String {
@@ -604,7 +611,7 @@ impl StarMath {
     }
 
     fn piece(self, expression: &Expr) -> Piece {
-        let tex = || Piece::tight(tex_writer::render(std::slice::from_ref(expression)));
+        let tex = || Piece::tight(NOT_STARMATH);
         match expression {
             Expr::Number(text) => Piece::tight(text),
             Expr::Identifier(text) | Expr::Symbol(_, text) => symbol(text),
@@ -689,11 +696,16 @@ impl StarMath {
                 (base, Some(mark), None) if matches!(mark.as_ref(), Expr::Symbol(_, text) if text == "⏝") => {
                     self.scripted(base, ["_", "^"], under, over)
                 }
-                (Expr::Accent { mark, base, .. }, Some(label), None) if mark == "⏟" => {
-                    self.brace(base, "underbrace", Some(label))
+                // A script on the side of the brace is its label.
+                (Expr::Accent { mark, base, .. }, _, _) if matches!(mark.as_str(), "⏟" | "⎵") =>
+                {
+                    let brace = self.brace(base, "underbrace", under.as_deref());
+                    self.with_side_script(brace, "csup", over.as_deref())
                 }
-                (Expr::Accent { mark, base, .. }, None, Some(label)) if mark == "⏞" => {
-                    self.brace(base, "overbrace", Some(label))
+                (Expr::Accent { mark, base, .. }, _, _) if matches!(mark.as_str(), "⏞" | "⎴") =>
+                {
+                    let brace = self.brace(base, "overbrace", over.as_deref());
+                    self.with_side_script(brace, "csub", under.as_deref())
                 }
                 (base, Some(_), None) if !matches!(base, Expr::Stacked { .. }) => Piece {
                     word: false,
@@ -717,11 +729,11 @@ impl StarMath {
                     "⏟" | "⎵" => return self.brace(base, "underbrace", None),
                     _ => {
                         let command = tex_writer::render(std::slice::from_ref(expression));
-                        return Piece::tight(if command.is_empty() || mark == "\u{20ee}" {
-                            format!("\\overset{{{mark}}}{{{}}}", self.group(base))
+                        return if command.is_empty() || mark == "\u{20ee}" {
+                            Piece::tight(format!("\\overset{{{mark}}}{{{}}}", self.group(base)))
                         } else {
-                            command
-                        });
+                            tex()
+                        };
                     }
                 };
                 let base = self
@@ -795,6 +807,17 @@ impl StarMath {
             Expr::Styled(style, children) => self.styled(*style, children),
             Expr::Phantom(inner) => Piece::tight(format!("phantom {}", self.operand(inner))),
             Expr::Boxed(_) | Expr::Struck(Strike::Up | Strike::Down | Strike::Cross, _) => tex(),
+        }
+    }
+
+    fn with_side_script(self, base: Piece, command: &str, script: Option<&Expr>) -> Piece {
+        match script {
+            Some(script) => Piece::tight(format!(
+                "{} {command} {{{}}}",
+                base.text,
+                self.group(script)
+            )),
+            None => base,
         }
     }
 
