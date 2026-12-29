@@ -378,6 +378,11 @@ fn column_after(nodes: &[Node], start: usize) -> usize {
 
 fn apply(value: TemplateValue, pipe: &Pipe) -> TemplateValue {
     use TemplateValue::{List, Map, Null, Text};
+    // A block of nothing still has its width and its borders.
+    let value = match (pipe, value) {
+        (Pipe::Block(..), Null) => Text(Doc::default()),
+        (_, value) => value,
+    };
     match (pipe, value) {
         (Pipe::Length, Text(doc)) => doc.render(None).chars().count().to_string().into(),
         (Pipe::Length, List(values)) => values.len().to_string().into(),
