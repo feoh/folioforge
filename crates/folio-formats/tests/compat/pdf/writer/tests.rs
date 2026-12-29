@@ -1,6 +1,6 @@
 #![cfg(unix)]
 
-use super::{PdfWriter, run_engine_with_timeout, run_engine_with_timeout_options};
+use super::{PdfWriter, run_engine_with_timeout, run_engine_with_timeout_options, write_within};
 use crate::ConversionContext;
 use crate::json;
 use crate::registry::{BufferedOutput, FormatOptions, PdfEngineOption, Writer};
@@ -77,7 +77,19 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
                 "-interaction=nonstopmode",
                 "-halt-on-error",
                 "-no-shell-escape",
-                "-output-directory=.",
+                "-output-directory=DIRECTORY",
+                "document.tex",
+            ],
+            "tex",
+            "\\documentclass",
+        ),
+        (
+            "pdflatex-dev",
+            vec![
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "-no-shell-escape",
+                "-output-directory=DIRECTORY",
                 "document.tex",
             ],
             "tex",
@@ -89,7 +101,7 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
                 "-interaction=nonstopmode",
                 "-halt-on-error",
                 "-no-shell-escape",
-                "-output-directory=.",
+                "-output-directory=DIRECTORY",
                 "document.tex",
             ],
             "tex",
@@ -101,7 +113,19 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
                 "-interaction=nonstopmode",
                 "-halt-on-error",
                 "-no-shell-escape",
-                "-output-directory=.",
+                "-output-directory=DIRECTORY",
+                "document.tex",
+            ],
+            "tex",
+            "\\documentclass",
+        ),
+        (
+            "lualatex-dev",
+            vec![
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                "-no-shell-escape",
+                "-output-directory=DIRECTORY",
                 "document.tex",
             ],
             "tex",
@@ -172,7 +196,13 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
 
 #[test]
 fn allowlisted_tex_options_are_passed_as_exact_argv_tokens_on_each_supported_route() {
-    for engine in ["pdflatex", "xelatex", "lualatex"] {
+    for engine in [
+        "pdflatex",
+        "pdflatex-dev",
+        "xelatex",
+        "lualatex",
+        "lualatex-dev",
+    ] {
         let scratch = Scratch::new();
         let executable = fake_engine(&scratch, engine, "success");
         run_engine_with_timeout_options(
@@ -189,7 +219,10 @@ fn allowlisted_tex_options_are_passed_as_exact_argv_tokens_on_each_supported_rou
         .unwrap();
         assert_eq!(
             fs::read_to_string(scratch.0.join("args.log")).unwrap(),
-            "-interaction=nonstopmode\n-halt-on-error\n-no-shell-escape\n-output-directory=.\n-file-line-error\n-synctex=1\ndocument.tex\n",
+            format!(
+                "-interaction=nonstopmode\n-halt-on-error\n-no-shell-escape\n-output-directory={}\n-file-line-error\n-synctex=1\ndocument.tex\n",
+                scratch.0.display()
+            ),
             "argv for {engine}"
         );
     }
@@ -255,14 +288,28 @@ fn every_engine_route_uses_exact_argv_and_the_expected_intermediate() {
             .unwrap_or_else(|error| panic!("{engine}: {error}"));
 
         assert!(output.main.starts_with(b"%PDF-test"), "{engine}");
-        assert_eq!(
-            fs::read_to_string(scratch.0.join("args.log"))
-                .unwrap()
-                .lines()
-                .collect::<Vec<_>>(),
-            expected_args,
-            "argv for {engine}"
-        );
+        let cwd = fs::read_to_string(scratch.0.join("cwd.log")).unwrap();
+        // With a relative directory, TeX looks at every file beside it and
+        // fails if one disappears. The names must be the same; the paths can
+        // differ by a symlink.
+        let args = fs::read_to_string(scratch.0.join("args.log"))
+            .unwrap()
+            .lines()
+            .map(|arg| match arg.strip_prefix("-output-directory=") {
+                Some(directory) => {
+                    let directory = Path::new(directory);
+                    assert!(directory.is_absolute(), "{engine}: {arg}");
+                    assert_eq!(
+                        directory.file_name(),
+                        Path::new(cwd.trim()).file_name(),
+                        "{engine}"
+                    );
+                    "-output-directory=DIRECTORY".to_owned()
+                }
+                None => arg.to_owned(),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(args, expected_args, "argv for {engine}");
         let intermediate = fs::read_to_string(scratch.0.join("input.log")).unwrap();
         assert!(
             intermediate.contains(expected_content),
@@ -279,7 +326,6 @@ fn every_engine_route_uses_exact_argv_and_the_expected_intermediate() {
             format!("document.{extension}"),
             "intermediate extension for {engine}"
         );
-        let cwd = fs::read_to_string(scratch.0.join("cwd.log")).unwrap();
         // The engine stub prints the physical working directory; on macOS the
         // temporary directory is a symlink into /private/var, so compare
         // against its canonical form.
@@ -558,6 +604,8 @@ fn tex_runs_again_for_a_table_of_contents_and_when_its_log_asks() {
         ("pdflatex", "success", 1),
         ("pdflatex", "contents", 3),
         ("xelatex", "rerun", 4),
+        ("pdflatex-dev", "contents", 3),
+        ("lualatex-dev", "rerun", 4),
         ("latexmk", "rerun", 1),
     ] {
         let scratch = Scratch::new();
@@ -602,7 +650,14 @@ fn engine_failures_carry_the_exit_status_of_pandoc() {
 #[test]
 fn supported_formulae_reach_only_the_validated_tex_routes() {
     for engine in [
-        "pdflatex", "xelatex", "lualatex", "context", "latexmk", "tectonic",
+        "pdflatex",
+        "pdflatex-dev",
+        "xelatex",
+        "lualatex",
+        "lualatex-dev",
+        "context",
+        "latexmk",
+        "tectonic",
     ] {
         let scratch = Scratch::new();
         let executable = fake_engine(&scratch, engine, "success");
@@ -619,7 +674,7 @@ fn supported_formulae_reach_only_the_validated_tex_routes() {
         let mut context = empty_conversion_context();
         let mut output = BufferedOutput::default();
         let result = PdfWriter.write(&document, &options, &mut context, &mut output);
-        if matches!(engine, "pdflatex" | "xelatex") {
+        if matches!(engine, "pdflatex" | "pdflatex-dev" | "xelatex") {
             result.unwrap();
             let source = fs::read_to_string(scratch.0.join("input.log")).unwrap();
             assert!(source.contains(r"\(x^2 + y^2\)"), "{engine}");
@@ -639,9 +694,14 @@ fn supported_formulae_reach_only_the_validated_tex_routes() {
 
 #[test]
 fn unsupported_tex_formula_in_a_note_or_metadata_never_reaches_the_engine() {
-    for in_metadata in [false, true] {
+    for (engine, in_metadata) in [
+        ("pdflatex", false),
+        ("pdflatex", true),
+        ("pdflatex-dev", false),
+        ("pdflatex-dev", true),
+    ] {
         let scratch = Scratch::new();
-        let executable = fake_engine(&scratch, "pdflatex", "success");
+        let executable = fake_engine(&scratch, engine, "success");
         let options = FormatOptions {
             pdf_engine: Some(executable.to_string_lossy().into_owned()),
             ..FormatOptions::default()
@@ -775,7 +835,14 @@ fn a_language_that_may_change_formulas_is_refused_wherever_it_is_named() {
 fn raw_tex_is_accepted_only_when_it_is_one_displayed_formula() {
     for (engine, source, is_accepted) in [
         ("pdflatex", "\\begin{align}\na &= b\n\\end{align}", true),
+        ("pdflatex-dev", "\\begin{align}\na &= b\n\\end{align}", true),
         ("lualatex", "\\begin{align}\na &= b\n\\end{align}", false),
+        (
+            "lualatex-dev",
+            "\\begin{align}\na &= b\n\\end{align}",
+            false,
+        ),
+        ("pdflatex-dev", r"\input{tide}", false),
         ("pdflatex", r"\begin{align}\input{tide}\end{align}", false),
         ("pdflatex", r"\begin{align}a\end{align}\input{tide}", false),
         ("pdflatex", r"\input{tide}", false),
@@ -855,7 +922,7 @@ fn image_documents_fail_before_unverified_engine_routes_can_drop_the_asset() {
     let document = image_document(&["swatch.png"]);
     let mut context = image_context(&scratch, ResourceQuotas::default());
     for (engine, ..) in routes() {
-        if matches!(engine, "pdflatex" | "xelatex") {
+        if matches!(engine, "pdflatex" | "pdflatex-dev" | "xelatex") {
             continue;
         }
         let executable = fake_engine(&scratch, engine, "success");
@@ -1060,6 +1127,78 @@ fn empty_engine_output_is_rejected() {
     assert!(output.main.is_empty());
 }
 
+#[test]
+fn tex_is_told_its_directory_in_full_also_when_it_is_known_by_a_relative_path() {
+    let argument = super::output_directory(Path::new("temporary/engine")).unwrap();
+    let directory = argument
+        .to_str()
+        .unwrap()
+        .strip_prefix("-output-directory=")
+        .unwrap();
+    assert_eq!(
+        Path::new(directory),
+        std::env::current_dir().unwrap().join("temporary/engine")
+    );
+}
+
+/// Text can grow when it is escaped, so the size of a document says little.
+#[test]
+fn the_input_of_every_engine_is_limited_also_without_images() {
+    let text = "~".repeat(1000);
+    let mut document = Document::empty();
+    document
+        .blocks
+        .push(Block::Para(vec![Inline::Str(text.clone())]));
+    let slides = routes()
+        .into_iter()
+        .filter(|(_, _, extension, start)| *extension == "tex" && *start == "\\documentclass")
+        .map(|(engine, ..)| (engine, Some("beamer")));
+    for (engine, format) in routes()
+        .into_iter()
+        .map(|(engine, ..)| (engine, None))
+        .chain(slides)
+    {
+        let scratch = Scratch::new();
+        let options = FormatOptions {
+            pdf_engine: Some(
+                fake_engine(&scratch, engine, "success")
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
+            pdf_intermediate: format.map(str::to_owned),
+            ..FormatOptions::default()
+        };
+        let error = write_within(
+            &document,
+            &options,
+            &mut empty_conversion_context(),
+            &mut BufferedOutput::default(),
+            text.len() as u64,
+        )
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("input byte limit exceeded"),
+            "{engine}: {error}"
+        );
+        assert!(!scratch.0.join("args.log").exists(), "{engine}");
+    }
+}
+
+#[test]
+fn escaping_and_images_count_towards_the_input_limit() {
+    let image = |bytes: &[u8]| super::images::StagedImage {
+        name: "image-0.png".into(),
+        bytes: bytes.into(),
+    };
+    let check = super::check_input_size;
+    assert!(check(b"1234", &[], 4).is_ok());
+    assert!(check(b"12345", &[], 4).is_err());
+    assert!(check(b"12", &[image(b"3"), image(b"4")], 4).is_ok());
+    assert!(check(b"12", &[image(b"3"), image(b"45")], 4).is_err());
+    // An image alone may not pass because the text is short, or the reverse.
+    assert!(check(b"", &[image(b"12345")], 4).is_err());
+}
+
 /// groff drops control characters, so one before `.so` would leave the request
 /// at the start of a line.
 #[test]
@@ -1170,7 +1309,7 @@ fn a_document_cannot_name_files_for_the_engine() {
     assert!(html.contains("kept") && html.contains("color: blue"));
     assert!(html.contains("rgb(1, 2, 3)"));
     assert_eq!(warnings, 4);
-    for engine in ["lualatex", "typst"] {
+    for engine in ["lualatex", "lualatex-dev", "typst"] {
         let (source, _) = intermediate(engine, Vec::new());
         let named = match engine {
             "typst" => "#import \"host.example\"",
