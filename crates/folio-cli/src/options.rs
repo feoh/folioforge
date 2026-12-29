@@ -1024,11 +1024,12 @@ impl Cli {
                 self.add_variable(key, value.into());
             }
             "variable-json" => {
-                let (key, value) = value.split_once(':').unwrap_or((value, "true"));
+                let (key, value) = value.split_once(['=', ':']).unwrap_or((value, "true"));
                 let value = serde_json::from_str(value).map_err(|error| {
                     failure::option(format!("Could not parse '{value}' as JSON:\n{error}"))
                 })?;
-                self.add_variable(key, value);
+                // Unlike `--variable`, this replaces what the name had.
+                self.variables.insert(key.to_owned(), value);
             }
             "wrap" => {
                 self.wrap = Some(choice(

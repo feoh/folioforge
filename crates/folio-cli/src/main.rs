@@ -943,13 +943,32 @@ fn finish_warnings(
     Ok(())
 }
 
+/// The text of a number from `--variable-json`: whole numbers have no fraction,
+/// and small ones an exponent, as in Haskell.
+fn number_text(number: &serde_json::Number) -> String {
+    let Some(value) = number.as_f64().filter(|_| number.is_f64()) else {
+        return number.to_string();
+    };
+    if value.fract() == 0.0 {
+        return format!("{}", if value == 0.0 { 0.0 } else { value });
+    }
+    if value.abs() >= 0.1 {
+        return value.to_string();
+    }
+    let text = format!("{value:e}");
+    match text.split_once('e') {
+        Some((digits, exponent)) if !digits.contains('.') => format!("{digits}.0e{exponent}"),
+        _ => text,
+    }
+}
+
 /// A variable from the command line or a defaults file.
 fn template_value(value: serde_json::Value) -> TemplateValue {
     use serde_json::Value;
     match value {
         Value::Null => TemplateValue::Null,
         Value::Bool(value) => value.into(),
-        Value::Number(value) => value.to_string().into(),
+        Value::Number(value) => number_text(&value).into(),
         Value::String(value) => value.into(),
         Value::Array(values) => {
             TemplateValue::List(values.into_iter().map(template_value).collect())

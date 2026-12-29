@@ -375,7 +375,8 @@ impl FormatOptions {
     /// Most formats have no highlighting of their own, and write plain code
     /// when asked for the idiomatic form.
     pub fn project_highlighting(&mut self, writer: &str) {
-        let has_own = matches!(writer, "beamer" | "latex" | "pdf" | "revealjs");
+        // ansi has no such style either, but says so.
+        let has_own = matches!(writer, "ansi" | "beamer" | "latex" | "pdf" | "revealjs");
         if self.syntax_highlighting != SyntaxHighlighting::Idiomatic || has_own {
             return;
         }

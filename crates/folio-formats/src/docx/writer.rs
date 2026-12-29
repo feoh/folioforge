@@ -19,7 +19,7 @@ use crate::{
     },
 };
 use folio_core::{
-    model::{Attr, Block, DiagnosticCode, Document, Inline, MathType, Table},
+    model::{Attr, Block, Document, Inline, MathType, Table},
     resource::ConversionContext,
 };
 use numbering::{Marker, NumberedLists};
@@ -593,8 +593,6 @@ impl DocumentWriter<'_> {
             Block::RawBlock(raw_format, content) => {
                 if raw_format == "openxml" {
                     output.push(content.clone());
-                } else {
-                    self.warn_not_rendered("block", raw_format);
                 }
             }
             Block::BulletList(items) => {
@@ -690,14 +688,6 @@ impl DocumentWriter<'_> {
         if is_split {
             self.first_paragraph = outer_first || has_display;
         }
-    }
-
-    fn warn_not_rendered(&mut self, what: &str, format: &str) {
-        self.context.warn(
-            DiagnosticCode::InvalidResourceUri,
-            format!("raw {what} in format {format} is not rendered in DOCX output"),
-            None,
-        );
     }
 
     fn heading(
