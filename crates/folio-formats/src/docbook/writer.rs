@@ -359,7 +359,12 @@ impl DocBook<'_> {
             section
                 .key_values
                 .iter()
-                .filter(|(name, _)| section_attribute(name, self.version))
+                .filter(|(name, value)| match (name.as_str(), self.version) {
+                    ("dir", DocBookVersion::V5) => {
+                        matches!(value.as_str(), "ltr" | "rtl" | "lro" | "rlo")
+                    }
+                    _ => section_attribute(name, self.version),
+                })
                 .cloned(),
         );
         self.doc.open_block(&tag, &attributes);
@@ -776,8 +781,7 @@ fn section_attribute(name: &str, version: DocBookVersion) -> bool {
         ),
         DocBookVersion::V5 => matches!(
             name,
-            "dir"
-                | "label"
+            "label"
                 | "status"
                 | "annotations"
                 | "remap"
