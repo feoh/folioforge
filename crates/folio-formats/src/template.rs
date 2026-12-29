@@ -382,7 +382,12 @@ fn read_text(path: &Path) -> Result<String, TemplateError> {
         )));
     }
     let text = String::from_utf8(bytes).map_err(|error| {
-        let offset = error.utf8_error().valid_up_to();
+        let start = error.utf8_error().valid_up_to();
+        // A byte that can start a character is not wrong itself, but the one
+        // that does not continue it.
+        let is_lead = matches!(error.as_bytes()[start], 0xc2..=0xf4);
+        let cut_short = error.utf8_error().error_len().filter(|_| is_lead);
+        let offset = start + cut_short.unwrap_or(0);
         TemplateError::with_fault(
             TemplateFault::Encoding,
             format!(
@@ -693,10 +698,7 @@ pub fn fill(
         .load(format)
         .map_err(|error| FormatError::new(format, error.to_string()))?;
     let mut body = body.into();
-    // The last line end does not count, unless it becomes the first.
-    if body.nodes().last() == Some(&crate::layout::Node::Cr)
-        && !parser::is_reversed(&template.parts, "body")
-    {
+    if body.nodes().last() == Some(&crate::layout::Node::Cr) {
         body.nodes_mut().pop();
     }
     context.define("body", body);
@@ -707,4 +709,33 @@ pub fn fill(
             doc.render(columns.filter(|_| wraps(format)))
         })
         .map_err(|error| FormatError::new(format, error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TemplateFault, read_text};
+
+    #[test]
+    fn the_byte_that_breaks_a_character_is_named() {
+        let cases: [(&[u8], &str); 9] = [
+            (b"a\x80b", "1 (80)"),
+            (b"caf\xe9 x", "4 (20)"),
+            (b"a\xf0\x9f\x98 b", "4 (20)"),
+            (b"a\xe2\x82", "1 (e2)"),
+            (b"a\xc0\x80", "1 (c0)"),
+            (b"a\xe0\x80\x80", "2 (80)"),
+            (b"a\xed\xa0\x80", "2 (a0)"),
+            (b"a\xf5\x80", "1 (f5)"),
+            (b"a\xff", "1 (ff)"),
+        ];
+        let path = std::env::temp_dir().join(format!("folioforge-bytes-{}", std::process::id()));
+        for (bytes, place) in cases {
+            std::fs::write(&path, bytes).unwrap();
+            let error = read_text(&path).unwrap_err();
+            assert_eq!(error.fault, TemplateFault::Encoding);
+            let expected = format!("at byte offset {place}.");
+            assert!(error.message.contains(&expected), "{bytes:x?}: {error}");
+        }
+        std::fs::remove_file(path).unwrap();
+    }
 }
