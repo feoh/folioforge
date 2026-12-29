@@ -184,5 +184,93 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-sourcepos-blocks",
+    "reader": "commonmark+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-sourcepos-tabs-crlf",
+    "reader": "commonmark+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-tabs-crlf.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-tabs-crlf.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos",
+      "preserve-tabs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "reader_options": [
+      "--preserve-tabs",
+      "--tab-stop=2"
+    ]
+  },
+  {
+    "id": "commonmark-reader-sourcepos-two-inputs",
+    "reader": "commonmark+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-two-inputs.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos",
+      "several-inputs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "reader_options": [
+      "sourcepos-first-input.md"
+    ]
+  },
+  {
+    "id": "commonmark-reader-two-inputs-preserve-tabs",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/two-inputs-preserve-tabs.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "several-inputs",
+      "preserve-tabs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "reader_options": [
+      "--preserve-tabs",
+      "sourcepos-first-input.md"
+    ]
+  },
+  {
+    "id": "commonmark-reader-list-before-blank-input",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/blank-lines-input.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/list-before-blank-input.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "several-inputs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "reader_options": [
+      "list-input.md"
+    ],
+    "known_gap": "When a list ends an input and the next input starts with blank lines, Pandoc counts lines anew in each input and so finds the list loose or tight by the line numbers that happen to meet: `- a\\n- b\\n` before `\\n\\nx` is tight in Pandoc, before `\\n\\n` alone it is loose. Folioforge reads the joined text as one document."
   }
 ]

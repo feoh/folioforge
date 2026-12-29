@@ -200,16 +200,29 @@ pub(crate) fn read(
     let text = if texts.len() == 1 {
         texts.remove(0)
     } else {
-        texts
+        // Only the filter that expands tabs completes the last line of an input.
+        let completes = match format {
+            "man" | "t2t" | "tsv" => false,
+            "asciidoc" => true,
+            _ => !options.preserve_tabs,
+        };
+        let mut lines = 0;
+        let mut starts = Vec::new();
+        let text = texts
             .into_iter()
-            .map(|mut text| {
-                if !text.ends_with('\n') {
+            .zip(inputs)
+            .map(|(mut text, path)| {
+                if completes && !text.is_empty() && !text.ends_with('\n') {
                     text.push('\n');
                 }
                 text.push('\n');
+                starts.push((lines, path.to_string_lossy().into_owned()));
+                lines += text.bytes().filter(|byte| *byte == b'\n').count();
                 text
             })
-            .collect()
+            .collect();
+        context.set_input_lines(starts);
+        text
     };
     if text.len() as u64 > MAX_INPUT_BYTES {
         return Err(format!("input exceeds the {MAX_INPUT_BYTES} byte limit").into());

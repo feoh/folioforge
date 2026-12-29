@@ -4,14 +4,18 @@
 //! remaining text is appended to the innermost leaf. Inline content is kept as raw
 //! text here and parsed only after every link reference definition is known.
 use super::Extensions;
-use super::attributes::{append_attributes, parse_attributes};
+use super::attributes::{append_attributes, drop_repeated_classes, parse_attributes};
 use super::scan::{
     LinkRefDefinition, footnote_label, normalize_label, parse_link_reference_definition,
 };
+use super::source_pos::{BlockSource, Point};
 use folio_core::model::{Alignment, Attr, ListNumberDelimiter, ListNumberStyle};
 use std::collections::HashMap;
+use std::ops::Range;
 
 const CODE_INDENT: usize = 4;
+/// Tabs that `--tab-stop` did not expand reach the next multiple of this.
+const TAB_STOP: usize = 4;
 /// Deeper block nesting is rejected so conversion cannot exhaust the stack.
 pub(super) const MAX_BLOCK_DEPTH: usize = 512;
 
@@ -61,6 +65,9 @@ pub(super) enum Kind {
     /// A `fenced_divs` container: colon count, opener indentation and attributes.
     FencedDiv(usize, usize, Attr),
     Paragraph,
+    /// A paragraph of link reference definitions only, which has no output but
+    /// counts when a list is found loose.
+    ReferenceDefinitions,
     Heading(u8),
     ThematicBreak,
     CodeBlock(CodeFence),
@@ -97,6 +104,11 @@ pub(super) struct Node {
     /// A list item in which a loose definition list (term before a blank line)
     /// formed: Pandoc makes its list loose and accepts no further item content.
     loose_content: bool,
+    /// The text after a task marker, which holds no link reference definitions
+    /// and heads no table.
+    task_text: bool,
+    /// Kept for the `sourcepos` extension only.
+    pub source: Option<Box<BlockSource>>,
 }
 
 pub(super) struct BlockTree {
@@ -124,6 +136,11 @@ struct Parser<'e> {
     blank: bool,
     partially_consumed_tab: bool,
     depth_exceeded: bool,
+    /// The line before is a task marker without text, which takes a blank line
+    /// after it along.
+    after_empty_task: bool,
+    /// The open blocks that go on in this line, for `sourcepos`.
+    continued: Vec<usize>,
 }
 
 pub(super) fn parse_blocks(source: &str, ext: &Extensions) -> BlockTree {
@@ -142,6 +159,8 @@ pub(super) fn parse_blocks(source: &str, ext: &Extensions) -> BlockTree {
         blank: false,
         partially_consumed_tab: false,
         depth_exceeded: false,
+        after_empty_task: false,
+        continued: Vec::new(),
     };
     for line in split_lines(source) {
         parser.process_line(line);
@@ -151,7 +170,7 @@ pub(super) fn parse_blocks(source: &str, ext: &Extensions) -> BlockTree {
     }
     // Pandoc's CommonMark reader sees one more (empty) line after the final newline,
     // so unclosed fenced code and HTML blocks keep a trailing line ending.
-    if !source.is_empty() {
+    if source.ends_with('\n') {
         parser.process_line("");
     }
     while parser.tip != BlockTree::ROOT {
@@ -207,6 +226,8 @@ impl Node {
             line_count: 0,
             depth,
             loose_content: false,
+            task_text: false,
+            source: None,
         }
     }
 }
@@ -239,8 +260,7 @@ impl Parser<'_> {
     }
 
     fn find_first_nonspace(&mut self) {
-        let tab_stop = self.ext.tab_stop.unwrap_or(4);
-        let mut chars_to_tab = tab_stop - (self.column % tab_stop);
+        let mut chars_to_tab = TAB_STOP - (self.column % TAB_STOP);
         self.first_nonspace = self.offset;
         self.first_nonspace_column = self.column;
         loop {
@@ -250,13 +270,13 @@ impl Parser<'_> {
                     self.first_nonspace_column += 1;
                     chars_to_tab -= 1;
                     if chars_to_tab == 0 {
-                        chars_to_tab = tab_stop;
+                        chars_to_tab = TAB_STOP;
                     }
                 }
                 Some(b'\t') => {
                     self.first_nonspace += 1;
                     self.first_nonspace_column += chars_to_tab;
-                    chars_to_tab = tab_stop;
+                    chars_to_tab = TAB_STOP;
                 }
                 _ => break,
             }
@@ -268,8 +288,7 @@ impl Parser<'_> {
     fn advance_offset(&mut self, mut count: usize, columns: bool) {
         while count > 0 && self.offset < self.line.len() {
             if self.line[self.offset] == b'\t' {
-                let tab_stop = self.ext.tab_stop.unwrap_or(4);
-                let chars_to_tab = tab_stop - (self.column % tab_stop);
+                let chars_to_tab = TAB_STOP - (self.column % TAB_STOP);
                 if columns {
                     self.partially_consumed_tab = chars_to_tab > count;
                     let advance = count.min(chars_to_tab);
@@ -306,12 +325,83 @@ impl Parser<'_> {
         &self.line[self.offset.min(self.line.len())..]
     }
 
+    /// The source place of an offset in this line.
+    fn point_at(&self, offset: usize) -> Point {
+        let before = String::from_utf8_lossy(&self.line[..offset.min(self.line.len())]);
+        let start = Point {
+            line: u32::try_from(self.line_number).unwrap_or(u32::MAX),
+            column: 1,
+        };
+        let mut point = start.after(&before);
+        if self.partially_consumed_tab && offset == self.offset {
+            point.column = u32::try_from(self.column + 1).unwrap_or(u32::MAX);
+        }
+        point
+    }
+
+    /// Record that a block starts at `offset` of this line.
+    fn mark_start(&mut self, node: usize, offset: usize) {
+        if self.ext.sourcepos {
+            let point = self.point_at(offset);
+            let source = self.nodes[node].source.get_or_insert_default();
+            source.starts.push(point);
+        }
+    }
+
+    /// Record that an open block goes on at `offset` of this line.
+    fn mark_continued(&mut self, node: usize, offset: usize) {
+        if self.ext.sourcepos {
+            self.mark_start(node, offset);
+            self.continued.push(node);
+        }
+    }
+
+    /// Record that a paragraph's second line, which stands before the
+    /// paragraph's own lines in the range, made it a heading or a table.
+    fn mark_underline(&mut self, node: usize) {
+        if self.ext.sourcepos {
+            let point = self.point_at(self.first_nonspace);
+            let source = self.nodes[node].source.get_or_insert_default();
+            source.starts.insert(0, point);
+        }
+    }
+
+    /// A lazy line continues every open block after the marks that it has, also
+    /// the blocks of those marks.
+    fn mark_lazy_line(&mut self) {
+        if !self.ext.sourcepos {
+            return;
+        }
+        for node in std::mem::take(&mut self.continued) {
+            if let Some(source) = &mut self.nodes[node].source {
+                source.starts.pop();
+            }
+        }
+        let mut open = Some(self.tip);
+        while let Some(node) = open {
+            self.mark_start(node, self.offset);
+            open = self.nodes[node].parent;
+        }
+    }
+
+    /// Record where text that starts at `offset` of this line comes from.
+    fn mark_text(&mut self, node: usize, offset: usize) {
+        if self.ext.sourcepos {
+            let point = self.point_at(offset);
+            let node = &mut self.nodes[node];
+            let source = node.source.get_or_insert_default();
+            source.lines.push((node.content.len(), point));
+        }
+    }
+
     fn add_line(&mut self, node: usize) {
+        if matches!(self.nodes[node].kind, Kind::Paragraph) {
+            self.mark_text(node, self.offset);
+        }
         let mut text = String::new();
         if self.partially_consumed_tab {
             self.offset += 1;
-            let tab_stop = self.ext.tab_stop.unwrap_or(4);
-            let chars_to_tab = tab_stop - (self.column % tab_stop);
+            let chars_to_tab = TAB_STOP - (self.column % TAB_STOP);
             text.extend(std::iter::repeat_n(' ', chars_to_tab));
         }
         text.push_str(&String::from_utf8_lossy(self.rest()));
@@ -345,10 +435,14 @@ impl Parser<'_> {
     fn process_line(&mut self, line: &str) {
         self.line = line.replace('\0', "\u{fffd}").into_bytes();
         self.line_number += 1;
+        if std::mem::take(&mut self.after_empty_task) && line.trim_matches([' ', '\t']).is_empty() {
+            return;
+        }
         self.offset = 0;
         self.column = 0;
         self.blank = false;
         self.partially_consumed_tab = false;
+        self.continued.clear();
 
         let Some((mut container, all_matched)) = self.check_open_blocks() else {
             return;
@@ -370,6 +464,7 @@ impl Parser<'_> {
             let matched = match &self.nodes[container].kind {
                 Kind::BlockQuote | Kind::Alert(_) => {
                     if self.indent < CODE_INDENT && self.peek(self.first_nonspace) == b'>' {
+                        self.mark_continued(container, self.first_nonspace);
                         self.advance_offset(self.indent + 1, true);
                         if matches!(self.peek(self.offset), b' ' | b'\t') {
                             self.advance_offset(1, true);
@@ -386,11 +481,8 @@ impl Parser<'_> {
                     if self.indent >= width && !self.nodes[container].loose_content {
                         self.advance_offset(width, true);
                         true
-                    } else if self.blank && !self.nodes[container].children.is_empty() {
-                        self.advance_to_first_nonspace();
-                        true
                     } else {
-                        false
+                        self.blank && !self.nodes[container].children.is_empty()
                     }
                 }
                 Kind::FencedDiv(fence, indent, _) => {
@@ -400,12 +492,14 @@ impl Parser<'_> {
                         && close >= fence
                         && !self.has_open_div_at_most(container, close)
                     {
+                        self.mark_continued(container, self.first_nonspace);
                         while self.tip != container {
                             self.tip = self.finalize(self.tip);
                         }
                         self.tip = self.finalize(container);
                         return None;
                     }
+                    self.mark_continued(container, self.offset);
                     let mut remaining = indent;
                     while remaining > 0 && self.peek(self.offset) == b' ' {
                         self.advance_offset(1, true);
@@ -433,9 +527,11 @@ impl Parser<'_> {
                     if self.indent < CODE_INDENT
                         && closing_fence(&self.line[self.first_nonspace..], fence_char, fence_len)
                     {
+                        self.mark_continued(container, self.first_nonspace);
                         self.tip = self.finalize(container);
                         return None;
                     }
+                    self.mark_continued(container, self.offset);
                     let mut remaining = fence_offset;
                     while remaining > 0 && self.peek(self.offset) == b' ' {
                         self.advance_offset(1, true);
@@ -446,19 +542,37 @@ impl Parser<'_> {
                 Kind::CodeBlock(CodeFence { fence: None, .. }) => {
                     if self.indent >= CODE_INDENT {
                         self.advance_offset(CODE_INDENT, true);
+                        self.mark_continued(container, self.offset);
                         true
                     } else if self.blank {
                         self.advance_to_first_nonspace();
+                        self.mark_continued(container, self.offset);
                         true
                     } else {
                         false
                     }
                 }
-                Kind::HtmlBlock(kind) => !(self.blank && matches!(kind, 6 | 7)),
-                Kind::Paragraph => !self.blank,
+                Kind::HtmlBlock(kind) => {
+                    let matched = !(self.blank && matches!(kind, 6 | 7));
+                    if matched {
+                        self.mark_continued(container, self.offset);
+                    }
+                    matched
+                }
+                Kind::Paragraph => {
+                    if !self.blank {
+                        self.mark_continued(container, self.first_nonspace);
+                    }
+                    !self.blank
+                }
                 Kind::Table(_) => {
                     if !self.blank && contains_unescaped_pipe(self.rest()) {
+                        self.mark_continued(container, self.first_nonspace);
                         let row = String::from_utf8_lossy(self.rest()).into_owned();
+                        let start = self.point_at(self.offset);
+                        if let Some(source) = &mut self.nodes[container].source {
+                            source.rows.push((start, row.clone()));
+                        }
                         if let Kind::Table(table) = &mut self.nodes[container].kind {
                             table.rows.push(split_table_row(&row));
                         }
@@ -466,7 +580,10 @@ impl Parser<'_> {
                     }
                     false
                 }
-                Kind::List(_) | Kind::DefinitionList => true,
+                Kind::List(_) | Kind::DefinitionList => {
+                    self.mark_continued(container, self.offset);
+                    true
+                }
                 Kind::Definition(padding, _) => {
                     let padding = *padding;
                     if self.indent >= padding {
@@ -486,14 +603,17 @@ impl Parser<'_> {
                     {
                         if let Kind::AttributeBlock(attr) = &mut self.nodes[container].kind {
                             append_attributes(attr, added);
+                            drop_repeated_classes(attr);
                         }
                         return None;
                     }
                     false
                 }
-                Kind::Document | Kind::Heading(_) | Kind::ThematicBreak | Kind::DefinitionTerm => {
-                    false
-                }
+                Kind::Document
+                | Kind::Heading(_)
+                | Kind::ReferenceDefinitions
+                | Kind::ThematicBreak
+                | Kind::DefinitionTerm => false,
             };
             if !matched {
                 let parent = self.nodes[container].parent.unwrap_or(BlockTree::ROOT);
@@ -545,11 +665,14 @@ impl Parser<'_> {
                     }
                     None => *container = self.add_child(*container, Kind::BlockQuote),
                 }
-            } else if let Some((level, text)) = (!indented)
+                self.mark_start(*container, self.first_nonspace);
+            } else if let Some((level, text, start)) = (!indented)
                 .then(|| atx_heading(&rest_from_nonspace))
                 .flatten()
             {
                 *container = self.add_child(*container, Kind::Heading(level));
+                self.mark_start(*container, self.first_nonspace);
+                self.mark_text(*container, self.first_nonspace + start);
                 self.nodes[*container].content = text;
                 self.advance_to_end();
             } else if let Some((fence_char, fence_len, info)) = (!indented)
@@ -564,6 +687,7 @@ impl Parser<'_> {
                         info,
                     }),
                 );
+                self.mark_start(*container, self.first_nonspace);
                 self.advance_to_end();
             } else if let Some(kind) = (!indented)
                 .then(|| {
@@ -575,12 +699,18 @@ impl Parser<'_> {
                 .flatten()
             {
                 *container = self.add_child(*container, Kind::HtmlBlock(kind));
+                self.mark_start(*container, self.offset);
             } else if let Some(level) = (!indented
                 && matches!(self.nodes[*container].kind, Kind::Paragraph))
             .then(|| setext_underline(&rest_from_nonspace))
             .flatten()
                 && self.resolve_reference_definitions(*container)
             {
+                self.mark_underline(*container);
+                let node = &mut self.nodes[*container];
+                if let Some(source) = &mut node.source {
+                    source.removed += node.content.len() - node.content.trim_start().len();
+                }
                 let content = self.nodes[*container].content.trim().to_owned();
                 self.nodes[*container].kind = Kind::Heading(level);
                 self.nodes[*container].content = content;
@@ -590,6 +720,7 @@ impl Parser<'_> {
                 && thematic_break(&rest_from_nonspace)
             {
                 *container = self.add_child(*container, Kind::ThematicBreak);
+                self.mark_start(*container, self.first_nonspace);
                 self.advance_to_end();
             } else if let Some(attr) = (!indented
                 && self.ext.attributes
@@ -605,6 +736,7 @@ impl Parser<'_> {
             {
                 let indent = self.indent;
                 *container = self.add_child(*container, Kind::FencedDiv(fence, indent, attr));
+                self.mark_start(*container, self.first_nonspace);
                 self.advance_to_end();
             } else if (!indented && self.ext.definition_lists)
                 && definition_marker(&rest_from_nonspace)
@@ -646,7 +778,7 @@ impl Parser<'_> {
                 && self.indent < CODE_INDENT)
                 .then(|| {
                     let current = match &self.nodes[*container].kind {
-                        Kind::List(data) => Some(data.kind),
+                        Kind::List(data) if !data.task => Some(data.kind),
                         _ => None,
                     };
                     list_marker(
@@ -674,8 +806,11 @@ impl Parser<'_> {
                     data.padding = marker_width + spaces;
                 }
                 data.marker_offset = self.indent;
+                let after_paragraph = matches!(self.nodes[*container].kind, Kind::Paragraph);
                 let checked = if self.ext.task_lists && matches!(data.kind, ListKind::Bullet(_)) {
+                    // An item without text does not interrupt a paragraph.
                     task_marker(self.rest())
+                        .filter(|_| !after_paragraph || !is_blank(&self.rest()[3..]))
                 } else {
                     None
                 };
@@ -689,14 +824,18 @@ impl Parser<'_> {
                 );
                 if !continues_list {
                     *container = self.add_child(*container, Kind::List(data.clone()));
+                    self.mark_start(*container, self.first_nonspace);
                 }
                 *container = self.add_child(*container, Kind::Item(data, checked));
                 // Text after a task marker is always paragraph text, never a block start.
                 if checked.is_some() {
                     self.find_first_nonspace();
+                    self.after_empty_task = self.blank;
                     if !self.blank {
-                        self.advance_to_first_nonspace();
                         *container = self.add_child(*container, Kind::Paragraph);
+                        self.nodes[*container].task_text = true;
+                        self.mark_start(*container, self.offset);
+                        self.advance_to_first_nonspace();
                     }
                 }
             } else if indented && !maybe_lazy && !self.blank {
@@ -708,6 +847,7 @@ impl Parser<'_> {
                         info: String::new(),
                     }),
                 );
+                self.mark_start(*container, self.offset);
             } else {
                 break;
             }
@@ -722,7 +862,7 @@ impl Parser<'_> {
     /// GFM pipe tables: a one-line paragraph followed by a matching delimiter row.
     fn try_table_delimiter(&mut self, container: usize, rest: &[u8]) -> bool {
         let node = &self.nodes[container];
-        if !matches!(node.kind, Kind::Paragraph) || node.line_count != 1 {
+        if !matches!(node.kind, Kind::Paragraph) || node.line_count != 1 || node.task_text {
             return false;
         }
         let header_line = node.content.trim_end_matches('\n');
@@ -735,6 +875,14 @@ impl Parser<'_> {
         let header = split_table_row(header_line);
         if header.len() != alignments.len() {
             return false;
+        }
+        self.mark_underline(container);
+        let node = &mut self.nodes[container];
+        if let Some(source) = &mut node.source
+            && let Some((_, start)) = source.lines.first()
+        {
+            let header_line = node.content.trim_end_matches('\n');
+            source.rows.push((*start, header_line.to_owned()));
         }
         self.nodes[container].kind = Kind::Table(TableData {
             alignments,
@@ -753,7 +901,7 @@ impl Parser<'_> {
             self.nodes[last].last_line_blank = true;
         }
         let node = &self.nodes[container];
-        // Block quotes, headings, breaks and fenced code never count as ending in a
+        // Block quotes, headings, breaks and code never count as ending in a
         // blank line, nor does a list item opened on this (empty) line.
         let never_blank = matches!(
             node.kind,
@@ -763,7 +911,7 @@ impl Parser<'_> {
                 | Kind::AttributeBlock(_)
                 | Kind::Heading(_)
                 | Kind::ThematicBreak
-                | Kind::CodeBlock(CodeFence { fence: Some(_), .. })
+                | Kind::CodeBlock(_)
         );
         let empty_new_item = matches!(node.kind, Kind::Item(..))
             && node.children.is_empty()
@@ -781,6 +929,7 @@ impl Parser<'_> {
             && !self.blank
             && matches!(self.nodes[self.tip].kind, Kind::Paragraph)
         {
+            self.mark_lazy_line();
             self.add_line(self.tip);
             return;
         }
@@ -807,6 +956,7 @@ impl Parser<'_> {
             Kind::Paragraph => self.add_line(container),
             _ => {
                 container = self.add_child(container, Kind::Paragraph);
+                self.mark_start(container, self.first_nonspace);
                 self.advance_to_first_nonspace();
                 self.add_line(container);
             }
@@ -818,7 +968,7 @@ impl Parser<'_> {
     fn resolve_reference_definitions(&mut self, paragraph: usize) -> bool {
         let content = std::mem::take(&mut self.nodes[paragraph].content);
         let mut rest = content.as_str();
-        while rest.trim_start_matches(' ').starts_with('[') {
+        while !self.nodes[paragraph].task_text && rest.trim_start_matches(' ').starts_with('[') {
             let Some((definition, consumed)) =
                 parse_link_reference_definition(rest, self.ext.attributes)
             else {
@@ -831,6 +981,9 @@ impl Parser<'_> {
         }
         let remaining = rest.to_owned();
         let has_text = !remaining.trim().is_empty();
+        if let Some(source) = &mut self.nodes[paragraph].source {
+            source.removed += content.len() - remaining.len();
+        }
         self.nodes[paragraph].content = remaining;
         has_text
     }
@@ -844,24 +997,19 @@ impl Parser<'_> {
         match &self.nodes[node].kind {
             Kind::Paragraph => {
                 if !self.resolve_reference_definitions(node) {
-                    // Only link reference definitions: the paragraph disappears, and a
-                    // pending attribute line is consumed with it, as in Pandoc.
-                    let siblings = &mut self.nodes[parent].children;
-                    if let Some(position) = siblings.iter().position(|child| *child == node) {
-                        siblings.remove(position);
-                        if let Some(previous) = position.checked_sub(1).map(|index| siblings[index])
-                            && matches!(self.nodes[previous].kind, Kind::AttributeBlock(_))
-                        {
-                            self.nodes[parent].children.remove(position - 1);
-                        }
-                    }
+                    self.nodes[node].kind = Kind::ReferenceDefinitions;
                 }
             }
             Kind::CodeBlock(CodeFence { fence: None, .. }) => {
-                let content = &mut self.nodes[node].content;
+                let Node {
+                    content, source, ..
+                } = &mut self.nodes[node];
                 let mut lines: Vec<&str> = content.split_inclusive('\n').collect();
                 while lines.last().is_some_and(|line| line.trim().is_empty()) {
                     lines.pop();
+                }
+                if let Some(source) = source {
+                    source.starts.truncate(lines.len());
                 }
                 *content = lines.concat();
             }
@@ -939,6 +1087,12 @@ impl Parser<'_> {
                             self.nodes[term].start_line,
                             depth,
                         ));
+                        if let Some(term) = &self.nodes[term].source {
+                            self.nodes[list].source = Some(Box::new(BlockSource {
+                                starts: term.starts.clone(),
+                                ..BlockSource::default()
+                            }));
+                        }
                         self.nodes[parent].children.push(list);
                         list
                     }
@@ -1024,7 +1178,8 @@ fn alert_marker(rest: &[u8]) -> Option<AlertKind> {
     }
 }
 
-fn atx_heading(rest: &[u8]) -> Option<(u8, String)> {
+/// The level, the text and the offset of the text in `rest`.
+fn atx_heading(rest: &[u8]) -> Option<(u8, String, usize)> {
     let level = rest.iter().take_while(|byte| **byte == b'#').count();
     if !(1..=6).contains(&level) {
         return None;
@@ -1033,6 +1188,7 @@ fn atx_heading(rest: &[u8]) -> Option<(u8, String)> {
         return None;
     }
     let text = String::from_utf8_lossy(&rest[level..]);
+    let start = level + text.len() - text.trim_start_matches([' ', '\t']).len();
     let mut text = text.trim_matches([' ', '\t']).to_owned();
     // A closing sequence of `#`s must be preceded by a space or be the whole content.
     let without_hashes = text.trim_end_matches('#');
@@ -1041,7 +1197,7 @@ fn atx_heading(rest: &[u8]) -> Option<(u8, String)> {
     } else if without_hashes.ends_with([' ', '\t']) {
         text = without_hashes.trim_end_matches([' ', '\t']).to_owned();
     }
-    Some((level as u8, text))
+    Some((level as u8, text, start))
 }
 
 fn opening_fence(rest: &[u8]) -> Option<(u8, usize, String)> {
@@ -1245,7 +1401,9 @@ fn ordered_marker(
     let (style, start) = match (alpha, roman) {
         (Some(alpha), _) if continuing(alpha_style) => (alpha_style, alpha),
         (_, Some(roman)) if continuing(roman_style) => (roman_style, roman),
-        (Some(_), Some(roman)) if marker.eq_ignore_ascii_case("i") => (roman_style, roman),
+        (Some(_), Some(roman)) if current.is_none() && marker.eq_ignore_ascii_case("i") => {
+            (roman_style, roman)
+        }
         (Some(alpha), _) => (alpha_style, alpha),
         (None, Some(roman)) => (roman_style, roman),
         (None, None) => return None,
@@ -1290,6 +1448,10 @@ fn roman_value(text: &str) -> Option<u64> {
     (rest.is_empty() && total > 0).then_some(total)
 }
 
+fn is_blank(rest: &[u8]) -> bool {
+    rest.iter().all(|byte| matches!(byte, b' ' | b'\t'))
+}
+
 fn task_marker(rest: &[u8]) -> Option<bool> {
     let checked = match rest.get(..3)? {
         b"[ ]" => false,
@@ -1302,9 +1464,8 @@ fn task_marker(rest: &[u8]) -> Option<bool> {
 fn footnote_definition_start(rest: &[u8]) -> Option<(String, usize)> {
     let text = std::str::from_utf8(rest).ok()?;
     let (label, length) = footnote_label(text)?;
-    let after = text[length..].strip_prefix(':')?;
-    let spaces = after.len() - after.trim_start_matches([' ', '\t']).len();
-    Some((normalize_label(label), length + 1 + spaces))
+    text[length..].strip_prefix(':')?;
+    Some((normalize_label(label), length + 1))
 }
 
 const BLOCK_TAGS: &[&str] = &[
@@ -1449,41 +1610,45 @@ fn contains_unescaped_pipe(text: &[u8]) -> bool {
     false
 }
 
-/// Split a GFM table row into trimmed cells. `\|` becomes a literal pipe (even in code
-/// spans); other escapes stay for the inline parser.
 /// Blanks around a cell; other Unicode spaces are content.
 const CELL_BLANK: [char; 2] = [' ', '\t'];
 
-pub(super) fn split_table_row(line: &str) -> Vec<String> {
-    let trimmed = line.trim_matches(CELL_BLANK);
-    let trimmed = trimmed.strip_prefix('|').unwrap_or(trimmed);
-    let mut cells = vec![String::new()];
-    let mut chars = trimmed.chars().peekable();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '\\' => {
-                let cell = cells.last_mut().expect("at least one cell");
-                // A bar right after any backslash is text.
-                if chars.next_if_eq(&'|').is_some() {
-                    cell.push('|');
-                } else {
-                    cell.push('\\');
-                }
-            }
-            '|' => cells.push(String::new()),
-            _ => cells.last_mut().expect("at least one cell").push(ch),
+/// The place in a GFM table row of each trimmed cell. A bar right after any
+/// backslash is text.
+pub(super) fn table_row_cells(line: &str) -> Vec<Range<usize>> {
+    let blanks_before = |text: &str| text.len() - text.trim_start_matches(CELL_BLANK).len();
+    let mut start = blanks_before(line);
+    let end = line.trim_end_matches(CELL_BLANK).len().max(start);
+    if line[start..end].starts_with('|') {
+        start += 1;
+    }
+    let mut cells = Vec::new();
+    let mut add = |start: usize, end: usize| {
+        let cell = &line[start..end];
+        let start = start + blanks_before(cell);
+        cells.push(start..line[start..end].trim_end_matches(CELL_BLANK).len() + start);
+    };
+    let first = start;
+    for (offset, _) in line[first..end].match_indices('|') {
+        let bar = first + offset;
+        if !line[start..bar].ends_with('\\') {
+            add(start, bar);
+            start = bar + 1;
         }
     }
-    if cells.len() > 1
-        && cells
-            .last()
-            .is_some_and(|cell| cell.trim_matches(CELL_BLANK).is_empty())
-    {
-        cells.pop();
+    // Blanks after the last bar are no cell.
+    if start == first || start < end {
+        add(start, end);
     }
     cells
+}
+
+/// Split a GFM table row into trimmed cells. `\|` becomes a literal pipe (even in code
+/// spans); other escapes stay for the inline parser.
+pub(super) fn split_table_row(line: &str) -> Vec<String> {
+    table_row_cells(line)
         .into_iter()
-        .map(|cell| cell.trim_matches(CELL_BLANK).to_owned())
+        .map(|cell| line[cell].replace("\\|", "|"))
         .collect()
 }
 
