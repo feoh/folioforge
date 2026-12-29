@@ -422,7 +422,7 @@ impl<'a> Tokenizer<'a> {
     ) {
         // Rules that are still to come, with the language that they are from
         // and the kind that takes the place of normal text.
-        let own = rules.iter().cloned().collect::<Vec<_>>();
+        let own = rules.to_vec();
         let mut pending = vec![(language, TokenKind::Normal, own.into_iter())];
         while let Some((language, normal, rules)) = pending.last_mut() {
             let (language, normal) = (*language, *normal);

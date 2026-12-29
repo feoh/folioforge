@@ -2,7 +2,8 @@
 //! to read them: possessive quantifiers, branch resets, recursion and
 //! look-behinds of any length. A pattern sees only the text after the position
 //! where the match is tried; one that begins with `^` or `\b` is not even tried
-//! at a position that does not begin the line or a word. Matching is a backtracking search that counts its steps.
+//! at a position that does not begin the line or a word. Matching is a
+//! backtracking search that counts its steps.
 
 use regex_automata::meta::Regex;
 use std::collections::HashMap;

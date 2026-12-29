@@ -145,8 +145,9 @@ development machine, a JSON file of 1 MB on one line takes 0.1 s and 62 MB to
 HTML, and 40,000 lines of Rust (1.7 MB) take 0.3 s and 145 MB. The most that
 any of 11 writers took for these two was 1.4 s (ansi) and 404 MB (pptx).
 
-With a bundled definition, 1 MB of ordinary code in many lines takes at most
-0.5 s to HTML in any of the 126 languages. Of 16,254 inputs of up to 200 KB
-that repeat one short token, the slowest took 1.2 s. The definitions add 1.0 MB
+With a bundled definition, 1 MB of ordinary code in many lines took at most
+0.5 s to HTML in any of the 126 languages, and 1.0 s while other work kept all
+cores busy. Of 16,254 inputs of up to 200 KB that repeat one short token, the
+slowest took 1.2 s, and 3.1 s under that load. The definitions add 1.0 MB
 to the binary (4 percent) and no time that could be measured to a conversion
 that does not use them.
