@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typescript"
+     ],
+     []
+    ],
+    "import { readFile } from \"node:fs/promises\";\nimport type { Tide, Harbor } from \"./types\";\n\n/** Heights are in metres. */\nexport interface Forecast<T extends Tide = Tide> {\n  readonly harbor: Harbor;\n  tides: T[];\n  note?: string;\n  refresh(force: boolean): Promise<void>;\n}\n\nexport type Level = \"low\" | \"high\" | number;\n\nenum Season {\n  Winter = 1,\n  Summer = 0x2f,\n}\n\nconst cache = new Map<string, Forecast>();\n\nexport abstract class Station implements Disposable {\n  private static count = 0;\n  protected constructor(public readonly name: string, private depth = 3.5) {\n    super();\n    Station.count += 1;\n  }\n\n  get label(): string {\n    return `${this.name} at ${this.depth.toFixed(1)} m`;\n  }\n\n  async load<K extends keyof Harbor>(path: string, key: K): Promise<Harbor[K] | undefined> {\n    // TODO: retry when the file is busy\n    const text = await readFile(path, { encoding: \"utf8\" });\n    const parsed = JSON.parse(text) as Harbor;\n    if (parsed === null || typeof parsed !== \"object\") {\n      throw new Error(\"no harbor in \" + path);\n    }\n    for (const [name, value] of Object.entries(parsed)) {\n      console.log(name.replace(/\\s+/g, \"_\"), value ?? \"none\");\n    }\n    return parsed[key];\n  }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typescript"
+     ],
+     []
+    ],
+    "type Handler = (event: CustomEvent<number>, retries?: number) => void;\n\ndeclare module \"tides\" {\n  export function next(port: string): Date;\n}\n\nexport const handlers: Record<string, Handler> = {\n  default: () => {},\n  async open(event) {\n    const { detail } = event;\n    let total = 0;\n    try {\n      total += detail! * 2;\n    } catch (error: unknown) {\n      if (error instanceof RangeError) return;\n    } finally {\n      window.dispatchEvent(new Event('done'));\n    }\n  },\n};\n\nfunction isPort(value: unknown): value is Port {\n  return typeof value === 'object' && value !== null && 'depth' in value;\n}\n\n@Component({ selector: 'tide-list' })\nexport default class TideList<T> {\n  @Input() items: ReadonlyArray<T> = [];\n  static readonly limit = 1_000;\n  #open = false;\n\n  constructor(private http: HttpClient) {}\n\n  ngOnInit(): void {\n    this.http.get<T[]>('/api/tides').subscribe(items => (this.items = items));\n    const port = <Port>this.items[0];\n    switch (this.items.length) {\n      case 0:\n        break;\n      default:\n        this.#open = true;\n    }\n  }\n}"
+   ]
+  }
+ ]
+}

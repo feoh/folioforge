@@ -13,5 +13,305 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-typescript",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/typescript-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/typescript-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-cs",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/cs-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/cs-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-kotlin",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/kotlin-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/kotlin-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-swift",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/swift-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/swift-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-scala",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/scala-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/scala-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-dockerfile",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/dockerfile-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/dockerfile-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-makefile",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/makefile-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/makefile-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-cmake",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/cmake-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/cmake-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-powershell",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/powershell-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/powershell-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-objectivec",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/objectivec-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/objectivec-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-groovy",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/groovy-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/groovy-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-dart",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/dart-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/dart-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-elixir",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/elixir-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/elixir-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-erlang",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/erlang-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/erlang-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-clojure",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/clojure-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/clojure-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-scheme",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/scheme-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/scheme-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-commonlisp",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/commonlisp-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/commonlisp-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-julia",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/julia-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/julia-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-matlab",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/matlab-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/matlab-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-writer-highlighted-octave",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/octave-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/octave-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

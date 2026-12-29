@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "powershell"
+     ],
+     []
+    ],
+    "#Requires -Version 7.0\n<#\n.SYNOPSIS\n  Reports the tides of a harbor.\n#>\n[CmdletBinding()]\nparam(\n    [Parameter(Mandatory = $true)]\n    [string]$Harbor,\n    [ValidateRange(1, 30)][int]$Days = 3,\n    [switch]$Quiet\n)\n\n$ErrorActionPreference = 'Stop'\n$cache = @{ north = 3.5; south = 0x1F }\n$ports = @(\"oban\", \"leith\")\n\nfunction Get-Tide {\n    param([string]$Name, [double]$Height)\n    # Heights below zero are errors.\n    if ($Height -lt 0 -or -not $Name) {\n        throw \"Bad height for ${Name}: $Height\"\n    }\n    return [PSCustomObject]@{\n        Name   = $Name\n        Height = [math]::Round($Height, 2)\n    }\n}\n\nforeach ($port in $ports) {\n    $tide = Get-Tide -Name $port -Height $cache.north\n    Write-Host \"Port $($tide.Name)`t$($tide.Height)\" -ForegroundColor Green\n}\n\nGet-ChildItem -Path C:\\data -Filter *.csv -Recurse |\n    Where-Object { $_.Length -gt 1KB } |\n    Sort-Object LastWriteTime -Descending |\n    ForEach-Object { Import-Csv $_.FullName } |\n    Export-Csv -Path \"$env:TEMP\\tides.csv\" -NoTypeInformation"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "powershell"
+     ],
+     []
+    ],
+    "using namespace System.IO\nImport-Module Pester\nSet-StrictMode -Version Latest\n\nclass Gauge {\n    [string] $Name\n    hidden [int] $Count = 0\n    Gauge([string] $name) { $this.Name = $name }\n    [void] Add() { $this.Count++ }\n}\n\nenum Season { Winter = 1; Summer }\n\n$text = @\"\nDear $Name,\nthe tide is $(Get-Date).\n\"@\n$raw = @'\nNo $expansion here.\n'@\n\ntry {\n    $response = Invoke-RestMethod -Uri 'https://example.org/api' -Method Get\n    $total = $response.items | Measure-Object -Sum\n    switch ($total.Count) {\n        0 { Write-Warning \"none\"; break }\n        { $_ -gt 10 } { Write-Output \"many\" }\n        default { Write-Verbose \"some\" }\n    }\n} catch [System.Net.WebException] {\n    Write-Error $_.Exception.Message\n    exit 1\n} finally {\n    Remove-Item ./tmp -Force -ErrorAction SilentlyContinue\n}\n\nwhile ($true) { if ($i -ge 5) { break } else { $i += 1 } }\nfor ($i = 0; $i -lt 10; $i++) { $global:sum += $i * 2.5 }\n$list = 1..10 | % { $_ * 2 } | ? { $_ -ne 4 }\n$ok = $null -eq $list -and \"abc\" -match '^a'\nls | select Name\nfilter Show-It { \"$_\" }\n& \"C:\\Program Files\\tool.exe\" --flag\n$h['key'].Trim() -replace 'a','b' > out.txt"
+   ]
+  }
+ ]
+}

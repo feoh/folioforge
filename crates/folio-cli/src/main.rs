@@ -13,7 +13,7 @@ use folio_formats::registry::{
     ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError, FormatOptions,
     FormatRegistry, MarkupOptions, MathMethod, OutputKind, ReadingOptions,
 };
-use folio_formats::template::{TemplateContext, TemplateOptions, TemplateValue};
+use folio_formats::template::{TemplateContext, TemplateFault, TemplateOptions, TemplateValue};
 use folio_formats::{ConversionContext, MetaValue, ResourceOptions};
 use options::{LineEnding, Verbosity};
 use std::collections::BTreeMap;
@@ -45,7 +45,15 @@ fn read_local_file(path: &Path, kind: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Report a template or an included file that is not there before anything is
+/// Whether output in the format is a complete document without `--standalone`.
+fn is_package(format: &str) -> bool {
+    matches!(
+        format,
+        "docx" | "odt" | "pptx" | "epub" | "epub2" | "epub3" | "chunkedhtml"
+    )
+}
+
+/// Report a template that cannot be used or an included file that is not there before anything is
 /// read or written.
 fn check_template_files(cli: &options::Cli, format: &str) -> Result<(), Failure> {
     let options = TemplateOptions {
@@ -53,10 +61,20 @@ fn check_template_files(cli: &options::Cli, format: &str) -> Result<(), Failure>
         data_dir: cli.data_directory(),
         ..TemplateOptions::default()
     };
-    if let Some(name) = options.missing_template(format) {
-        let message = format!("Could not find data file 'templates/{name}'");
-        return Err(Failure::new(97, message));
-    }
+    options
+        .check(format, cli.standalone || is_package(format))
+        .map_err(|error| match error.fault {
+            TemplateFault::Missing => Failure::new(97, error.message),
+            TemplateFault::Remote => Failure::new(61, error.message),
+            TemplateFault::Syntax => {
+                let name = match &cli.template {
+                    Some(path) => format!("\"{}\"", path.display()),
+                    None => format!("of {format}"),
+                };
+                Failure::new(5, format!("Error compiling template {name}: {error}"))
+            }
+            TemplateFault::Other => Failure::new(1, error.message),
+        })?;
     let included = cli
         .include_in_header
         .iter()
@@ -446,11 +464,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     check_template_files(&cli, &to.0)?;
     // Pandoc's readerStandalone also follows -s (txt2tags reads its header).
     // Packages are complete documents, so readers treat the input as one too.
-    from.1.standalone = cli.standalone
-        || matches!(
-            to.0.as_str(),
-            "docx" | "odt" | "pptx" | "epub" | "epub2" | "epub3" | "chunkedhtml"
-        );
+    from.1.standalone = cli.standalone || is_package(&to.0);
     from.1.preserve_tabs = cli.preserve_tabs;
     from.1.tab_stop = cli.tab_stop;
     to.1.standalone = cli.standalone;
@@ -482,7 +496,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     };
     let mut metadata = BTreeMap::new();
     for path in &cli.metadata_files {
-        metadata.extend(defaults::load_metadata_file(&cli, path)?);
+        metadata.extend(defaults::load_metadata_file(&cli, path, &from.0, &from.1)?);
     }
     let user_addresses = user_addresses(&cli);
     let mut variables = TemplateContext::new();

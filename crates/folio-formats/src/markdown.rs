@@ -1,7 +1,7 @@
 //! Dialect options and the entry point of the Markdown reader.
 use crate::extensions::Extensions;
 use crate::registry::Direction;
-use folio_core::model::{Block, Document};
+use folio_core::model::{Block, Document, MetaValue};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -140,6 +140,26 @@ impl MarkdownOptions {
         }
         Ok(())
     }
+}
+
+/// Read a YAML or JSON metadata file for a document in `format`. Its strings are
+/// Markdown: with the extensions of the document if `format` is `markdown` or
+/// `commonmark`, else with those of `markdown`.
+pub fn parse_metadata_file(
+    source: &str,
+    format: &str,
+    options: &crate::registry::FormatOptions,
+) -> Result<MetaValue, MarkdownError> {
+    let mut markdown = if matches!(format, "markdown" | "commonmark") {
+        MarkdownOptions::for_format(format)?.apply_overrides(&options.extensions)?
+    } else {
+        MarkdownOptions::default()
+    };
+    markdown.columns = options.columns;
+    markdown.tab_stop = options.tab_stop.unwrap_or(markdown.tab_stop);
+    markdown.reading = options.reading.clone();
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    crate::md::parser::metadata_file(source, &markdown)
 }
 
 /// Parse a document in one of Pandoc's Markdown dialects.

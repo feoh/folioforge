@@ -4,9 +4,13 @@
 use super::{Token, TokenKind};
 
 mod bash;
+mod build;
 mod c;
+mod cmake;
 mod css;
+mod curly;
 mod diff;
+mod functional;
 mod go;
 mod haskell;
 mod html;
@@ -16,13 +20,17 @@ mod json;
 mod latex;
 mod lua;
 mod make;
+mod numeric;
+mod objects;
 mod perl;
 mod php;
 mod python;
 mod r;
 mod ruby;
 mod rust;
+mod shell;
 mod sql;
+mod table;
 mod toml;
 mod xml;
 mod yaml;
@@ -56,6 +64,24 @@ pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
         "xml" => xml::run(&mut lexer),
         "yaml" => yaml::run(&mut lexer),
         "typescript" => javascript::run(&mut lexer, true),
+        "c#" => table::run(&mut lexer, &curly::CSHARP),
+        "cmake" => cmake::run(&mut lexer),
+        "dockerfile" => table::run(&mut lexer, &build::DOCKERFILE),
+        "kotlin" => table::run(&mut lexer, &curly::KOTLIN),
+        "powershell" => table::run(&mut lexer, &shell::POWERSHELL),
+        "scala" => table::run(&mut lexer, &curly::SCALA),
+        "swift" => table::run(&mut lexer, &curly::SWIFT),
+        "clojure" => table::run(&mut lexer, &functional::CLOJURE),
+        "common lisp" => table::run(&mut lexer, &functional::COMMON_LISP),
+        "dart" => table::run(&mut lexer, &objects::DART),
+        "elixir" => table::run(&mut lexer, &functional::ELIXIR),
+        "erlang" => table::run(&mut lexer, &functional::ERLANG),
+        "groovy" => table::run(&mut lexer, &objects::GROOVY),
+        "julia" => table::run(&mut lexer, &numeric::JULIA),
+        "matlab" => table::run(&mut lexer, &numeric::MATLAB),
+        "objective-c" => table::run(&mut lexer, &objects::OBJECTIVE_C),
+        "octave" => table::run(&mut lexer, &numeric::OCTAVE),
+        "scheme" => table::run(&mut lexer, &functional::SCHEME),
         _ => return None,
     }
     Some(lexer.tokens)
@@ -306,25 +332,43 @@ mod tests {
     const LANGUAGES: &[&str] = &[
         "bash",
         "c",
+        "c#",
         "c++",
+        "clojure",
+        "cmake",
+        "common lisp",
         "css",
+        "dart",
         "diff",
+        "dockerfile",
+        "elixir",
+        "erlang",
         "go",
+        "groovy",
         "haskell",
         "html",
         "java",
         "javascript",
         "json",
+        "julia",
+        "kotlin",
         "latex",
         "lua",
         "makefile",
+        "matlab",
+        "objective-c",
+        "octave",
         "perl",
         "php",
+        "powershell",
         "python",
         "r script",
         "ruby",
         "rust",
+        "scala",
+        "scheme",
         "sql",
+        "swift",
         "toml",
         "typescript",
         "xml",

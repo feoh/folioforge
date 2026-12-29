@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "erlang"
+     ],
+     []
+    ],
+    "%% Keeps the readings of one gauge.\n-module(gauge).\n-behaviour(gen_server).\n\n-export([start_link/1, add/2]).\n-export([init/1, handle_call/3]).\n\n-include_lib(\"kernel/include/logger.hrl\").\n\n-define(LIMIT, 100).\n-record(state, {name = \"north\" :: string(), readings = [] :: [float()]}).\n\n-spec start_link(string()) -> {ok, pid()}.\nstart_link(Name) ->\n    gen_server:start_link({local, ?MODULE}, ?MODULE, [Name], []).\n\nadd(Pid, Height) when is_float(Height) ->\n    gen_server:call(Pid, {add, Height}).\n\ninit([Name]) ->\n    {ok, #state{name = Name}}.\n\n% Keeps only the newest readings.\nhandle_call({add, Height}, _From, #state{readings = R} = State) ->\n    case length(R) >= ?LIMIT of\n        true ->\n            {reply, {error, full}, State};\n        false ->\n            io:format(\"~s has ~p~n\", [State#state.name, length(R)]),\n            {reply, ok, State#state{readings = [Height | R]}}\n    end.\n\nhighest(R) ->\n    lists:max([X * 1.5e3 || X <- R, X > 0])."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "erlang"
+     ],
+     []
+    ],
+    "-module(tides).\n-compile(export_all).\n-import(lists, [map/2, foldl/3]).\n-type port_name() :: atom() | binary().\n\nloop(Port, Count) ->\n    receive\n        {tide, Height} when Height =/= 0, is_integer(Count) ->\n            Fun = fun(X) -> X + 1 end,\n            loop(Port, Fun(Count));\n        stop -> ok\n    after 5000 ->\n        timeout\n    end.\n\nparse(<<Size:16, Rest/binary>>) ->\n    try binary_to_list(Rest) of\n        Text -> {ok, Text ++ \"x\\n\", Size band 16#FF}\n    catch\n        error:badarg -> {error, 'odd name'};\n        _:_ -> undefined\n    after\n        ok\n    end.\n\nstart() ->\n    Pid = spawn(?MODULE, loop, [oban, 0]),\n    register(tides, Pid),\n    Pid ! {tide, $a},\n    if\n        Pid == self() -> false;\n        true -> not is_pid(Pid) orelse true\n    end,\n    M = #{key => 1, \"b\" => 2.5},\n    #{key := V} = M,\n    Total = lists:foldl(fun(A, B) -> A + B end, 0, [1, 2, V]) div 2,\n    begin Total rem 3 end,\n    erlang:error(bad).\n-ifdef(TEST).\nsimple_test() -> ?assertEqual(1, loop(a, b)).\n-endif."
+   ]
+  }
+ ]
+}

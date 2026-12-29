@@ -164,8 +164,16 @@ fn rule(lexer: &mut Lexer<'_>, colon: usize) {
     let line = &lexer.rest()[..lexer.line_length()];
     if let Some(mark) = separator(line).filter(|mark| operator_length(&line[*mark..]) > 0) {
         let name = line[..mark].trim_end().len();
-        lexer.take(TokenKind::Type, name);
-        lexer.take(TokenKind::Normal, mark - name);
+        let start = line.len() - line.trim_start_matches(is_blank).len();
+        let word = line[start..].split(is_blank).next().unwrap_or(line);
+        if matches!(word, "export" | "override" | "private") {
+            lexer.take(TokenKind::Type, start);
+            lexer.take(TokenKind::Keyword, word.len());
+            lexer.take(TokenKind::Type, mark - start - word.len());
+        } else {
+            lexer.take(TokenKind::Type, name);
+            lexer.take(TokenKind::Normal, mark - name);
+        }
         return assignment(lexer);
     }
     text(lexer, TokenKind::Type, ";");
@@ -205,20 +213,29 @@ fn recipe(lexer: &mut Lexer<'_>) {
     } else {
         TokenKind::Normal
     };
+    if kind == TokenKind::Function && lexer.starts_with("#") {
+        return comment(lexer);
+    }
+    let mut quote = None;
     while let Some(character) = lexer.peek() {
+        let kind = quote.map_or(kind, |_| TokenKind::String);
         match character {
             '\n' => return,
+            '\\' if matches!(lexer.peek_at(1), Some('\n') | None) => {
+                lexer.take(TokenKind::Character, 1);
+                lexer.take(TokenKind::Normal, usize::from(!lexer.rest().is_empty()));
+            }
             '"' | '\'' => {
                 lexer.take(TokenKind::String, 1);
-                text(
-                    lexer,
-                    TokenKind::String,
-                    if character == '"' { "\"" } else { "'" },
-                );
-                let closes = lexer.peek() == Some(character);
-                lexer.take(TokenKind::String, usize::from(closes));
+                if quote.is_none() {
+                    quote = Some(character);
+                } else if quote == Some(character) {
+                    quote = None;
+                }
             }
-            '#' if lexer.previous().is_some_and(char::is_whitespace) => comment(lexer),
+            '#' if quote.is_none() && lexer.previous().is_some_and(char::is_whitespace) => {
+                return comment(lexer);
+            }
             '$' => variable(lexer),
             _ => lexer.take_char(kind),
         }

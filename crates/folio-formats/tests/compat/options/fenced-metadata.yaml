@@ -1,0 +1,26 @@
+---
+title: Harbour log
+0x1F: spelled as written
+True: likewise
+private_: left to other programs
+nested: {hidden_: 1, shown: 2}
+summary: |-
+  The first ferry.
+
+  > The second *ferry*.
+heading: "# Quay\n\nNorth"
+quote: "> Tide"
+steps: "- cast off\n- steer\n- moor"
+verses: "| rope\n| anchor"
+berths: "Berth | Ship\n------|-----\nA | Gull\nB | Tern"
+grid: "Pier   Depth\n----  ------\n1          4\n\nend"
+terms: "Buoy\n:   A float\n\nend"
+note: "Fog[^1]\n\n[^1]: Thick\n\nend"
+box: "<div>\n\nInside\n\n</div>"
+paragraph: "<p>Raw</p>"
+tonnage: 12345678901234567890123
+small: 0.05
+endless: .inf
+nothing: .nan
+---
+ignored: a second document
