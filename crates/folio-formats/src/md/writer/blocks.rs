@@ -889,7 +889,15 @@ fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
             _ => break,
         };
     }
-    // So is the indentation of code.
+    // So is the indentation of code, also behind raw blocks that are left out.
+    if matches!(contents.nodes().first(), Some(Node::Prefixed(..)))
+        && matches!(blocks.first(), Some(Block::RawBlock(..)))
+    {
+        let written = blocks
+            .iter()
+            .find(|block| !matches!(block, Block::RawBlock(..)));
+        first = (written, contents.nodes().first());
+    }
     if let (Some(Block::CodeBlock(_, code)), Some(Node::Prefixed(prefix, _))) = first
         && !code.is_empty()
     {
@@ -1798,7 +1806,16 @@ impl Renderer<'_> {
             } else {
                 out.push(cat![on_one_line(&label.chomp()), "  ", Node::NewLine]);
                 for definition in definitions.iter().filter(|blocks| !blocks.is_empty()) {
-                    let contents = self.blocks(&plain_as_paragraphs(definition))?;
+                    let mut contents = self.blocks(&plain_as_paragraphs(definition))?;
+                    // The line end after the term takes in the first one of raw text.
+                    if let Some(Node::Lines(raw)) = contents.nodes_mut().first_mut()
+                        && raw.starts_with('\n')
+                        && definition
+                            .first()
+                            .is_some_and(|first| self.literal_line_ends(first).is_some())
+                    {
+                        raw.remove(0);
+                    }
                     out.push(
                         if matches!(definition.first(), Some(Block::CodeBlock(..))) {
                             contents.nestle()
@@ -2047,20 +2064,9 @@ impl Renderer<'_> {
         }
         let mut unchomped = contents.clone();
         if self.on("fenced_divs") {
-            // Of raw line ends at the end only the last block goes.
-            let contents = if inner
-                .last()
-                .and_then(|last| self.literal_line_ends(last))
-                .is_some()
-            {
-                let mut contents = contents;
-                contents.nodes_mut().pop();
-                if contents.nodes().last().is_some_and(is_line_ends) {
-                    contents.nodes_mut().pop();
-                }
-                contents
-            } else {
-                without_final_line_ends(contents.chomp())
+            let contents = match self.without_last_line_ends(inner, &contents) {
+                Some(contents) => contents,
+                None => without_final_line_ends(contents.chomp()),
             };
             let fence = ":".repeat(3 + div_count(inner, MAX_DEPTH));
             let info = match (attr.classes.as_slice(), attr.identifier.is_empty()) {
@@ -2111,10 +2117,27 @@ impl Renderer<'_> {
         }
         let unmarked = if self.variant == Variant::Plain {
             unchomped
+        } else if inner
+            .last()
+            .is_some_and(|last| self.literal_line_ends(last).is_some())
+        {
+            return Ok(contents);
         } else {
             contents.chomp()
         };
         Ok(cat![unmarked, blankline()])
+    }
+
+    /// The contents of a Div that ends in a raw block of nothing but line ends:
+    /// only those of that block are dropped.
+    fn without_last_line_ends(&self, blocks: &[Block], contents: &Doc) -> Option<Doc> {
+        self.literal_line_ends(blocks.last()?)?;
+        let mut contents = contents.clone();
+        contents.nodes_mut().pop();
+        if contents.nodes().last().is_some_and(is_line_ends) {
+            contents.nodes_mut().pop();
+        }
+        Some(contents)
     }
 
     // Notes

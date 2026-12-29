@@ -80,6 +80,11 @@ impl Layout {
         self.gap = Gap::Blank;
     }
 
+    /// Whether a blank line was requested after some text.
+    pub(crate) fn ends_in_blank_line(&self) -> bool {
+        self.gap == Gap::Blank && !self.at_opening && !self.output.is_empty()
+    }
+
     /// The current place, for a later [`Self::chomp`].
     pub(crate) fn mark(&self) -> Mark {
         Mark {

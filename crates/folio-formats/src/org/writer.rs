@@ -276,15 +276,16 @@ impl State<'_> {
             blocks
         };
         let contents = self.blocks(contents_blocks);
-        if let [first, name, ..] = attr.classes.as_slice()
-            && first == "drawer"
+        let is_drawer = attr.classes.iter().any(|class| class == "drawer");
+        if let Some(name) = attr.classes.iter().find(|class| *class != "drawer")
+            && is_drawer
         {
             let mut lines = vec![text(&format!(":{name}:"))];
             for (key, value) in &attr.key_values {
                 lines.push(text(&format!(":{key}: {value}")));
             }
             return cat![
-                blankline(),
+                cr(),
                 vcat(lines),
                 blankline(),
                 contents,
