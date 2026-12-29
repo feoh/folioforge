@@ -83,7 +83,7 @@ impl template::FragmentWriter for State<'_> {
         let content = State::blocks(self, blocks);
         let notes = self.definitions();
         self.plus_bullet = false;
-        Ok(vsep([content, notes.chomp()]))
+        Ok(vsep([content, notes]))
     }
 }
 

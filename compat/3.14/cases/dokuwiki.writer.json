@@ -405,7 +405,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Code after a quotation in a list item: Pandoc puts <code> at the end of the last line of the quotation, Folioforge on a line of its own."
+    "expected_warnings": []
   }
 ]

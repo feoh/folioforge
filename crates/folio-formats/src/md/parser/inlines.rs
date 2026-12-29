@@ -2,7 +2,7 @@
 use super::attributes::{attributes, raw_attribute};
 use super::blocks::{html_attr, note_label};
 use super::scan::{self, TagKind};
-use super::{CodeMarks, Construct, NOTE_MARKER, Parser, QuoteContext, sequence, tex};
+use super::{CodeMarks, Construct, DollarMarks, NOTE_MARKER, Parser, QuoteContext, sequence, tex};
 use crate::common::emoji::EMOJI;
 use folio_core::model::{Attr, Block, Citation, CitationMode, Inline, MathType, QuoteType, Target};
 use std::collections::HashMap;
@@ -728,58 +728,27 @@ impl Parser<'_> {
     fn dollar_math_at(&self, at: usize) -> Option<(MathType, (usize, usize), usize)> {
         let text = &self.source.text;
         let limit = self.source.paragraph_end(at);
+        let mut marks = self.source.dollar_marks.borrow_mut();
+        let marks = match &mut *marks {
+            Some(marks) if marks.limit == limit && marks.from <= at => marks,
+            marks => marks.insert(DollarMarks::new(text, at, limit)),
+        };
         if text[at..].starts_with("$$") {
             let start = at + 2;
-            if let Some(length) = text[start..limit].find("$$")
-                && length > 0
-            {
-                let close = start + length;
-                return Some((MathType::DisplayMath, (start, close), close + 2));
-            }
-            return None;
+            let close = marks.closing(at + 1)?.double?;
+            return (close > start).then_some((MathType::DisplayMath, (start, close), close + 2));
         }
         let start = at + 1;
         if text[start..].starts_with(|ch: char| scan::is_space(ch) || ch == '$') {
             return None;
         }
-        let mut pos = start;
-        let mut braces = 0usize;
-        let mut text_group = None;
-        while pos < limit {
-            let ch = text[pos..].chars().next()?;
-            match ch {
-                '\\' => {
-                    let rest = &text[pos..];
-                    if text_group.is_none() && rest.starts_with("\\text{") {
-                        if !text[pos..limit].contains('}') {
-                            return None;
-                        }
-                        text_group = Some(braces);
-                    }
-                    pos += 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
-                    continue;
-                }
-                '{' => braces += 1,
-                '}' => {
-                    braces = braces.saturating_sub(1);
-                    if text_group == Some(braces) {
-                        text_group = None;
-                    }
-                }
-                '$' if text_group.is_none() => {
-                    let before = text[..pos].chars().next_back();
-                    if before.is_some_and(scan::is_space)
-                        || text[pos + 1..].starts_with(|ch: char| ch.is_ascii_digit())
-                    {
-                        return None;
-                    }
-                    return Some((MathType::InlineMath, (start, pos), pos + 1));
-                }
-                _ => {}
-            }
-            pos += ch.len_utf8();
+        let close = marks.closing(at)?.single?;
+        if text[..close].ends_with(scan::is_space)
+            || text[close + 1..].starts_with(|ch: char| ch.is_ascii_digit())
+        {
+            return None;
         }
-        None
+        Some((MathType::InlineMath, (start, close), close + 1))
     }
 
     fn dollar_math(&mut self, out: &mut Vec<Inline>) -> bool {
