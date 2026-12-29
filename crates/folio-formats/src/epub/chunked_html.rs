@@ -381,15 +381,10 @@ fn add_images(
             .find(|reference| reference.logical_path == *url || reference.logical_path == path)
             .and_then(|reference| document.media.get(&reference.digest))
             .cloned();
-        let resolve_url = if url.starts_with('#') {
-            Cow::Owned(url.replace('#', "%23"))
-        } else {
-            Cow::Borrowed(url.as_str())
-        };
         let asset = match stored {
             Some(asset) => asset,
             None if has_scheme(url) => continue,
-            None => match context.resolve(&resolve_url) {
+            None => match context.resolve(url) {
                 Ok(ResolvedResource::Embedded { asset, .. }) => asset,
                 Ok(ResolvedResource::Remote(_)) => continue,
                 Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceNotFound => {
@@ -417,6 +412,20 @@ fn add_images(
         members
             .entry(name)
             .or_insert_with(|| Member::Bytes(asset.bytes.to_vec()));
+    }
+    // Media that the document contains goes along even if no page shows it.
+    for reference in &document.media_references {
+        let name = reference.logical_path.trim_start_matches("./");
+        // Images that are part of their address have a made-up name.
+        let is_data = name.starts_with("data-") && !name.contains('.');
+        if let Some(asset) = document.media.get(&reference.digest)
+            && !is_data
+            && validate_media_name(name).is_ok()
+        {
+            members
+                .entry(name.to_owned())
+                .or_insert_with(|| Member::Bytes(asset.bytes.to_vec()));
+        }
     }
     Ok(())
 }

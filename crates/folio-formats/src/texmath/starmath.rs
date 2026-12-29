@@ -181,8 +181,10 @@ fn fence(text: &str, left: bool) -> &str {
         ("}", _) => "rbrace",
         ("|" | "∣", true) => "lline",
         ("|" | "∣", false) => "rline",
-        ("∥" | "‖", true) => "ldline",
-        ("∥" | "‖", false) => "rdline",
+        ("∥", true) => "ldline",
+        ("∥", false) => "rdline",
+        ("⟦", _) => "ldbracket",
+        ("⟧", _) => "rdbracket",
         ("⟨", _) => "langle",
         ("⟩", _) => "rangle",
         ("⌊", _) => "lfloor",
@@ -401,6 +403,14 @@ impl StarMath {
         })
     }
 
+    /// Fractions and roots stand in a fraction without braces.
+    fn fraction_part(self, expression: &Expr) -> String {
+        match expression {
+            Expr::Fraction(..) | Expr::Root(..) => self.group(expression),
+            _ => self.operator_operand(expression),
+        }
+    }
+
     fn operator_operand(self, expression: &Expr) -> String {
         self.completed_operator(expression).map_or_else(
             || self.operand(expression),
@@ -507,17 +517,24 @@ impl StarMath {
     }
 
     fn array(self, array: &Array) -> Piece {
+        let width = if array.columns.is_empty() {
+            array.rows.first().map_or(0, Vec::len)
+        } else {
+            array.columns.len()
+        };
         let rows: Vec<_> = array
             .rows
             .iter()
             .map(|row| {
-                let cells: Vec<_> = (0..row.len().max(array.columns.len()))
+                let cells: Vec<_> = (0..row.len().max(width))
                     .map(|index| (index, row.get(index).map_or(&[][..], Vec::as_slice)))
                     .map(|(index, cell)| {
                         let alignment = match array.columns.get(index) {
                             Some(ColumnAlignment::Left) => "alignl ",
                             Some(ColumnAlignment::Right) => "alignr ",
                             Some(ColumnAlignment::Center) => "alignc ",
+                            // Cells past the given columns are centered.
+                            None if !array.columns.is_empty() => "alignc ",
                             None => "",
                         };
                         let content = self.sequence(cell);
@@ -662,8 +679,8 @@ impl StarMath {
                 Piece::tight(format!(
                     "{}{{{} over {}}}",
                     if small { "size*0.7 " } else { "" },
-                    self.operator_operand(numerator),
-                    self.operator_operand(denominator)
+                    self.fraction_part(numerator),
+                    self.fraction_part(denominator)
                 ))
             }
             Expr::Root(None, radicand) => {

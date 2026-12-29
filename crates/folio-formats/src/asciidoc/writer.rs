@@ -86,8 +86,10 @@ fn write_document(
         has_math: false,
         inside_word: false,
         inside_styled: false,
+        outermost: false,
     };
     let mut variables = template::begin(document, options, &mut state)?;
+    state.outermost = true;
     let body = state.blocks(&document.blocks);
     if let Some(variables) = &mut variables {
         if !template::line_field(document, "title").is_empty()
@@ -122,6 +124,9 @@ struct State<'a> {
     /// Formatting next to a word character needs doubled marks.
     inside_word: bool,
     inside_styled: bool,
+    /// Whether headings open sections here, as they do outside lists,
+    /// quotations and tables.
+    outermost: bool,
 }
 
 const ADMONITIONS: &[&str] = &[
@@ -147,6 +152,14 @@ impl State<'_> {
     }
 
     fn block(&mut self, block: &Block) -> Doc {
+        let outermost = self.outermost;
+        self.outermost = outermost && matches!(block, Block::Div(..));
+        let contents = self.block_contents(block);
+        self.outermost = outermost;
+        contents
+    }
+
+    fn block_contents(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) => cat![self.inlines(inlines), blankline()],
             Block::Para(inlines) => {
@@ -332,10 +345,14 @@ impl State<'_> {
     }
 
     fn div(&mut self, attr: &Attr, blocks: &[Block]) -> Doc {
-        if !attr.identifier.is_empty()
-            && let Some((Block::Header(level, header, title), rest)) = blocks.split_first()
-            && stays_in_section(*level, rest)
-            && !attr.classes.iter().any(|class| class == "cell")
+        if let Some((Block::Header(level, header, title), rest)) = blocks.split_first()
+            && if self.outermost {
+                !attr.identifier.is_empty()
+                    && stays_in_section(*level, rest)
+                    && !attr.classes.iter().any(|class| class == "cell")
+            } else {
+                attr.classes.first().is_some_and(|class| class == "section")
+            }
         {
             let section = Attr {
                 identifier: attr.identifier.clone(),
@@ -430,14 +447,18 @@ impl State<'_> {
         if inlines.is_empty() {
             return Doc::default();
         }
-        // Space at the start stays, but only once.
-        let trimmed = trim_inlines(&inlines);
-        let spaced = matches!(inlines.first(), Some(Inline::Space | Inline::SoftBreak));
-        let mut whole = cat!["."];
-        if spaced && !trimmed.is_empty() {
-            whole.push(" ");
+        // Spaces next to each other are one space, also at the start.
+        let is_space = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
+        let mut single: Vec<Inline> = Vec::with_capacity(inlines.len());
+        for inline in inlines {
+            if !(is_space(&inline) && single.last().is_some_and(is_space)) {
+                single.push(inline);
+            }
         }
-        cat![whole, self.inlines(trimmed).nowrap(), cr()]
+        while single.last().is_some_and(is_space) {
+            single.pop();
+        }
+        cat![".", self.inlines(&single).nowrap(), cr()]
     }
 
     fn table(&mut self, table: &Table) -> Doc {

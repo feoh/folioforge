@@ -613,8 +613,11 @@ fn author_element(name: &str) -> Node {
 }
 
 /// A `data:` link that is a URI as it stands is embedded only as base64 PNG or
-/// JPEG. Any other link is embedded whatever its type.
+/// JPEG. Any other link is embedded if its type is known.
 fn embeds(url: &str, asset: &MediaAsset) -> bool {
+    if asset.media_type.is_none() {
+        return false;
+    }
     if !url.starts_with("data:") || !is_uri(url) {
         return true;
     }

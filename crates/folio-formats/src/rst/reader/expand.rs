@@ -26,7 +26,7 @@ pub(in crate::rst) struct Sources<'c> {
     /// Files being read, outermost first.
     open: Vec<PathBuf>,
     remaining_bytes: usize,
-    tab_stop: usize,
+    pub(super) tab_stop: usize,
     /// The first problem that ends the conversion.
     failure: Option<FormatError>,
 }

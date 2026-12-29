@@ -129,7 +129,8 @@ impl Writer for EpubWriter {
         {
             metadata.language = language.render(None);
         }
-        metadata.complete(identifier, environment_language(), &timestamp);
+        let language = environment_language(context.is_sandboxed());
+        metadata.complete(identifier, language, &timestamp);
         let stylesheets = self.stylesheets(&metadata, options, context)?;
         crate::html::warn_about_math(&document, options, context);
 
@@ -433,9 +434,10 @@ fn random_identifier(document: &Document) -> String {
 }
 
 /// The language of the user's environment, for books that name none.
-fn environment_language() -> String {
+fn environment_language(sandboxed: bool) -> String {
     std::env::var("LANG")
         .ok()
+        .filter(|_| !sandboxed)
         .map(|language| {
             language
                 .split('.')
@@ -583,7 +585,9 @@ impl PackageDocument<'_> {
             items.push(item(
                 &item_id(name),
                 &format!("fonts/{name}"),
-                crate::media_types::from_path(name).unwrap_or("application/octet-stream"),
+                folio_core::media_types::of_path(name)
+                    .as_deref()
+                    .unwrap_or("application/octet-stream"),
                 "",
             ));
         }

@@ -404,16 +404,12 @@ impl Writer {
             output.push_str("</m:eqArr>");
             return;
         }
-        let inferred_columns;
-        let columns = if array.columns.is_empty() {
-            let count = array.rows.iter().map(Vec::len).max().unwrap_or(0);
-            inferred_columns = vec![ColumnAlignment::Center; count];
-            inferred_columns.as_slice()
-        } else {
-            array.columns.as_slice()
-        };
-        let columns = columns
+        let count = array.rows.iter().map(Vec::len).max().unwrap_or(0);
+        let missing = count.saturating_sub(array.columns.len());
+        let columns = array
+            .columns
             .iter()
+            .chain(std::iter::repeat_n(&ColumnAlignment::Center, missing))
             .map(|alignment| {
                 let alignment = match alignment {
                     ColumnAlignment::Left => "left",

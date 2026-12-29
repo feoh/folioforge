@@ -26,7 +26,7 @@ pub(crate) enum BookNotes {
 
 impl Renderer<'_> {
     /// The notes of an EPUB book, unless this page has ordinary ones.
-    fn epub_notes(&self) -> Option<BookNotes> {
+    pub(super) fn epub_notes(&self) -> Option<BookNotes> {
         self.book
             .map(|book| book.notes)
             .filter(|notes| *notes != BookNotes::Web)

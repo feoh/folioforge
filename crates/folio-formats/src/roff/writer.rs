@@ -80,12 +80,15 @@ impl template::FragmentWriter for Roff<'_> {
     }
 }
 
-/// Constructs in the output that need definitions in the template.
+/// What the template needs to know about the output.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Features {
     pub highlighting: bool,
     pub inline_math: bool,
     pub tables: bool,
+    /// The output ends in a line that has nothing but a space, which the
+    /// template keeps.
+    pub ends_in_space_line: bool,
 }
 
 impl<'a> Roff<'a> {
@@ -136,6 +139,7 @@ impl<'a> Roff<'a> {
         }
         let width = (self.options.wrap == WrapMode::Auto).then_some(self.options.columns);
         *features = self.features;
+        features.ends_in_space_line = document.ends_in_space_line();
         match self.error {
             Some(error) => Err(error),
             None => Ok(document.render(width)),
@@ -371,6 +375,7 @@ impl<'a> Roff<'a> {
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
         self.first_paragraph = true;
         let mut tokens = self.tokens(attr, text);
+        let has_language = tokens.is_some();
         if tokens.is_none()
             && !self.is_man()
             && self.options.syntax_highlighting != SyntaxHighlighting::None
@@ -389,6 +394,10 @@ impl<'a> Roff<'a> {
         let mut lines = Vec::new();
         for line in token_lines(tokens, text) {
             let mut out = String::new();
+            if line.is_empty() && is_highlighted && !has_language && !text.is_empty() {
+                // Without a language every line is one token, also an empty one.
+                out.push_str(&ms_token(TokenKind::Normal, ""));
+            }
             for token in &line {
                 let mut content = self.escape(&token.text);
                 if out.is_empty() && content.starts_with('.') && (self.is_man() || !is_highlighted)
@@ -411,40 +420,23 @@ impl<'a> Roff<'a> {
         if !self.is_man() && is_highlighted && text.starts_with('.') {
             lines[0].insert_str(0, "\\&");
         }
-        let content = Doc::text(&lines.join("\n"));
-        if self.is_man() {
-            let trailing_newlines = text.bytes().rev().take_while(|byte| *byte == b'\n').count();
-            let blank_lines = if trailing_newlines == 2 {
-                1
-            } else if !is_highlighted && trailing_newlines > 2 {
-                2
-            } else {
-                0
-            };
-            let end = if blank_lines > 0 {
-                content.above(Doc::blanks(blank_lines)).above(".EE")
-            } else {
-                content.above(".EE")
-            };
-            return Doc::from(".IP").above(".EX").above(end);
+        if self.is_man() && is_highlighted {
+            // Lines without a token are blank lines, which merge.
+            lines.dedup_by(|next, line| next.is_empty() && line.is_empty());
         }
-        let trailing_newlines = text.bytes().rev().take_while(|byte| *byte == b'\n').count();
-        let blank_lines = if !is_highlighted && trailing_newlines == 2 {
-            1
-        } else if !is_highlighted && trailing_newlines > 2 {
-            2
-        } else {
-            0
-        };
-        let end = if blank_lines > 0 {
-            content.above(Doc::blanks(blank_lines)).above("\\f[]")
-        } else {
-            content.above("\\f[]")
-        };
+        let mut content = Doc::text(&lines.join("\n"));
+        if !text.is_empty() && (self.is_man() || !is_highlighted) {
+            // Also a last line that is empty ends.
+            content.push(Doc::text("\n"));
+        }
+        if self.is_man() {
+            return Doc::from(".IP").above(".EX").above(content).above(".EE");
+        }
         Doc::from(".IP")
             .above(".nf")
             .above("\\f[C]")
-            .above(end)
+            .above(content)
+            .above("\\f[]")
             .above(".fi")
     }
 

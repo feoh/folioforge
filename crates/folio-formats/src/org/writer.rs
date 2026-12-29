@@ -162,6 +162,8 @@ impl State<'_> {
                         String::new()
                     };
                     let mut marker = format!("{marker} ");
+                    let marked = self.task_lists.then(|| mark_task(item));
+                    let item = marked.as_ref().unwrap_or(item);
                     let body = cat![start, self.item_blocks(item)];
                     // Text that prints nothing takes the space with it.
                     if matches!(item.as_slice(), [Block::Plain(_) | Block::Para(_)])
@@ -867,7 +869,7 @@ fn code_block(attr: &Attr, code: &str) -> Doc {
                 line.push_str(" -n");
                 if let Some((_, start)) = attr.key_values.iter().find(|(key, _)| key == "startFrom")
                 {
-                    line.push_str(&format!(" {start}"));
+                    line.push_str(&format!(" {}", start.trim_end()));
                 }
             }
             for (key, value) in &attr.key_values {

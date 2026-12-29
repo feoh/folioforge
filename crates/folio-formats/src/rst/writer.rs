@@ -73,11 +73,13 @@ impl Writer for RstWriter {
         let extra_trailing_newlines = if variables.is_none() && !has_trailing_definitions {
             trailing_block_source(&document.blocks)
                 .map(|code| {
-                    code.chars()
-                        .rev()
-                        .take_while(|character| *character == '\n')
-                        .count()
-                        .saturating_sub(2)
+                    let count = code.len() - code.trim_end_matches('\n').len();
+                    // Without text, all of them stay below the directive.
+                    if count == code.len() {
+                        count
+                    } else {
+                        count.saturating_sub(2)
+                    }
                 })
                 .unwrap_or_default()
         } else {
@@ -117,8 +119,8 @@ fn title_block(document: &Document, state: &mut State) -> Doc {
         }
         let title = state.inlines(&title);
         let border = mark.repeat(title.offset());
-        let title = title.nowrap();
-        cat![&border, cr(), title, cr(), &border]
+        let line = title.nowrap().render(None);
+        cat![&border, cr(), text(line.trim()), cr(), &border]
     };
     let title = ruled("title", "=");
     if title.is_empty() {
@@ -1213,9 +1215,12 @@ fn flatten(outer: Inline) -> Vec<Inline> {
     };
     let mut result: Vec<Inline> = Vec::new();
     let mut open: Vec<Inline> = Vec::new();
-    for (index, part) in inner.into_iter().enumerate() {
-        // Only at the start does a link to the same place join the outer one.
-        let same_link = index == 0 && same_link(&outer, &part);
+    for part in inner {
+        let same_link = same_link(&outer, &part);
+        // A link to the same place starts the outer one again.
+        if same_link && !open.is_empty() {
+            result.push(with_children(std::mem::take(&mut open)));
+        }
         let keep = matches!(outer, Inline::Quoted(..))
             || matches!(part, Inline::Quoted(..))
             || plain_span(&outer)

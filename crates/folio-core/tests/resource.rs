@@ -57,22 +57,22 @@ fn quotas() -> ResourceQuotas {
 }
 
 #[test]
-fn local_resources_decode_url_paths_and_preserve_fragments_and_reuse_bytes() {
+fn local_resources_decode_url_paths_and_reuse_bytes() {
     let tree = TempTree::new();
     fs::write(tree.path().join("café image #1.png"), b"same bytes").unwrap();
     let mut ctx = context(tree.path(), quotas());
     assert_eq!(ctx.validation_limits().max_nodes, 17);
     assert_eq!(ctx.validation_limits().max_depth, 7);
     let first = ctx
-        .resolve("caf%C3%A9%20image%20%231.png#page%201")
+        .resolve_page_reference("caf%C3%A9%20image%20%231.png#page%201")
         .unwrap();
-    let (asset, fragment) = match first {
-        ResolvedResource::Embedded { asset, fragment } => (asset, fragment),
-        other => panic!("unexpected {other:?}"),
+    let ResolvedResource::Embedded { asset, .. } = first else {
+        panic!("unexpected {first:?}");
     };
-    assert_eq!(fragment.as_deref(), Some("page%201"));
     assert_eq!(asset.bytes.as_ref(), b"same bytes");
-    let second = ctx.resolve("caf%C3%A9%20image%20%231.png#other").unwrap();
+    // Only pages can have more after the path; elsewhere it is part of the name.
+    assert!(ctx.resolve("caf%C3%A9%20image%20%231.png#other").is_err());
+    let second = ctx.resolve("café image #1.png").unwrap();
     assert!(
         matches!(second, ResolvedResource::Embedded { asset: reused, .. } if reused.digest == asset.digest)
     );
@@ -128,13 +128,7 @@ fn data_uris_decode_both_encodings_and_remote_links_are_never_fetched() {
             fragment: Some("frag".into())
         })
     );
-    assert_eq!(
-        ctx.resolve("#section").unwrap(),
-        ResolvedResource::Remote(RemoteReference {
-            uri: "#section".into(),
-            fragment: Some("section".into())
-        })
-    );
+    assert!(ctx.resolve("#section").is_err());
 }
 
 #[test]

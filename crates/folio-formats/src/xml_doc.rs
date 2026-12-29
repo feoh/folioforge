@@ -8,8 +8,8 @@ use crate::registry::{FormatOptions, MathMethod, TopLevelDivision};
 use crate::writer::WrapMode;
 use crate::xml_tree::Inlines;
 use folio_core::model::{
-    Alignment, Attr, Block, Cell, Document, Inline, ListAttributes, ListNumberDelimiter,
-    ListNumberStyle, MathType, MetaValue, QuoteType, Row, Table, TableBody, Target,
+    Alignment, Attr, Block, Cell, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
+    MathType, MetaValue, QuoteType, Row, Table, TableBody, Target,
 };
 use std::collections::VecDeque;
 use unicode_width::UnicodeWidthStr;
@@ -355,6 +355,8 @@ impl XmlDoc {
                         line_has_text = false;
                     }
                 }
+                // Of the line ends that end nested content, one is lost.
+                Token::Newline if self.ends_content(index) => {}
                 Token::Newline => {
                     output.push('\n');
                     column = 0;
@@ -371,6 +373,15 @@ impl XmlDoc {
             output.push('\n');
         }
         output
+    }
+
+    /// Whether nothing but line starts follows before the nested content or the
+    /// document ends.
+    fn ends_content(&self, from: usize) -> bool {
+        let next = self.tokens[from..]
+            .iter()
+            .find(|token| !matches!(token, Token::FreshLine));
+        matches!(next, None | Some(Token::Dedent))
     }
 
     /// Width of the tokens after `from`, whose text `rest` starts with.
@@ -466,9 +477,18 @@ pub(crate) fn key_value<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
 /// language is kept as written, and a file extension, alone or at the end of a
 /// file name, becomes the name of its language. A short name such as `php`
 /// counts for neither, although code of that class is highlighted.
-pub(crate) fn code_language(attr: &Attr) -> Option<String> {
+pub(crate) fn code_language(
+    attr: &Attr,
+    definitions: &[crate::highlight::CustomSyntaxDefinition],
+) -> Option<String> {
     use crate::highlight::{file_name_language, reference_language, short_name_language};
     attr.classes.iter().find_map(|class| {
+        let defined = definitions
+            .iter()
+            .find_map(|definition| definition.name_for_class(class));
+        if defined.is_some() {
+            return defined;
+        }
         let is_full_name = !class.eq_ignore_ascii_case("php")
             && reference_language(class)
                 // Of the names in this table, only those with a space are full.
@@ -874,10 +894,10 @@ fn ends_section(mut block: &Block, level: i64) -> bool {
     }
 }
 
-/// The level of the shallowest heading anywhere in the document's blocks.
-pub(crate) fn shallowest_heading(document: &Document) -> i64 {
+/// The level of the shallowest heading anywhere in the blocks.
+pub(crate) fn shallowest_heading(blocks: &[Block]) -> i64 {
     let mut shallowest = i64::MAX;
-    visit_blocks(&document.blocks, &mut |block| {
+    visit_blocks(blocks, &mut |block| {
         if let Block::Header(level, _, _) = block {
             shallowest = shallowest.min(*level);
         }
@@ -889,10 +909,28 @@ pub(crate) fn shallowest_heading(document: &Document) -> i64 {
     }
 }
 
-/// Position of a heading below the top-level division, counted from the
-/// shallowest heading of the document.
-pub(crate) fn section_depth(level: i64, shallowest: i64, division: TopLevelDivision) -> i64 {
-    division.depth(level.saturating_sub(shallowest).saturating_add(1))
+/// Like [`into_sections`], with levels that count from the shallowest heading
+/// and the top-level division. Sections inside lists, quotations and tables
+/// keep their own level.
+pub(crate) fn numbered_sections(
+    blocks: Vec<Block>,
+    division: TopLevelDivision,
+) -> Result<Vec<Block>, String> {
+    fn renumber(blocks: &mut [Block], shallowest: i64, division: TopLevelDivision) {
+        for block in blocks {
+            match block {
+                Block::Header(level, _, _) => {
+                    *level = division.depth(level.saturating_sub(shallowest).saturating_add(1));
+                }
+                Block::Div(_, children) => renumber(children, shallowest, division),
+                _ => {}
+            }
+        }
+    }
+    let shallowest = shallowest_heading(&blocks);
+    let mut sections = into_sections(blocks)?;
+    renumber(&mut sections, shallowest, division);
+    Ok(sections)
 }
 
 /// Visit every block, including those in notes, captions and table cells.

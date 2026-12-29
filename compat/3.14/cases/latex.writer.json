@@ -1658,5 +1658,39 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "latex-writer-repeated-section-identifier",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "latex-writer-repeated-section-identifier"
+    ],
+    "known_gap": "deliberate: Pandoc writes the identifier of a section and of its heading both when they are the same, so the output has one \\label twice, which is not valid. Folioforge writes it once.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-code-ends-verbatim-standalone",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/code-ends-verbatim.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/code-ends-verbatim.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer",
+      "highlighting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

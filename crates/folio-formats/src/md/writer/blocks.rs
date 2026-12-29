@@ -1544,7 +1544,9 @@ impl Renderer<'_> {
             .into_iter()
             .zip(items)
         {
-            let gap = if markua {
+            // Only one space goes before code, which can be indented.
+            let opens_code = matches!(item.first(), Some(Block::CodeBlock(..)));
+            let gap = if markua || opens_code {
                 1
             } else {
                 self.tab_stop().saturating_sub(marker.len()).max(1)
@@ -1914,7 +1916,9 @@ impl Renderer<'_> {
             ]);
         }
         let native = self.on("native_divs")
-            || (self.on("markdown_in_html_blocks") && self.variant != Variant::Plain);
+            || (self.on("markdown_in_html_blocks")
+                && self.on("raw_html")
+                && self.variant != Variant::Plain);
         let tagged = native
             || (self.on("raw_html")
                 && (self.variant == Variant::CommonMark || self.on("markdown_attribute")));

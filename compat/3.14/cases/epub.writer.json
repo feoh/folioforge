@@ -738,5 +738,42 @@
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
+  },
+  {
+    "id": "epub-writer-attribute-name-with-space",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "attribute-name-with-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes an attribute name that contains a space as it is (`data-a b=\"1\"`, in HTML 4 `a b=\"1\"`), which reads as two attributes and is not well-formed in XHTML. Folioforge leaves such an attribute out.",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "epub-writer-sections-in-list-items",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "sections-in-list-items"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A section Div without an identifier inside a list item (`Div(\"\", [section, q])` around a heading) gets an identifier made from the heading's text in Pandoc's book writers (`<section id=\"h\" ...>`); Folioforge gives such identifiers to sections outside of lists only. The sections with identifiers match.",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
   }
 ]

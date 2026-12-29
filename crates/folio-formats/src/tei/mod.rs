@@ -1,12 +1,12 @@
 //! TEI Simple output writer.
 
+use crate::highlight::CustomSyntaxDefinition;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, TopLevelDivision, Writer};
 use crate::template::{self, FragmentWriter};
 use crate::xml_doc::{
     Attributes, XmlDoc, attribute, code_language, dimension, email_link, image_address,
-    into_sections, section_depth, section_parts, sections, shallowest_heading, simple_table,
-    uses_mathml, xml_id,
+    numbered_sections, section_parts, simple_table, uses_mathml, xml_id,
 };
 use folio_core::model::{Attr, Block, Document, Inline, ListNumberStyle, MathType, Table, Target};
 use folio_core::resource::ConversionContext;
@@ -36,12 +36,12 @@ impl Writer for TeiWriter {
             division: options
                 .top_level_division
                 .unwrap_or(TopLevelDivision::Default),
-            shallowest: shallowest_heading(&document),
             identifier_prefix: &options.identifier_prefix,
+            definitions: &options.syntax_definition,
         };
         let variables = template::begin(&document, options, &mut tei)?;
         let blocks = std::mem::take(&mut document.blocks);
-        tei.blocks(&into_sections(blocks).map_err(error)?)?;
+        tei.blocks(&numbered_sections(blocks, tei.division).map_err(error)?)?;
         let output = if let Some(mut variables) = variables {
             variables.define("mathml", uses_mathml(options));
             template::fill("tei", options, variables, tei.doc.into_doc())?
@@ -60,8 +60,8 @@ fn error(message: impl Into<String>) -> FormatError {
 struct Tei<'a> {
     doc: XmlDoc,
     division: TopLevelDivision,
-    shallowest: i64,
     identifier_prefix: &'a str,
+    definitions: &'a [CustomSyntaxDefinition],
 }
 
 impl FragmentWriter for Tei<'_> {
@@ -74,16 +74,10 @@ impl FragmentWriter for Tei<'_> {
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         // Each value has headings of its own.
-        let shallowest = shallowest_heading(&Document {
-            blocks: blocks.to_vec(),
-            ..Document::empty()
-        });
-        let shallowest = std::mem::replace(&mut self.shallowest, shallowest);
-        let blocks = &sections(blocks).map_err(error)?;
+        let blocks = &numbered_sections(blocks.to_vec(), self.division).map_err(error)?;
         let empty = self.doc.nested();
         let outer = std::mem::replace(&mut self.doc, empty);
         let result = Tei::blocks(self, blocks);
-        self.shallowest = shallowest;
         let content = std::mem::replace(&mut self.doc, outer);
         result.map(|()| content.into_doc())
     }
@@ -135,7 +129,7 @@ impl Tei<'_> {
                 self.doc.close_block("quote");
             }
             Block::CodeBlock(attr, code) => {
-                let language = code_language(attr).unwrap_or_default();
+                let language = code_language(attr, self.definitions).unwrap_or_default();
                 self.doc.raw(&format!("<ab type='codeblock {language}'>"));
                 self.doc.fresh_line();
                 self.doc.flush_start();
@@ -203,7 +197,7 @@ impl Tei<'_> {
         let Some((section, level, _, title, content)) = section_parts(block) else {
             return Ok(());
         };
-        let kind = match section_depth(level, self.shallowest, self.division) {
+        let kind = match level {
             ..=-1 => "part".to_owned(),
             0 => "chapter".to_owned(),
             depth @ 1..=5 => format!("level{depth}"),

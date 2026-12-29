@@ -384,9 +384,11 @@ impl FormatOptions {
     }
 
     /// Drop section and slide options that have no effect on `writer`, as
-    /// Pandoc does, and name the first one that Pandoc honors for this writer
-    /// but Folioforge does not implement yet.
-    pub fn project_section_options(&mut self, writer: &str) -> Result<(), &'static str> {
+    /// Pandoc does. For PDF they depend on the format that the engine reads.
+    pub fn project_section_options(&mut self, writer: &str) {
+        if writer == "pdf" {
+            return;
+        }
         let html = matches!(writer, "html" | "html4" | "html5" | "chunkedhtml" | "json");
         let epub = matches!(writer, "epub" | "epub2" | "epub3");
         let slides = matches!(
@@ -402,15 +404,6 @@ impl FormatOptions {
         let latex = writer == "latex";
         let docbook = matches!(writer, "docbook" | "docbook4" | "docbook5");
 
-        if writer == "pdf"
-            && (self.number_sections
-                || self.top_level_division.is_some()
-                || self.incremental.is_some()
-                || self.list_of_figures
-                || self.list_of_tables)
-        {
-            return Err("section and list-of-figures/tables options");
-        }
         if self.number_sections {
             self.number_sections = html
                 || template
@@ -438,7 +431,6 @@ impl FormatOptions {
         if self.slide_level.is_some() && !(beamer || slides || writer == "pptx") {
             self.slide_level = None;
         }
-        Ok(())
     }
 
     /// Project the shared adapter settings to the reader-owned option surface.

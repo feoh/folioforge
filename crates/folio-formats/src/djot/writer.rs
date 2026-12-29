@@ -16,7 +16,7 @@ use folio_core::model::{
     Row, Table, Target,
 };
 use folio_core::resource::ConversionContext;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub struct DjotWriter;
 
@@ -34,6 +34,7 @@ impl Writer for DjotWriter {
             title_notes: BTreeMap::new(),
             references: BTreeMap::new(),
             headings: BTreeMap::new(),
+            generated_ids: BTreeSet::new(),
             plus_bullet: false,
             open_marks: Vec::new(),
             outermost: true,
@@ -43,6 +44,7 @@ impl Writer for DjotWriter {
         state.title_notes.clear();
         state.references.clear();
         state.headings.clear();
+        collect_generated_ids(&document.blocks, &mut state.generated_ids);
         state.outermost = true;
         let body = state.blocks(&document.blocks);
         let body = vsep([body, state.definitions()]);
@@ -63,6 +65,8 @@ struct State<'a> {
     references: BTreeMap<String, Doc>,
     /// Addresses of the headings so far, whose titles are labels for them.
     headings: BTreeMap<String, String>,
+    /// The identifiers that sections of the document get from their titles.
+    generated_ids: BTreeSet<String>,
     /// The next bullet list follows another one and needs the other bullet.
     plus_bullet: bool,
     open_marks: Vec<&'static str>,
@@ -80,6 +84,31 @@ impl template::FragmentWriter for State<'_> {
         let notes = self.definitions();
         self.plus_bullet = false;
         Ok(vsep([content, notes.chomp()]))
+    }
+}
+
+/// Collect the identifiers of sections that equal what their title gives. A div
+/// around a single section names it.
+fn collect_generated_ids(blocks: &[Block], ids: &mut BTreeSet<String>) {
+    let add = |name: &str, title: &[Inline], ids: &mut BTreeSet<String>| {
+        if name == identifier(&stringify(title)) {
+            ids.insert(name.to_owned());
+        }
+    };
+    for block in blocks {
+        match block {
+            Block::Header(_, attr, title) => add(&attr.identifier, title, ids),
+            Block::Div(attr, inner) => match inner.as_slice() {
+                [Block::Header(_, _, title), rest @ ..]
+                    if is_section(inner) && !attr.identifier.is_empty() =>
+                {
+                    add(&attr.identifier, title, ids);
+                    collect_generated_ids(rest, ids);
+                }
+                inner => collect_generated_ids(inner, ids),
+            },
+            _ => {}
+        }
     }
 }
 
@@ -223,7 +252,12 @@ impl State<'_> {
                         .or_insert_with(|| format!("#{}", attr.identifier));
                 }
                 let mut attr = attr.clone();
-                if self.outermost && attr.identifier == identifier(&stringify(inlines)) {
+                let is_generated = if self.outermost {
+                    attr.identifier == identifier(&stringify(inlines))
+                } else {
+                    self.generated_ids.contains(&attr.identifier)
+                };
+                if is_generated {
                     attr.identifier.clear();
                 }
                 // Its section takes the last role, which comes first.
@@ -377,28 +411,44 @@ impl State<'_> {
                 contents
             }));
         }
-        if let [Block::Header(level, header, title), rest @ ..] = blocks
-            && stays_in_section(*level, rest)
-            && (self.outermost || attr.classes.iter().any(|class| class == "section"))
-            && !attr.classes.iter().any(|class| class == "cell")
-        {
-            let section = heading_attributes(
-                header,
-                &attr.identifier,
-                attr.classes.iter().filter(|class| *class != "section"),
-                &attr.key_values,
-            );
-            let mut section = section;
-            if !self.outermost {
+        if let [Block::Header(level, header, title), rest @ ..] = blocks {
+            if self.outermost
+                && stays_in_section(*level, rest)
+                && !attr.classes.iter().any(|class| class == "cell")
+            {
+                let section = heading_attributes(
+                    header,
+                    &attr.identifier,
+                    attr.classes.iter().filter(|class| *class != "section"),
+                    &attr.key_values,
+                );
+                let mut blocks = vec![Block::Header(*level, section, title.clone())];
+                blocks.extend(rest.iter().cloned());
+                return self.blocks(&blocks);
+            }
+            if !self.outermost
+                && let Some((first, classes)) = attr.classes.split_first()
+                && first == "section"
+            {
                 self.look_at_title(title);
+                let mut section = Attr {
+                    classes: classes.to_vec(),
+                    ..attr.clone()
+                };
                 // The identifier a section would get anyway is not printed.
-                if section.identifier == identifier(&stringify(title)) {
+                if section.identifier == identifier(&stringify(title))
+                    || self.generated_ids.contains(&section.identifier)
+                {
                     section.identifier.clear();
                 }
+                // The identifier of the section replaces that of its heading.
+                let mut own = header.clone();
+                own.identifier.clear();
+                own.classes.retain(|class| !classes.contains(class));
+                let mut blocks = vec![Block::Header(*level, Attr::empty(), title.clone())];
+                blocks.extend(rest.iter().cloned());
+                return cat![merged_attributes(&section, &own), self.blocks(&blocks)];
             }
-            let mut blocks = vec![Block::Header(*level, section, title.clone())];
-            blocks.extend(rest.iter().cloned());
-            return self.blocks(&blocks);
         }
         let contents = self.blocks(blocks);
         fenced(
@@ -489,7 +539,7 @@ impl State<'_> {
             .map(|column| {
                 head.iter()
                     .chain(&body)
-                    .map(|row| width(&row[column]))
+                    .flat_map(|row| row[column].split('\n').map(width))
                     .max()
                     .unwrap_or(0)
             })
@@ -498,21 +548,27 @@ impl State<'_> {
             if row.is_empty() {
                 return text("|  |");
             }
-            let mut line = String::from("|");
+            // A line end in a cell starts another row of lines.
+            let height = row.iter().map(|cell| cell.split('\n').count()).max();
+            let mut lines = vec![String::from("|"); height.unwrap_or(1)];
             for ((cell, size), column) in row.iter().zip(&widths).zip(&table.columns) {
-                let missing = size - width(cell);
-                let left = match column.alignment {
-                    Alignment::Right => missing,
-                    Alignment::Center => missing / 2,
-                    _ => 0,
-                };
-                line.push_str(&format!(
-                    " {}{cell}{} |",
-                    " ".repeat(left),
-                    " ".repeat(missing - left)
-                ));
+                let mut parts = cell.split('\n');
+                for line in &mut lines {
+                    let part = parts.next().unwrap_or_default();
+                    let missing = size - width(part);
+                    let left = match column.alignment {
+                        Alignment::Right => missing,
+                        Alignment::Center => missing / 2,
+                        _ => 0,
+                    };
+                    line.push_str(&format!(
+                        " {}{part}{} |",
+                        " ".repeat(left),
+                        " ".repeat(missing - left)
+                    ));
+                }
             }
-            text(&line)
+            vcat(lines.iter().map(|line| text(line)))
         };
         // A table without a head has the rule only if its first column is
         // aligned.
@@ -927,6 +983,14 @@ fn fence_count(blocks: &[Block], outermost: bool) -> usize {
                 if outermost && matches!(inner.first(), Some(Block::Header(..))) =>
             {
                 usize::from(!is_section(inner))
+            }
+            // A section is written as its heading, without a fence.
+            Block::Div(attr, inner)
+                if !outermost
+                    && attr.classes.first().is_some_and(|class| class == "section")
+                    && matches!(inner.first(), Some(Block::Header(..))) =>
+            {
+                fence_count(inner, outermost)
             }
             Block::Div(_, inner) => 1 + fence_count(inner, outermost),
             Block::Figure(_, caption, content) => {

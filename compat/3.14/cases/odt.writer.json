@@ -1638,5 +1638,48 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc joins a word and the size command after it, as in \"sinsize*0.7 {1 over 2}\", which is one unknown name in StarMath, so the formula breaks when it is edited in LibreOffice. Folioforge keeps the space."
+  },
+  {
+    "id": "odt-writer-math-empty-text",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/icml/writer/math-empty-text.json",
+    "json_document": "crates/folio-formats/tests/compat/icml/writer/math-empty-text.json",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "odt-writer",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-sweep-082648a0-3"
+    ],
+    "id": "odt-writer-sweep-082648a0-3",
+    "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-082648a0-3.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-082648a0-3.json",
+    "known_gap": "StarMath for a product or union after another operator: Pandoc writes \"prod\" and \"oper\", Folioforge the character itself without a space before it.",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "odt",
+    "writer_options": [
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   }
 ]

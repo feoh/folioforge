@@ -43,7 +43,6 @@ pub mod markdown;
 pub mod math;
 pub mod md;
 pub mod mdoc;
-pub mod media_types;
 pub mod mediawiki;
 pub mod ms;
 mod muse;

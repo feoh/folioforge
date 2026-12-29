@@ -494,7 +494,12 @@ impl<'a> Engine<'a> {
             && has_class(attr, "section")
             && Section::of_div(attr, children).is_some()
         {
-            return self.slide_body(&[Block::Div(attr.clone(), children.to_vec())]);
+            return self.slides_from(
+                &[Block::Div(attr.clone(), children.to_vec())],
+                None,
+                false,
+                false,
+            );
         }
         if convert_section
             && !is_slide_flow
@@ -995,7 +1000,7 @@ impl<'a> Engine<'a> {
         } else {
             None
         };
-        if highlights && !attr.classes.is_empty() {
+        if highlights {
             self.features.insert(Feature::Highlighting);
         }
         if self.in_note {
@@ -1006,10 +1011,8 @@ impl<'a> Engine<'a> {
         if has_class(attr, "numberLines") || has_class(attr, "number-lines") {
             environment.push_str("numbers=left,");
             environment.push(',');
-            if let Some(start) = attribute(attr, "startFrom")
-                .and_then(|value| value.trim().parse::<i64>().ok())
-                .filter(|start| *start != 1)
-            {
+            let start = crate::highlight::start_line(attr);
+            if start != 1 {
                 environment.push_str(&format!("firstnumber={start},"));
             }
         }

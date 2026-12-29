@@ -5,5 +5,6 @@
 /// Version of the Pandoc-compatible document representation implemented here.
 pub const DOCUMENT_MODEL_VERSION: &str = "0.1.0";
 
+pub mod media_types;
 pub mod model;
 pub mod resource;

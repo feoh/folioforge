@@ -390,5 +390,35 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {
+    "id": "html4-writer-sections-in-list-items",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/sections-in-list-items.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "sections-in-list-items"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html4-writer-attribute-name-with-space",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/attribute-name-with-space.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "attribute-name-with-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes an attribute name that contains a space as it is (`data-a b=\"1\"`, in HTML 4 `a b=\"1\"`), which reads as two attributes and is not well-formed in XHTML. Folioforge leaves such an attribute out."
+  },
+  {"id": "html4-writer-repeated-section-identifier", "reader": "json", "writer": "html4", "input": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/repeated-section-identifier.json", "compare_as": "text", "feature_ids": ["repeated-section-identifier"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: Pandoc writes the identifier twice (`<h1 id=\"d\" id=\"d\">`) when a section and its heading in a list share it. A repeated attribute is a parse error in HTML and not well-formed in XHTML, so Folioforge writes it once."}
 ]

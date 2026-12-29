@@ -90,6 +90,30 @@ fn inline_text(content: &[Inline]) -> Option<String> {
         .collect()
 }
 
+/// Whether an HTML attribute can hold a script, or an address that an engine
+/// opens. The address of a link is not among the attributes; its relation is,
+/// since WeasyPrint attaches the file behind one with `rel="attachment"`.
+fn may_act(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("on")
+        || matches!(
+            name.as_str(),
+            "action"
+                | "data"
+                | "formaction"
+                | "href"
+                | "http-equiv"
+                | "imagesrcset"
+                | "manifest"
+                | "ping"
+                | "poster"
+                | "rel"
+                | "src"
+                | "srcdoc"
+                | "srcset"
+        )
+}
+
 /// Leave out what could make the engine read files or use the network. Fields
 /// that the user set on the command line, in `trusted`, stay.
 pub(super) fn without_outside_references(
@@ -113,11 +137,20 @@ pub(super) fn without_outside_references(
     });
     if intermediate == Intermediate::Html {
         let mut styles = 0;
+        let mut active = 0;
         let mut check = |attr: &mut Attr| {
             let before = attr.key_values.len();
-            attr.key_values
-                .retain(|(name, value)| !name.eq_ignore_ascii_case("style") || !may_refer(value));
+            // The width of a column goes into its style.
+            attr.key_values.retain(|(name, value)| {
+                !["style", "width", "height"]
+                    .iter()
+                    .any(|style| name.eq_ignore_ascii_case(style))
+                    || !may_refer(value)
+            });
             styles += before - attr.key_values.len();
+            let before = attr.key_values.len();
+            attr.key_values.retain(|(name, _)| !may_act(name));
+            active += before - attr.key_values.len();
         };
         walk::document(&mut document, &mut |part| match part {
             Part::FigureAttributes(attr)
@@ -132,6 +165,9 @@ pub(super) fn without_outside_references(
         });
         if styles > 0 {
             dropped.push(format!("{styles} style attribute(s)"));
+        }
+        if active > 0 {
+            dropped.push(format!("{active} attribute(s) with a script or an address"));
         }
     }
     for what in dropped {

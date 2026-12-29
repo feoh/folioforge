@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",["outer"],[]],"int x = 1; /* q */ {{ def f(x): return \"s\""]},{"t":"CodeBlock","c":[["",["plainer"],[]],"open {{ close"]}]}

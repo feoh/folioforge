@@ -31,8 +31,8 @@ pub(super) fn read_document(
         metadata: BTreeMap::new(),
         notes: HashMap::new(),
         identifiers: IdentifierRegistry::default(),
-        todo: vec!["TODO".into()],
-        done: vec!["DONE".into()],
+        todo: Vec::new(),
+        done: Vec::new(),
         heading_levels: HEADING_LEVELS,
         show_todo: true,
         show_tags: true,
@@ -43,6 +43,7 @@ pub(super) fn read_document(
         steps: cell::Cell::new(steps_for(lines)),
         items: 0,
         shielded: HashSet::new(),
+        lost_indentation: HashMap::new(),
         unclosed: HashSet::new(),
         results: None,
     };
@@ -81,6 +82,7 @@ pub(super) struct State<'c> {
     metadata: BTreeMap<String, MetaValue>,
     notes: HashMap<String, Vec<Block>>,
     identifiers: IdentifierRegistry,
+    /// The words of all `#+todo` lines so far; without any, TODO and DONE.
     todo: Vec<String>,
     done: Vec<String>,
     heading_levels: usize,
@@ -95,6 +97,8 @@ pub(super) struct State<'c> {
     items: usize,
     /// The addresses of lines that delimited blocks contain.
     shielded: HashSet<usize>,
+    /// By the address of a line, see [`State::lost_indentation`].
+    lost_indentation: HashMap<usize, usize>,
     /// Closing lines that are missing, with the last line looked at.
     unclosed: HashSet<(String, usize)>,
     /// Code came last, and whether its results are hidden.
@@ -126,6 +130,13 @@ fn keyword(line: &str) -> Option<(String, &str)> {
         return None;
     }
     Some((rest[..end].to_lowercase(), rest[end + 1..].trim()))
+}
+
+/// The names and values in an `#+options:` line.
+fn export_options(value: &str) -> impl Iterator<Item = (&str, &str)> {
+    value
+        .split_whitespace()
+        .filter_map(|option| option.rsplit_once(':'))
 }
 
 fn block_start(line: &str) -> Option<(String, &str)> {
@@ -211,18 +222,27 @@ struct Heading {
 }
 
 impl State<'_> {
-    /// Apply the settings in the text, read its notes and return the rest.
+    /// Apply the export settings in the text, read its notes and return the
+    /// rest. The other settings apply to the text after them.
     pub(super) fn read_notes<'a>(
         &mut self,
         lines: &[&'a str],
         included: bool,
     ) -> Result<Vec<&'a str>, FormatError> {
+        let extensions = self.extensions;
+        let words = (self.todo.clone(), self.done.clone());
+        let (links, macros) = (self.links.clone(), self.macros.clone());
         for line in lines {
-            self.settings(line);
+            self.export_settings(line);
         }
         self.shield_blocks(lines);
         let (body, notes) = self.split_notes(lines);
+        let mut before_note = lines.iter().peekable();
         for (label, contents) in notes {
+            while let Some(line) = before_note.next_if(|line| line.as_ptr() <= contents[0].as_ptr())
+            {
+                self.settings(line);
+            }
             let mut blocks = self.blocks(&contents)?;
             if included
                 && let (Some(last), Some(end)) = (blocks.last_mut(), contents.last())
@@ -235,10 +255,16 @@ impl State<'_> {
             }
             self.notes.insert(label, blocks);
         }
+        for line in before_note {
+            self.settings(line);
+        }
         for (name, source) in inline_notes(&body) {
             let contents = vec![Block::Para(self.inlines(&source))];
             self.notes.entry(format!("fn:{name}")).or_insert(contents);
         }
+        self.extensions = extensions;
+        (self.todo, self.done) = words;
+        (self.links, self.macros) = (links, macros);
         Ok(body)
     }
 
@@ -367,13 +393,29 @@ impl State<'_> {
         found
     }
 
-    /// Settings that apply to the whole document.
+    /// Settings that apply to the whole document, wherever they are.
+    fn export_settings(&mut self, line: &str) {
+        let Some((_, value)) = keyword(line).filter(|(name, _)| name == "options") else {
+            return;
+        };
+        for (name, setting) in export_options(value) {
+            let enabled = setting != "nil";
+            match name {
+                "todo" => self.show_todo = enabled,
+                "tags" => self.show_tags = enabled,
+                "H" => self.heading_levels = setting.parse().unwrap_or(HEADING_LEVELS),
+                _ => {}
+            }
+        }
+    }
+
+    /// Settings that apply to the text after them.
     fn settings(&mut self, line: &str) {
         let Some((name, value)) = keyword(line) else {
             return;
         };
         match name.as_str() {
-            "options" => self.export_options(value),
+            "options" => self.reader_options(value),
             "link" => {
                 if let Some((name, format)) = value.trim().split_once(char::is_whitespace) {
                     self.links.insert(name.to_owned(), format.trim().to_owned());
@@ -392,18 +434,16 @@ impl State<'_> {
                     .split_once('|')
                     .unwrap_or_else(|| value.trim().rsplit_once(' ').unwrap_or(("", value)));
                 let split = |words: &str| words.split_whitespace().map(str::to_owned).collect();
-                self.todo = split(todo);
-                self.done = split(done);
+                let (todo, done): (Vec<_>, Vec<_>) = (split(todo), split(done));
+                self.todo.extend(todo);
+                self.done.extend(done);
             }
             _ => {}
         }
     }
 
-    fn export_options(&mut self, value: &str) {
-        for option in value.split_whitespace() {
-            let Some((name, setting)) = option.rsplit_once(':') else {
-                continue;
-            };
+    fn reader_options(&mut self, value: &str) {
+        for (name, setting) in export_options(value) {
             let enabled = setting != "nil";
             match name {
                 "^" => {
@@ -415,9 +455,6 @@ impl State<'_> {
                 "e" => self.extensions.entities = enabled,
                 "*" => self.extensions.emphasis = enabled,
                 "f" => self.extensions.notes = enabled,
-                "todo" => self.show_todo = enabled,
-                "tags" => self.show_tags = enabled,
-                "H" => self.heading_levels = setting.parse().unwrap_or(HEADING_LEVELS),
                 _ => {}
             }
         }
@@ -484,9 +521,8 @@ impl State<'_> {
                 }
                 return true;
             }
-            "options" | "todo" | "seq_todo" | "typ_todo" | "macro" | "link" | "startup" => {
-                return true;
-            }
+            "todo" | "seq_todo" | "typ_todo" => return !value.is_empty(),
+            "options" | "macro" | "link" | "startup" => return true,
             _ => return false,
         };
         match self.metadata.get_mut(key) {
@@ -547,6 +583,9 @@ impl State<'_> {
         };
         let mut blocks = vec![head_block];
         if head.tags.iter().any(|tag| tag == "ARCHIVE") {
+            for line in lines {
+                self.settings(line);
+            }
             return Ok(blocks);
         }
         if level < self.heading_levels {
@@ -586,9 +625,10 @@ impl State<'_> {
         }
         let mut contents = Vec::new();
         let (word, rest) = title.split_once(' ').unwrap_or((title, ""));
-        let state = if self.todo.iter().any(|name| name == word) {
+        let is_default = self.todo.is_empty() && self.done.is_empty();
+        let state = if self.todo.iter().any(|name| name == word) || is_default && word == "TODO" {
             Some("todo")
-        } else if self.done.iter().any(|name| name == word) {
+        } else if self.done.iter().any(|name| name == word) || is_default && word == "DONE" {
             Some("done")
         } else {
             None
@@ -695,6 +735,7 @@ impl State<'_> {
             if name == "include" && self.include(value, out)? {
                 return Ok(1);
             }
+            self.settings(line);
             self.keyword(&name, value, line, out);
             return Ok(1);
         }
@@ -763,14 +804,21 @@ impl State<'_> {
     }
 
     fn paragraph(&mut self, lines: &[&str], out: &mut Vec<Block>) {
-        let source: Vec<&str> = lines
-            .iter()
-            .map(|line| match line.strip_prefix(' ') {
-                Some(line) => line.trim_start_matches([' ', '\t']),
-                None => line,
-            })
-            .collect();
-        let contents = self.inlines(&(source.join("\n") + "\n"));
+        let mut source = String::new();
+        for (index, line) in lines.iter().enumerate() {
+            if index == 0 {
+                source.push_str(match line.strip_prefix(' ') {
+                    Some(line) => line.trim_start_matches([' ', '\t']),
+                    None => line,
+                });
+            } else {
+                // Verbatim text over a line end keeps this indentation.
+                source.extend(std::iter::repeat_n(' ', self.lost_indentation(line)));
+                source.push_str(line);
+            }
+            source.push('\n');
+        }
+        let contents = self.inlines(&source);
         if let [Inline::Image(..)] = contents.as_slice() {
             let affiliated = std::mem::take(&mut self.affiliated);
             let attributes = affiliated.attributes;
@@ -881,6 +929,9 @@ impl State<'_> {
             return Ok(1);
         };
         let dedented = dedent(&lines[1..end]);
+        for line in &dedented {
+            self.lost_indentation.remove(&(line.as_ptr() as usize));
+        }
         let contents = &dedented;
         let affiliated = std::mem::take(&mut self.affiliated);
         let raw = |format: &str| Block::RawBlock(format.to_owned(), literal(contents));
@@ -1022,6 +1073,12 @@ impl State<'_> {
             || drawer_start(line).is_some()
     }
 
+    /// The spaces that a list item took off this line and Pandoc leaves there.
+    fn lost_indentation(&self, line: &str) -> usize {
+        let lost = self.lost_indentation.get(&(line.as_ptr() as usize));
+        lost.copied().unwrap_or(0)
+    }
+
     fn list(
         &mut self,
         first: ItemStart,
@@ -1097,6 +1154,13 @@ impl State<'_> {
                     _ => text,
                 }
             }));
+            // Pandoc takes off only one column more than the marker's.
+            let marker = item.indent + self.lost_indentation(lines[at]) + 1;
+            for (line, text) in rest.iter().zip(&body[1..]) {
+                let taken = line.len() - text.len() + self.lost_indentation(line);
+                self.lost_indentation
+                    .insert(text.as_ptr() as usize, taken.saturating_sub(marker));
+            }
             let trailing = body
                 .iter()
                 .skip(1)
