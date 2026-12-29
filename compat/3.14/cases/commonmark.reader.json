@@ -233,7 +233,7 @@
     "expected_errors": [],
     "expected_warnings": [],
     "reader_options": [
-      "crates/folio-formats/tests/compat/common/reader/sourcepos-first-input.md"
+      "sourcepos-first-input.md"
     ]
   },
   {
@@ -252,7 +252,7 @@
     "expected_warnings": [],
     "reader_options": [
       "--preserve-tabs",
-      "crates/folio-formats/tests/compat/common/reader/sourcepos-first-input.md"
+      "sourcepos-first-input.md"
     ]
   },
   {
@@ -269,7 +269,7 @@
     "expected_errors": [],
     "expected_warnings": [],
     "reader_options": [
-      "crates/folio-formats/tests/compat/common/reader/list-input.md"
+      "list-input.md"
     ],
     "known_gap": "When a list ends an input and the next input starts with blank lines, Pandoc counts lines anew in each input and so finds the list loose or tight by the line numbers that happen to meet: `- a\\n- b\\n` before `\\n\\nx` is tight in Pandoc, before `\\n\\n` alone it is loose. Folioforge reads the joined text as one document."
   }
