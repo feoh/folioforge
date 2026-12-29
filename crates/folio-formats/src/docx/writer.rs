@@ -284,6 +284,39 @@ fn bookmark_name(identifier: &str) -> String {
     }
 }
 
+impl BlockFormat {
+    /// Take the indentation and the spacing of a bibliography from its attributes.
+    fn set_bibliography(&mut self, attr: &Attr) {
+        let spacing = |name, above: f64| {
+            attribute(attr, name)
+                .and_then(|value| value.parse::<f64>().ok())
+                .filter(|lines| *lines > above && lines.is_finite())
+                .map(|lines| (lines * 240.0).round() as i64)
+        };
+        self.hanging = attr.classes.iter().any(|class| class == "hanging-indent");
+        self.line_spacing = spacing("line-spacing", 1.0);
+        self.entry_spacing = spacing("entry-spacing", 0.0);
+    }
+}
+
+/// What the heading of an open section sets for the blocks in it.
+struct SectionContext {
+    level: i64,
+    format: BlockFormat,
+    run: RunFormat,
+    /// Whether a paragraph in place of the section would be a first one.
+    outer_first: bool,
+}
+
+/// The level of the heading that a block is or, as a Div, starts with.
+fn opening_heading_level(block: &Block) -> Option<i64> {
+    match block {
+        Block::Header(level, ..) => Some(*level),
+        Block::Div(_, children) => children.first().and_then(opening_heading_level),
+        _ => None,
+    }
+}
+
 /// Whether a heading at `level` or above starts another section in `blocks`.
 fn has_heading_up_to(blocks: &[Block], level: i64) -> bool {
     blocks.iter().any(|block| match block {
@@ -404,27 +437,26 @@ impl DocumentWriter<'_> {
         let mut output = Vec::new();
         let mut follows_table = false;
         // Heading attributes can scope language, direction and CSL hanging indentation through a section.
-        let mut section_contexts: Vec<(i64, BlockFormat, RunFormat)> = Vec::new();
+        let mut section_contexts: Vec<SectionContext> = Vec::new();
         let mut current_format = (*format).clone();
         let mut current_run = (*run).clone();
         for block in blocks {
-            if let Block::Header(level, attr, _) = block {
-                while section_contexts
-                    .last()
-                    .is_some_and(|(section_level, _, _)| *section_level >= *level)
-                {
-                    section_contexts.pop();
+            if let Some(level) = opening_heading_level(block)
+                && (self.containers == 0 || matches!(block, Block::Header(..)))
+            {
+                while let Some(ended) = section_contexts.pop_if(|context| context.level >= level) {
+                    // Text after a section goes on as if it were not there.
+                    self.first_paragraph = ended.outer_first;
                 }
-                current_format = section_contexts
-                    .last()
-                    .map_or_else(|| (*format).clone(), |(_, parent, _)| (*parent).clone());
-                current_run = section_contexts
-                    .last()
-                    .map_or_else(|| (*run).clone(), |(_, _, parent)| (*parent).clone());
+                let parent = section_contexts.last();
+                current_format =
+                    parent.map_or_else(|| (*format).clone(), |parent| parent.format.clone());
+                current_run = parent.map_or_else(|| (*run).clone(), |parent| parent.run.clone());
+            }
+            if let Block::Header(level, attr, _) = block {
                 let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
-                if self.containers == 0 && has_class("csl-bib-body") && has_class("hanging-indent")
-                {
-                    current_format.hanging = true;
+                if self.containers == 0 && has_class("csl-bib-body") {
+                    current_format.set_bibliography(attr);
                 }
                 if self.containers == 0 {
                     if let Some(language) = attribute(attr, "lang") {
@@ -435,7 +467,12 @@ impl DocumentWriter<'_> {
                         current_run.right_to_left = right_to_left;
                     }
                 }
-                section_contexts.push((*level, current_format.clone(), current_run.clone()));
+                section_contexts.push(SectionContext {
+                    level: *level,
+                    format: current_format.clone(),
+                    run: current_run.clone(),
+                    outer_first: self.first_paragraph,
+                });
             }
             let is_table = matches!(block, Block::Table(_));
             if is_table && follows_table {
@@ -828,15 +865,7 @@ impl DocumentWriter<'_> {
         }
         let has_class = |name: &str| attr.classes.iter().any(|class| class == name);
         if attr.identifier == "refs" || has_class("csl-bib-body") {
-            let spacing = |name, above: f64| {
-                attribute(attr, name)
-                    .and_then(|value| value.parse::<f64>().ok())
-                    .filter(|lines| *lines > above && lines.is_finite())
-                    .map(|lines| (lines * 240.0).round() as i64)
-            };
-            inner.hanging = has_class("hanging-indent");
-            inner.line_spacing = spacing("line-spacing", 1.0);
-            inner.entry_spacing = spacing("entry-spacing", 0.0);
+            inner.set_bibliography(attr);
         }
         // The name of a Div that is one section belongs on its heading.
         let named_heading = match children.first() {

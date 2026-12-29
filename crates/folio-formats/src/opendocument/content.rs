@@ -180,8 +180,12 @@ fn escape_spaces(text: &str) -> String {
         }
         let spaces = rest.len() - rest.trim_start_matches(' ').len();
         let mut hidden = spaces;
-        // The first space of a run inside a line survives on its own.
-        if spaces > 0 && !escaped.is_empty() && !escaped.ends_with("<text:tab />") {
+        // The first space of a run inside a line survives on its own, also after
+        // a lone tab at the start.
+        if spaces > 0
+            && !escaped.is_empty()
+            && (escaped == "<text:tab />" || !escaped.ends_with("<text:tab />"))
+        {
             escaped.push(' ');
             hidden -= 1;
         }

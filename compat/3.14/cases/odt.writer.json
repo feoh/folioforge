@@ -1672,7 +1672,6 @@
     "id": "odt-writer-sweep-082648a0-3",
     "input": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-082648a0-3.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/odt-writer-sweep-082648a0-3.json",
-    "known_gap": "StarMath for a product or union after another operator: Pandoc writes \"prod\" and \"oper\", Folioforge the character itself without a space before it.",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],

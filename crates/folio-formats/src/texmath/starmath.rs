@@ -647,10 +647,7 @@ impl StarMath {
             Expr::Delimited(open, content, close) => self.fenced(open, content, close),
             Expr::Middle(text) => Piece::word(if text == "|" { "mline" } else { text }),
             Expr::Script { base, sub, sup } => Piece {
-                after_word: !matches!(
-                    base.as_ref(),
-                    Expr::Symbol(Class::Open | Class::Close, _)
-                ),
+                after_word: !matches!(base.as_ref(), Expr::Symbol(Class::Open | Class::Close, _)),
                 ..self.scripted(base, ["_", "^"], sub, sup)
             },
             Expr::Stacked {
