@@ -59,15 +59,17 @@ fn djot_writer_empty_and_minimal_documents_are_stable() {
     );
 }
 
+/// Only backticks at the start of a line can end a block of code, so others do
+/// not make its fence longer. The expected text is Pandoc 3.14's.
 #[test]
 fn djot_writer_uses_minimal_fences_longer_than_embedded_backtick_runs() {
     let document = folio_formats::json::decode(
-        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",[],[]],"a````b"]},{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"a````b"]}]}]}"#,
+        br#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"CodeBlock","c":[["",[],[]],"a````b"]},{"t":"CodeBlock","c":[["",[],[]],"````b"]},{"t":"Para","c":[{"t":"Code","c":[["",[],[]],"a````b"]}]}]}"#,
     )
     .unwrap();
     assert_eq!(
         render(&document),
-        "`````\na````b\n`````\n\n`````a````b`````\n"
+        "```\na````b\n```\n\n`````\n````b\n`````\n\n`````a````b`````\n"
     );
 }
 
