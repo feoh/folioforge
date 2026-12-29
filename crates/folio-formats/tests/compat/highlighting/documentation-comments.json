@@ -1,0 +1,166 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "java"
+     ],
+     []
+    ],
+    "/**\n * A boat in the harbor\n *\n * @param name the name, e.g. \"Tern\"\n * @return the boat (or null)\n */\nBoat find(String name);\n\n/**\n * Keeps v1.5 boats. See {@link Boat#name} and {@code x < y}.\n * <p>Not &amp; safe; TODO check.</p>\n *\n * @param <T> the kind\n * @see Boat#load(int), Dock\n * @since 1.8\n * @throws java.io.IOException if a.b fails\n */\nclass Store<T> {}\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scala"
+     ],
+     []
+    ],
+    "/**\n * A boat in the harbor\n *\n * @param name the name, e.g. \"Tern\"\n * @return the boat (or null)\n */\ndef find(name: String): Boat\n\n/**\n * Keeps v1.5 boats. See {@link Boat#name} and {@code x < y}.\n * <p>Not &amp; safe; TODO check.</p>\n *\n * @param <T> the kind\n * @see Boat#load(int), Dock\n * @since 1.8\n * @throws java.io.IOException if a.b fails\n */\nclass Store[T]\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "groovy"
+     ],
+     []
+    ],
+    "/**\n * A boat in the harbor\n *\n * @param name the name, e.g. \"Tern\"\n * @return the boat (or null)\n */\nBoat find(String name) { null }\n\n/**\n * Keeps v1.5 boats. See {@link Boat#name} and {@code x < y}.\n * <p>Not &amp; safe; TODO check.</p>\n *\n * @param <T> the kind\n * @see Boat#load(int), Dock\n * @since 1.8\n * @throws java.io.IOException if a.b fails\n */\nclass Store {}\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "javascript"
+     ],
+     []
+    ],
+    "/**\n * Load a <b class=\"x\">boat</b> &amp; its {@link Dock}.\n *\n * @param {string} name - the name\n * @param  count, how many a.b\n * @returns {Array<string>} the list\n * @throws {Error} if none\n * @typedef {Object} Boat\n * @note check\n */\nfunction load(name) {}\n\n/** @see Boat.load or mail a@b.c. */\nconst a = 1;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "typescript"
+     ],
+     []
+    ],
+    "/**\n * Load a <b class=\"x\">boat</b> &amp; its {@link Dock}.\n *\n * @param {string} name - the name\n * @param  count, how many a.b\n * @returns {Array<string>} the list\n * @throws {Error} if none\n * @typedef {Object} Boat\n * @note check\n */\nfunction load(name: string) {}\n\n/** @see Boat.load or mail a@b.c. */\nconst a = 1;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "php"
+     ],
+     []
+    ],
+    "<?php\n/**\n * Load a <b class=\"x\">boat</b> &amp; its {@link Dock}.\n *\n * @param {string} name - the name\n * @param  count, how many a.b\n * @returns {Array<string>} the list\n * @throws {Error} if none\n * @typedef {Object} Boat\n * @note check\n */\nfunction load($name) {}\n\n/** @see Boat.load or mail a@b.c. */\n/// @var int $a the a\n$a = 1;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dart"
+     ],
+     []
+    ],
+    "/**\n * Load a <b class=\"x\">boat</b> &amp; its {@link Dock}.\n *\n * @param {string} name - the name\n * @param  count, how many a.b\n * @returns {Array<string>} the list\n * @throws {Error} if none\n * @typedef {Object} Boat\n * @note check\n */\nvoid load(String name) {}\n\n/** @see Boat.load or mail a@b.c. */\nfinal a = 1;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "/**\n * Load a <b class=\"x\">boat</b> &amp; its {@link Dock}.\n *\n * @param {string} name - the name\n * @param  count, how many a.b\n * @returns {Array<string>} the list\n * @throws {Error} if none\n * @typedef {Object} Boat\n * @note check\n */\nvoid Load(string name) {}\n\n/** @see Boat.load or mail a@b.c. */\nint a = 1;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "c"
+     ],
+     []
+    ],
+    "/**\n * \\brief Load \\p name and <i>go</i>.\n *\n * @param[in] name The name.\n * @param[out] count, the \\c count.\n * @code\n *   load(\"a\", &n); // <b>\n * @endcode\n * @warning Not safe \\@ all.\n */\nint load(const char *name);\n\n/// \\return the count\n/// @code\n/// int n = @load();\n/// @endcode\n/// <a href=\"x\">more</a>\nint n;\n\n//! \\image html a.png \"A\"\nint m;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cpp"
+     ],
+     []
+    ],
+    "/**\n * \\brief Load \\p name and <i>go</i>.\n *\n * @param[in] name The name.\n * @param[out] count, the \\c count.\n * @code\n *   load(\"a\", &n); // <b>\n * @endcode\n * @warning Not safe \\@ all.\n */\nint load(const char *name);\n\n/// \\return the count\n/// @code\n/// int n = @load();\n/// @endcode\n/// <a href=\"x\">more</a>\nint n;\n\n//! \\image html a.png \"A\"\nint m;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "objectivec"
+     ],
+     []
+    ],
+    "/**\n * \\brief Load \\p name and <i>go</i>.\n *\n * @param[in] name The name.\n * @param[out] count, the \\c count.\n * @code\n *   load(\"a\", &n); // <b>\n * @endcode\n * @warning Not safe \\@ all.\n */\nint load(const char *name);\n\n/// \\return the count\n/// @code\n/// int n = @load();\n/// @endcode\n/// <a href=\"x\">more</a>\nint n;\n\n//! \\image html a.png \"A\"\nint m;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "lua"
+     ],
+     []
+    ],
+    "--- Load a boat.\n-- @param name string\n--- @param name string the <b>name</b>\n--- @return Boat b\nlocal function load(name) end"
+   ]
+  }
+ ]
+}

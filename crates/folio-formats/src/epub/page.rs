@@ -106,10 +106,7 @@ impl<'a> PageStyle<'a> {
         })
     }
 
-    pub(super) fn finish(&self, mut page: Page<'_>, body: Doc) -> Result<String, FormatError> {
-        if let Some(error) = page.renderer.error.take() {
-            return Err(error);
-        }
+    pub(super) fn finish(&self, page: Page<'_>, body: Doc) -> Result<String, FormatError> {
         let mut variables = page.variables;
         // The stylesheets of the book take care of everything.
         variables.define("document-css", false);

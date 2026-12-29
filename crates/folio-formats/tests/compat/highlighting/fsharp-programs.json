@@ -31,6 +31,19 @@
     ],
     "namespace Tides\n\n#light\n[<Struct>]\ntype Point = { X: int; Y: int }\n\ntype IStore =\n    abstract member Load: string -> Async<int>\n    inherit IDisposable\n\n(* A block\n   comment. *)\nmodule Parse =\n    let text = @\"C:\\data\"\n    let big = \"\"\"raw \"text\" here\"\"\"\n    let mark = 'x'\n    let flags = 0x1F ||| 3uy\n    let inline add a b = a + b\n    let tryParse (s: string) =\n        try\n            Some(Int32.Parse s)\n        with\n        | :? FormatException as e -> printfn \"bad %s\" e.Message; None\n        | _ -> failwith \"other\"\n\n    let load path =\n        async {\n            use! file = open path\n            let! data = file.ReadAsync()\n            do! Async.Sleep 100\n            return data\n        }\n\n    let loop () =\n        let mutable i = 0\n        while i < 10 do\n            i <- i + 1\n        for j = 0 to 3 do\n            printf \"%d\" j\n        let t = (1, \"a\", true, null)\n        let arr = [| 1; 2; 3 |]\n        arr.[0] <- 5\n        fst (1, 2) |> ignore"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "fsharp"
+     ],
+     []
+    ],
+    "namespace Ferry\n#light\nopen System.Collections.Generic\n[<AbstractClass>]\ntype Ship(name: string, ?seats: int) =\n    let mutable count = 0\n    static member Max = 10L\n    member val Speed = 1.5 with get, set\n    abstract member Load: int -> unit\n    override this.ToString() = sprintf \"%s %d\" name count\n    interface System.IDisposable with\n        member _.Dispose() = ()\nmodule Ops =\n    (* block *)\n    let inline (+.) a b = a + b\n    let (|Even|Odd|) n = if n % 2 = 0 then Even else Odd\n    let rec go = function | Even :: t -> go t | [] -> 'c' | _ -> failwith \"bad\"\n    let xs = seq { for i in 1 .. 2 .. 10 do yield i * i } |> Seq.filter ((<>) 4)\n    try raise (Exception \"x\") with :? IOException as e -> reraise () | _ -> ()\n    while count > 0 do count <- count - 1\n    let s = $\"a {count}\" + @\"C:\\x\" + \"\"\"raw\"\"\"\n    use f = new StreamReader(\"a\")\n    [ 1; 2 ] |> List.iter (printfn \"%A\")"
+   ]
   }
  ]
 }

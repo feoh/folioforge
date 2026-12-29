@@ -1183,5 +1183,19 @@
     "json_document": "crates/folio-formats/tests/compat/known-gaps/ansi-writer-definition-only-space.json",
     "reader": "json",
     "writer": "ansi"
+  },
+  {
+    "id": "ansi-writer-numbered-code-without-language",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/package/writer/numbered-code-without-language.json",
+    "json_document": "crates/folio-formats/tests/compat/package/writer/numbered-code-without-language.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ansi-writer-numbered-code-without-language"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

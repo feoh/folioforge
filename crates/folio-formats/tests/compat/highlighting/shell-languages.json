@@ -1,0 +1,75 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "zsh"
+     ],
+     []
+    ],
+    "#!/bin/zsh\nautoload -Uz compinit && compinit\nsetopt autocd\ngreet() { local name=$1; print \"Hi ${name:-you}\"; }\nPROMPT='%n@%m %# '"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "dosbat"
+     ],
+     []
+    ],
+    "@echo off\nrem Copies the tides.\nset DIR=C:\\tides\nif not exist %DIR% mkdir %DIR%\nfor %%f in (*.csv) do copy %%f %DIR%\ngoto :eof"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "tcsh"
+     ],
+     []
+    ],
+    "#!/bin/tcsh\nset port = 8080\nsetenv LANG C\nif ($port > 80) then\n  echo \"port $port\"\nendif"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "nginx"
+     ],
+     []
+    ],
+    "server {\n    listen 80;\n    server_name example.org;\n    location / {\n        proxy_pass http://localhost:8080; # the tides\n    }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "apache"
+     ],
+     []
+    ],
+    "<VirtualHost *:80>\n    ServerName example.org\n    DocumentRoot \"/srv/tides\"\n    # The logs.\n    ErrorLog logs/error.log\n</VirtualHost>"
+   ]
+  }
+ ]
+}

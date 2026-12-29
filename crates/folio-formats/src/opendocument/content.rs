@@ -1005,9 +1005,7 @@ impl<'a> ContentWriter<'a> {
             return None;
         }
         let tokens =
-            highlight::tokenize_classes(&self.options.syntax_definition, &attr.classes, code)
-                .ok()
-                .flatten();
+            highlight::tokenize_classes(&self.options.syntax_definition, &attr.classes, code);
         let Some(tokens) = tokens else {
             // Asking for line numbers formats code as source in any language.
             let numbered = crate::highlight::numbers_lines(

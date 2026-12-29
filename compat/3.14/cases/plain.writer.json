@@ -1359,6 +1359,20 @@
     "expected_warnings": []
   },
   {
+    "id": "plain-writer-code-final-line-ends-in-quote",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/raw-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/raw-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "code-final-line-ends-in-quote"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "plain-writer-line-ends-at-container-ends",
     "reader": "json",
     "writer": "plain",
@@ -1371,6 +1385,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Code of nothing but three or more line ends in a list item or a quotation: Pandoc keeps the line ends after the first two, Folioforge drops them."
+    "known_gap": "Code or raw text at the end of a list item or quotation that ends with three or more line ends: Pandoc keeps all but the last as empty lines, Folioforge drops them. The same cause as plain-writer-code-final-line-ends-in-quote: plain output lays out code on its own path."
   }
 ]

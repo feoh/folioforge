@@ -16,25 +16,19 @@ pub(super) const OPTION: &str = "+EXTENSION/-EXTENSION";
 pub(super) const SWEEP_KEY: &str = "extension_sweep";
 /// Every expanded case carries this feature.
 pub(super) const FEATURE: &str = "extension-overrides";
-/// The override of an extension that the reader refuses deliberately.
-pub(super) const REFUSED_FEATURE: &str = "extension-refused";
-/// The exit status of a command line that names an extension Folioforge lacks.
-const REFUSED_EXIT: i64 = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Evidence {
     InvocationOnly,
     NoEffectObserved,
     EffectVerified,
-    Refused,
 }
 
 impl Evidence {
-    pub(super) const ALL: [Self; 4] = [
+    pub(super) const ALL: [Self; 3] = [
         Self::InvocationOnly,
         Self::NoEffectObserved,
         Self::EffectVerified,
-        Self::Refused,
     ];
 
     pub(super) fn as_str(self) -> &'static str {
@@ -42,40 +36,8 @@ impl Evidence {
             Self::InvocationOnly => "invocation_only",
             Self::NoEffectObserved => "no_effect_observed",
             Self::EffectVerified => "effect_verified",
-            Self::Refused => "refused",
         }
     }
-}
-
-/// The `# Head` in each sourcepos passage has a pinned range. CommonMark
-/// prefixes its range with the runner's input path; Djot nests it in a section.
-pub(super) fn check_sourcepos(
-    reader: &str,
-    reference: &[u8],
-    candidate_stderr: &[u8],
-) -> Result<(), String> {
-    let (adapter, pointer, range) = if super::base_format(reader) == "djot" {
-        ("djot", "/blocks/0/c/1/0/c/1/2/0", "1:1-2:0")
-    } else {
-        ("CommonMark", "/blocks/0/c/1/2/0", "@1:1-2:1")
-    };
-    let diagnostic = format!("extension \"sourcepos\" is not implemented by the {adapter} reader");
-    if !String::from_utf8_lossy(candidate_stderr).contains(&diagnostic) {
-        return Err(format!("Folioforge did not report {diagnostic:?}"));
-    }
-    let document: Value = serde_json::from_slice(reference)
-        .map_err(|error| format!("Pandoc emitted invalid sourcepos JSON: {error}"))?;
-    let attribute = document.pointer(pointer).unwrap_or(&Value::Null);
-    if attribute[0] != "data-pos"
-        || !attribute[1]
-            .as_str()
-            .is_some_and(|position| position.ends_with(range))
-    {
-        return Err(format!(
-            "Pandoc JSON is missing the expected data-pos range {range} at {pointer}"
-        ));
-    }
-    Ok(())
 }
 
 fn strings(row: &Value, key: &str) -> Result<Vec<String>, String> {
@@ -160,7 +122,6 @@ fn expand_row(root: &Path, manifest: &Value, row: &Value) -> Result<Vec<Value>, 
         None => None,
     };
     let wrap = row["wrap"].as_str();
-    let refused = strings(row, "refused")?;
     let mut cases = Vec::new();
     for format in strings(row, "formats")? {
         let extensions = manifest[format!("{direction}s")]
@@ -193,25 +154,17 @@ fn expand_row(root: &Path, manifest: &Value, row: &Value) -> Result<Vec<Value>, 
             };
             let flipped = format!("{format}{}{name}", if enabled { '-' } else { '+' });
             for (state, spec) in [("default", &format), ("override", &flipped)] {
-                let refused = state == "override" && refused.iter().any(|item| item == name);
-                let mut features = vec![FEATURE];
-                if refused {
-                    features.push(REFUSED_FEATURE);
-                }
                 let mut case = json!({
                     "id": format!("ext-{direction}-{format}-{name}-{state}"),
                     "input": file,
                     "json_document": file,
-                    "feature_ids": features,
+                    "feature_ids": [FEATURE],
                     "expected_exit": 0,
                     "expected_errors": [],
                     "expected_warnings": [],
                 });
                 if state == "override" {
                     case["extension_baseline"] = json!(format);
-                }
-                if refused {
-                    case["candidate_exit"] = json!(REFUSED_EXIT);
                 }
                 if direction == "reader" {
                     case["reader"] = json!(spec);

@@ -7,7 +7,7 @@ use super::attributes::{
 use super::flow::{Flow, Heading, Section};
 use super::markup::{Attributes, Markup};
 use super::output_identifier;
-use crate::registry::{BlockPosition, CaptionPosition, FormatError, FormatOptions, MathMethod};
+use crate::registry::{BlockPosition, CaptionPosition, FormatOptions, MathMethod};
 use crate::slides::SlideFormat;
 use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberStyle, MathType, QuoteType, Target,
@@ -34,7 +34,6 @@ pub(crate) struct Renderer<'a> {
     pub has_q_tags: bool,
     /// The entry spacing of the last bibliography, once there was one.
     pub bibliography: Option<Option<i64>>,
-    pub error: Option<FormatError>,
     /// The book this page is part of.
     pub book: Option<super::book::Book<'a>>,
     pub(super) code_blocks: usize,
@@ -86,7 +85,6 @@ impl<'a> Renderer<'a> {
             has_math: false,
             has_q_tags: false,
             bibliography: None,
-            error: None,
             book: None,
             code_blocks: 0,
             notes: Vec::new(),
@@ -100,11 +98,6 @@ impl<'a> Renderer<'a> {
             in_citation: false,
             in_bibliography_entry: false,
         }
-    }
-
-    pub(super) fn fail(&mut self, message: impl Into<String>) {
-        self.error
-            .get_or_insert_with(|| FormatError::new(self.format, message));
     }
 
     pub fn flows(&mut self, flows: &[Flow<'_>], out: &mut Markup) {

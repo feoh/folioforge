@@ -17,7 +17,7 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
         &[
             rule("///", Comment).enter("documentation"),
             rule("//", Comment).enter("line comment"),
-            rule(r"/\*\*", Comment).enter("documentation block"),
+            embed(super::doxygen::block_length, super::doxygen::whole),
             rule(r"/\*", Comment).enter("comment"),
             first("#(?:region|endregion).*", Number),
             words(
@@ -30,20 +30,23 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
                  switch this throw true try typeof unchecked unsafe using virtual while",
             ),
             rule(r"\b(yield)\s+(?:return|break)\b", Keyword),
+            rule(r"\b(partial)\s+(?:class|interface|struct|void)", Keyword),
+            rule(r"\b(global)\s*::", Keyword),
             words(
                 Type,
                 "bool byte char const decimal double float int long object sbyte short string \
-                 uint ulong ushort var void",
+                 uint ulong ushort void",
             ),
-            rule(r"\b(?:get|set)\b", Keyword),
+            rule(r"\b(var)\s+\w", Type),
+            rule(r"\b(get|set)\s*[;{]", Keyword),
             rule("\"", String).enter("string"),
             rule(r"'(?:\\.|[^'\\])'", Character),
-            rule(r"\b(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?[fFdDmM]?", Float),
-            rule(r"\.\d+(?:[eE][-+]?\d+)?[fFdDmM]?", Float),
+            rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?[fFdDmM]?", Float),
+            rule(r"\B\.\d+(?:[eE][-+]?\d+)?[fFdDmM]?", Float),
             rule(r"\b0[xX][0-9a-fA-F]+", BaseN),
             rule(r"\b0[0-7]+\b", BaseN),
             rule(r"\b\d+(?:[uU][lL]?|[lL][uU]?)?", Number),
-            rule(r"(\.)[\pL_]", Operator).enter("member"),
+            rule(r"(\.)\w", Operator).enter("member"),
             rule(r"\b([\pL_]\w*)\s*\(", Function),
             rule(r"[-!%&()*+,./:;<=>?\[\]^{|}~]", Operator),
         ],
@@ -88,15 +91,6 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
     ),
     line_comment("line comment"),
     block_comment("comment", &[rule(r"\*/", Comment).leave()]),
-    context(
-        "documentation block",
-        Comment,
-        &[
-            rule(r"\*/", Comment).leave(),
-            rule(r"</?[\w:]+>?", Keyword).enter("documentation tag"),
-            include("alert"),
-        ],
-    ),
 ]);
 
 pub(super) static KOTLIN: Grammar = Grammar::new(&[
@@ -121,7 +115,6 @@ pub(super) static KOTLIN: Grammar = Grammar::new(&[
             .enter("annotation target"),
             rule(r"@\w*", Attribute),
             include("values"),
-            rule(r"!(?:in|is)\b", Keyword),
             rule(r"[-!%&()*+,./:;<=>?\[\]^{|}~]", Operator),
         ],
     ),
@@ -213,6 +206,7 @@ pub(super) static KOTLIN: Grammar = Grammar::new(&[
             rule(">", Operator).leave(),
             rule("<", Operator).enter("type parameters"),
             rule(r"[:?]", Operator),
+            rule(r"\*", Operator),
             words(Keyword, "in out reified"),
             rule(r"\b[\pL_]\w*", Type),
         ],
@@ -592,6 +586,7 @@ pub(super) static SCALA: Grammar = Grammar::new(&[
                 ControlFlow,
                 "case catch do else finally for if match return throw try while yield",
             ),
+            words(Type, "boolean byte char double float int long short unit"),
             words(
                 BuiltIn,
                 "Actor AnyRef ArrayBuffer Char Function Int ListBuffer None Ordered Pair \
@@ -613,7 +608,7 @@ pub(super) static SCALA: Grammar = Grammar::new(&[
             ),
             rule("'", Error),
             rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?[fFdD]?", Float),
-            rule(r"\.\d+(?:[eE][-+]?\d+)?[fFdD]?", Float),
+            rule(r"\B\.\d+(?:[eE][-+]?\d+)?[fFdD]?", Float),
             rule(r"\b0[xX][0-9a-fA-F]+", BaseN).enter("suffix"),
             rule(r"\b\d+L?", Number),
             rule(r"\b([\pL_]\w*)\s*\(", Function),

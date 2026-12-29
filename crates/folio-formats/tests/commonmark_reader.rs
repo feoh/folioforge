@@ -502,20 +502,25 @@ fn unterminated_raw_html_and_unmatched_closers_stay_fast() {
 }
 
 #[test]
-fn unknown_or_unimplemented_extensions_are_rejected() {
+fn unknown_extensions_are_rejected() {
     let (name, options) = format_with_overrides("gfm+no_such_extension");
     assert!(
         read_with_options(name, "x\n", options)
             .unwrap_err()
             .contains("unknown extension")
     );
-    let (name, options) = format_with_overrides("gfm+sourcepos");
-    let sourcepos_probe = include_str!("compat/common/reader/sourcepos-probe.md");
-    assert!(
-        read_with_options(name, sourcepos_probe, options)
-            .unwrap_err()
-            .contains("not implemented")
-    );
-    let (name, options) = format_with_overrides("gfm-sourcepos");
-    assert!(read_with_options(name, "x\n", options).is_ok());
+}
+
+#[test]
+fn sourcepos_matches_pandoc_314_and_changes_nothing_when_disabled() {
+    let source = include_str!("compat/common/reader/sourcepos-probe.md");
+    let (name, options) = format_with_overrides("commonmark_x+sourcepos");
+    let ranged = read_with_source_name(name, source, options, Some("sourcepos-probe.md")).unwrap();
+    let expected = include_str!("compat/common/reader/sourcepos-probe.expected.json");
+    assert_eq!(ranged, serde_json::from_str::<Value>(expected).unwrap());
+
+    let (name, options) = format_with_overrides("commonmark_x-sourcepos");
+    let plain = read_with_options(name, source, options).unwrap();
+    assert_eq!(plain, read(name, source).unwrap());
+    assert!(!plain.to_string().contains("data-pos"));
 }

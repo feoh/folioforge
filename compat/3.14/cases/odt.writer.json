@@ -1722,25 +1722,27 @@
     ]
   },
   {
-    "id": "odt-writer-office-math-operands",
-    "reader": "json",
-    "writer": "odt",
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "odt-writer-sweep-cfd458be"
+    ],
+    "id": "odt-writer-sweep-cfd458be",
     "input": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
     "json_document": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
-    "compare_as": "zip",
-    "feature_ids": [
-      "odt-writer-office-math-operands"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": [],
+    "known_gap": "StarMath text of formulas: Pandoc leaves out the space where a word follows a script, a closing delimiter or a font (`sum_iint`, `nitalic{m s^- 2}`), braces the lone fence in a limit, and drops `nitalic` around a function name. Folioforge separates the words, so that the editor reads them as Pandoc's MathML of the same formula shows them.",
     "normalization_exceptions": [
       "odt-meta-timestamps"
     ],
+    "reader": "json",
+    "writer": "odt",
     "writer_options": [
+      "--standalone",
       "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
-    ],
-    "known_gap": "StarMath spacing after special parts: a script or fraction before a function or a sized fraction, a capital Greek letter in \\boldsymbol, an upright function name, \\hbar after a letter and \\ldots before a comma. In some of these Pandoc joins two words into one (\"p orneg q\", \"sum_iint\", \"lim_xsize*0.7\"), which StarMath reads as another name; Folioforge keeps the space."
+    ]
   },
   {
     "id": "odt-writer-formula-corpus",

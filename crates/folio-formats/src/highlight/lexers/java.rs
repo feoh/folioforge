@@ -433,78 +433,136 @@ fn number(lexer: &mut Lexer<'_>) {
 }
 
 /// A documentation comment, whose text is markup.
+const BLOCK_TAGS: &[&str] = &[
+    "author",
+    "deprecated",
+    "exception",
+    "param",
+    "return",
+    "see",
+    "serial",
+    "serialData",
+    "serialField",
+    "since",
+    "throws",
+    "version",
+];
+
+/// The length of the tag with an at sign at the start of the text, if it is one
+/// that Javadoc has outside braces.
+fn block_tag(text: &str) -> Option<&str> {
+    let name = text.strip_prefix('@')?;
+    let length = name
+        .find(|character| !super::is_word_character(character))
+        .unwrap_or(name.len());
+    super::contains(BLOCK_TAGS, &name[..length]).then(|| &name[..length])
+}
+
+fn blanks(text: &str) -> usize {
+    text.len() - text.trim_start_matches([' ', '\t']).len()
+}
+
+/// A Javadoc comment. Only ASCII words in it are plain text.
 pub(super) fn documentation(lexer: &mut Lexer<'_>) {
     let end = lexer.position + lexer.length_through(3, "*/");
+    // Up to here, white space before a tag belongs to the comment.
+    let mut in_first_sentence = true;
     let mut in_inline_tag = false;
-    let mut is_reference = false;
+    let mut in_reference = false;
     lexer.take(TokenKind::Comment, 3);
     while lexer.position < end {
         let rest = &lexer.source[lexer.position..end];
         let character = rest.chars().next().unwrap_or(' ');
-        let word = |start: usize| {
-            rest[start..]
-                .find(|character| !is_word_character(character))
-                .unwrap_or(rest.len() - start)
+        let previous = lexer.previous().unwrap_or(' ');
+        let mark = if in_inline_tag || in_reference {
+            TokenKind::Annotation
+        } else {
+            TokenKind::Comment
         };
         if rest == "*/" {
             lexer.take(TokenKind::Comment, 2);
-        } else if character == '*' && lexer.at_line_start() {
-            lexer.take(TokenKind::Comment, 1);
-        } else if rest.starts_with("{@") {
-            let length = 2 + word(2);
-            let is_code = matches!(&rest[2..length], "code" | "literal");
-            in_inline_tag = !is_code;
-            let length = if is_code {
-                rest.find('}').map_or(length, |index| index + 1)
+        } else if matches!(character, ' ' | '\t' | '*') {
+            let blank = blanks(rest);
+            let stars = rest.len() - blank - rest[blank..].trim_start_matches('*').len();
+            let gap = blank + stars + blanks(&rest[blank + stars..]);
+            if in_first_sentence && !in_inline_tag && block_tag(&rest[gap..]).is_some() {
+                lexer.take(TokenKind::Comment, gap);
+            } else if blank > 0 {
+                lexer.take(TokenKind::Normal, blank);
             } else {
-                length
-            };
+                let closes = rest[stars..].starts_with('/') && stars + 1 == rest.len();
+                lexer.take(mark, stars - usize::from(closes));
+            }
+        } else if character == '\n' {
+            in_reference = false;
+            lexer.take(TokenKind::Normal, 1);
+        } else if let Some((length, is_whole)) = inline_tag(rest) {
+            in_inline_tag = !is_whole;
             lexer.take(TokenKind::Annotation, length);
         } else if character == '}' && in_inline_tag {
             in_inline_tag = false;
             lexer.take(TokenKind::Annotation, 1);
-        } else if character == '@' && word(1) > 0 {
-            let length = 1 + word(1);
-            let names_something = matches!(&rest[1..length], "param" | "throws" | "exception");
-            is_reference = &rest[1..length] == "see";
-            lexer.take(TokenKind::Annotation, length);
-            if names_something && rest[length..].starts_with(' ') {
-                lexer.take(TokenKind::Comment, 1);
-                let name = lexer.source[lexer.position..end]
-                    .find(char::is_whitespace)
-                    .unwrap_or(end - lexer.position);
-                lexer.take(TokenKind::Annotation, name);
-                let follows = lexer.starts_with(" ");
-                lexer.take(TokenKind::Comment, usize::from(follows));
+        } else if let Some(name) = block_tag(rest)
+            .filter(|_| !super::is_word_character(previous) && !matches!(previous, '\t' | '\n'))
+        {
+            in_first_sentence = false;
+            in_reference = name == "see";
+            lexer.take(TokenKind::Annotation, 1 + name.len());
+            if matches!(name, "param" | "throws" | "exception") {
+                let rest = &rest[1 + name.len()..];
+                lexer.take(TokenKind::Comment, blanks(rest));
+                let rest = &rest[blanks(rest)..];
+                let length = rest.find(char::is_whitespace).unwrap_or(rest.len());
+                let length = length - if rest[..length].ends_with("*/") { 2 } else { 0 };
+                lexer.take(TokenKind::Annotation, length);
+                lexer.take(TokenKind::Comment, blanks(&rest[length..]));
             }
         } else if character == '<' {
             tag(lexer, end);
         } else if character == '&' {
             match rest.find(';').filter(|length| *length < 12) {
                 Some(length) => lexer.take(TokenKind::Number, length + 1),
-                None => lexer.take(TokenKind::Normal, 1),
+                None => lexer.take(mark, 1),
             }
-        } else if character == '.' && rest[1..].starts_with(' ') && !in_inline_tag {
-            let before_tag = rest[2..].starts_with(['@', '{']);
-            lexer.take(TokenKind::Comment, if before_tag { 1 } else { 2 });
-        } else if let Some(alert) = is_word_character(character)
-            .then(|| {
-                super::ALERTS
-                    .iter()
-                    .find(|alert| **alert == &rest[..word(0)])
-            })
-            .flatten()
+        } else if matches!(character, '.' | '!' | '?') && in_first_sentence && !in_inline_tag {
+            let blank = blanks(&rest[1..]);
+            let after = rest[1 + blank..].chars().next().unwrap_or('\n');
+            let ends = after == '\n' || (blank > 0 && !after.is_ascii_lowercase());
+            in_first_sentence = !ends;
+            lexer.take(TokenKind::Comment, if ends { 1 + blank } else { 1 });
+        } else if (character.is_ascii_alphabetic() || character == '_')
+            && !(previous.is_ascii_alphanumeric() || previous == '_')
         {
-            lexer.take(TokenKind::Alert, alert.len());
-        } else if is_word_character(character) {
-            lexer.take(TokenKind::Normal, word(0));
-        } else if character.is_whitespace() || matches!(character, '(' | ')' | ',' | '-') {
-            lexer.take_char(TokenKind::Normal);
-        } else if (in_inline_tag || is_reference) && matches!(character, '#' | '.') {
-            lexer.take(TokenKind::Annotation, 1);
+            let length = rest
+                .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+                .unwrap_or(rest.len());
+            let kind = if super::contains(super::ALERTS, &rest[..length]) {
+                TokenKind::Alert
+            } else {
+                TokenKind::Normal
+            };
+            lexer.take(kind, length);
         } else {
-            lexer.take_char(TokenKind::Comment);
+            lexer.take_char(mark);
         }
+    }
+}
+
+/// The length of the start of an inline tag such as `{@link`, and whether that
+/// is the whole of it.
+fn inline_tag(text: &str) -> Option<(usize, bool)> {
+    let name = text.strip_prefix("{@")?;
+    let length = name
+        .find(|character| !super::is_word_character(character))
+        .unwrap_or(name.len());
+    match &name[..length] {
+        "code" | "literal" | "summary" | "systemProperty" => Some(
+            text.find('}')
+                .map_or((2 + length, true), |index| (index + 1, true)),
+        ),
+        "inheritDoc" | "docRoot" if name[length..].starts_with('}') => Some((3 + length, true)),
+        "link" | "linkplain" | "value" => Some((2 + length, false)),
+        _ => None,
     }
 }
 

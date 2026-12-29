@@ -15,7 +15,7 @@ use crate::{
     xml_doc::walk_blocks,
 };
 use folio_core::model::{Attr, Block, Inline};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Give every section an identifier, and all identifiers the form that XML
 /// requires. The writer's extensions tell how an identifier is made from the
@@ -42,7 +42,25 @@ pub(super) fn identify_sections(blocks: &mut [Block], options: &FormatOptions) {
             attr.identifier = used.register(options, title);
         }
     }
-    identify_inner_sections_first(blocks);
+    // Pandoc counts the sections inside other blocks apart and can write an
+    // identifier twice in a chapter, which is not valid XHTML.
+    let mut names = SectionNames {
+        avoided: given_identifiers(blocks),
+        ..SectionNames::default()
+    };
+    identify(blocks, &mut names, false);
+}
+
+fn given_identifiers(blocks: &[Block]) -> HashSet<String> {
+    let mut given = HashSet::new();
+    crate::xml_doc::visit_blocks(blocks, &mut |block| {
+        if let Block::Header(_, attr, _) | Block::Div(attr, _) = block
+            && !attr.identifier.is_empty()
+        {
+            given.insert(attr.identifier.clone());
+        }
+    });
+    given
 }
 
 /// Name the sections that have no identifier, those inside a section before
@@ -54,6 +72,8 @@ pub(super) fn identify_inner_sections_first(blocks: &mut [Block]) {
 #[derive(Default)]
 struct SectionNames {
     used: IdentifierRegistry,
+    /// Identifiers that no section may get.
+    avoided: HashSet<String>,
 }
 
 impl SectionNames {
@@ -64,6 +84,9 @@ impl SectionNames {
                 ..IdentifierOptions::default()
             };
             attr.identifier = self.used.register(options, title);
+            while self.avoided.contains(&attr.identifier) {
+                attr.identifier = self.used.register(options, title);
+            }
         } else {
             self.used.reserve(&attr.identifier);
         }

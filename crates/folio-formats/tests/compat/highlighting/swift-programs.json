@@ -31,6 +31,19 @@
     ],
     "import SwiftUI\n\n@main\nstruct TideApp: App {\n    @State private var ports: [String: Int] = [\"Oban\": 3, \"Leith\": 0x1F]\n    @Environment(\\.colorScheme) var scheme\n\n    var body: some Scene {\n        WindowGroup {\n            List(ports.keys.sorted(), id: \\.self) { port in\n                Text(\"Port \\(port)\")\n                    .font(.headline)\n                    .padding()\n            }\n        }\n    }\n}\n\nextension Array where Element == Int {\n    mutating func double() {\n        for i in 0..<count { self[i] *= 2 }\n    }\n    subscript(safe index: Int) -> Int? {\n        return indices.contains(index) ? self[index] : nil\n    }\n}\n\n/* A block\n   comment. */\nfunc load<T: Decodable>(_ url: URL, as type: T.Type) async throws -> T {\n    let (data, _) = try await URLSession.shared.data(from: url)\n    defer { print(\"done\") }\n    #if DEBUG\n    print(\"size: \\(data.count)\", terminator: \"\\n\")\n    #endif\n    let text = \"\"\"\n        Read \\(data.count) bytes\n        from \"here\".\n        \"\"\"\n    if let first = data.first, first != 0 {\n        switch first {\n        case 1...9: break\n        case let x where x > 10: fallthrough\n        default: throw URLError(.badURL)\n        }\n    }\n    do {\n        return try JSONDecoder().decode(type, from: data)\n    } catch let error as DecodingError {\n        fatalError(\"\\(error)\")\n    }\n}\n\ntypealias Handler = (String) -> Void\nlet big = 1_000_000\nvar closure: Handler = { [weak self] name in self?.show(name) }\nwhile true { continue }"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "swift"
+     ],
+     []
+    ],
+    "import SwiftUI\n@main\nstruct FerryApp: App {\n    @State private var count: Int = 0\n    var body: some Scene {\n        WindowGroup {\n            VStack(alignment: .leading) {\n                Text(\"Count: \\(count)\").font(.title)\n                Button(action: { count += 1 }) { Image(systemName: \"plus\") }\n            }\n        }\n    }\n}\nextension Array where Element == Int {\n    mutating func double() { for i in indices { self[i] *= 2 } }\n    static func + (l: Self, r: Int) -> Self { l }\n}\nenum Shape<T> { indirect case node(Shape, T); case leaf }\nfunc area(_ s: Shape<Int>, by k: inout Double) async throws -> Double {\n    switch s {\n    case .leaf where k > 0x10: return 1.5e3\n    case let .node(_, t): fallthrough\n    default: break\n    }\n    if #available(iOS 17, *), let x = Optional(3) as? Int { k = Double(x) }\n    defer { print(#function) }\n    let t = \"\"\"\n    many \\(k)\n    \"\"\"\n    repeat { k -= 1 } while k > 0 && !t.isEmpty\n    return try await withCheckedThrowingContinuation { c in c.resume(returning: k) }\n}"
+   ]
   }
  ]
 }

@@ -1,0 +1,62 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sqlpostgresql"
+     ],
+     []
+    ],
+    "CREATE TABLE tides (id SERIAL PRIMARY KEY, port TEXT NOT NULL, data JSONB);\nINSERT INTO tides (port) VALUES ('Oban') RETURNING id;\nSELECT port, COUNT(*) AS n FROM tides WHERE id > 10 GROUP BY port; -- all"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sqlmysql"
+     ],
+     []
+    ],
+    "CREATE TABLE `tides` (id INT AUTO_INCREMENT PRIMARY KEY, port VARCHAR(255)) ENGINE=InnoDB;\nSELECT * FROM tides WHERE id = 1 LIMIT 5; # one"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sparql"
+     ],
+     []
+    ],
+    "PREFIX foaf: <http://xmlns.com/foaf/0.1/>\nSELECT ?name WHERE {\n  ?person foaf:name ?name .\n  FILTER (?age > 18)\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "prolog"
+     ],
+     []
+    ],
+    "% Who is related to whom.\nparent(ann, bob).\ngrandparent(X, Z) :- parent(X, Y), parent(Y, Z).\n?- grandparent(ann, Who), write(Who), nl."
+   ]
+  }
+ ]
+}

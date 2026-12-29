@@ -31,6 +31,19 @@
     ],
     "package tides\n\nimport cats.effect._\n\n@deprecated(\"use Store\", \"1.2\")\nabstract class Base[F[_]: Monad, +A](implicit ev: A <:< String) {\n  protected lazy val cache = Map(\"oban\" -> 3L, \"leith\" -> -1L)\n  type Port = String\n  def load(port: Port): F[A]\n}\n\nobject Base {\n  private[this] var count: Int = 0\n  implicit def toInt(s: String): Int = s.length\n  val text = \"\"\"raw \"text\"\n    over lines\"\"\"\n  val c = 'x'\n  val sym = '\\n'\n\n  def next(): Either[Throwable, Int] = {\n    try {\n      count += 1\n      Right(count)\n    } catch {\n      case e: RuntimeException => Left(e)\n    } finally {\n      println(f\"count $count%05d\")\n    }\n  }\n\n  def all = for {\n    a <- Some(1)\n    b <- Some(2.5f) if b > 1\n  } yield a + b\n\n  while (count < 10) count += 1\n  do { count -= 1 } while (count > 0)\n  /* A block\n     comment. */\n  val isDone = true || false && null == cache\n  return\n}\n\ntrait Show[-A] { def show(a: A): String }"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "scala"
+     ],
+     []
+    ],
+    "package ferry\nimport java.time._\ntrait Ship[+A] { self: Named =>\n  type Out <: AnyRef\n  protected val seats: Int\n  def load[B >: A](xs: B*)(implicit ord: Ordering[B]): Seq[B]\n}\nabstract class Base[T: Ordering](private var n: Long = 0L) extends Ship[T] with Serializable {\n  override def toString = f\"$n%05d and ${n + 1}\"\n  @tailrec final def loop(i: Int): Int = if (i <= 0) 0 else loop(i - 1)\n}\nobject Main extends App {\n  val t = \"\"\"raw\n    text\"\"\"\n  var c = 'x'; val s = 'sym\n  try { throw new RuntimeException(\"bad\\n\") } catch { case e: Exception => () } finally println()\n  while (c != 'y') { c = (c + 1).toChar }\n  val f: Int => Int = _ + 1\n  List(1, 2.5, 0xFF, true, null) foreach println\n  /** Doc\n    * @param x none\n    */\n  def g(x: => Int) = x match { case 1 | 2 => \"a\"; case h :: t => \"b\" }\n}"
+   ]
   }
  ]
 }

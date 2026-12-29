@@ -72,34 +72,58 @@ pub const MAX_SYNTAX_DEFINITIONS: usize = 16;
 
 /// The tokens of code in the language that one of its classes names, from the
 /// syntax definitions given with the document or a built-in lexer. `None`
-/// means that no class names a known language, or that its definition is wrong.
+/// means that no class names a known language, that its definition is wrong or
+/// that the code reaches a limit, of which `warn_about_definitions` tells. The
+/// code is then written like code of an unknown language.
 pub fn tokenize_classes<'a>(
     definitions: &[CustomSyntaxDefinition],
     classes: impl IntoIterator<Item = &'a String> + Clone,
     source: &str,
-) -> Result<Option<Vec<Token>>, String> {
+) -> Option<Vec<Token>> {
     for class in classes.clone() {
         match tokenize_custom_definitions(definitions, class, source) {
             Ok(None) => {}
-            Ok(tokens) => return Ok(tokens),
-            Err(CustomSyntaxError::Definition(_)) => return Ok(None),
-            Err(CustomSyntaxError::Limit(message)) => return Err(message),
+            result => return result.ok().flatten(),
         }
     }
-    let Some(class) = classes
+    let class = classes
         .into_iter()
-        .find(|class| highlighter_language(class).is_some())
-    else {
-        return Ok(None);
-    };
-    let tokens = tokenize(class, source)?;
+        .find(|class| highlighter_language(class).is_some())?;
+    let tokens = tokenize(class, source).ok()?;
     // The language is known even if its tokens are not.
-    Ok(Some(tokens.unwrap_or_else(|| {
+    Some(tokens.unwrap_or_else(|| {
         vec![Token {
             kind: TokenKind::Normal,
             text: source.to_owned(),
         }]
-    })))
+    }))
+}
+
+/// The limit that keeps code from being highlighted.
+fn reached_limit(
+    definitions: &[CustomSyntaxDefinition],
+    classes: &[String],
+    source: &str,
+) -> Option<String> {
+    for class in classes {
+        match tokenize_custom_definitions(definitions, class, source) {
+            Ok(None) => {}
+            Err(CustomSyntaxError::Limit(message)) => return Some(message),
+            _ => return None,
+        }
+    }
+    // Shorter code cannot reach any limit, so it is not split twice.
+    if source.len() <= MAX_LINE_BYTES.min(MAX_CODE_TOKENS) {
+        return None;
+    }
+    let class = classes
+        .iter()
+        .find(|class| highlighter_language(class).is_some())?;
+    let has_lexer = highlighter_language(class).is_some_and(lexers::is_known);
+    if has_lexer && source.len() <= MAX_CODE_TOKENS {
+        return None;
+    }
+    tokenize(class, source).err()
 }
 
 /// Whether the lines of a code block get numbers, which also makes it source
@@ -131,7 +155,7 @@ pub(crate) fn definition_fault(
 }
 
 /// Report code that stays plain in `writer` because of a mistake in a syntax
-/// definition.
+/// definition or a limit.
 pub fn warn_about_definitions(
     document: &Document,
     options: &FormatOptions,
@@ -169,7 +193,12 @@ pub fn warn_about_definitions(
             | "slideous"
             | "slidy"
     );
-    if definitions.is_empty() || !is_highlighted || !reports {
+    // Only Folioforge has limits, so every writer that highlights tells of them.
+    // Typst highlights code by itself unless a style is asked for.
+    let highlights = reports
+        || matches!(writer, "ansi" | "pptx")
+        || (writer == "typst" && options.syntax_highlighting != SyntaxHighlighting::Default);
+    if !is_highlighted || !highlights {
         return;
     }
     let code = RefCell::new(Vec::new());
@@ -189,7 +218,8 @@ pub fn warn_about_definitions(
         },
     );
     for (attr, source) in code.into_inner() {
-        if let Some(fault) = definition_fault(definitions, &attr.classes, source) {
+        let fault = definition_fault(definitions, &attr.classes, source).filter(|_| reports);
+        if let Some(fault) = fault.or_else(|| reached_limit(definitions, &attr.classes, source)) {
             context.warn(
                 DiagnosticCode::HighlightingFallback,
                 format!("Could not highlight code block: {fault}"),
@@ -720,9 +750,11 @@ fn whole_number(text: &str) -> Option<i64> {
     (number <= i64::from(u32::MAX)).then_some(sign * number)
 }
 
-const MAX_CODE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_CODE_BYTES: usize = 8 * 1024 * 1024;
+/// For grammars that take more than linear time on long lines, which the
+/// lexers here do not.
 const MAX_LINE_BYTES: usize = 64 * 1024;
-const MAX_CODE_TOKENS: usize = 200_000;
+const MAX_CODE_TOKENS: usize = 2_000_000;
 
 fn syntax_set() -> &'static SyntaxSet {
     static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
@@ -741,16 +773,6 @@ pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, Stri
             MAX_CODE_BYTES
         ));
     }
-    if source
-        .split_inclusive('\n')
-        .any(|line| line.len() > MAX_LINE_BYTES)
-    {
-        return Err(format!(
-            "code line exceeds the {} byte syntax-highlighting limit",
-            MAX_LINE_BYTES
-        ));
-    }
-
     if let Some(tokens) =
         highlighter_language(language).and_then(|name| lexers::tokenize(name, source))
     {
@@ -763,6 +785,16 @@ pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, Stri
     let Some(syntax) = syntaxes.find_syntax_by_token(language) else {
         return Ok(None);
     };
+    if source
+        .split_inclusive('\n')
+        .any(|line| line.len() > MAX_LINE_BYTES)
+    {
+        return Err(format!(
+            "code line exceeds the {} byte syntax-highlighting limit",
+            MAX_LINE_BYTES
+        ));
+    }
+
     let mut parser = ParseState::new(syntax);
     let mut scopes = ScopeStack::new();
     let mut raw_tokens = Vec::new();
@@ -979,7 +1011,10 @@ fn kind_for(
 
 #[cfg(test)]
 mod tests {
-    use super::{TokenKind, highlighter_language, start_line, tokenize};
+    use super::{
+        MAX_CODE_BYTES, MAX_CODE_TOKENS, MAX_LINE_BYTES, TokenKind, highlighter_language,
+        reached_limit, start_line, tokenize, tokenize_classes,
+    };
     use folio_core::model::Attr;
 
     #[test]
@@ -1061,14 +1096,28 @@ mod tests {
     }
 
     #[test]
+    fn long_lines_and_many_tokens_are_highlighted() {
+        let line = format!("[{}]", "\"a\",".repeat(20_000));
+        assert!(tokenize("json", &line).unwrap().unwrap().len() > 10_000);
+        assert!(tokenize("rust", &"//x\n".repeat(150_000)).is_ok());
+    }
+
+    #[test]
     fn highlighting_limits_are_enforced() {
-        assert!(tokenize("rust", &"x".repeat(64 * 1024 + 1)).is_err());
-        assert!(tokenize("rust", &"x".repeat(2 * 1024 * 1024 + 1)).is_err());
-        let many_tokens = "//x\n".repeat(100_001);
-        assert!(
-            tokenize("rust", &many_tokens)
-                .unwrap_err()
-                .contains("token limit")
-        );
+        for (language, source, limit) in [
+            ("scss", "x".repeat(MAX_LINE_BYTES + 1), "code line"),
+            (
+                "json",
+                " ".repeat(MAX_CODE_BYTES + 1),
+                "code block exceeds the 8388608",
+            ),
+            ("json", "1,".repeat(MAX_CODE_TOKENS / 2 + 1), "token limit"),
+        ] {
+            let message = tokenize(language, &source).unwrap_err();
+            assert!(message.contains(limit), "{message}");
+            let classes = [language.to_owned()];
+            assert_eq!(reached_limit(&[], &classes, &source), Some(message));
+            assert_eq!(tokenize_classes(&[], &classes, &source), None);
+        }
     }
 }

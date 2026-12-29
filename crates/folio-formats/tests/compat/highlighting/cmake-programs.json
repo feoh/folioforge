@@ -31,6 +31,19 @@
     ],
     "include(FetchContent)\nFetchContent_Declare(\n  json\n  URL https://example.org/json-3.11.tar.xz\n  URL_HASH SHA256=abc123\n)\nFetchContent_MakeAvailable(json)\n\nfunction(add_tool name)\n  cmake_parse_arguments(ARG \"QUIET\" \"OUTPUT\" \"SOURCES\" ${ARGN})\n  add_executable(${name} ${ARG_SOURCES})\n  set_target_properties(${name} PROPERTIES OUTPUT_NAME \"${ARG_OUTPUT}\" CXX_EXTENSIONS OFF)\n  return()\nendfunction()\n\nmacro(note text)\n  message(STATUS ${text})\nendmacro()\n\n#[[ A block\n    comment ]]\nif(NOT DEFINED ENV{HOME} OR \"${CMAKE_BUILD_TYPE}\" STREQUAL \"Debug\")\n  list(APPEND FLAGS -Wall -Wextra)\n  string(REPLACE \"a\" \"b\" OUT ${IN})\n  target_compile_options(app PRIVATE $<$<CONFIG:Debug>:-g>)\nendif()\nwhile(COUNT LESS 10)\n  math(EXPR COUNT \"${COUNT} + 1\")\nendwhile()\nfile(GLOB HEADERS include/*.h)\nconfigure_file(config.h.in config.h @ONLY)\nadd_custom_command(TARGET app POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy a b)\nif(EXISTS file.txt AND A VERSION_GREATER_EQUAL 3.1)\nendif()"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cmake"
+     ],
+     []
+    ],
+    "include(FetchContent)\nfunction(add_ship name)\n  cmake_parse_arguments(ARG \"SHARED\" \"OUT\" \"SRCS;DEPS\" ${ARGN})\n  list(APPEND all ${ARG_SRCS})\n  if(NOT DEFINED ENV{HOME} OR \"${name}\" STREQUAL \"x\")\n    message(FATAL_ERROR \"bad\\n\")\n  elseif(CMAKE_BUILD_TYPE MATCHES \"^Deb\")\n    return()\n  endif()\n  set(${ARG_OUT} \"$<TARGET_FILE:${name}>\" PARENT_SCOPE)\nendfunction()\n#[[ block\ncomment ]]\nwhile(i LESS 10)\n  math(EXPR i \"${i} + 1\")\nendwhile()\nadd_library(ship STATIC a.cpp b.cpp)\ntarget_compile_definitions(ship PUBLIC DEBUG=1)\nset_target_properties(ship PROPERTIES POSITION_INDEPENDENT_CODE ON)\nadd_custom_command(OUTPUT gen.h COMMAND ${CMAKE_COMMAND} -E touch gen.h DEPENDS gen.in)"
+   ]
   }
  ]
 }

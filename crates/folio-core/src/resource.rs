@@ -165,6 +165,7 @@ pub enum ResolvedResource {
 /// Mutable state and quotas shared by every resource lookup in one conversion.
 pub struct ConversionContext {
     source: Option<String>,
+    input_lines: Vec<(usize, String)>,
     input_base: PathBuf,
     resource_base: PathBuf,
     /// Whether local files stay closed.
@@ -203,6 +204,7 @@ impl ConversionContext {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             source: options.source,
+            input_lines: Vec::new(),
             resource_base: input_base.clone(),
             sandbox: false,
             input_base,
@@ -264,6 +266,15 @@ impl ConversionContext {
     /// Identity of the converted input (commonly its path as given), if any.
     pub fn source(&self) -> Option<&str> {
         self.source.as_deref()
+    }
+    /// Record the first line, from 0, and the name of each of several inputs
+    /// that are read as one text.
+    pub fn set_input_lines(&mut self, inputs: Vec<(usize, String)>) {
+        self.input_lines = inputs;
+    }
+    /// What `set_input_lines` recorded; empty for a single input.
+    pub fn input_lines(&self) -> &[(usize, String)] {
+        &self.input_lines
     }
     /// Directory used as the base for relative resources in the input.
     pub fn input_base(&self) -> &Path {

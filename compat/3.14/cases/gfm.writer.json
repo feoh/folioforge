@@ -604,5 +604,19 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "gfm-writer-raw-line-ends",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/raw-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/raw-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "raw-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

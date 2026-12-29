@@ -503,14 +503,19 @@ impl StarMath {
         under: &Option<Box<Expr>>,
         over: &Option<Box<Expr>>,
     ) -> Piece {
+        let limit = |content: &Expr| match self.group(content) {
+            empty if empty.is_empty() => "{}".to_owned(),
+            text => text,
+        };
         if let Some(under) = under {
-            base.text.push_str(&format!(" from {}", self.group(under)));
+            base.text.push_str(&format!(" from {}", limit(under)));
         }
         if let Some(over) = over {
-            base.text.push_str(&format!(" to {}", self.group(over)));
+            base.text.push_str(&format!(" to {}", limit(over)));
         }
         base.word = true;
         base.limited = true;
+        base.accented = true;
         base
     }
 

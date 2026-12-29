@@ -1,80 +1,84 @@
 # Syntax highlighting
 
-Folioforge tokenizes code blocks in-process with the pinned `two-face`/Syntect
-syntax bundle. It does not launch Pandoc or an external highlighter. The first
-code-block class is treated as the language, after excluding Folioforge's line
-number and no-highlight flags. Unknown languages are emitted as plain code.
+Folioforge splits code into tokens itself; it does not start Pandoc or another
+program. The first class of a code block or of inline code that names a known
+language decides the language. Names, aliases and file extensions are those of
+Pandoc 3.14. Code of an unknown language stays plain, as in Pandoc (`tsx` is
+such a name).
 
-Bash, C, C++, CSS, Diff, Go, Haskell, HTML, Java, JavaScript, JSON, LaTeX, Lua,
-Make, Perl, PHP, Python, R, Ruby, Rust, SQL, TOML, TypeScript, XML and YAML use
-Folioforge's own lexers in `highlight/lexers`, which give everyday code the token
-classes that Pandoc 3.14 gives it. They were written from observed output, not
-from syntax definition files. Every other language uses the bundled grammars,
-whose token boundaries often differ from Pandoc's.
+## Languages
 
-The pinned grammar provider is `two-face` 0.5.3 (MIT OR Apache-2.0), with
-Syntect 5.3.0 (MIT); `two-face` ships generated grammar acknowledgements.
-Their unpacked Cargo registry source directories are approximately 4.1 MiB
-and 1.5 MiB respectively (5.6 MiB combined; source footprint, not measured
-binary growth).
-The native HTML (`html`, `html4`, `html5`) and LaTeX writers render highlighted
-blocks using target-specific classes/macros. HTML line-number blocks honor the
-`numberLines` class and `startFrom` attribute. LaTeX also supports Pandoc-style
-`Shaded`/`Highlighting` output and an `idiomatic`/`--listings` mode for a
-bounded set of languages; unknown listings languages fall back to plain code.
-Standalone output supplies the required local styles/macros. Terminal/plain output
-and slide-specific writers do not currently implement syntax highlighting; the
-CLI rejects explicit highlighting switches for those targets rather than
-silently accepting an option it cannot honor. Their existing code rendering is
-left unchanged.
+Of the 194 names that `pandoc --list-highlight-languages` prints, these 55 have
+their own lexer in `crates/folio-formats/src/highlight/lexers`:
 
-CLI controls:
+awk, bash, c, clojure, cmake, commonlisp, cpp, cs, css, dart, diff,
+dockerfile, elixir, erlang, fsharp, go, graphql, groovy, haskell, html, ini,
+isocpp, java, javascript, json, julia, kotlin, latex, lua, makefile, matlab,
+monobasic, nix, objectivec, ocaml, octave, perl, php, powershell, protobuf,
+python, r, ruby, rust, scala, scheme, sed, sql, swift, terraform, toml,
+typescript, xml, yaml, zig.
 
-- `--no-highlight` or `--syntax-highlighting=none` preserves code without token
-  spans/macros.
-- `--syntax-highlighting=default` enables native highlighting (the default).
-- `--syntax-highlighting=pygments|tango|espresso|zenburn|kate|monochrome|breezedark|haddock`
-  selects one of the bundled styles. The deprecated `--highlight-style=STYLE`
-  alias accepts `default`, `none`, or these built-in styles and emits Pandoc's
-  deprecation warning.
-- `--listings` or `--syntax-highlighting=idiomatic` selects LaTeX's
-  `listings` renderer for recognized languages.
-- Repeated `--syntax-definition=FILE` options load local Skylighting XML
-  definitions in command-line order on HTML and LaTeX routes; the first
-  definition covering a code-block language is used. This subset is
-  intentionally smaller than full Skylighting XML and is not equivalent to
-  Syntect's Sublime YAML format. It requires the path
-  `<language>/<highlighting>/<contexts>/<context>` (and optional
-  `<language>/<highlighting>/<itemDatas>/<itemData>`), with a `<language>` root
-  carrying `name`, space-separated `extensions`, and optional `version="1"`.
-  Contexts use `lineEndContext="#stay"`; their token rules are literal
-  `<StringDetect>`, `<WordDetect>`, `<DetectChar>`, `<Detect2Chars>`, or
-  `<AnyChar>` patterns. `WordDetect` requires Unicode
-  alphanumeric/underscore boundaries; `Detect2Chars` matches two literal
-  Unicode characters and `AnyChar` maps each listed character to one token
-  rule. Patterns map the
-  supported attributes `Normal Text`, `Keyword`,
-  `String`, `Comment`, `DecVal`, `BaseN`, `DataType`, or `Function` to Folioforge
-  token classes. Context transitions may stay, switch to a named context, or
-  return to `Normal` with `#pop`. Unsupported elements, attributes, regex rules,
-  custom color/style fields, DTDs and custom entity references fail explicitly;
-  predefined XML attribute escapes such as `&quot;` are accepted. Files are
-  opened only after confirming an HTML/LaTeX writer route; reads are capped at
-  256 KiB, XML nesting at 8 levels, contexts at 16, patterns at 32, each
-  pattern at 32 bytes, and custom-tokenized blocks at 64 KiB. The parser
-  performs no network access. Other writer routes reject the option before
-  opening the file. At most 16 definition files are accepted per conversion.
-  It cannot be combined with LaTeX `--listings` / `idiomatic` output, because
-  that renderer bypasses syntax tokenization.
+Each of them gives its pinned everyday snippets the tokens that Pandoc 3.14
+gives them (cases `html-writer-highlighted-*`). Rare constructs can still come
+out differently.
 
-Skylighting XML supports substantially more constructs than this subset; those
-constructs are rejected rather than silently ignored. Syntect's Sublime YAML
-format is not treated as equivalent.
+The lexers were written from output that Pandoc was observed to give, not from
+syntax definition files. Many of them are tables of contexts and rules that one
+lexer reads (`lexers/table.rs`). Its patterns take linear time and look at most
+1,024 bytes ahead. Documentation comments in the manner of Doxygen and
+JSDoc have one lexer for all languages (`lexers/doxygen.rs`). The word lists in `lexers/words`, `java_classes.txt` and
+`cmake_words.txt` hold candidate words that Pandoc was seen to mark.
 
-Each code block is limited to 2 MiB, each source line to 64 KiB, and the
-resulting token stream to 200,000 tokens. `startFrom` must be an integer from
-1 through 1,000,000. A limit or parser error fails the conversion instead of
-silently truncating code. The
-current syntax-scope mapping is intentionally bounded and is not a claim of
-complete Pandoc/Skylighting compatibility; the pinned differential fixture
-covers Rust token classes, line numbering, plain fallback, and LaTeX listings.
+The other names have no lexer of their own:
+
+| What the code gets | Languages |
+| --- | --- |
+| Tokens of a bundled generic grammar, which often differ from Pandoc's | actionscript, ada, asciidoc, asp, bibtex, cabal, cobol, coffee, crystal, csv, d, desktop, dot, elm, email, glsl, gpr, haml, idris, javadoc, jinja, jsp, llvm, markdown, mediawiki, nasm, nginx, nim, ninja, ocamllex, ocamlyacc, odin, orgmode, pascal, purescript, qml, racket, rest, rhtml, sass, scss, sml, systemverilog, tcl, textile, typst, verilog, vhdl, vue, xslt, zsh |
+| No tokens: the code stays plain, while Pandoc marks most of these | abc, abnf, agda, apache, asn1, ats, boo, changelog, coldfusion, comments, context, curry, debiancontrol, djangotemplate, dosbat, doxygen, doxygenlua, dtd, eiffel, elixireex, elixirheex, fasm, fortranfixed, fortranfree, gap, gcc, gdscript, gleam, gnuassembler, hamlet, haxe, idl, j, javascriptreact, jira, k, lex, lilypond, literatecurry, literatehaskell, logfile, m4, mandoc, mathematica, maxima, mermaid, meson, metafont, mips, modelines, modula2, modula3, mustache, noweb, objectivecpp, opencl, pike, postscript, povray, prolog, pure, purebasic, q, quarto, raku, rdoc, relaxng, relaxngcompact, rmarkdown, roff, rtf, sas, sci, sgml, sparql, spdxcomments, sqlmysql, sqlpostgresql, stan, stata, tcsh, texinfo, tlaplus, todo, xorg, xul, yacc |
+| No tokens, as in Pandoc | default |
+
+Six known-gap cases, `html-writer-highlighted-*-languages`, hold samples of
+them: markup, shell, query, science, systems and hardware.
+
+The generic grammars come from `two-face` 0.5.3 (MIT OR Apache-2.0) with
+Syntect 5.3.0 (MIT).
+
+## Writers
+
+These writers mark the tokens: ansi, beamer, chunkedhtml, context, docx,
+dzslides, epub, epub2, epub3, fodt, html, html4, html5, ipynb, latex, man, ms,
+odt, opendocument, pptx, revealjs, s5, slideous, slidy and typst. These are the
+writers in which Pandoc 3.14 does so. HTML line numbers follow the
+`numberLines` class and the `startFrom` attribute, which may be any whole
+number; another value counts as 1.
+
+## Options
+
+- `--syntax-highlighting=none`, or the deprecated `--no-highlight`, leaves code
+  without tokens.
+- `--syntax-highlighting=default` is the default.
+- `--syntax-highlighting=STYLE` takes pygments, tango, espresso, zenburn, kate,
+  monochrome, breezedark, haddock, or a KDE theme file. `--highlight-style` is
+  the deprecated spelling.
+- `--syntax-highlighting=idiomatic`, or the deprecated `--listings`, leaves the
+  highlighting to the output format, such as the `listings` package of LaTeX.
+- `--syntax-definition=FILE` reads a syntax definition in KDE's XML format. It
+  may be given up to 16 times, and the first definition that has the language
+  of the code is used, before the lexers above. A definition file may have
+  1 MiB. Definitions that use rules of a built-in language are a known gap.
+
+## Limits
+
+A limit never makes a conversion fail. Code that reaches one is written like
+code of an unknown language, with all its text, and a warning names the limit.
+
+| Code in | Block | Line | Tokens | Work |
+| --- | --- | --- | --- | --- |
+| A language with its own lexer | 8 MiB | no limit | 2,000,000 | |
+| A language with a generic grammar | 8 MiB | 64 KiB | 2,000,000 | |
+| A language from `--syntax-definition` | 512 KiB | 64 KiB | 2,000,000 | 50,000,000 steps |
+
+The lexers take linear time, on long lines too. In an optimized build on the
+development machine, a JSON file of 1 MB on one line takes 0.1 s and 62 MB to
+HTML, and 40,000 lines of Rust (1.7 MB) take 0.3 s and 145 MB. The most that
+any of 11 writers took for these two was 1.4 s (ansi) and 404 MB (pptx).

@@ -31,6 +31,32 @@
     ],
     "#region Startup\nusing Microsoft.AspNetCore.Builder;\nusing static System.Math;\n\nvar builder = WebApplication.CreateBuilder(args);\nbuilder.Services.AddSingleton<ITideStore, TideStore>();\nvar app = builder.Build();\n#endregion\n\napp.MapGet(\"/tides/{port}\", async (string port, ITideStore store) =>\n{\n    string path = @\"C:\\data\\\" + port;\n    char mark = '\\n';\n    int flags = 0xFF | 1_000;\n    decimal price = 12.50m;\n    long big = 42L;\n    float half = 0.5f;\n#if DEBUG\n    Console.Error.WriteLine($\"port {port,10} costs {price:F2}\");\n#endif\n    var tides = from t in await store.LoadAsync(path)\n                where t.Height > Sqrt(2) && t is not null\n                orderby t.At descending\n                select t;\n    return tides switch\n    {\n        null => Results.NotFound(),\n        _ => Results.Ok(tides),\n    };\n});\n\n/* Runs until\n   it is stopped. */\napp.Run();\n\npublic interface ITideStore\n{\n    Task<IEnumerable<Tide>> LoadAsync(string path);\n}\n\npublic struct Point<T> where T : struct\n{\n    public T X, Y;\n    public static bool operator ==(Point<T> a, Point<T> b) => a.X.Equals(b.X);\n    public override string ToString() => nameof(Point<T>) + typeof(T).Name;\n}"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "#nullable enable\nusing static System.Math;\nnamespace Ferry\n{\n    public enum State { Idle = 1, Running = 1 << 2 }\n    public interface IShip<in T> where T : class, new() { T Load(int n = 3); }\n    internal abstract partial class Ship : IShip<object>\n    {\n        protected virtual string Name { get; set; } = \"\";\n        public object this[int i] => i switch { 0 => \"a\", > 5 and < 9 => 'c', _ => null! };\n        public static Ship operator +(Ship a, Ship b) => a;\n        public object Load(int n) { checked { n++; } lock (this) { return n; } }\n        ~Ship() { }\n    }\n    static class Program\n    {\n        static IEnumerable<int> Odd(this IEnumerable<int> xs)\n        {\n            #region Loop\n            foreach (var x in xs) { if (x % 2 == 1) yield return x; }\n            #endregion\n        }\n        static void Run()\n        {\n            var q = from s in new[] { 1, 2 } where s > 1 orderby s descending select new { s, T = s * 2.5 };\n            using var file = File.OpenRead(\"a.txt\");\n            try { Run(); } catch (IOException e) when (e.HResult != 0) { throw; } finally { }\n            /* block\n               comment */\n            Func<int, int> f = delegate (int x) { return ~x; };\n            Console.WriteLine($\"{q.Count():N2} {{x}} {1.5e3f}\" + \"\"\"raw\"\"\");\n        }\n    }\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "using System;\nusing System.Collections.Generic;\nusing System.Threading.Tasks;\n\nnamespace Harbor.Services;\n\npublic record Boat(string Name, double Length);\n\npublic sealed class Registry : IDisposable\n{\n    private readonly Dictionary<string, Boat> _boats = new();\n    public event EventHandler<Boat>? Added;\n    public int Count => _boats.Count;\n\n    /// <summary>Add a boat.</summary>\n    [Obsolete(\"Use AddAsync\")]\n    public void Add(Boat boat)\n    {\n        if (boat is null) throw new ArgumentNullException(nameof(boat));\n        _boats[boat.Name] = boat;\n        Added?.Invoke(this, boat);\n    }\n\n    public async Task<Boat?> FindAsync(string name)\n    {\n        await Task.Delay(10);\n        foreach (var (key, value) in _boats)\n        {\n            if (key == name) return value;\n        }\n        return null;\n    }\n\n    public void Dispose() => _boats.Clear();\n\n    static void Main(string[] args)\n    {\n        var path = @\"C:\\boats\\list.txt\";\n        Console.WriteLine($\"{args.Length} boats in {path}\\n\");\n        const long Max = 0xFFL;\n        decimal fee = 12.50m;\n    }\n}"
+   ]
   }
  ]
 }

@@ -31,6 +31,32 @@
     ],
     "SHELL = /bin/bash\nexport PATH := $(PWD)/bin:$(PATH)\nDIRS = one \\\n       two\nFLAGS += -DNAME=\\\"tides\\\"\n\ndefine greet\necho hello\nendef\n\n.DEFAULT_GOAL := help\n\nhelp: ## Show this help\n\t@grep -E '^[a-z]+:' $(MAKEFILE_LIST) | sort\n\ntest: export MODE = test\ntest: | build\n\tcd tests && ./run.sh \"$(MODE)\" || exit 1\n\nbuild:\n\tmkdir -p $@\n\t$(MAKE) -C src\n\t$(call greet)\n\nifdef DEBUG\nCFLAGS += -g\nendif\n\ndocs/%.html: docs/%.md | docs\n\tpandoc -s $< -o $@\n-include $(OBJ:.o=.d)"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "makefile"
+     ],
+     []
+    ],
+    "# Build the tide tools.\nCC ?= gcc\nCFLAGS := -Wall -O2 $(EXTRA)\nSOURCES = $(wildcard src/*.c)\nOBJECTS = $(SOURCES:.c=.o)\nVERSION = $(shell git describe --tags)\n\n.PHONY: all clean install\n\nall: tides\n\ntides: $(OBJECTS) config.h\n    $(CC) $(CFLAGS) -o $@ $^ -lm\n\n%.o: %.c\n    $(CC) $(CFLAGS) -c $< -o $@\n\nifeq ($(OS),Windows_NT)\n    EXE = .exe\nelse\n    EXE =\nendif\n\ninstall: all\n    @echo \"Installing $(VERSION)\"\n    install -m 755 tides $(DESTDIR)/usr/bin\n    @for f in docs/*.md; do \\\n        cp $$f $(DESTDIR)/usr/share; \\\n    done\n\nclean:\n    -rm -f tides $(OBJECTS) # and nothing else\n\ninclude local.mk"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "makefile"
+     ],
+     []
+    ],
+    "SHELL := /bin/bash\n.ONESHELL:\ndefine run_test\n\t./$(1) --check\nendef\nUNAME := $(shell uname -s)\nifeq ($(UNAME),Darwin)\nCC = clang\nelse ifdef CROSS\nCC = $(CROSS)-gcc\nendif\nbuild/%.o: src/%.cpp | build\n\t@mkdir -p $(@D)\n\t$(CXX) -MMD -c \"$<\" -o '$@'\ndebug: CFLAGS += -g\ndebug: all\n$(foreach t,$(TESTS),$(eval $(call run_test,$(t))))\nexport VERSION\n%.pdf: %.tex ; pdflatex $<"
+   ]
   }
  ]
 }

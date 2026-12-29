@@ -48,40 +48,66 @@ fn is_blank(character: char) -> bool {
 }
 
 pub(super) fn run(lexer: &mut Lexer<'_>) {
+    // Whether a rule still waits for its recipe, which must start with a tab.
+    let mut awaits_recipe = false;
     while !lexer.rest().is_empty() {
-        line(lexer);
+        let spaces = lexer.span(|character| character == ' ');
+        let has_text = lexer
+            .peek_at(spaces)
+            .is_some_and(|next| !matches!(next, '\n' | '#' | '\t'));
+        if awaits_recipe && spaces > 0 && has_text {
+            lexer.take(TokenKind::Error, spaces);
+            awaits_recipe = false;
+        }
+        let is_statement = spaces == 0 && has_text;
+        if line(lexer, spaces > 0) {
+            awaits_recipe = true;
+        } else if is_statement {
+            awaits_recipe = false;
+        }
         lexer.take(TokenKind::Normal, usize::from(!lexer.rest().is_empty()));
     }
 }
 
-fn line(lexer: &mut Lexer<'_>) {
+/// Take a line. Returns whether it is a rule.
+fn line(lexer: &mut Lexer<'_>, is_indented: bool) -> bool {
     if lexer.starts_with("\t") {
-        return recipe(lexer);
+        recipe(lexer, true);
+        return false;
     }
     lexer.take_span(TokenKind::Normal, is_blank);
     let line = &lexer.rest()[..lexer.line_length()];
     if line.is_empty() {
-        return;
+        return false;
     }
     if line.starts_with('#') {
-        return comment(lexer);
+        comment(lexer);
+        return false;
     }
     let word = line.split(is_blank).next().unwrap_or(line);
     match word {
         "include" | "-include" | "sinclude" | "vpath" => {
             lexer.take(TokenKind::Keyword, word.len());
-            return text(lexer, TokenKind::Normal, "");
+            text(lexer, TokenKind::Normal, "");
+            return false;
         }
         "ifeq" | "ifneq" | "ifdef" | "ifndef" | "endif" => {
             lexer.take(TokenKind::ControlFlow, word.len());
-            return text(lexer, TokenKind::Normal, "");
+            text(lexer, TokenKind::Normal, "");
+            return false;
         }
         "else" => {
             lexer.take(TokenKind::ControlFlow, word.len());
-            return self::line(lexer);
+            return self::line(lexer, is_indented);
         }
-        "define" => return definition(lexer),
-        "endef" => return lexer.take(TokenKind::Keyword, word.len()),
+        "define" => {
+            definition(lexer);
+            return false;
+        }
+        "endef" => {
+            lexer.take(TokenKind::Keyword, word.len());
+            return false;
+        }
         "export" | "unexport" | "undefine" => {
             lexer.take(TokenKind::Keyword, word.len());
             let has_value = lexer.rest()[..lexer.line_length()].contains('=');
@@ -93,7 +119,7 @@ fn line(lexer: &mut Lexer<'_>) {
             } else {
                 text(lexer, TokenKind::Type, "");
             }
-            return;
+            return false;
         }
         "override" | "private" => {
             lexer.take(TokenKind::Keyword, word.len());
@@ -101,20 +127,31 @@ fn line(lexer: &mut Lexer<'_>) {
             let name =
                 lexer.span(|character| !matches!(character, '=' | '#' | '\n' | '?' | ':' | '+'));
             lexer.take(TokenKind::Type, name);
-            return assignment(lexer);
+            assignment(lexer);
+            return false;
         }
         _ => {}
     }
-    let Some(mark) = separator(line) else {
-        return text(lexer, TokenKind::Normal, "");
+    let mark = separator(line);
+    let is_assignment = |mark: &usize| {
+        operator_length(&line[*mark..]) > 0 && !line[..*mark].trim_end().contains(is_blank)
     };
-    if line[mark..].starts_with(':') && operator_length(&line[mark..]) == 0 {
-        return rule(lexer, mark);
+    if let Some(mark) = mark.filter(is_assignment) {
+        let name = line[..mark].trim_end().len();
+        lexer.take(TokenKind::Type, name);
+        lexer.take(TokenKind::Normal, mark - name);
+        assignment(lexer);
+    } else if is_indented {
+        recipe(lexer, false);
+    } else if let Some(mark) =
+        mark.filter(|mark| line[*mark..].starts_with(':') && operator_length(&line[*mark..]) == 0)
+    {
+        rule(lexer, mark);
+        return true;
+    } else {
+        text(lexer, TokenKind::Normal, "");
     }
-    let name = line[..mark].trim_end().len();
-    lexer.take(TokenKind::Type, name);
-    lexer.take(TokenKind::Normal, mark - name);
-    assignment(lexer);
+    false
 }
 
 /// The length of the assignment operator at the start of `text`, or zero.
@@ -205,7 +242,7 @@ fn definition(lexer: &mut Lexer<'_>) {
     }
 }
 
-fn recipe(lexer: &mut Lexer<'_>) {
+fn recipe(lexer: &mut Lexer<'_>, after_tab: bool) {
     lexer.take_span(TokenKind::Normal, is_blank);
     let kind = if matches!(lexer.peek(), Some('@' | '-')) {
         lexer.take(TokenKind::Character, 1);
@@ -221,7 +258,9 @@ fn recipe(lexer: &mut Lexer<'_>) {
         let kind = quote.map_or(kind, |_| TokenKind::String);
         match character {
             '\n' => return,
-            '\\' if matches!(lexer.peek_at(1), Some('\n') | None) => {
+            '\\' if (after_tab || kind != TokenKind::Normal)
+                && matches!(lexer.peek_at(1), Some('\n') | None) =>
+            {
                 lexer.take(TokenKind::Character, 1);
                 lexer.take(TokenKind::Normal, usize::from(!lexer.rest().is_empty()));
             }
@@ -257,7 +296,10 @@ fn text(lexer: &mut Lexer<'_>, kind: TokenKind, stops: &str) {
             '#' if !in_string && !lexer.source[..lexer.position].ends_with('\\') => {
                 return comment(lexer);
             }
-            '\\' if kind == TokenKind::String && !in_string && lexer.peek_at(1) == Some('\n') => {
+            '\\' if matches!(kind, TokenKind::String | TokenKind::Type)
+                && !in_string
+                && lexer.peek_at(1) == Some('\n') =>
+            {
                 lexer.take(TokenKind::Character, 1);
                 lexer.take(TokenKind::Normal, 1);
             }

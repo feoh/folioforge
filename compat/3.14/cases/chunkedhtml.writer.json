@@ -529,5 +529,23 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "chunkedhtml-writer-sweep-eafba6c6"
+    ],
+    "id": "chunkedhtml-writer-sweep-eafba6c6",
+    "input": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-eafba6c6.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/chunkedhtml-writer-sweep-eafba6c6.json",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

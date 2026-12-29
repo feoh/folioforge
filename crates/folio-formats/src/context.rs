@@ -32,7 +32,6 @@ impl Writer for ContextWriter {
             extensions: Extensions::of_writer("context", options),
             urls: 0,
             enumerations: 0,
-            error: None,
             highlights: false,
             styles: BTreeSet::new(),
         };
@@ -45,9 +44,6 @@ impl Writer for ContextWriter {
                 let commands = styles.map(|style| format!("\\definehighlight {style}"));
                 variables.define("emphasis-commands", commands.collect::<String>());
             }
-        }
-        if let Some(error) = renderer.error {
-            return Err(error);
         }
         let ending = body.trailing_blank_line();
         let mut body = crate::layout::Doc::from(body.chomp());
@@ -68,7 +64,6 @@ struct Renderer<'a> {
     urls: usize,
     /// Enclosing ordered lists, which pick the default numbering.
     enumerations: usize,
-    error: Option<FormatError>,
 }
 impl template::FragmentWriter for Renderer<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<crate::layout::Doc, FormatError> {
@@ -309,21 +304,13 @@ impl Renderer<'_> {
     }
 
     fn tokens(&mut self, attr: &Attr, text: &str) -> Option<Vec<Token>> {
-        match crate::highlight::tokenize_classes(
+        let tokens = crate::highlight::tokenize_classes(
             &self.options.syntax_definition,
             &attr.classes,
             text,
-        ) {
-            Ok(tokens) => {
-                self.highlights |= tokens.is_some() && self.highlights_code();
-                tokens
-            }
-            Err(message) => {
-                self.error
-                    .get_or_insert_with(|| FormatError::new("context", message));
-                None
-            }
-        }
+        );
+        self.highlights |= tokens.is_some() && self.highlights_code();
+        tokens
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {

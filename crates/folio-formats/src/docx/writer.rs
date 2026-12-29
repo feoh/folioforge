@@ -1040,9 +1040,7 @@ pub(crate) fn code_lines(
     }
     let definitions = &options.syntax_definition;
     let source = without_last_line_end(code);
-    let tokens = crate::highlight::tokenize_classes(definitions, &attr.classes, source)
-        .ok()
-        .flatten();
+    let tokens = crate::highlight::tokenize_classes(definitions, &attr.classes, source);
     if let Some(tokens) = tokens {
         return Some(lines_of_tokens(
             tokens

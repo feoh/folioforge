@@ -196,6 +196,21 @@ pub(super) static ERLANG: Grammar = Grammar::new(&[
             rule(r"\b\d+\.\d+(?:[eE][-+]?\d+)?", Float),
             rule(r"\b[a-z][\w@]*(?::[a-z][\w@]*)?\(", Function),
             rule(r"\b[a-z][\w@]*:[a-z][\w@]*", Function),
+            words(
+                Function,
+                "abs apply atom_to_list binary_to_list binary_to_term check_process_code \
+                 concat_binary date delete_module disconnect_node element erase exit float \
+                 float_to_list garbage_collect get get_keys group_leader halt hd integer_to_list \
+                 is_alive is_atom is_binary is_boolean is_float is_function is_integer is_list \
+                 is_number is_pid is_port is_process_alive is_record is_reference is_tuple length \
+                 link list_to_atom list_to_binary list_to_float list_to_integer list_to_pid \
+                 list_to_tuple load_module loaded localtime make_ref module_loaded node nodes now \
+                 open_port pid_to_list port_close port_command port_connect port_control \
+                 pre_loaded process_flag process_info processes purge_module put register \
+                 registered round self setelement size spawn spawn_link spawn_opt split_binary \
+                 statistics term_to_binary throw time tl trunc tuple_to_list unlink unregister \
+                 whereis",
+            ),
             rule(r"\b[a-z][\w@]*", Character),
             rule(r"\b[\p{Lu}_]\w*", Variable),
             rule(r"\d+", Number),
@@ -243,7 +258,7 @@ pub(super) static CLOJURE: Grammar = Grammar::new(&[
             rule(r"\b0[xX][0-9a-fA-F]+|\b\d+r[0-9a-zA-Z]+", BaseN),
             rule(r"\b\d+/\d+", Float),
             rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?M?", Float),
-            rule(r"\.\d+(?:[eE][-+]?\d+)?M?", Float),
+            rule(r"\B\.\d+(?:[eE][-+]?\d+)?M?", Float),
             rule(r"\b\d+N?", Number),
             rule(r"[\pL_*!?<>=$&|+-][\w*!?<>=$&|+'/#-]*", Normal),
         ],
@@ -367,7 +382,7 @@ pub(super) static COMMON_LISP: Grammar = Grammar::new(&[
             rule(";", Comment).enter("line comment"),
             rule(r"#\|", Comment).enter("comment"),
             rule(r"#\\.", Character),
-            rule("#x", Character).enter("after a radix"),
+            rule("#[box]", Character).enter("after a radix"),
             rule("#'", Operator).enter("function name"),
             rule(r"'[\w*+<>=/!?-]+", Type),
             words(
@@ -398,17 +413,20 @@ pub(super) static COMMON_LISP: Grammar = Grammar::new(&[
             ),
             words(
                 BuiltIn,
-                ":abort :adjustable :append :array :base :conc-name :constructor :copier :count \
-                 :default :device :direction :displaced-to :element-type :end :end1 :end2 :error \
-                 :escape :from-end :index :inherited :initial-contents :initial-element \
-                 :initial-value :input :io :junk-allowed :key :level :name :nicknames :output \
-                 :overwrite :probe :radix :rehash-size :rehash-threshold :rename :start :start1 \
-                 :start2 :stream :supersede :test :test-not :type :use :verbose :version",
+                ":abort :adjustable :append :array :base :case :circle :conc-name :constructor \
+                 :copier :count :create :default :device :direction :directory \
+                 :displaced-index-offset :displaced-to :element-type :end :end1 :end2 :error \
+                 :escape :external :from-end :gensym :host :index :inherited :initial-contents \
+                 :initial-element :initial-offset :initial-value :input :io :junk-allowed :key \
+                 :length :level :name :named :new-version :nicknames :output :output-file \
+                 :overwrite :predicate :probe :radix :read-only :rehash-size :rehash-threshold \
+                 :rename :rename-and-delete :start :start1 :start2 :stream :supersede :test \
+                 :test-not :type :use :verbose :version",
             ),
             words(Keyword, include_str!("words/commonlisp.txt")),
             rule("\"", String).enter("string"),
             rule(r##"#[^\s()'\\"]+"##, Normal),
-            rule(r"(-)\d", Operator),
+            rule(r"(-)(?:[\s\d)]|$)", Operator),
             rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?", Float),
             rule(r"\.\d+(?:[eE][-+]?\d+)?", Float),
             rule(r"\b\d+", Number),
@@ -422,20 +440,13 @@ pub(super) static COMMON_LISP: Grammar = Grammar::new(&[
     )
     .otherwise(Go::Leave(1))
     .line_end(Go::Leave(1)),
+    // Until the next number of its own or the end of the line.
     context(
         "after a radix",
         Normal,
-        &[rule(r"\)", Normal).swap("after a radix and a parenthesis")],
-    )
-    .line_end(Go::Leave(1)),
-    context(
-        "after a radix and a parenthesis",
-        Normal,
         &[
-            rule(r"\)", Normal).leave(),
-            rule("\"", String).enter("string"),
-            rule(r"\b\d+", Number),
-            rule("-", Operator),
+            rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?", Float).leave(),
+            rule(r"\b\d+", Number).leave(),
         ],
     )
     .line_end(Go::Leave(1)),
