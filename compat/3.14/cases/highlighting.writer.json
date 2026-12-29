@@ -1258,6 +1258,7 @@
     ],
     "compare_as": "zip",
     "feature_ids": [
+      "left-out-syntax-definition",
       "syntax-highlighting",
       "epub3-writer"
     ],
