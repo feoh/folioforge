@@ -1085,7 +1085,9 @@ fn report_regressions(
             routes.entry(route.clone()).or_default().insert(input);
         }
     }
-    let (mut regressions, mut matching) = (0, 0);
+    let mut matching = 0;
+    let mut regressions = Vec::new();
+    let mut released = BTreeMap::new();
     for (route, now) in &routes {
         let (new, fixed) = compare_with_baseline(baseline.get(route), now);
         matching += fixed;
@@ -1093,23 +1095,30 @@ fn report_regressions(
             if recorded.contains(&(route.clone(), input.clone())) {
                 continue;
             }
-            regressions += 1;
-            if regressions <= 100 {
-                let detail = details[&(route.clone(), input.clone())];
-                // Every document goes through every writer, so a new one can
-                // show a difference that is older than the change.
-                let note = if on_release_line(root, &input) {
-                    ""
-                } else {
-                    "\n  NEW DOCUMENT: not on the release line in this form, so your change may not be the cause. Fix this writer or record a case with known_gap."
-                };
-                println!("REGRESSION {route} {input}\n  {detail}{note}");
-            }
+            let is_released = *released
+                .entry(input.clone())
+                .or_insert_with(|| on_release_line(root, &input));
+            regressions.push((!is_released, route.clone(), input));
         }
         if update && let Some(before) = baseline.get_mut(route) {
             before.retain(|input| now.contains(input));
         }
     }
+    // Those on the release line come first, so that no limit hides them.
+    regressions.sort();
+    for (is_new, route, input) in regressions.iter().take(100) {
+        let detail = details[&(route.clone(), input.clone())];
+        // Every document goes through every writer, so a new one can show a
+        // difference that is older than the change.
+        let note = if *is_new {
+            "\n  NEW DOCUMENT: not on the release line in this form, so your change may not be the cause. Fix this writer or record a case with known_gap."
+        } else {
+            ""
+        };
+        println!("REGRESSION {route} {input}\n  {detail}{note}");
+    }
+    let new_documents = regressions.iter().filter(|(is_new, ..)| *is_new).count();
+    let regressions = regressions.len();
     if update {
         baseline.retain(|_, inputs| !inputs.is_empty());
         let text = serde_json::to_string_pretty(&baseline).map_err(|error| error.to_string())?;
@@ -1119,6 +1128,10 @@ fn report_regressions(
     println!(
         "CHECK {} conversions: {regressions} matched Pandoc before and differ now, {matching} differed before and match now, {losses} lose text",
         work.len()
+    );
+    println!(
+        "{} of the {regressions} are on documents of the release line, {new_documents} on new ones",
+        regressions - new_documents
     );
     if regressions == 0 {
         Ok(())
