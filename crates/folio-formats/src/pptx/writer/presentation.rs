@@ -1228,8 +1228,15 @@ pub(super) fn build(
     let mut slides: Vec<Slide> = Vec::new();
     if let Some(mut slide) = builder.metadata_slide(metadata) {
         let notes = blocks.iter().take_while(|block| is_notes(block)).count();
-        slide.notes = builder.speaker_notes(&blocks[..notes]);
-        blocks.drain(..notes);
+        let mut spoken = match metadata.get("notes") {
+            Some(MetaValue::Blocks(blocks)) => blocks.clone(),
+            Some(value @ (MetaValue::Inlines(_) | MetaValue::String(_))) => {
+                vec![Block::Plain(metadata_inlines(value))]
+            }
+            _ => Vec::new(),
+        };
+        spoken.extend(blocks.drain(..notes));
+        slide.notes = builder.speaker_notes(&spoken);
         slides.push(slide);
     }
     let front = slides.len();

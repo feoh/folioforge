@@ -95,7 +95,7 @@ impl Writer for ChunkedHtmlWriter {
             .unwrap_or_default();
 
         // The pages start at level 1, whatever the document starts with.
-        let shallowest = shallowest_section_heading(&blocks).map(|shallowest| {
+        let shallowest = shallowest_heading(&blocks).map(|shallowest| {
             shift_headings(&mut blocks, 1_i64.saturating_sub(shallowest));
             1
         });
@@ -578,16 +578,20 @@ impl<'a> Site<'a> {
     }
 }
 
-fn shallowest_section_heading(blocks: &[Block]) -> Option<i64> {
-    blocks
-        .iter()
-        .filter_map(|block| match block {
-            Block::Header(level, _, _) => Some(*level),
-            Block::Div(_, children) => shallowest_section_heading(children),
-            Block::Figure(_, _, children) => shallowest_section_heading(children),
-            _ => None,
-        })
-        .min()
+/// Headings inside quotes, lists and notes count too, although they do not
+/// start a section.
+fn shallowest_heading(blocks: &[Block]) -> Option<i64> {
+    let mut shallowest: Option<i64> = None;
+    crate::xml_doc::walk_blocks(
+        blocks,
+        &mut |block| {
+            if let Block::Header(level, _, _) = block {
+                shallowest = Some(shallowest.map_or(*level, |least| least.min(*level)));
+            }
+        },
+        &mut |_| {},
+    );
+    shallowest
 }
 
 fn shift_headings(blocks: &mut [Block], shift: i64) {

@@ -985,5 +985,28 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "compare_as": "xml",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "known-gap",
+      "fodt-writer-sweep-cfd458be"
+    ],
+    "id": "fodt-writer-sweep-cfd458be",
+    "input": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "json_document": "crates/folio-formats/tests/compat/math/writer/office-math-operands.json",
+    "known_gap": "StarMath text of formulas: Pandoc leaves out the space where a word follows a script, a closing delimiter or a font (`sum_iint`, `nitalic{m s^- 2}`), braces the lone fence in a limit, and drops `nitalic` around a function name. Folioforge separates the words, so that the editor reads them as Pandoc's MathML of the same formula shows them.",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "reader": "json",
+    "writer": "fodt",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ]
   }
 ]
