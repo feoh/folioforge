@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "commonlisp"
+     ],
+     []
+    ],
+    ";;;; Keeps the readings of one gauge.\n(defpackage :harbor.tides\n  (:use :cl)\n  (:export #:add-reading #:highest))\n(in-package :harbor.tides)\n\n(defconstant +limit+ 100)\n(defvar *readings* nil \"All readings.\")\n(defparameter *name* \"north\")\n\n(defstruct reading at (height 0.0) note)\n\n(defclass gauge ()\n  ((name :initarg :name :accessor gauge-name :initform \"north\")\n   (depth :initarg :depth :type float))\n  (:documentation \"One gauge.\"))\n\n;; Keeps only the newest readings.\n(defun add-reading (height &optional force &key note)\n  \"Adds a height in metres.\"\n  (when (and (>= (length *readings*) +limit+) (not force))\n    (error \"~A is full: ~D~%\" *name* (length *readings*)))\n  (push (make-reading :height height :note note) *readings*))\n\n(defun highest ()\n  (loop for r in *readings*\n        maximize (reading-height r)))\n\n(defmethod describe-gauge ((g gauge) stream)\n  (let* ((name (gauge-name g)) (mark #\\a))\n    (format stream \"~A~C\" name mark)\n    (if (null name)\n        (print 'none)\n        (dolist (r *readings*)\n          (princ (* 1.5e3 (reading-height r)))))))"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "commonlisp"
+     ],
+     []
+    ],
+    "(defmacro unless-empty (list &body body)\n  `(if (not (null ,list)) (progn ,@body)))\n\n(defgeneric open-gauge (gauge))\n\n#| A block\n   comment. |#\n(defun parse (text)\n  (handler-case (parse-integer text :junk-allowed t)\n    (error (condition) (declare (ignore condition)) nil)))\n\n(defun walk (n)\n  (cond ((zerop n) 1)\n        ((< n #xFF) (* n (walk (1- n))))\n        (t (values n 22/7))))\n\n(let ((table (make-hash-table :test #'equal)))\n  (setf (gethash \"oban\" table) 3)\n  (maphash (lambda (k v) (format t \"~a: ~a\" k v)) table)\n  (case (hash-table-count table)\n    (0 (return-from main nil))\n    (otherwise (mapcar #'1+ '(1 2 3)))))\n\n(do ((i 0 (1+ i))) ((= i 10)) (incf total i))\n(dotimes (i 3) (setq x (cons i x)))\n(unwind-protect (funcall f) (cleanup))\n(multiple-value-bind (q r) (floor 7 2) (list q r))\n(flet ((f (x) (+ x 1))) (labels ((g (y) (f y))) (g 2)))\n(defun split (s) (remove-if #'(lambda (c) (char= c #\\Space)) s))\n(princ \"open \\\"quoted\\\" \\\\ text\")"
+   ]
+  }
+ ]
+}

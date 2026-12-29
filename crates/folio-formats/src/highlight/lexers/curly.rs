@@ -564,7 +564,7 @@ pub(super) static SWIFT: Grammar = Grammar::new(&[
 ]);
 
 /// The length of the documentation comment at the start of the text.
-fn documentation_length(text: &str) -> usize {
+pub(super) fn documentation_length(text: &str) -> usize {
     if !text.starts_with("/**") || text.starts_with("/**/") {
         return 0;
     }

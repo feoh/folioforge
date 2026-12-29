@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "clojure"
+     ],
+     []
+    ],
+    "(ns harbor.tides\n  \"Keeps the readings of one gauge.\"\n  (:require [clojure.string :as str]\n            [clojure.java.io :refer [reader]])\n  (:import (java.time Instant)))\n\n(def ^:private limit 100)\n\n(defrecord Reading [at height note])\n\n(defonce readings (atom []))\n\n;; Keeps only the newest readings.\n(defn add!\n  \"Adds a height in metres.\"\n  [height & {:keys [force] :or {force false}}]\n  (when (and (>= (count @readings) limit) (not force))\n    (throw (ex-info \"The gauge is full\" {:count (count @readings)})))\n  (swap! readings conj (->Reading (Instant/now) height nil)))\n\n(defn highest []\n  (->> @readings\n       (map :height)\n       (reduce max 0.0)))\n\n(defn report [name]\n  (let [{:keys [height]} (first @readings)\n        text (str name \"\\t\" (* height 1.5e3))]\n    (if (nil? height)\n      (println \"none\")\n      (doseq [line (str/split text #\"\\s+\")]\n        (println line)))))\n\n(defn -main [& args]\n  (add! 3.5)\n  (report (or (first args) \"north\")))"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "clojure"
+     ],
+     []
+    ],
+    "(defmulti describe :kind)\n(defmethod describe :tide [t] (str \"tide \" (:height t)))\n\n(defprotocol Station\n  (open [this])\n  (close [this port]))\n\n(deftype Gauge [name]\n  Station\n  (open [_] true)\n  (close [this port] nil))\n\n(defmacro unless [test & body]\n  `(if (not ~test) (do ~@body)))\n\n(def ports {:oban 3 :leith 0x1F \"x\" \\a 'sym 22/7})\n\n(defn- parse [s]\n  (try\n    (Integer/parseInt s)\n    (catch NumberFormatException e\n      (.getMessage e))\n    (finally (prn 'done))))\n\n(loop [i 0 acc #{}]\n  (cond\n    (< i 10) (recur (inc i) (conj acc i))\n    :else acc))\n\n(comment (parse \"12\"))\n#_(ignored form)\n(let [f #(+ %1 2) xs (for [x (range 3) :when (odd? x)] x)]\n  (case (count xs)\n    1 :one\n    (apply f xs)))\n(-> {} (assoc :a 1) (update :a inc) (dissoc :b))\n(deftest adds (testing \"one\" (is (= 2 (+ 1 1)))))"
+   ]
+  }
+ ]
+}

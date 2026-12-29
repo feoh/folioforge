@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "julia"
+     ],
+     []
+    ],
+    "module Tides\n\nusing Statistics: mean\nimport Base: show, push!\nexport Gauge, add!\n\nconst LIMIT = 100\n\n\"\"\"\n    Reading(height)\n\nOne reading of the gauge.\n\"\"\"\nstruct Reading\n    height::Float64\n    note::Union{String, Nothing}\nend\n\nmutable struct Gauge{T<:Real} <: AbstractGauge\n    name::String\n    readings::Vector{T}\nend\n\n# Keeps only the newest readings.\nfunction add!(g::Gauge{T}, height; force::Bool=false) where {T}\n    if length(g.readings) >= LIMIT && !force\n        throw(ArgumentError(\"$(g.name) is full: $LIMIT\\n\"))\n    end\n    push!(g.readings, height)\n    return g\nend\n\nhighest(g) = isempty(g.readings) ? 0.0 : maximum(g.readings)\n\nfunction show(io::IO, g::Gauge)\n    for (i, reading) in enumerate(g.readings)\n        println(io, \"at \", i, '\\t', reading * 1.5e3)\n    end\nend\n\ng = Gauge{Float64}(\"north\", [3.5, 0x1F])\n@time add!(g, 2.0)\nheights = [x^2 for x in g.readings if x > 1]\n\nend"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "julia"
+     ],
+     []
+    ],
+    "abstract type Station end\n\n#= A block\n   comment. =#\nmacro twice(ex)\n    quote\n        $(esc(ex))\n        $(esc(ex))\n    end\nend\n\nlet x = 1, y = 2im\n    global total = x + y\n    while true\n        total += 1\n        x == 10 && break\n        continue\n    end\nend\n\ntry\n    open(\"tides.txt\", \"r\") do file\n        for line in eachline(file)\n            m = match(r\"^\\d+\"i, line)\n            m === nothing || println(parse(Int, m.match))\n        end\n    end\ncatch e\n    @warn \"bad\" exception=e\n    rethrow()\nfinally\n    nothing\nend\n\na = [1 2; 3 4]\nb = a' .* 2 .+ a[end, :]\ns = :symbol => \"value\"\nc = 'x'\nf = x -> x ÷ 2\nz = 1:10 |> collect\nif a isa Matrix elseif false else end\nt = `ls -l $s`\nn = 1_000 % 7 != 3 ? true : missing\nbegin local q = α ≤ 2 ? 1e-3 : 2f0 end\nprimitive type Bits 8 end"
+   ]
+  }
+ ]
+}
