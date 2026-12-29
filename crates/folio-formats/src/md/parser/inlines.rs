@@ -767,11 +767,12 @@ impl Parser<'_> {
 
     /// Position of the `]` that closes the `[` at `at`.
     pub(super) fn matching_bracket(&mut self, at: usize) -> Option<usize> {
-        if self.source.brackets.is_none() {
+        let kind = usize::from(self.in_heading);
+        if self.source.brackets[kind].is_none() {
             let pairs = self.bracket_pairs();
-            self.source.brackets = Some(Rc::new(pairs));
+            self.source.brackets[kind] = Some(Rc::new(pairs));
         }
-        self.source.brackets.as_ref()?.get(&at).copied()
+        self.source.brackets[kind].as_ref()?.get(&at).copied()
     }
 
     /// Pair brackets, ignoring those inside code, math, tags and escapes.
@@ -1645,7 +1646,8 @@ impl Parser<'_> {
             sequence::text(out, ch.encode_utf8(&mut buffer));
             return true;
         }
-        if self.ext.raw_tex && !self.source.is_unclosed_environment(self.source.pos) {
+        let environment = self.source.environment_end(self.source.pos);
+        if self.ext.raw_tex && environment != Some(tex::EnvironmentEnd::Missing) {
             if let Some(length) = tex::macro_definition_length(rest) {
                 let raw = rest[..length].to_owned();
                 self.source.pos += length;
@@ -1655,18 +1657,24 @@ impl Parser<'_> {
                 sequence::push(out, Inline::RawInline("tex".into(), raw));
                 return true;
             }
-            if let Some((raw_end, consumed)) = tex::markdown_inline_command(rest) {
+            let command = match environment {
+                Some(tex::EnvironmentEnd::First(end)) => tex::is_math_environment(rest)
+                    .then(|| (end - self.source.pos, end - self.source.pos)),
+                _ => tex::markdown_inline_command(rest),
+            };
+            if let Some((raw_end, consumed)) = command {
                 let raw = rest[..raw_end].to_owned();
-                self.source.pos += consumed;
                 let raw = if self.ext.latex_macros {
                     tex::expand(&raw, &self.macros)
                 } else {
-                    raw
+                    // Only the reading of macros drops the line feed after options.
+                    rest[..consumed].to_owned()
                 };
+                self.source.pos += consumed;
                 sequence::push(out, Inline::RawInline("tex".into(), raw));
                 return true;
             }
-            if tex::blocks(rest).is_some() {
+            if self.source.tex_blocks(self.source.pos).is_some() {
                 return false;
             }
         }
@@ -1692,20 +1700,25 @@ impl Parser<'_> {
         if !enabled {
             return false;
         }
-        let (kind, mark) = match rest[slashes..].chars().next() {
-            Some('(') => (MathType::InlineMath, ')'),
-            Some('[') => (MathType::DisplayMath, ']'),
+        let (kind, close) = match (rest[slashes..].chars().next(), slashes) {
+            (Some('('), 1) => (MathType::InlineMath, "\\)"),
+            (Some('('), _) => (MathType::InlineMath, "\\\\)"),
+            (Some('['), 1) => (MathType::DisplayMath, "\\]"),
+            (Some('['), _) => (MathType::DisplayMath, "\\\\]"),
             _ => return false,
         };
-        let close = "\\".repeat(slashes) + &mark.to_string();
-        let body = &rest[slashes + 1..];
-        let limit = body.find("\n\n").unwrap_or(body.len());
-        let Some(length) = body[..limit].find(&close) else {
+        let start = self.source.pos + slashes + 1;
+        let limit = self.source.paragraph_end(start);
+        let Some(end) = self
+            .source
+            .next_mark(close, start)
+            .filter(|end| end + close.len() <= limit)
+        else {
             return false;
         };
-        let source = trim_math(&body[..length]);
+        let source = trim_math(&self.source.text[start..end]);
         let source = self.math(&source);
-        self.source.pos += slashes + 1 + length + close.len();
+        self.source.pos = end + close.len();
         sequence::push(out, Inline::Math(kind, source));
         true
     }
