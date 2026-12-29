@@ -138,6 +138,17 @@ impl Disambiguator<'_, '_> {
         let by_cite = options.add_given_name && options.given_name_rule == GivenNameRule::ByCite;
         if options.add_names || by_cite {
             for mut group in self.ambiguous(&seen)? {
+                // Every group starts anew. Where groups overlap, the last one
+                // counts.
+                let before = self.states(&group);
+                for (entry, _) in &before {
+                    let state = self.change(*entry);
+                    state.shown_names = None;
+                    if by_cite {
+                        state.given.clear();
+                        state.given_at = None;
+                    }
+                }
                 if options.add_names {
                     self.compared = Compared::Names;
                     self.count_distinct_names(&group)?;
@@ -156,6 +167,13 @@ impl Disambiguator<'_, '_> {
                         for class in self.ambiguous(&group)? {
                             self.add_given_names(class, Extent::FirstSplit)?;
                         }
+                    }
+                }
+                for (entry, before) in before {
+                    let state = self.change(entry);
+                    state.shown_names = state.shown_names.or(before.shown_names);
+                    for (person, level) in before.given {
+                        state.given.entry(person).or_insert(level);
                     }
                 }
             }
@@ -552,9 +570,8 @@ impl Disambiguator<'_, '_> {
                 };
                 budget.spend(LEVEL_UNITS);
                 budget.check()?;
-                // Given names that an earlier group added settle this one too.
                 let known = self.state(entry).given_at.as_ref();
-                if self.whole_lists || known.and_then(|known| known.get(&place)) != Some(&level) {
+                if known.and_then(|known| known.get(&place)) != Some(&level) {
                     levels.push(Added {
                         entry,
                         place,

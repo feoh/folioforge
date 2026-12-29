@@ -305,7 +305,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "In a CSL year-suffix collapse, a suffix-only item inherits date-level text-case in Folioforge (B) while Pandoc leaves it lowercase (b). Rebuilding suffix-only items from raw letters fixes this but loses outer group-level text-case; skipping suffix case globally also changes the first full citation. Defer until formatting scope survives collapse."
+    "known_gap": "In a collapsed citation, a year suffix without its year takes no text-case from the date element in Pandoc, but takes that of groups around the date. Folioforge changes the case of the date and its suffix together before it collapses, so the suffix keeps the case of the date."
   },
   {
     "id": "citations-year-suffix-suppressed-author-mode",
@@ -1294,7 +1294,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "When added names only split the references into groups that stay ambiguous, Pandoc goes back to \"et al.\", but Folioforge keeps the names."
+    "known_gap": "When added names only split the references into groups that stay ambiguous, here by a particle of the last name, Pandoc goes back to \"et al.\"; Folioforge keeps the added names."
   },
   {
     "id": "citations-given-name-with-suppressed-peer",
@@ -1314,7 +1314,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Pandoc shows no given name for a name that only the later names of another reference already set apart; Folioforge does."
+    "known_gap": "Pandoc shows no given name for a name when the added names of the other reference, which is longer, already set the two apart; Folioforge shows it."
   },
   {
     "id": "citations-author-with-label-before-note",
@@ -2036,5 +2036,84 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-groups-of-names-start-anew",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/groups-of-names-start-anew.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/groups-of-names-start-anew.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=groups-of-names-start-anew.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-groups-of-names-start-anew"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names-of-two-overlapping-groups",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-of-two-overlapping-groups.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-of-two-overlapping-groups.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-of-two-overlapping-groups.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-of-two-overlapping-groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Where the first citations of two references and the later ones of three look alike, Pandoc shows all names of the longest list; Folioforge gives it \"et al.\" after two names. The groups of names overlap, and which of their results counts is not known for this combination."
+  },
+  {
+    "id": "citations-author-in-text-before-text-case",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/author-in-text-before-text-case.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/author-in-text-before-text-case.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=author-in-text-before-text-case.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-author-in-text-before-text-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc's author-in-text leaves out the text-case of a names element around what substitutes it, as it does with other formatting; Folioforge has already changed the case of the text."
+  },
+  {
+    "id": "citations-empty-type-in-a-group",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-type-in-a-group.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-type-in-a-group.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-type-in-a-group.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-type-in-a-group"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "For a reference without a type, Pandoc keeps a group that calls only the variable \"type\", as if it had an empty value; Folioforge drops the group."
   }
 ]
