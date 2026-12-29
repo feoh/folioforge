@@ -569,7 +569,7 @@ impl Converter<'_> {
                 {
                     return Some(Block::Para(vec![Inline::Math(
                         MathType::DisplayMath,
-                        text.trim_end().to_owned(),
+                        text.to_owned(),
                     )]));
                 }
                 if !language.is_empty() {

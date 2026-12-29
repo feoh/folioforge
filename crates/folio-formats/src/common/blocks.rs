@@ -14,6 +14,9 @@ use std::collections::HashMap;
 use std::ops::Range;
 
 const CODE_INDENT: usize = 4;
+/// What a blank line consists of. Other spaces, such as a no-break space, are
+/// text.
+const BLANK: [char; 4] = [' ', '\t', '\n', '\r'];
 /// Tabs that `--tab-stop` did not expand reach the next multiple of this.
 const TAB_STOP: usize = 4;
 /// Deeper block nesting is rejected so conversion cannot exhaust the stack.
@@ -728,9 +731,13 @@ impl Parser<'_> {
                 self.mark_underline(*container);
                 let node = &mut self.nodes[*container];
                 if let Some(source) = &mut node.source {
-                    source.removed += node.content.len() - node.content.trim_start().len();
+                    source.removed +=
+                        node.content.len() - node.content.trim_start_matches(BLANK).len();
                 }
-                let content = self.nodes[*container].content.trim().to_owned();
+                let content = self.nodes[*container]
+                    .content
+                    .trim_matches(BLANK)
+                    .to_owned();
                 self.nodes[*container].kind = Kind::Heading(level);
                 self.nodes[*container].content = content;
                 self.advance_to_end();
@@ -1011,7 +1018,7 @@ impl Parser<'_> {
             rest = &rest[consumed..];
         }
         let remaining = rest.to_owned();
-        let has_text = !remaining.trim().is_empty();
+        let has_text = !remaining.trim_matches(BLANK).is_empty();
         if let Some(source) = &mut self.nodes[paragraph].source {
             source.removed += content.len() - remaining.len();
         }
@@ -1036,7 +1043,10 @@ impl Parser<'_> {
                     content, source, ..
                 } = &mut self.nodes[node];
                 let mut lines: Vec<&str> = content.split_inclusive('\n').collect();
-                while lines.last().is_some_and(|line| line.trim().is_empty()) {
+                while lines
+                    .last()
+                    .is_some_and(|line| line.trim_matches(BLANK).is_empty())
+                {
                     lines.pop();
                 }
                 if let Some(source) = source {
