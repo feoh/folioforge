@@ -61,8 +61,14 @@ fn check_template_files(cli: &options::Cli, format: &str) -> Result<(), Failure>
         data_dir: cli.data_directory(),
         ..TemplateOptions::default()
     };
+    let standalone = cli.standalone || is_package(format);
+    let format = match format {
+        "pdf" => folio_formats::pdf::intermediate_format(cli.pdf_engine.as_deref())
+            .map_err(|error| error.to_string())?,
+        _ => format,
+    };
     options
-        .check(format, cli.standalone || is_package(format))
+        .check(format, standalone)
         .map_err(|error| match error.fault {
             TemplateFault::Missing => Failure::new(97, error.message),
             TemplateFault::Remote => Failure::new(61, error.message),

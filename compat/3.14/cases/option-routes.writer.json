@@ -3283,6 +3283,64 @@
     "expected_warnings": []
   },
   {
+    "id": "options-ms-outline-anchors-groff",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/outline-anchors.json",
+    "json_document": "crates/folio-formats/tests/compat/options/outline-anchors.json",
+    "writer_options": [
+      "--toc",
+      "--pdf-engine=groff"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "toc",
+      "pdf-outline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ms-outline-anchors-pdfroff",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/outline-anchors.json",
+    "json_document": "crates/folio-formats/tests/compat/options/outline-anchors.json",
+    "writer_options": [
+      "--toc",
+      "--pdf-engine=pdfroff"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "toc",
+      "pdf-outline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ms-outline-anchors-groff-path",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/outline-anchors.json",
+    "json_document": "crates/folio-formats/tests/compat/options/outline-anchors.json",
+    "writer_options": [
+      "--toc",
+      "--pdf-engine=/usr/bin/groff"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "toc",
+      "pdf-outline"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: If groff is given with its path, Pandoc writes the titles of the outline as UTF-16 in octal escapes, which only the PostScript macros of pdfroff read. groff takes `\\0` for a space, so the bookmarks of the PDF are garbage: `Café` shows as four unrelated characters. Folioforge writes the text, as both do for the bare name groff."
+  },
+  {
     "id": "options-ms-outline-notes",
     "reader": "json",
     "writer": "ms",
@@ -3301,7 +3359,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "deliberate: Pandoc writes the note of a heading into the argument of `.pdfhref O` and into the contents entry, over several lines. groff ends the argument at the first line and prints the rest as body text: the PDF shows `[1] Thick.\"` below the heading and a lone quotation mark in the contents. A backslash in the title is written raw there and acts as a groff escape. Folioforge leaves the note out and writes the backslash as a glyph name."
+    "known_gap": "deliberate: Pandoc writes the note of a heading into the argument of `.pdfhref O` and into the contents entry, over several lines. groff ends the argument at the first line and prints the rest as body text: the PDF shows `[1] Thick.\"` below the heading and a lone quotation mark in the contents. A backslash in the title is written raw there and acts as a groff escape. Folioforge leaves the note out and writes the backslash by its number."
   },
   {
     "id": "options-html-variables-on-one-line",
@@ -3361,8 +3419,71 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-pipes-and-loops",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/line-of-variables.json",
+    "json_document": "crates/folio-formats/tests/compat/options/line-of-variables.json",
+    "writer_options": [
+      "--template=pipes-and-loops.template",
+      "--metadata=author:Ada",
+      "--metadata=author:Bo",
+      "--variable=note:tide\nturns late"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-template-pipes-and-loops",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/line-of-variables.json",
+    "json_document": "crates/folio-formats/tests/compat/options/line-of-variables.json",
+    "writer_options": [
+      "--template=pipes-and-loops.template",
+      "--metadata=author:Ada",
+      "--metadata=author:Bo",
+      "--variable=note:tide\nturns late"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-man-template-pipes-and-loops",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/options/line-of-variables.json",
+    "json_document": "crates/folio-formats/tests/compat/options/line-of-variables.json",
+    "writer_options": [
+      "--template=pipes-and-loops.template",
+      "--metadata=author:Ada",
+      "--metadata=author:Bo",
+      "--variable=note:tide\nturns late"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "template-nesting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "After a loop whose separator prints several lines, Pandoc indents a later variable on the same line by one column less than the place where it stands. Folioforge uses that place."
+    "known_gap": "The pipe `reverse` on the whole body: Pandoc reverses the body as it is before lines are filled, and for latex with its last line end. The man and latex writers of Folioforge hand a finished text to the template, so the lines are filled already and the line end is gone."
   },
   {
     "id": "options-revealjs-pauses-and-headings",
