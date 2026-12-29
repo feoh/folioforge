@@ -436,5 +436,66 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/commonmark-x-reader-sweep-1247f856.expected.json",
     "reader": "commonmark_x",
     "writer": "json"
+  },
+  {
+    "id": "commonmark-x-reader-sourcepos-blocks",
+    "reader": "commonmark_x+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-blocks.commonmark_x.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-sourcepos-tabs-crlf",
+    "reader": "commonmark_x+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-tabs-crlf.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-tabs-crlf.commonmark_x.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos",
+      "preserve-tabs"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "reader_options": [
+      "--preserve-tabs",
+      "--tab-stop=2"
+    ]
+  },
+  {
+    "id": "commonmark-x-reader-sourcepos-extensions",
+    "reader": "commonmark_x+sourcepos+implicit_figures",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-extensions.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-extensions.commonmark_x.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-x-reader-sourcepos-probe",
+    "reader": "commonmark_x+sourcepos",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/sourcepos-probe.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/sourcepos-probe.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "sourcepos"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

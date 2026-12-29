@@ -20,8 +20,7 @@ compared with the pinned reference when it runs.
 
 `compat matrix` runs Pandoc with each extension on and off. A case has `effect_verified` when the
 two outputs differ and `no_effect_observed` when they do not. Every extension has a verified effect
-in at least one format and direction, except `sourcepos`: Folioforge refuses it on readers, and
-`check_sourcepos` checks Pandoc's effect there instead.
+in at least one format and direction.
 
 Pandoc 3.14 accepts the extensions below in one direction but showed no effect there, in any
 format that lists them. Beyond the passages here, each was tried on further
