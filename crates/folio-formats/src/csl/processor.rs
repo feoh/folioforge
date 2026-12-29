@@ -1152,7 +1152,8 @@ fn run_end(pieces: &[Piece<'_>], start: usize) -> usize {
     if end > start + 1 { end } else { start }
 }
 
-/// Items with the same names, brought together at the first of them.
+/// Items with the same names, brought together at the first of them. Only that
+/// one is compared with later items.
 fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
     let mut groups: Vec<Vec<Piece<'_>>> = Vec::new();
     let mut known: HashMap<GroupKey, usize> = HashMap::new();
@@ -1160,14 +1161,14 @@ fn grouped(pieces: Vec<Piece<'_>>) -> Vec<Vec<Piece<'_>>> {
         let found = piece.groups.iter().find_map(|key| known.get(key).copied());
         // An author on its own does not join citations before it.
         let found = found.filter(|_| !piece.is_name());
-        let group = found.unwrap_or(groups.len());
+        if let Some(group) = found {
+            groups[group].push(piece);
+            continue;
+        }
         for key in &piece.groups {
-            known.entry(key.clone()).or_insert(group);
+            known.entry(key.clone()).or_insert(groups.len());
         }
-        match groups.get_mut(group) {
-            Some(group) => group.push(piece),
-            None => groups.push(vec![piece]),
-        }
+        groups.push(vec![piece]);
     }
     groups
 }
