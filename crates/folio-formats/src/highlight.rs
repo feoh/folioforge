@@ -1011,7 +1011,10 @@ fn kind_for(
 
 #[cfg(test)]
 mod tests {
-    use super::{TokenKind, highlighter_language, start_line, tokenize};
+    use super::{
+        MAX_CODE_BYTES, MAX_CODE_TOKENS, MAX_LINE_BYTES, TokenKind, highlighter_language,
+        reached_limit, start_line, tokenize, tokenize_classes,
+    };
     use folio_core::model::Attr;
 
     #[test]

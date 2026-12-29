@@ -134,7 +134,7 @@ pub(super) static GROOVY: Grammar = Grammar::new(&[
         Normal,
         &[
             rule(r"\s+", Normal),
-            rule("(/)[^/]", String).swap("slashes"),
+            rule("(/)(?:[^/]|$)", String).swap("slashes"),
         ],
     )
     .otherwise(Go::Leave(1)),
