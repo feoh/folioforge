@@ -1,7 +1,7 @@
 //! Macros and environments that raw TeX defines, and their expansion.
 use super::tex::{
-    EVALUATIONS, Groups, command, group, inline_command, is_math_environment, reads_argument,
-    skip_spaces, verbatim_command,
+    EVALUATIONS, Groups, body_group, command, group, inline_command, is_math_environment,
+    reads_argument, skip_spaces, verbatim_command,
 };
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -226,6 +226,12 @@ pub(super) fn is_definition(name: &str) -> bool {
     ) || on_existing(name).is_some()
 }
 
+/// Whether it is text without a complete definition. Those of `xparse` are commands
+/// like any unknown one then.
+pub(super) fn needs_definition(name: &str) -> bool {
+    is_definition(name) && !name.contains("Document")
+}
+
 /// What a command with the grammar of `\newcommand` does with a known name.
 fn on_existing(name: &str) -> Option<Existing> {
     Some(match name {
@@ -261,7 +267,8 @@ pub(super) fn inline_definition_length(text: &str) -> Option<usize> {
 
 /// Whether a macro stands for the command of a definition that does not follow.
 pub(super) fn is_unfinished_definition(text: &str) -> bool {
-    command(text).is_some_and(|(name, _)| is_definition(name)) && definition_length(text).is_none()
+    command(text).is_some_and(|(name, _)| needs_definition(name))
+        && definition_length(text).is_none()
 }
 
 /// The name of the control sequence at the start of `text`, and its length.
@@ -294,14 +301,18 @@ fn skip_ignored(text: &str, mut at: usize) -> usize {
     }
 }
 
+/// The group at `at` without its braces, and its end. Empty lines can be in it.
+fn braced(text: &str, at: usize) -> Option<(&str, usize)> {
+    let at = skip_ignored(text, at);
+    let end = at + body_group(&text[at..])?;
+    Some((&text[at + 1..end - 1], end))
+}
+
 /// The end of the group at `at` with its text, or of the character or control
 /// sequence there.
 fn argument(text: &str, at: usize) -> Option<(&str, usize)> {
     let at = skip_ignored(text, at);
-    if let Some(length) = group(&text[at..], '{', '}') {
-        return Some((&text[at + 1..at + length - 1], at + length));
-    }
-    token(text, at).map(|end| (&text[at..end], end))
+    braced(text, at).or_else(|| token(text, at).map(|end| (&text[at..end], end)))
 }
 
 fn token(text: &str, at: usize) -> Option<usize> {
@@ -338,7 +349,7 @@ fn numbered(text: &str, at: usize) -> (Parameters, usize) {
         return (Parameters::Numbered(0, None), at);
     };
     let count = count.trim().parse().unwrap_or(0);
-    match option(text, at).filter(|_| count > 0) {
+    match option(text, at) {
         Some((default, at)) => (Parameters::Numbered(count, Some(default.to_owned())), at),
         None => (Parameters::Numbered(count, None), at),
     }
@@ -426,6 +437,20 @@ fn definition(text: &str) -> Option<Definition> {
             let (name, _) = control(&text[at..])?;
             let start = after_control(text, at)?;
             let mut opening = start;
+            // Without parameters a character or a command can be the body.
+            if matches!(kind, "edef" | "xdef")
+                && !text[start..].starts_with('{')
+                && let Some(end) = token(text, start)
+            {
+                return Some(Definition {
+                    name: name.to_owned(),
+                    meaning: Meaning::Expanded(text[start..end].to_owned()),
+                    existing: Existing::Replace,
+                    is_global: kind == "xdef",
+                    is_placed: true,
+                    length: end,
+                });
+            }
             loop {
                 opening = match text[opening..].chars().next()? {
                     '{' => break,
@@ -434,7 +459,7 @@ fn definition(text: &str) -> Option<Definition> {
                     ch => opening + ch.len_utf8(),
                 };
             }
-            let end = opening + group(&text[opening..], '{', '}')?;
+            let end = opening + body_group(&text[opening..])?;
             let pattern = &text[start..opening];
             let body = text[opening + 1..end - 1].to_owned();
             let meaning = if matches!(kind, "edef" | "xdef") {
@@ -489,8 +514,9 @@ fn definition(text: &str) -> Option<Definition> {
             } else {
                 numbered(text, name_end)
             };
-            let (begin, at) = argument(text, at)?;
-            let (end, length) = argument(text, at)?;
+            let body = if is_document { braced } else { argument };
+            let (begin, at) = body(text, at)?;
+            let (end, length) = body(text, at)?;
             // Only here the end can use the arguments, so it is kept with them.
             let (begin, end) = if is_document {
                 let end_macro = format!("\\pandocxparseenvend{name} ");

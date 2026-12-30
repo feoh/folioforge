@@ -1,5 +1,5 @@
 //! Raw TeX recognition and expansion of macros defined in the document.
-use super::macros::{definition_length, is_definition};
+use super::macros::{definition_length, inline_definition_length, is_definition, needs_definition};
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -496,6 +496,11 @@ const MAX_COMMAND_DEPTH: usize = 32;
 /// of `text`.
 pub(super) fn group(text: &str, open: char, close: char) -> Option<usize> {
     balanced(text, open, close, GroupText::Lines)
+}
+
+/// The same for the text of a macro, in which empty lines can be.
+pub(super) fn body_group(text: &str) -> Option<usize> {
+    balanced(text, '{', '}', GroupText::Any)
 }
 
 /// What the text of a group can hold.
@@ -1022,7 +1027,12 @@ impl<'a> Groups<'a> {
                 return self.environment(at);
             }
             "begin" | "end" => return None,
-            _ if is_definition(name) => return definition_length(rest).map(|used| at + used),
+            _ if is_definition(name) => {
+                let end = definition_length(rest).map(|used| at + used);
+                if end.is_some() || needs_definition(name) {
+                    return end;
+                }
+            }
             // Outside a group, a label needs its argument.
             "label" => return Some(self.optional_group(end)),
             _ => {}
@@ -1498,7 +1508,9 @@ impl<'a> Groups<'a> {
             });
         }
         let (name, length) = command(text)?;
-        if matches!(name, "begin" | "end") || is_definition(name) || BLOCK_COMMANDS.contains(&name)
+        if matches!(name, "begin" | "end")
+            || needs_definition(name)
+            || BLOCK_COMMANDS.contains(&name)
         {
             return None;
         }
@@ -1633,7 +1645,7 @@ pub(crate) fn inline_command(text: &str) -> Option<usize> {
         dialect: Dialect::Textile,
         ..Groups::new(text)
     };
-    groups.inline_invocation(0).map(|parsed| parsed.end)
+    inline_definition_length(text).or_else(|| groups.inline_invocation(0).map(|parsed| parsed.end))
 }
 
 /// The same for Org. The command can end in white space.
@@ -1710,7 +1722,7 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
     if let Some(length) = definition_length(text) {
         return Some(length);
     }
-    if is_definition(name) {
+    if needs_definition(name) {
         return None;
     }
     if !BLOCK_COMMANDS.contains(&name) && !LEADING_COMMANDS.contains(&name) && needs_argument(name)
