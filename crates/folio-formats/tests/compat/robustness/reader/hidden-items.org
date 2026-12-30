@@ -1,0 +1,8 @@
+#+OPTIONS: H:1
+* A heading
+** Left out :noexport:
+** COMMENT Commented
+** An item
+** COMMENT Kept as a heading :ARCHIVE:
+text
+** Not shown :noexport:ARCHIVE:

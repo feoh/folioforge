@@ -62,6 +62,10 @@ pub(crate) struct Engine<'a> {
     /// Code in captions is fragile.
     in_caption: bool,
     in_heading: bool,
+    /// Whether the current line has text other than code. Pandoc keeps this for
+    /// the whole document, so the end of a note or of emphasis counts for the
+    /// line around it.
+    pub(crate) line_has_text: bool,
     /// Notes here become numbered marks whose text follows the block.
     defer_notes: bool,
     deferred_notes: Vec<Doc>,
@@ -224,6 +228,7 @@ impl<'a> Engine<'a> {
             in_soul: false,
             in_caption: false,
             in_heading: false,
+            line_has_text: false,
             defer_notes: false,
             deferred_notes: Vec::new(),
             note_marks: 0,
@@ -288,6 +293,7 @@ impl<'a> Engine<'a> {
 
     pub(crate) fn block_with_deferred_notes(&mut self, block: &Block) -> Doc {
         let pending = self.deferred_notes.len();
+        self.line_has_text = false;
         let rendered = self.block(block);
         self.append_deferred_notes_after_block(rendered, pending)
     }
@@ -301,6 +307,7 @@ impl<'a> Engine<'a> {
             let start = index;
             index += 1;
             let pending_notes = self.deferred_notes.len();
+            self.line_has_text = false;
             let mut consumed_section = false;
             let mut rendered = match block {
                 Block::Header(level, attr, _) if has_class(attr, "csl-bib-body") => {
@@ -372,9 +379,21 @@ impl<'a> Engine<'a> {
     }
 
     pub fn blocks(&mut self, blocks: &[Block]) -> Doc {
+        if !blocks.is_empty() {
+            self.line_has_text = false;
+        }
+        self.blocks_on_same_line(blocks)
+    }
+
+    /// Like [`Engine::blocks`], but the first block counts as part of the line
+    /// before it, as Pandoc has it after a caption or the term of a definition.
+    fn blocks_on_same_line(&mut self, blocks: &[Block]) -> Doc {
         let mut result = Doc::empty();
-        for block in blocks {
+        for (index, block) in blocks.iter().enumerate() {
             let pending_notes = self.deferred_notes.len();
+            if index > 0 {
+                self.line_has_text = false;
+            }
             let rendered = self.block(block);
             let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
             result = result.above_blank(rendered);
@@ -418,9 +437,7 @@ impl<'a> Engine<'a> {
             Block::Header(level, attr, title) => self.heading(*level, attr, title),
             Block::CodeBlock(attr, text) => self.code_block(attr, text),
             Block::RawBlock(format, text) => {
-                if is_tex(format)
-                    || (self.slides.is_some() && format.eq_ignore_ascii_case("beamer"))
-                {
+                if self.writes_raw(format) {
                     Doc::text(text)
                 } else {
                     Doc::empty()
@@ -462,7 +479,7 @@ impl<'a> Engine<'a> {
         let outer = std::mem::replace(&mut self.in_quote, true);
         let content = self.blocks(children);
         self.in_quote = outer;
-        environment("quote", content.chomp())
+        environment("quote", content.chomp_keeping_line_ends())
     }
 
     fn with_incremental(
@@ -482,7 +499,7 @@ impl<'a> Engine<'a> {
     fn div(&mut self, attr: &Attr, children: &[Block]) -> Doc {
         if self.slides.is_some() && has_class(attr, "notes") {
             let content = self.blocks(children);
-            return command("note", content.chomp());
+            return command("note", content.chomp_nested_blank());
         }
         let incremental = crate::writer::div_incremental(attr, self.incremental());
         self.with_incremental(incremental, |engine| engine.div_content(attr, children))
@@ -576,7 +593,7 @@ impl<'a> Engine<'a> {
                     options.push("onlytextwidth".into());
                 }
                 content = Doc::from(format!("\\begin{{columns}}[{}]", options.join(",")))
-                    .above(content.chomp())
+                    .above(content.chomp_keeping_line_ends())
                     .above("\\end{columns}");
             } else if has_class(attr, "column") {
                 let width = attribute(attr, "width")
@@ -586,7 +603,7 @@ impl<'a> Engine<'a> {
                     .map(|align| format!("[{align}]"))
                     .unwrap_or_default();
                 content = Doc::from(format!("\\begin{{column}}{align}{{{width}}}"))
-                    .above(content.chomp())
+                    .above(content.chomp_keeping_line_ends())
                     .above("\\end{column}");
             }
         }
@@ -621,6 +638,7 @@ impl<'a> Engine<'a> {
     }
 
     pub fn heading(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
+        self.line_has_text = false;
         let outer = std::mem::replace(&mut self.in_heading, true);
         let heading = self.heading_line(level, attr, title);
         self.in_heading = outer;
@@ -805,8 +823,14 @@ impl<'a> Engine<'a> {
         for (term, definitions) in items {
             let term = self.with_deferred_term(term);
             let mut content = Doc::empty();
+            let mut follows_term = true;
             for definition in definitions {
-                let rendered = self.blocks(definition);
+                let rendered = if follows_term {
+                    self.blocks_on_same_line(definition)
+                } else {
+                    self.blocks(definition)
+                };
+                follows_term &= definition.is_empty();
                 content = content.above_blank(rendered);
             }
             let first = definitions.first().and_then(|blocks| blocks.first());
@@ -870,6 +894,7 @@ impl<'a> Engine<'a> {
 
     fn caption_parts(&mut self, caption: &Caption) -> (Doc, Doc) {
         let long = crate::wiki::blocks_to_inlines(&caption.long);
+        let text = self.inlines(&long);
         let short = match &caption.short {
             Some(short) => self.inlines(short).inside("[", "]"),
             None if contains_note(&long) => {
@@ -878,18 +903,23 @@ impl<'a> Engine<'a> {
             }
             None => Doc::empty(),
         };
-        (short, self.inlines(&long))
+        (short, text)
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
         let has_table = content.iter().any(contains_table);
         let is_subfigure = self.in_subfigure;
+        let (short, text) = if has_table {
+            Default::default()
+        } else {
+            self.caption(caption)
+        };
         let outer = std::mem::replace(&mut self.in_subfigure, true);
         let body = if content.len() > 1 {
             self.side_by_side(content)
         } else {
             self.in_subfigure = false;
-            self.blocks(content)
+            self.blocks_on_same_line(content)
         };
         self.in_subfigure = outer;
         // Long tables cannot float.
@@ -897,7 +927,6 @@ impl<'a> Engine<'a> {
             return Doc::cr().then(body);
         }
         if self.in_minipage && !is_subfigure {
-            let (_, text) = self.caption(caption);
             let body = body.above_blank(text);
             let body = if caption.long.is_empty() {
                 body.then(Doc::blank())
@@ -906,7 +935,6 @@ impl<'a> Engine<'a> {
             };
             return Doc::cr().then(environment("center", body));
         }
-        let (short, text) = self.caption(caption);
         let mut caption = text.inside(Doc::from("\\caption").then(short).then("{"), "}");
         if !attr.identifier.is_empty() {
             caption.push(format!("\\label{{{}}}", label(&attr.identifier)));
@@ -944,7 +972,7 @@ impl<'a> Engine<'a> {
             };
             parts.push(
                 Doc::from(format!("\\begin{{{name}}}[t]{{{width}\\linewidth}}"))
-                    .above(body.chomp())
+                    .above(body.chomp_keeping_line_ends())
                     .above(format!("\\end{{{name}}}")),
             );
         }
@@ -1034,7 +1062,6 @@ impl<'a> Engine<'a> {
     pub fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut result = Doc::empty();
         let mut line_is_empty = true;
-        let mut line_has_text = false;
         let mut leading = true;
         for (index, inline) in inlines.iter().enumerate() {
             match inline {
@@ -1042,15 +1069,15 @@ impl<'a> Engine<'a> {
                     if leading && index == 0 || leading && inlines[index - 1] == Inline::LineBreak {
                         result.push("\\hfill\\break");
                         result.push(Doc::cr());
-                        line_has_text = true;
+                        self.line_has_text = true;
                     } else {
                         // A line of nothing but verbatim boxes would lose its height.
-                        if !line_has_text {
+                        if !self.line_has_text {
                             result.push("\\strut ");
                         }
                         result.push("\\\\");
                         result.push(Doc::cr());
-                        line_has_text = false;
+                        self.line_has_text = false;
                     }
                     line_is_empty = true;
                     continue;
@@ -1067,7 +1094,7 @@ impl<'a> Engine<'a> {
             };
             if !shows_nothing {
                 line_is_empty = false;
-                line_has_text |= !is_only_code(inline);
+                self.line_has_text |= self.writes_text(inline);
             }
             leading = false;
             let rendered = self.inline(inline);
@@ -1088,6 +1115,21 @@ impl<'a> Engine<'a> {
             }
         }
         result
+    }
+
+    /// Whether the inline itself puts text on the line. Those that hold others
+    /// leave it to them.
+    fn writes_text(&self, inline: &Inline) -> bool {
+        match inline {
+            Inline::Str(_) | Inline::Math(..) | Inline::Note(_) => true,
+            Inline::RawInline(format, _) => self.writes_raw(format),
+            Inline::Image(_, _, target) => !target.url.starts_with("data:"),
+            _ => false,
+        }
+    }
+
+    fn writes_raw(&self, format: &str) -> bool {
+        is_tex(format) || self.slides.is_some() && format.eq_ignore_ascii_case("beamer")
     }
 
     fn inline(&mut self, inline: &Inline) -> Doc {
@@ -1161,9 +1203,7 @@ impl<'a> Engine<'a> {
                 Doc::text(&format!("\\({}\\)", math_source(text)))
             }
             Inline::RawInline(format, text) => {
-                if is_tex(format)
-                    || (self.slides.is_some() && format.eq_ignore_ascii_case("beamer"))
-                {
+                if self.writes_raw(format) {
                     Doc::text(text)
                 } else {
                     Doc::empty()
@@ -1319,6 +1359,7 @@ impl<'a> Engine<'a> {
                 return format!("\\url{{{}}}", escape::url(target)).into();
             }
             if target.strip_prefix("mailto:") == Some(text.as_str()) {
+                self.line_has_text = true;
                 return format!(
                     "\\href{{{}}}{{\\nolinkurl{{{}}}}}",
                     escape::url(target),
@@ -1337,7 +1378,7 @@ impl<'a> Engine<'a> {
         let outer_minipage = self.in_minipage;
         let defer_this_note = self.defer_notes || outer_note;
         let held = std::mem::take(&mut self.deferred_notes);
-        let body = self.blocks(content).chomp();
+        let body = self.blocks(content).chomp_nested_blank();
         let nested = std::mem::take(&mut self.deferred_notes);
         self.deferred_notes = held;
         self.in_minipage = outer_minipage;
@@ -1443,14 +1484,6 @@ fn is_display_environment(text: &str) -> bool {
                         | "multline"
                 )
         })
-}
-
-fn is_only_code(inline: &Inline) -> bool {
-    match inline {
-        Inline::Code(..) | Inline::Space | Inline::SoftBreak => true,
-        Inline::RawInline(format, _) => !matches!(format.as_str(), "latex" | "tex"),
-        _ => children_of(inline).is_some_and(|children| children.iter().all(is_only_code)),
-    }
 }
 
 /// Whether the items of this shape are set without extra space: they start

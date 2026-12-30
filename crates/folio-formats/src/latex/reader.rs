@@ -25,7 +25,7 @@ use crate::repetition;
 use crate::source_place::SourceName;
 use crate::tiki::identifiers::IdentifierOptions;
 use folio_core::model::{Block, Document, MediaStore, MetaValue};
-use folio_core::resource::{ConversionContext, ResolvedResource};
+use folio_core::resource::ConversionContext;
 use parser::{Miss, Parser};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -179,18 +179,10 @@ fn parse(
 
 /// The text of a file included by the document, if a granted root holds it.
 fn include(path: &str, context: &mut ConversionContext) -> Option<String> {
-    let resolved = context.resolve(path);
-    if let Ok(ResolvedResource::Embedded { asset, .. }) = &resolved
-        && let Ok(text) = decode(&asset.bytes)
-        && let Ok(text) = normalize_tabs(text, 4, false)
-    {
-        let path = asset.logical_paths.first().map_or(path, String::as_str);
-        if !repetition::may_include(Path::new(path), &text) {
-            return None;
-        }
-        return Some(text);
-    }
-    None
+    let base = context.resource_base().to_owned();
+    let (file, bytes) = context.read_source_file(&base, Path::new(path)).ok()?;
+    let text = normalize_tabs(decode(&bytes).ok()?, 4, false).ok()?;
+    repetition::may_include(&file, &text).then_some(text)
 }
 
 fn normalize_tabs(

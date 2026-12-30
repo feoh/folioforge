@@ -81,15 +81,18 @@ fn local_resources_decode_url_paths_and_reuse_bytes() {
 }
 
 #[test]
-fn configured_search_paths_are_used_after_the_input_base() {
+fn configured_search_paths_are_used_before_the_input_base() {
     let tree = TempTree::new();
     let base = tree.path().join("input");
     let search = tree.path().join("media");
     fs::create_dir_all(&base).unwrap();
     fs::create_dir_all(&search).unwrap();
     fs::write(search.join("found.png"), b"found").unwrap();
+    for name in ["found.png", "only.png"] {
+        fs::write(base.join(name), b"base").unwrap();
+    }
     let mut ctx = ConversionContext::new(ResourceOptions {
-        input_base: base,
+        input_base: base.clone(),
         allowed_roots: vec![tree.path().to_owned()],
         search_paths: vec![search],
         quotas: quotas(),
@@ -99,6 +102,53 @@ fn configured_search_paths_are_used_after_the_input_base() {
     assert!(
         matches!(ctx.resolve("found.png").unwrap(), ResolvedResource::Embedded { asset, .. } if asset.bytes.as_ref() == b"found")
     );
+    assert!(
+        matches!(ctx.resolve("only.png").unwrap(), ResolvedResource::Embedded { asset, .. } if asset.bytes.as_ref() == b"base")
+    );
+    let found = |file: Result<(_, Vec<u8>), _>| file.unwrap().1;
+    assert_eq!(
+        found(ctx.find_source_file(Path::new("found.png"))),
+        b"found"
+    );
+    assert_eq!(found(ctx.find_source_file(Path::new("only.png"))), b"base");
+    // Included files are only where the text that names them is.
+    assert_eq!(
+        found(ctx.read_source_file(&base, Path::new("found.png"))),
+        b"base"
+    );
+    fs::remove_file(base.join("found.png")).unwrap();
+    assert!(ctx.read_source_file(&base, Path::new("found.png")).is_err());
+}
+
+#[test]
+fn a_search_path_opens_no_file_outside_the_allowed_roots() {
+    let tree = TempTree::new();
+    let outside = TempTree::new();
+    fs::write(outside.path().join("secret.txt"), "secret").unwrap();
+    let secret = outside.path().join("secret.txt");
+    let up = Path::new("..")
+        .join(outside.path().file_name().unwrap())
+        .join("secret.txt");
+    let mut ctx = ConversionContext::new(ResourceOptions {
+        input_base: tree.path().to_owned(),
+        allowed_roots: vec![tree.path().to_owned()],
+        search_paths: vec![tree.path().to_owned()],
+        quotas: quotas(),
+        source: None,
+    })
+    .unwrap();
+    let mut targets = vec![secret.clone(), up];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&secret, tree.path().join("link.txt")).unwrap();
+        targets.push("link.txt".into());
+    }
+    for target in targets {
+        let error = ctx.find_source_file(&target).unwrap_err();
+        assert_eq!(error.code, DiagnosticCode::ResourceDenied, "{target:?}");
+        let error = ctx.resolve(target.to_str().unwrap()).unwrap_err();
+        assert_eq!(error.code, DiagnosticCode::ResourceDenied, "{target:?}");
+    }
 }
 
 #[test]

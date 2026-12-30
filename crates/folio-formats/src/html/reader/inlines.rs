@@ -378,6 +378,7 @@ impl<'a> Parser<'a> {
     }
 
     fn anchor(&mut self, open: &Open) -> Option<Vec<Inline>> {
+        let reference = self.index - 1;
         let Some(href) = open.attribute("href") else {
             let mut attr = attributes(open, &["name"]);
             if attr.identifier.is_empty() {
@@ -399,7 +400,7 @@ impl<'a> Parser<'a> {
             if self.in_note {
                 return Some(vec![Inline::RawInline("noteref".into(), id.to_owned())]);
             }
-            return Some(vec![Inline::Note(self.note(id))]);
+            return Some(vec![Inline::Note(self.note(id, reference))]);
         }
         let target = Target {
             url: self.resolve_url(href),

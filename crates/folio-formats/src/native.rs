@@ -348,7 +348,7 @@ fn citation<'a>(citation: &'a Citation) -> Doc<'a> {
 }
 
 /// A Haskell string literal.
-pub(crate) fn quoted(value: &str) -> String {
+pub fn quoted(value: &str) -> String {
     let mut output = String::from("\"");
     let mut characters = value.chars().peekable();
     while let Some(character) = characters.next() {

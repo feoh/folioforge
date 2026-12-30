@@ -51,7 +51,7 @@ struct PackagedObjects<'a> {
     text_width: f64,
     entries: Vec<Entry>,
     formulas: Vec<String>,
-    warnings: Vec<(DiagnosticCode, String)>,
+    warnings: Vec<(DiagnosticCode, String, Option<String>)>,
 }
 
 impl PackagedObjects<'_> {
@@ -177,6 +177,7 @@ impl Objects for PackagedObjects<'_> {
                             &target.url
                         }
                     ),
+                    None,
                 );
                 return Ok(Picture::Description);
             }
@@ -191,12 +192,13 @@ impl Objects for PackagedObjects<'_> {
             self.warn(
                 DiagnosticCode::ResourceNotFound,
                 format!(
-                    "could not determine the image size of {}",
+                    "could not determine image size for {}: could not determine image type",
                     asset
                         .logical_paths
                         .first()
                         .map_or("an image", String::as_str)
                 ),
+                None,
             );
         }
         let media_type = Some(target.url.as_str())
@@ -319,8 +321,8 @@ impl Objects for PackagedObjects<'_> {
         format!("{}../{}", &url[..path_start], &url[path_start..])
     }
 
-    fn warn(&mut self, code: DiagnosticCode, message: String) {
-        self.warnings.push((code, message));
+    fn warn(&mut self, code: DiagnosticCode, message: String, cause: Option<String>) {
+        self.warnings.push((code, message, cause));
     }
 }
 
@@ -523,8 +525,8 @@ pub(crate) fn build(
         context,
         ..
     } = objects;
-    for (code, warning) in warnings {
-        context.warn(code, warning, None);
+    for (code, warning, cause) in warnings {
+        context.warn(code, warning, cause);
     }
     let token_styles = match &options.syntax_highlighting {
         SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic => String::new(),

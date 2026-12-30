@@ -1,6 +1,6 @@
 //! Embedded images: their size on the page and the markup that places them.
 use super::{DocumentWriter, RunFormat, attribute};
-use crate::docx::xml::escape;
+use crate::{docx::xml::escape, image_size};
 use folio_core::{
     media_types,
     model::{Attr, DiagnosticCode, Document, Inline, MediaAsset, Target},
@@ -52,10 +52,10 @@ fn be32(bytes: &[u8], at: usize) -> Option<u32> {
 
 /// Size in points of a raster image with the given pixels and density.
 fn points(width: u32, height: u32, dpi: (f64, f64)) -> Option<(f64, f64)> {
-    (width > 0 && height > 0 && dpi.0 > 0.0 && dpi.1 > 0.0).then(|| {
+    (width > 0 && height > 0).then(|| {
         (
-            f64::from(width) * PRINT_DPI / dpi.0,
-            f64::from(height) * PRINT_DPI / dpi.1,
+            f64::from(width) * PRINT_DPI / image_size::density(dpi.0),
+            f64::from(height) * PRINT_DPI / image_size::density(dpi.1),
         )
     })
 }
@@ -87,12 +87,13 @@ fn png_size(bytes: &[u8]) -> Option<(f64, f64)> {
 fn jpeg_size(bytes: &[u8]) -> Option<(f64, f64)> {
     let mut at = 2_usize;
     let mut dpi = None;
+    let mut exif_dpi = None;
     loop {
         if *bytes.get(at)? != 0xff {
             return None;
         }
         let marker = *bytes.get(at + 1)?;
-        if marker == 0xff {
+        if marker == 0xff && bytes.get(at + 2) != Some(&0) {
             at += 1;
             continue;
         }
@@ -110,13 +111,18 @@ fn jpeg_size(bytes: &[u8]) -> Option<(f64, f64)> {
                     _ => (PRINT_DPI, PRINT_DPI),
                 });
             }
-            0xe1 if bytes.get(at + 4..at + 8) == Some(b"Exif") && dpi.is_none() => {
-                dpi = Some((PRINT_DPI, PRINT_DPI));
+            0xe1 => {
+                let segment = bytes.get(at + 4..at + 2 + length);
+                exif_dpi = segment.and_then(image_size::exif_density).or(exif_dpi);
             }
-            0xc0..=0xc3 => {
-                return points(be16(bytes, at + 7)?, be16(bytes, at + 5)?, dpi?);
+            _ if image_size::is_jpeg_frame(marker) => {
+                return points(
+                    be16(bytes, at + 7)?,
+                    be16(bytes, at + 5)?,
+                    exif_dpi.or(dpi).unwrap_or((PRINT_DPI, PRINT_DPI)),
+                );
             }
-            0xda | 0xd9 => return None,
+            0x01 | 0xd0..=0xd7 | 0xd9 | 0xda => return None,
             _ => {}
         }
         at = at.checked_add(2)?.checked_add(length)?;
@@ -246,7 +252,7 @@ fn boxed_size(corners: [f64; 4]) -> Option<(f64, f64)> {
 pub(crate) fn pixel_aspect_ratio(bytes: &[u8]) -> Option<f64> {
     let (width, height) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         (be32(bytes, 16)?, be32(bytes, 20)?)
-    } else if bytes.starts_with(b"\xff\xd8") {
+    } else if image_size::is_jpeg(bytes) {
         jpeg_pixel_dimensions(bytes)?
     } else {
         return None;
@@ -261,15 +267,15 @@ fn jpeg_pixel_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
             return None;
         }
         let marker = *bytes.get(at + 1)?;
-        if marker == 0xff {
+        if marker == 0xff && bytes.get(at + 2) != Some(&0) {
             at += 1;
             continue;
         }
         let length = be16(bytes, at + 2)? as usize;
-        if (0xc0..=0xc3).contains(&marker) {
+        if image_size::is_jpeg_frame(marker) {
             return Some((be16(bytes, at + 7)?, be16(bytes, at + 5)?));
         }
-        if marker == 0xda || marker == 0xd9 {
+        if matches!(marker, 0x01 | 0xd0..=0xd7 | 0xd9 | 0xda) {
             return None;
         }
         at = at.checked_add(2)?.checked_add(length)?;
@@ -280,10 +286,11 @@ fn jpeg_pixel_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
 pub(crate) fn natural_size(bytes: &[u8], dpi: u32) -> Option<(f64, f64)> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         png_size(bytes)
-    } else if bytes.starts_with(b"\xff\xd8") {
+    } else if image_size::is_jpeg(bytes) {
         jpeg_size(bytes)
     } else if bytes.starts_with(b"GIF8") {
-        points(le16(bytes, 6)?, le16(bytes, 8)?, (PRINT_DPI, PRINT_DPI))
+        let (width, height) = image_size::gif_pixels(bytes)?;
+        points(width.into(), height.into(), (PRINT_DPI, PRINT_DPI))
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         webp_size(bytes)
     } else if bytes.starts_with(b"%PDF") {

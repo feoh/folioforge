@@ -258,6 +258,7 @@ impl Engine<'_> {
             start.push(format!("[{}]", options.join(",")));
         }
         if let Some((attr, title)) = frame.title {
+            self.line_has_text = false;
             let title = self.inlines(title);
             start.push(title.inside("{", "}"));
             if !frame.is_section {
@@ -268,7 +269,9 @@ impl Engine<'_> {
         if let Some((attr, _)) = frame.title.filter(|_| !frame.is_section) {
             body = in_language(attr, body);
         }
-        start.above(body.chomp()).above("\\end{frame}")
+        start
+            .above(body.chomp_keeping_line_ends())
+            .above("\\end{frame}")
     }
 
     /// Slide content. Headings open titled boxes that nest by level.
@@ -332,12 +335,13 @@ impl Engine<'_> {
                 } else {
                     "block"
                 };
+                self.line_has_text = false;
                 let title = self.inlines(title);
                 let content = self.slide_body(content);
                 let block = title
                     .inside(format!("\\begin{{{name}}}{{"), "}")
                     .above(target(attr))
-                    .above(content.chomp())
+                    .above(content.chomp_keeping_line_ends())
                     .above(format!("\\end{{{name}}}"));
                 in_language(attr, block)
             };

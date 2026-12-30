@@ -651,7 +651,9 @@ impl Icml<'_> {
         if !self.image_sizes.contains_key(url) {
             let is_data = url.starts_with("data:");
             let name = if is_data { "data" } else { url };
-            let unknown = || format!("Could not determine image size for {name}");
+            let unknown = || {
+                format!("Could not determine image size for {name}: could not determine image type")
+            };
             let measured = |bytes: &[u8]| {
                 image_metrics(bytes, self.dpi)
                     .filter(|(width, height, ratio)| *width > 0.0 && *height > 0.0 && *ratio > 0.0)
