@@ -43,5 +43,62 @@
     "expected_warnings": [],
     "expect_empty_stderr": true,
     "expected_output_contains": ["src=\"gate.png\""]
+  },
+  {
+    "id": "options-markdown-defaults-no-tab-stop",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs.md",
+    "json_document": "crates/folio-formats/tests/compat/options/defaults-no-tab-stop.expected.json",
+    "reader_options": [
+      "--defaults=no-tab-stop.yaml"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "defaults-file",
+      "tab-stop"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-defaults-negative-tab-stop",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/tabs.md",
+    "json_document": "crates/folio-formats/tests/compat/options/defaults-negative-tab-stop.expected.json",
+    "reader_options": [
+      "--defaults=negative-tab-stop.yaml"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "defaults-file",
+      "tab-stop"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-defaults-reader-warnings",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/repeated-identifiers.md",
+    "json_document": "crates/folio-formats/tests/compat/options/defaults-reader-warnings.expected.json",
+    "reader_options": [
+      "--defaults=verbosity-info.yaml"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "defaults-file",
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Duplicate identifier 'a' at"
+    ],
+    "known_gap": "Pandoc's Markdown reader warns of repeated identifiers and link targets, unused notes and unclosed divisions, with their places in the source. Our readers do not record these."
   }
 ]

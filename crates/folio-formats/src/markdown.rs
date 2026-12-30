@@ -167,12 +167,6 @@ pub fn parse_metadata_file(
 
 /// Parse a document in one of Pandoc's Markdown dialects.
 pub fn parse(source: &str, options: &MarkdownOptions) -> Result<ParsedMarkdown, MarkdownError> {
-    if options.tab_stop == 0 {
-        return Err(MarkdownError {
-            line: 0,
-            message: "tab stop must be greater than zero".into(),
-        });
-    }
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let parsed = crate::md::parser::parse(source, options)?;
     let mut document = Document::empty();

@@ -101,7 +101,7 @@ impl Reader for MarkdownReader {
             FormatError::new(self.format, format!("input is not valid UTF-8: {error}"))
         })?;
         let tab_stop = options.tab_stop.unwrap_or(4);
-        if tab_stop == 0 {
+        if tab_stop == 0 && !options.preserve_tabs {
             return Err(FormatError::new(
                 self.format,
                 "tab stop must be greater than zero",

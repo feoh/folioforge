@@ -79,6 +79,9 @@ fn option_task(option: &str) -> Option<&'static str> {
         "--toc/--table-of-contents/--toc-depth"
         | "--math-method/--mathml/--webtex/--katex/--mathjax/--gladtex" => TASK_MARKDOWN_FAMILY,
         "--tab-stop/--preserve-tabs" => TASK_LIGHTWEIGHT_FAMILY,
+        // What is left of them needs the definitions that cannot be bundled.
+        "--syntax-highlighting/--no-highlight/--listings"
+        | "--highlight-style/--syntax-definition" => TASK_LEFT_OUT_DEFINITIONS,
         "-f/--from"
         | "-t/--to"
         | "+EXTENSION/-EXTENSION"
@@ -88,8 +91,6 @@ fn option_task(option: &str) -> Option<&'static str> {
         | "--metadata-file"
         | "-M/--metadata"
         | "-V/--variable/--lang/-B/-A"
-        | "--syntax-highlighting/--no-highlight/--listings"
-        | "--highlight-style/--syntax-definition"
         | "--resource-path/--extract-media/--embed-resources"
         | "--self-contained"
         | "--wrap/--columns"
@@ -1206,6 +1207,12 @@ mod tests {
                 .any(|id| id == "options-html-syntax-definition-borrowed-rules")
         );
         assert!(is_owner(TASK_LEFT_OUT_DEFINITIONS));
+        for option in [
+            "--syntax-highlighting/--no-highlight/--listings",
+            "--highlight-style/--syntax-definition",
+        ] {
+            assert_eq!(option_task(option), Some(TASK_LEFT_OUT_DEFINITIONS));
+        }
     }
 
     #[test]
