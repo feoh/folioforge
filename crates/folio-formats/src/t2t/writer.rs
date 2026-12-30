@@ -54,12 +54,16 @@ struct Context {
 
 impl template::FragmentWriter for Context {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
-        Ok(text(Context::inlines(*self, inlines).trim_end_matches(' ')))
+        Ok(field(&Context::inlines(*self, inlines)))
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        let source = Context::blocks(*self, blocks);
-        Ok(text(source.trim_end_matches('\n')))
+        Ok(field(&Context::blocks(*self, blocks)))
     }
+}
+
+/// A value for the template, without the blanks and line feeds at its end.
+fn field(source: &str) -> Doc {
+    text(source.trim_end_matches([' ', '\t', '\n']))
 }
 
 impl Context {
