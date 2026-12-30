@@ -372,5 +372,36 @@
     "writer": "rtf"
   },
   {"id": "rtf-writer-mislabelled-images", "reader": "json", "writer": "rtf", "input": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json", "json_document": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json", "compare_as": "text", "feature_ids": ["rtf-writer", "images"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "rtf-writer-broken-gif-image", "reader": "json", "writer": "rtf", "input": "crates/folio-formats/tests/compat/rtf/writer/broken-gif-image.json", "json_document": "crates/folio-formats/tests/compat/rtf/writer/broken-gif-image.json", "compare_as": "text", "feature_ids": ["rtf-writer", "images"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "Pandoc writes no size for a GIF without image data, because it cannot decode it; Folioforge takes the size from the header. It takes a file that no program can show. The data is the same. Task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."}
+  {"id": "rtf-writer-broken-gif-image", "reader": "json", "writer": "rtf", "input": "crates/folio-formats/tests/compat/rtf/writer/broken-gif-image.json", "json_document": "crates/folio-formats/tests/compat/rtf/writer/broken-gif-image.json", "compare_as": "text", "feature_ids": ["rtf-writer", "images"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "rtf-writer-image-size-data",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/image-size-data.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/image-size-data.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rtf-writer",
+      "images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rtf-writer-image-without-pixels",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/image-without-pixels.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/image-without-pixels.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rtf-writer",
+      "images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: An image of zero by zero pixels with one side given. Pandoc divides zero by zero and writes \\pichgoal with a negative number of more than 300 digits. Folioforge takes such an image for one of unknown size. A decoder that accepts zero pixels makes the size zero without a side given, which shows nothing, and gives the broken numbers with one."
+  }
 ]

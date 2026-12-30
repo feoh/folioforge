@@ -766,6 +766,52 @@
     "expected_warnings": []
   },
   {
+    "id": "icml-writer-image-size-data",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/image-size-data.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/image-size-data.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "icml-writer-broken-gif-image",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/broken-gif-image.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/broken-gif-image.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "icml-writer-image-without-pixels",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/image-without-pixels.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/image-without-pixels.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer",
+      "images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: An image of zero by zero pixels with one side given. Pandoc divides zero by zero and writes ItemTransform=\"Infinity ...\". Folioforge takes such an image for one of unknown size. A decoder that accepts zero pixels makes the size zero without a side given, which shows nothing, and gives the broken numbers with one."
+  },
+  {
     "id": "icml-writer-image-addresses-that-are-no-uris",
     "reader": "json",
     "writer": "icml",
