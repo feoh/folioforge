@@ -89,6 +89,21 @@ impl template::FragmentWriter for Renderer {
     }
 }
 
+/// The label without the spaces around it. Raw text of another format, which is
+/// left out, does not keep them.
+fn trim_label(mut label: &[Inline]) -> &[Inline] {
+    let is_omitted =
+        |inline: &Inline| matches!(inline, Inline::RawInline(format, _) if !passes_through(format));
+    loop {
+        label = trim_spaces(label);
+        match label {
+            [first, rest @ ..] if is_omitted(first) => label = rest,
+            [rest @ .., last] if is_omitted(last) => label = rest,
+            _ => return label,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Renderer {
     out: Layout,
@@ -540,7 +555,7 @@ impl Renderer {
     fn link(&mut self, label: &[Inline], url: &str) {
         // A space around the address already makes it a label of its own.
         let is_autolink = is_autolink(label, url);
-        let label = trim_spaces(label);
+        let label = trim_label(label);
         if is_uri(url) {
             if is_autolink && !url.chars().any(|character| matches!(character, '\\' | '|')) {
                 self.out.text(url);
@@ -565,7 +580,7 @@ impl Renderer {
         target: &Target,
         figure_title: Option<&str>,
     ) {
-        let label = trim_spaces(label);
+        let label = trim_label(label);
         let has_label = !unformatted_label(label).is_some_and(|label| label.is_empty());
         if is_uri(&target.url) {
             self.has_notes |= contains_note(label);
