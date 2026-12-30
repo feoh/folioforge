@@ -73,8 +73,8 @@ impl Writer for OpenDocumentWriter {
                 }
             }
         };
-        for (code, warning) in objects.warnings {
-            context.warn(code, warning, None);
+        for (code, warning, cause) in objects.warnings {
+            context.warn(code, warning, cause);
         }
         sink.write_main(output.as_bytes())
             .map_err(|error| fail(format!("write opendocument: {error}")))
