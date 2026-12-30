@@ -173,10 +173,8 @@ impl Parser<'_> {
         if !self.may_be_raw_block(name) {
             return self.unexpected();
         }
-        if !names::is_leading_raw_block(name) {
-            if !self.starts_raw_block()? {
-                return self.unexpected();
-            }
+        if !names::is_leading_raw_block(name) && !self.starts_raw_block()? {
+            return self.unexpected();
         }
         let ((), source) = self.recorded(|parser| parser.skip_command(name))?;
         Ok(source)
