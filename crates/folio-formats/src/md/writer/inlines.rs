@@ -285,10 +285,7 @@ impl Renderer<'_> {
         if inner.is_empty() {
             return Ok(Doc::default());
         }
-        let outer = std::mem::replace(&mut self.in_delimited, true);
-        let contents = self.inlines(inner);
-        self.in_delimited = outer;
-        let mut contents = contents?;
+        let mut contents = self.inlines(inner)?;
         let is_end = |node: &Node| {
             matches!(
                 node,
@@ -438,21 +435,13 @@ impl Renderer<'_> {
         if self.on("tex_math_gfm") {
             return Ok(if display {
                 cat![
-                    if self.in_delimited {
-                        Doc::default()
-                    } else {
-                        cr()
-                    },
+                    cr(),
                     "``` math",
                     cr(),
                     text(source.trim_matches('\n')),
                     cr(),
                     "```",
-                    if self.in_delimited {
-                        Doc::default()
-                    } else {
-                        cr()
-                    }
+                    cr(),
                 ]
             } else {
                 text(&format!("$`{}`$", source.trim()))

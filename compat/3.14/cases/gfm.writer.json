@@ -632,5 +632,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-formulas-inside-other-inlines",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-formulas-inside-other-inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-displayed-formulas-in-emphasis",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/displayed-formulas-in-emphasis.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/displayed-formulas-in-emphasis.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-displayed-formulas-in-emphasis"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

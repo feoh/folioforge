@@ -302,7 +302,6 @@ struct Renderer<'a> {
     /// Inside a superscript or subscript, where a space needs a backslash.
     escape_spaces: bool,
     in_inline_math: bool,
-    in_delimited: bool,
     /// The depth of a paragraph's own inlines, whose lines after a break need the
     /// same escapes as its first.
     lead_depth: Option<usize>,
@@ -338,7 +337,6 @@ impl<'a> Renderer<'a> {
             in_list: false,
             escape_spaces: false,
             in_inline_math: false,
-            in_delimited: false,
             lead_depth: None,
         }
     }
