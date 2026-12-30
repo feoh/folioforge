@@ -3,6 +3,7 @@ use super::html;
 use super::markdown_attribute::{ends_in_tag, with_markdown_attribute};
 use super::{MAX_DEPTH, Renderer, Variant, escape};
 use crate::docx::writer::tables::stringify_blocks;
+use crate::highlight::{CustomSyntaxDefinition, find_custom_syntax};
 use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
 };
@@ -15,24 +16,6 @@ use folio_core::model::{
 
 pub(super) fn is_empty_attr(attr: &Attr) -> bool {
     attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty()
-}
-
-/// Keep a bare Markua marker when a csl-block span follows it.
-fn csl_block_after_bare_marker(inlines: &[Inline], marker_length: usize) -> bool {
-    let mut length = 0;
-    for inline in inlines {
-        match inline {
-            Inline::Str(source) if source.is_empty() => continue,
-            Inline::Str(source) if length + source.len() <= marker_length => {
-                length += source.len();
-            }
-            Inline::Span(attr, _) if length == marker_length => {
-                return attr.classes.iter().any(|class| class == "csl-block");
-            }
-            _ => return false,
-        }
-    }
-    false
 }
 
 /// Raw content in the writer's own family passes through.
@@ -727,7 +710,7 @@ const LANGUAGE_EXTENSIONS: &[&str] = &[
     "zsh",
 ];
 
-fn is_known_language(class: &str) -> bool {
+fn is_known_language(class: &str, definitions: &[CustomSyntaxDefinition]) -> bool {
     let extension = class
         .rsplit_once('.')
         .map_or(class, |(_, extension)| extension);
@@ -735,6 +718,7 @@ fn is_known_language(class: &str) -> bool {
         .binary_search(&class.to_lowercase().as_str())
         .is_ok()
         || LANGUAGE_EXTENSIONS.binary_search(&extension).is_ok()
+        || find_custom_syntax(definitions, class).is_some()
 }
 
 /// A task-list box at the start of an item, which here may stand alone.
@@ -870,6 +854,23 @@ fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
 fn alert_mark(attr: &Attr) -> String {
     let kind = attr.classes.first().map_or("", String::as_str);
     format!("[!{}]", kind.to_uppercase())
+}
+
+/// Contents that something on their first line comes before, so that a space at
+/// their start shows.
+pub(super) fn keep_first_space(mut contents: Doc) -> Doc {
+    let is_empty = |node: &Node| matches!(node, Node::Text(text) if text.is_empty());
+    let nodes = contents.nodes_mut();
+    if let Some(start) = nodes.iter().position(|node| !is_empty(node)) {
+        let spaces = nodes[start..]
+            .iter()
+            .take_while(|node| **node == Node::Space);
+        let end = start + spaces.count();
+        if end > start {
+            nodes.splice(start..end, [Node::Text(" ".to_owned())]);
+        }
+    }
+    contents
 }
 
 /// Contents that continue a line after a list marker: a quote mark is printed
@@ -1099,7 +1100,7 @@ impl Renderer<'_> {
                 } else {
                     "> "
                 };
-                let contents = contents.chomp();
+                let contents = keep_first_space(contents.chomp());
                 if contents.is_empty() {
                     return Ok(cat![mark, blankline()]);
                 }
@@ -1234,78 +1235,37 @@ impl Renderer<'_> {
         }
         let first_line = contents.render(None);
         let first_line = first_line.split('\n').next().unwrap_or_default();
-        let starts_block_marker = {
-            let mut chars = first_line.chars();
-            let first = chars.next();
-            let alone = chars.next().is_none_or(|ch| ch == ' ');
-            alone && first.is_some_and(|first| self.starts_block(&first.to_string()))
-        };
-        // Pandoc leaves a block marker emitted directly by inline math unescaped.
-        if matches!(paragraph_inlines.first(), Some(Inline::Math(..)))
-            && (escape::ordered_marker_length(first_line).is_some() || starts_block_marker)
-        {
+        // Pandoc looks for a block marker in the first text only, not in what a
+        // formula, a citation or a span starts with. A list number also needs a
+        // space or nothing behind it.
+        let Some(Inline::Str(first)) = paragraph_inlines.first() else {
             return Ok(contents);
-        }
-        let marker = escape::ordered_marker_length(first_line);
-        let keep_markua_csl_marker = self.variant == Variant::Markua
-            && marker.is_some_and(|length| {
-                first_line.len() == length && csl_block_after_bare_marker(paragraph_inlines, length)
-            });
-        let markua_separator = self.variant == Variant::Markua
-            && leading == 0
-            && matches!(paragraph_inlines.first(), Some(Inline::Str(marker)) if marker == "#.")
-            && matches!(
-                paragraph_inlines.get(1),
-                Some(Inline::Space | Inline::SoftBreak)
-            )
-            && paragraph_inlines[2..].iter().any(|inline| match inline {
-                Inline::Space | Inline::SoftBreak => false,
-                Inline::Str(text) => !text.is_empty(),
-                _ => true,
-            });
-        let script_starts_with_break = matches!(
-            inlines[leading..].get(1),
-            Some(Inline::Superscript(inner) | Inline::Subscript(inner))
-                if matches!(inner.first(), Some(Inline::Space | Inline::SoftBreak | Inline::LineBreak))
+        };
+        let ends = matches!(
+            paragraph_inlines.get(1),
+            None | Some(Inline::Space | Inline::SoftBreak | Inline::LineBreak)
         );
+        let is_number = escape::ordered_marker_length(first) == Some(first.len());
+        let marker = escape::ordered_marker_length(first_line)
+            .or_else(|| {
+                first_line
+                    .starts_with(first.as_str())
+                    .then_some(first.len())
+            })
+            .filter(|_| is_number && ends);
         if let Some(length) = marker {
-            let split_marker = matches!(
-                paragraph_inlines.first(),
-                Some(Inline::Str(first)) if first.len() < length
-            );
-            if split_marker {
-                return Ok(contents);
-            }
-            if self.variant == Variant::Markua {
-                if keep_markua_csl_marker {
-                    return Ok(contents);
-                }
-                if !script_starts_with_break {
-                    escape::drop_text(&mut contents, length);
-                    contents.trim_start();
-                }
-                if markua_separator {
-                    let separator = if matches!(paragraph_inlines.get(1), Some(Inline::SoftBreak))
-                        && self.options.wrap == WrapMode::Preserve
-                    {
-                        cr()
-                    } else {
-                        space()
-                    };
-                    contents = cat![separator, contents];
-                }
-            } else {
-                let escaped = escape::escape_marker(&first_line[..length]);
-                escape::drop_text(&mut contents, length);
+            let escaped = escape::escape_marker(&first_line[..length]);
+            escape::drop_text(&mut contents, length);
+            // Markua drops the marker. The space behind it stays and shows where
+            // the paragraph does not start a line, as in a note.
+            if self.variant != Variant::Markua {
                 contents = cat![escaped, contents];
             }
-        } else if self.variant != Variant::Markua {
-            let mut chars = first_line.chars();
-            let first = chars.next();
-            let alone = chars.next().is_none_or(|ch| ch == ' ');
-            if alone && first.is_some_and(|first| self.starts_block(&first.to_string())) {
-                contents = cat!["\\", contents];
-            }
+        } else if first.chars().count() == 1
+            && self.starts_block(first)
+            && first_line.starts_with(first.as_str())
+        {
+            contents = cat!["\\", contents];
         }
         Ok(contents)
     }
@@ -1453,7 +1413,9 @@ impl Renderer<'_> {
                 ),
             };
         }
-        match attr.classes.iter().find(|class| is_known_language(class)) {
+        let definitions = &self.options.syntax_definition;
+        let mut classes = attr.classes.iter();
+        match classes.find(|class| is_known_language(class, definitions)) {
             Some(language) => format!(" {language}"),
             None => attr.classes.first().cloned().unwrap_or_default(),
         }

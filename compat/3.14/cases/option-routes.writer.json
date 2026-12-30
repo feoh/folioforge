@@ -6384,6 +6384,186 @@
     ]
   },
   {
+    "id": "options-docx-data-dir-reference",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--data-dir=office-data"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "data-dir",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-odt-data-dir-reference",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--data-dir=office-data"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "data-dir",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-fodt-data-dir-reference",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--data-dir=office-data"
+    ],
+    "compare_as": "xml",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "data-dir",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-pptx-data-dir-reference",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--data-dir=office-data"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "data-dir",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-wrap-preserve-wide-table",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "json_document": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "writer_options": [
+      "--wrap=preserve"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "wrap",
+      "table"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-wrap-preserve-wide-table",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "json_document": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "writer_options": [
+      "--wrap=preserve"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "wrap",
+      "table"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-vimdoc-wrap-preserve-wide-table",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "json_document": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "writer_options": [
+      "--wrap=preserve"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "wrap",
+      "table"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-vimdoc-wrap-none-wide-table",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "json_document": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "writer_options": [
+      "--wrap=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "wrap",
+      "table"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-opml-wrap-preserve-wide-table",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "json_document": "crates/folio-formats/tests/compat/options/wide-table.json",
+    "writer_options": [
+      "--wrap=preserve",
+      "--columns=25"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "wrap",
+      "columns",
+      "table"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "options-epub-external-media",
     "reader": "json",
     "writer": "epub",

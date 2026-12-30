@@ -836,6 +836,107 @@ fn pages_embed_files_outside_the_roots_only_if_the_user_names_them() {
     assert_eq!(messages.lines().count(), 2, "{messages}");
 }
 
+fn repository_file(path: &str) -> Vec<u8> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    fs::read(root.join(path)).unwrap()
+}
+
+fn package_part(package: &[u8], name: &str) -> String {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();
+    let mut text = String::new();
+    let mut part = archive.by_name(name).unwrap();
+    std::io::Read::read_to_string(&mut part, &mut text).unwrap();
+    text
+}
+
+#[test]
+fn a_broken_reference_document_fails_with_its_own_status() {
+    let files = Workspace::new("broken-reference", &[("a.md", "a\n"), ("broken", "x\n")]);
+    let reference = repository_file("tests/compat/docx/writer/reference.docx");
+    fs::write(files.path("half"), &reference[..reference.len() / 2]).unwrap();
+    for format in ["docx", "odt", "fodt", "pptx"] {
+        for name in ["broken", "half"] {
+            let option = format!("--reference-doc={name}");
+            let output = files.run(&["a.md", "-t", format, &option, "-o", "out"]);
+            assert_eq!(output.status.code(), Some(64), "{format} {name}");
+            assert!(!files.path("out").exists(), "{format} {name}");
+        }
+    }
+    // Pandoc has nothing to put in place of the styles of a flat document.
+    fs::write(files.path("reference.docx"), &reference).unwrap();
+    let output = files.run(&["a.md", "-t", "fodt", "--reference-doc=reference.docx"]);
+    assert_eq!(output.status.code(), Some(63));
+}
+
+#[test]
+fn a_reference_document_of_another_type_leaves_the_default_styles() {
+    let files = Workspace::new("other-reference", &[("a.md", "# A\n\nb\n")]);
+    for (format, path, part) in [
+        (
+            "docx",
+            "crates/folio-formats/tests/compat/odf/writer/styles.odt",
+            "word/styles.xml",
+        ),
+        (
+            "odt",
+            "tests/compat/docx/writer/reference.docx",
+            "styles.xml",
+        ),
+        (
+            "pptx",
+            "tests/compat/docx/writer/reference.docx",
+            "ppt/slideMasters/slideMaster1.xml",
+        ),
+    ] {
+        fs::write(files.path("other"), repository_file(path)).unwrap();
+        let convert = |option: &[&str]| {
+            let output = files.run(&[&["a.md", "-t", format], option].concat());
+            assert!(output.status.success(), "{format}");
+            package_part(&output.stdout, part)
+        };
+        assert_eq!(
+            convert(&["--reference-doc=other"]),
+            convert(&[]),
+            "{format}"
+        );
+    }
+}
+
+#[test]
+fn a_reference_document_among_the_data_files_is_the_default_one() {
+    let files = Workspace::new("installed-reference", &[("a.md", "a\n")]);
+    let data = "crates/folio-formats/tests/compat/options/office-data";
+    let installed = files.path(".local/share/pandoc");
+    fs::create_dir_all(&installed).unwrap();
+    fs::create_dir_all(files.path("data")).unwrap();
+    let reference = repository_file(&format!("{data}/reference.docx"));
+    fs::write(installed.join("reference.docx"), &reference).unwrap();
+    let convert = |options: &[&str]| {
+        let output = files.run(&[&["a.md", "-t", "docx"], options].concat());
+        assert!(output.status.success(), "{options:?}");
+        package_part(&output.stdout, "word/styles.xml").contains("Palatino")
+    };
+    if !cfg!(windows) {
+        assert!(convert(&[]));
+    }
+    assert!(!convert(&["--data-dir=data"]));
+    fs::write(files.path("data/reference.docx"), &reference).unwrap();
+    assert!(convert(&["--data-dir=data"]));
+    assert!(!convert(&["--data-dir=data", "--sandbox"]));
+    // A name given with the option is not looked for there.
+    let output = files.run(&[
+        "a.md",
+        "-t",
+        "docx",
+        "--data-dir=data",
+        "--reference-doc=reference.docx",
+    ]);
+    assert_eq!(output.status.code(), Some(99));
+    fs::write(files.path("data/reference.docx"), "x").unwrap();
+    let output = files.run(&["a.md", "-t", "docx", "--data-dir=data"]);
+    assert_eq!(output.status.code(), Some(64));
+}
+
 /// Only the user may name a pipe: a document that does could take what is
 /// meant for something else.
 #[cfg(unix)]

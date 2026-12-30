@@ -222,11 +222,15 @@ impl DocumentWriter<'_> {
             return;
         }
         let mut format = self.run_format_with_attr(attr, run);
-        if attr.classes == ["mark"] && attr.identifier.is_empty() && attr.key_values.is_empty() {
+        let is_only = |name: &str| {
+            attr.classes == [name] && attr.identifier.is_empty() && attr.key_values.is_empty()
+        };
+        if is_only("mark") {
             format.highlight = true;
         }
-        if has_class("csl-right-inline") {
-            output.push_str(&self.text("\t", run));
+        if is_only("csl-right-inline") {
+            // The tab has none of the formatting around it.
+            output.push_str(&self.text("\t", &RunFormat::default()));
         }
         let is_deletion = has_class("deletion");
         let outer_deletion = self.in_deletion;

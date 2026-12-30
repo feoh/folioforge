@@ -380,8 +380,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "a row of a grid table without its closing bar. Pandoc reads a table of two columns; Folioforge reads a paragraph, with all the text. Found next to rows that are longer than their border, and not tried yet. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    "expected_warnings": []
   },
   {
     "id": "marks-at-line-starts-markdown_strict",
@@ -462,6 +461,37 @@
       "markdown-reader",
       "extensions",
       "mark"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-grid-open-row-as-long-as-its-border",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/grid-open-row-as-long-as-its-border.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/grid-open-row-as-long-as-its-border.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "grid-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: rows of a grid table without their closing bar. Pandoc puts the missing bar in the place of the last character of a row that is as long as the border or longer, so `tide` becomes `tid`, and it drops the row `ebb`, which has no border below it. Folioforge keeps both. Task: tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c"
+  },
+  {
+    "id": "markdown-reader-grid-columns-that-no-row-divides",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/grid-columns-that-no-row-divides.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/grid-columns-that-no-row-divides.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "grid-tables"
     ],
     "expected_exit": 0,
     "expected_errors": [],

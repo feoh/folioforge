@@ -34,7 +34,10 @@ impl Writer for OdtWriter {
         crate::highlight::validate_style(&options.syntax_highlighting, "odt")?;
         let error = |message: String| FormatError::new("odt", message);
         let members = parts::build(document, options, context, false)
-            .map_err(|failure| error(failure.to_string()))?
+            .map_err(|failure| FormatError {
+                engine_status: failure.engine_status,
+                ..error(failure.to_string())
+            })?
             .into_members();
         let bytes =
             write_deterministic_with_first_stored("mimetype", MIMETYPE.as_bytes(), &members)
