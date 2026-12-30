@@ -2357,8 +2357,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In sentence case, Pandoc lowers a capital that follows markup inside a word (\"*H*Oo\" becomes \"*H*oo\"); Folioforge keeps the rest of the word as it is."
+    "expected_warnings": []
   },
   {
     "id": "citations-names-that-only-differ-in-hidden-given-names",
