@@ -67,6 +67,33 @@ fn text_of(value: &MetaValue) -> Option<String> {
     })
 }
 
+/// A tag as Pandoc writes it, and the language in it.
+fn parts_of(tag: &str) -> (String, String) {
+    let tag = tag.split_whitespace().next().unwrap_or_default();
+    let mut parts = tag.split(['-', '_']).filter(|part| !part.is_empty());
+    let primary = parts.next().unwrap_or_default().to_ascii_lowercase();
+    let mut tag = primary.clone();
+    for part in parts {
+        tag.push('-');
+        tag.push_str(part);
+    }
+    (tag, primary)
+}
+
+/// The tag and the language of a `lang` that is one.
+pub(crate) fn language(value: &MetaValue) -> Option<(String, String)> {
+    let value = match value {
+        MetaValue::Bool(_) => return None,
+        MetaValue::List(values) => match values.as_slice() {
+            [value] => value,
+            _ => return None,
+        },
+        value => value,
+    };
+    let tag = text_of(value).filter(|tag| is_language(tag))?;
+    Some(parts_of(&tag))
+}
+
 /// The warnings of a language whose word for "Abstract" is not known.
 fn missing_terms(value: &MetaValue) -> Vec<String> {
     let Some(tag) = text_of(value).filter(|tag| is_language(tag)) else {
@@ -75,13 +102,7 @@ fn missing_terms(value: &MetaValue) -> Vec<String> {
     if !crate::html::terms::abstract_title(&tag).is_empty() {
         return Vec::new();
     }
-    let tag = tag.split_whitespace().next().unwrap_or_default();
-    let mut parts = tag.split(['-', '_']).filter(|part| !part.is_empty());
-    let primary = parts.next().unwrap_or_default().to_ascii_lowercase();
-    let tag = std::iter::once(primary.as_str())
-        .chain(parts)
-        .collect::<Vec<_>>()
-        .join("-");
+    let (tag, primary) = parts_of(&tag);
     let missing = "The term Abstract has no translation defined.".to_owned();
     // Pandoc has other words of these languages.
     if matches!(primary.as_str(), "alt" | "gu") {
@@ -194,8 +215,12 @@ pub fn of_writer(
     if writer == "chunkedhtml" {
         return of_pages(document, options, context);
     }
-    let mut notices = Walk::new(writer, options).document(document);
     let family = Family::of(writer);
+    let walk = Walk::new(writer, options);
+    let mut notices = match family {
+        Family::Epub => walk.book(document),
+        _ => walk.document(document),
+    };
     let is_page = match family {
         Family::Html | Family::Slides => options.standalone,
         Family::Epub => true,
@@ -382,19 +407,7 @@ impl<'a> Walk<'a> {
     }
 
     fn document(mut self, document: &'a Document) -> Vec<Notice> {
-        // The title is the heading of a book that starts without one.
-        let is_untitled = self.family == Family::Epub
-            && !matches!(document.blocks.first(), Some(Block::Header(..)));
-        let heading = document.metadata.get("title").filter(|_| is_untitled);
         for step in self.steps() {
-            if let (Step::Headings | Step::Body, Some(title)) = (step, heading) {
-                self.metadata(title);
-            }
-            if let (Step::Contents, Some(title), true) =
-                (step, heading, self.options.table_of_contents)
-            {
-                self.metadata(title);
-            }
             match step {
                 Step::Field(name) => {
                     if let Some(value) = document.metadata.get(name) {
@@ -425,13 +438,60 @@ impl<'a> Walk<'a> {
         self.images
     }
 
+    /// An EPUB: its chapters, then its contents.
+    fn book(mut self, document: &'a Document) -> Vec<Notice> {
+        self.fields(document, &[]);
+        let title = document.metadata.get("title");
+        // The title is the heading of a book that starts without one.
+        let is_untitled = !matches!(document.blocks.first(), Some(Block::Header(..)));
+        for (index, page) in pages(document, self.options).into_iter().enumerate() {
+            if let Some(title) = title.filter(|_| index == 0 && is_untitled) {
+                let times = if self.options.table_of_contents { 3 } else { 2 };
+                (0..times).for_each(|_| self.metadata(title));
+            }
+            if let Some(Block::Header(_, _, heading)) = page.first() {
+                self.inlines(heading);
+            }
+            self.contents(page);
+            self.blocks(page);
+        }
+        if let Some(title) = title.filter(|_| is_untitled) {
+            self.metadata(title);
+        }
+        self.nested_headings(&document.blocks);
+        if let Some(title) = title {
+            self.metadata(title);
+        }
+        self.images.append(&mut self.notices);
+        self.images
+    }
+
+    /// The headings of the contents, each after those below it.
+    fn nested_headings(&mut self, blocks: &'a [Block]) {
+        let mut open: Vec<(i64, &[Inline])> = Vec::new();
+        for block in blocks {
+            let Block::Header(level, _, heading) = block else {
+                continue;
+            };
+            if usize::try_from(*level).is_ok_and(|level| level > self.options.toc_depth) {
+                continue;
+            }
+            while let Some((_, heading)) = open.pop_if(|(above, _)| *above >= *level) {
+                self.inlines(heading);
+            }
+            open.push((*level, heading));
+        }
+        while let Some((_, heading)) = open.pop() {
+            self.inlines(heading);
+        }
+    }
+
     fn steps(&self) -> Vec<Step> {
         use Step::{Body, Contents, Field, Fields, Headings};
         // The parts of a package and the page around them are always there.
         let is_standalone = self.options.standalone
             || self.options.template.template.is_some()
-            || matches!(self.writer, "odt" | "fodt" | "docx" | "pptx" | "fb2")
-            || self.family == Family::Epub;
+            || matches!(self.writer, "odt" | "fodt" | "docx" | "pptx" | "fb2");
         match (self.family, self.writer) {
             (Family::Ipynb, _) => vec![Contents, Body],
             // The text itself is Markdown, which takes everything.
@@ -439,16 +499,6 @@ impl<'a> Walk<'a> {
             (_, "texinfo") if !is_standalone => vec![Headings, Body],
             (_, "rtf") if !is_standalone => vec![Body, Headings],
             _ if !is_standalone => vec![Body],
-            (Family::Epub, _) => {
-                vec![
-                    Fields(&[]),
-                    Headings,
-                    Contents,
-                    Body,
-                    Headings,
-                    Field("title"),
-                ]
-            }
             (Family::Docx, _) => vec![
                 Field("title"),
                 Field("date"),
