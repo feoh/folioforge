@@ -420,10 +420,10 @@ impl Parser<'_> {
             ListKind::Ordered => {
                 let save = self.pos;
                 if self.eat('(') {
-                    if let Some(index) = self.digits() {
-                        if self.eat(')') {
-                            return Some(Marker::Ordered(index));
-                        }
+                    if let Some(index) = self.digits()
+                        && self.eat(')')
+                    {
+                        return Some(Marker::Ordered(index));
                     }
                     self.pos = save;
                     return None;
@@ -467,12 +467,12 @@ impl Parser<'_> {
             let mut lines = vec![self.take_line()];
             loop {
                 let save = self.pos;
-                if self.eat('\n') {
-                    if let Some(nested) = self.indented_paragraphs(indent)? {
-                        let contents = markup::append(item_contents(kind, &lines), nested);
-                        items.push((marker, contents));
-                        break 'items;
-                    }
+                if self.eat('\n')
+                    && let Some(nested) = self.indented_paragraphs(indent)?
+                {
+                    let contents = markup::append(item_contents(kind, &lines), nested);
+                    items.push((marker, contents));
+                    break 'items;
                 }
                 self.pos = save;
                 if self.eat_chars(indent) {

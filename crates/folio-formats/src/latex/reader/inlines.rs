@@ -940,7 +940,7 @@ impl Parser<'_> {
         self.enquote_depth += 1;
         let inlines = self.group();
         self.enquote_depth = depth;
-        out.push(quoted(double && depth % 2 == 0, inlines?));
+        out.push(quoted(double && depth.is_multiple_of(2), inlines?));
         Ok(())
     }
 

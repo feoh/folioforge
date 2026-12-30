@@ -81,12 +81,12 @@ impl<R: Read + Seek> OfficePackage<R> {
             let entries =
                 parse_relationships(&package.read(&rel_name)?, &source, limits.max_xml_depth)?;
             for relationship in entries.values() {
-                if let RelationshipTarget::Internal(target) = &relationship.target {
-                    if !package.contains(target) {
-                        return Err(PackageError::InvalidName(format!(
-                            "relationship target missing: {target}"
-                        )));
-                    }
+                if let RelationshipTarget::Internal(target) = &relationship.target
+                    && !package.contains(target)
+                {
+                    return Err(PackageError::InvalidName(format!(
+                        "relationship target missing: {target}"
+                    )));
                 }
             }
             relationships.insert(source, entries);
@@ -567,27 +567,27 @@ pub fn style_inheritance_with_max_depth(
                         }
                     }
                 }
-                if e.local_name().as_ref() == b"basedOn" {
-                    if let Some(style) = current.clone() {
-                        let mut parent = None;
-                        for attribute in e.attributes().with_checks(true) {
-                            let attribute =
-                                attribute.map_err(|error| PackageError::Xml(error.to_string()))?;
-                            if attribute.key.local_name().as_ref() == b"val" {
-                                parent = Some(
-                                    attribute
-                                        .decoded_and_normalized_value(
-                                            quick_xml::XmlVersion::Implicit1_0,
-                                            reader.decoder(),
-                                        )
-                                        .map_err(|error| PackageError::Xml(error.to_string()))?
-                                        .into_owned(),
-                                );
-                            }
+                if e.local_name().as_ref() == b"basedOn"
+                    && let Some(style) = current.clone()
+                {
+                    let mut parent = None;
+                    for attribute in e.attributes().with_checks(true) {
+                        let attribute =
+                            attribute.map_err(|error| PackageError::Xml(error.to_string()))?;
+                        if attribute.key.local_name().as_ref() == b"val" {
+                            parent = Some(
+                                attribute
+                                    .decoded_and_normalized_value(
+                                        quick_xml::XmlVersion::Implicit1_0,
+                                        reader.decoder(),
+                                    )
+                                    .map_err(|error| PackageError::Xml(error.to_string()))?
+                                    .into_owned(),
+                            );
                         }
-                        if let Some(parent) = parent {
-                            map.insert(style, parent);
-                        }
+                    }
+                    if let Some(parent) = parent {
+                        map.insert(style, parent);
                     }
                 }
             }

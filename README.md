@@ -6,7 +6,7 @@ The current executable slice includes those reader routes, JSON → JSON interch
 
 ## Build
 
-Requires stable Rust (MSRV 1.85). The Rust workspace's dependencies are locked in `Cargo.lock`; benchmark tooling is isolated in the uv-locked Python environment:
+Requires stable Rust (1.98 or later). The Rust workspace's dependencies are locked in `Cargo.lock`; benchmark tooling is isolated in the uv-locked Python environment:
 
 ```sh
 cargo build --release --locked --offline

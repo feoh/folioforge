@@ -1194,10 +1194,11 @@ impl Parser<'_> {
                     if text[next..].starts_with('\n') {
                         return None;
                     }
-                    if parens == 0 && text[next..].starts_with(['"', '\'']) {
-                        if let Some(found) = finish(&url, pos, true) {
-                            return Some(found);
-                        }
+                    if parens == 0
+                        && text[next..].starts_with(['"', '\''])
+                        && let Some(found) = finish(&url, pos, true)
+                    {
+                        return Some(found);
                     }
                     if !text[next..].starts_with(')') {
                         url.push(' ');

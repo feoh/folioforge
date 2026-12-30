@@ -299,16 +299,16 @@ impl<'a> Parser<'a> {
             skipped: self.skipped.is_some().then(Vec::new),
         };
         cell.skip_empty_lines();
-        if let Some(inlines) = cell.inlines() {
-            if cell.pos == tokens.len() {
-                // Like Pandoc's `plain` builder, empty content is no block.
-                let inlines = trim(inlines);
-                return Some(if inlines.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![Block::Plain(inlines)]
-                });
-            }
+        if let Some(inlines) = cell.inlines()
+            && cell.pos == tokens.len()
+        {
+            // Like Pandoc's `plain` builder, empty content is no block.
+            let inlines = trim(inlines);
+            return Some(if inlines.is_empty() {
+                Vec::new()
+            } else {
+                vec![Block::Plain(inlines)]
+            });
         }
         cell.pos = 0;
         cell.skip_empty_lines();
@@ -866,17 +866,17 @@ fn ordered_marker(text: &str) -> Option<ListAttributes> {
             &chars[..]
         };
         for number in NUMBER_FORMS {
-            if let Some((start, style, used)) = number(body) {
-                if body.get(used) == Some(&close) {
-                    let delimiter = if style == ListNumberStyle::DefaultStyle
-                        && delimiter == ListNumberDelimiter::Period
-                    {
-                        ListNumberDelimiter::DefaultDelim
-                    } else {
-                        delimiter
-                    };
-                    return Some(attributes(start, style, delimiter));
-                }
+            if let Some((start, style, used)) = number(body)
+                && body.get(used) == Some(&close)
+            {
+                let delimiter = if style == ListNumberStyle::DefaultStyle
+                    && delimiter == ListNumberDelimiter::Period
+                {
+                    ListNumberDelimiter::DefaultDelim
+                } else {
+                    delimiter
+                };
+                return Some(attributes(start, style, delimiter));
             }
         }
     }

@@ -200,12 +200,11 @@ fn named<'v>(value: &'v Value, name: &str, arity: usize) -> Parsed<&'v [Value]> 
 }
 
 fn nullary<T: Copy>(value: &Value, what: &str, choices: &[(&str, T)]) -> Parsed<T> {
-    if let Value::App { name, args, .. } = value {
-        if args.is_empty() {
-            if let Some((_, choice)) = choices.iter().find(|(candidate, _)| candidate == name) {
-                return Ok(*choice);
-            }
-        }
+    if let Value::App { name, args, .. } = value
+        && args.is_empty()
+        && let Some((_, choice)) = choices.iter().find(|(candidate, _)| candidate == name)
+    {
+        return Ok(*choice);
     }
     expected(value, what)
 }

@@ -108,14 +108,14 @@ pub fn read_styles(xml: &[u8]) -> Result<WordStyles, WordPartError> {
                         current = Some((id, kind));
                     }
                     b"basedOn" => {
-                        if let Some((id, kind)) = current.as_ref() {
-                            if let Some(parent) = attribute(&reader, &e, b"val")? {
-                                let style = result.styles.entry(id.clone()).or_insert(WordStyle {
-                                    kind: *kind,
-                                    based_on: None,
-                                });
-                                style.based_on = Some(parent);
-                            }
+                        if let Some((id, kind)) = current.as_ref()
+                            && let Some(parent) = attribute(&reader, &e, b"val")?
+                        {
+                            let style = result.styles.entry(id.clone()).or_insert(WordStyle {
+                                kind: *kind,
+                                based_on: None,
+                            });
+                            style.based_on = Some(parent);
                         }
                     }
                     _ => {}

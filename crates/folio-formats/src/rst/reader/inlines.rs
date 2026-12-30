@@ -595,10 +595,10 @@ impl Parser<'_, '_> {
     /// Pandoc's `link`: embedded URIs, references, inline targets, autolinks.
     fn link(&mut self) -> Option<Inline> {
         let ch = self.peek()?;
-        if ch == '`' {
-            if let Some(link) = self.explicit_link() {
-                return Some(link);
-            }
+        if ch == '`'
+            && let Some(link) = self.explicit_link()
+        {
+            return Some(link);
         }
         if let Some(link) = self.reference_link() {
             return Some(link);

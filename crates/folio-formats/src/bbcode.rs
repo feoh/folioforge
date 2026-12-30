@@ -450,10 +450,10 @@ impl Renderer {
         self.out.text("[table]");
         self.out.line();
         let mut head = unspanned_head(table);
-        if let Some(row) = head.next() {
-            if !row.is_empty() {
-                self.table_row(&row, "th");
-            }
+        if let Some(row) = head.next()
+            && !row.is_empty()
+        {
+            self.table_row(&row, "th");
         }
         for row in head.chain(unspanned_body(table)) {
             self.table_row(&row, "td");

@@ -585,14 +585,12 @@ impl<'a> NoteFields<'a> {
 
 /// One leading note field: `(name, trimmed value, rest of the note)`.
 fn note_field(text: &str) -> Option<(&str, &str, &str)> {
-    if let Some(braced) = text.strip_prefix("{:") {
-        if let Some((name, after_name)) = note_field_name(braced) {
-            if let Some(value) = after_name.strip_prefix(':') {
-                if let Some(close) = value.find('}') {
-                    return Some((name, value[..close].trim(), &value[close + 1..]));
-                }
-            }
-        }
+    if let Some(braced) = text.strip_prefix("{:")
+        && let Some((name, after_name)) = note_field_name(braced)
+        && let Some(value) = after_name.strip_prefix(':')
+        && let Some(close) = value.find('}')
+    {
+        return Some((name, value[..close].trim(), &value[close + 1..]));
     }
     let (name, after_name) = note_field_name(text)?;
     let value = after_name.strip_prefix(':')?;

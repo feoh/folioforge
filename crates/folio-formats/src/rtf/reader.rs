@@ -826,10 +826,9 @@ impl<'t, 's, 'c> Interpreter<'t, 's, 'c> {
         }
         if let (Some(Token::Symbol('\\')), Some(Token::Text(switch))) =
             (tokens.next(), tokens.next())
+            && let Some(bookmark) = switch.strip_prefix('l')
         {
-            if let Some(bookmark) = switch.strip_prefix('l') {
-                return Some(format!("#{}", unquote(bookmark)).into());
-            }
+            return Some(format!("#{}", unquote(bookmark)).into());
         }
         Some("".into())
     }
@@ -995,14 +994,15 @@ impl<'t, 's, 'c> Interpreter<'t, 's, 'c> {
         starts_item: bool,
         paragraph: Block,
     ) -> Result<Vec<Block>, FormatError> {
-        if let Some(open) = self.lists.last_mut() {
-            if open.number == number && open.level == level {
-                match open.items.last_mut() {
-                    Some(item) if !starts_item => item.push(paragraph),
-                    _ => open.items.push(vec![paragraph]),
-                }
-                return Ok(Vec::new());
+        if let Some(open) = self.lists.last_mut()
+            && open.number == number
+            && open.level == level
+        {
+            match open.items.last_mut() {
+                Some(item) if !starts_item => item.push(paragraph),
+                _ => open.items.push(vec![paragraph]),
             }
+            return Ok(Vec::new());
         }
         let closed = self.close_lists(level);
         if self.lists.len() >= MAX_LIST_DEPTH {

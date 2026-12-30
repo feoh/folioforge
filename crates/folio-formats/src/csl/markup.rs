@@ -193,11 +193,10 @@ impl<'a> Parser<'a> {
             }
         }
         for (open, close, wrapper) in TAGS {
-            if self.starts_with(position, open) {
-                if let Some(element) = self.wrapped(position + open.chars().count(), close, wrapper)
-                {
-                    return element;
-                }
+            if self.starts_with(position, open)
+                && let Some(element) = self.wrapped(position + open.chars().count(), close, wrapper)
+            {
+                return element;
             }
         }
         (Element::Text, position + 1)

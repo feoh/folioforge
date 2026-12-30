@@ -362,16 +362,16 @@ impl Parser {
         let Some(places) = self.places.as_ref().filter(|_| !unplaced) else {
             return;
         };
-        if let Some(Piece::Node(node)) = self.pieces.last_mut() {
-            if node.source_pos.is_none() {
-                node.source_pos = Some(SourcePos {
-                    start: places.start(self.node_start),
-                    end: match node.kind {
-                        InlineKind::Str(_) => places.text_end(self.pos),
-                        _ => places.end(self.pos),
-                    },
-                });
-            }
+        if let Some(Piece::Node(node)) = self.pieces.last_mut()
+            && node.source_pos.is_none()
+        {
+            node.source_pos = Some(SourcePos {
+                start: places.start(self.node_start),
+                end: match node.kind {
+                    InlineKind::Str(_) => places.text_end(self.pos),
+                    _ => places.end(self.pos),
+                },
+            });
         }
     }
 
@@ -469,11 +469,11 @@ impl Parser {
             return;
         }
         self.split_word = 0;
-        if let [Piece::Node(front), Piece::Node(word)] = &mut self.pieces[word - 2..] {
-            if let (Some(front), Some(word)) = (&mut front.source_pos, &mut word.source_pos) {
-                front.end.column += 1;
-                word.start.column += 1;
-            }
+        if let [Piece::Node(front), Piece::Node(word)] = &mut self.pieces[word - 2..]
+            && let (Some(front), Some(word)) = (&mut front.source_pos, &mut word.source_pos)
+        {
+            front.end.column += 1;
+            word.start.column += 1;
         }
     }
 
@@ -1069,10 +1069,11 @@ fn place_scopes(pieces: &mut [Piece]) {
         match piece {
             Piece::ScopeEnd(point) => ends.push((index, *point)),
             Piece::ScopeStart(_) => {
-                if let Some((end, point)) = ends.pop() {
-                    if ends.is_empty() && last_other.is_some_and(|other| other < end) {
-                        scopes.push((index, end, point));
-                    }
+                if let Some((end, point)) = ends.pop()
+                    && ends.is_empty()
+                    && last_other.is_some_and(|other| other < end)
+                {
+                    scopes.push((index, end, point));
                 }
             }
             Piece::Node(Inline {
@@ -1132,20 +1133,20 @@ fn merge_equal_attr_text(out: &mut Vec<Inline>) {
 }
 
 fn push_merged(out: &mut Vec<Inline>, node: Inline) {
-    if let (Some(last), InlineKind::Str(text)) = (out.last_mut(), &node.kind) {
-        if node.attr.is_empty() && last.attr.is_empty() {
-            if let InlineKind::Str(existing) = &mut last.kind {
-                // The last word keeps a source range of its own until
-                // attributes have had their chance to apply to it.
-                if node.source_pos.is_some() && existing.ends_with(' ') && !text.ends_with(' ') {
-                    out.push(node);
-                    return;
-                }
-                existing.push_str(text);
-                extend_source_pos(last, node.source_pos);
-                return;
-            }
+    if let (Some(last), InlineKind::Str(text)) = (out.last_mut(), &node.kind)
+        && node.attr.is_empty()
+        && last.attr.is_empty()
+        && let InlineKind::Str(existing) = &mut last.kind
+    {
+        // The last word keeps a source range of its own until
+        // attributes have had their chance to apply to it.
+        if node.source_pos.is_some() && existing.ends_with(' ') && !text.ends_with(' ') {
+            out.push(node);
+            return;
         }
+        existing.push_str(text);
+        extend_source_pos(last, node.source_pos);
+        return;
     }
     out.push(node);
 }

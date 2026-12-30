@@ -214,7 +214,7 @@ impl Renderer<'_> {
             Block::BlockQuote(children) => self.blocks(children, place.indented(QUOTE_INDENT)),
             Block::Div(_, children) => self.blocks(children, place),
             Block::BulletList(items) => {
-                let marker = if place.indent % QUOTE_INDENT == 0 {
+                let marker = if place.indent.is_multiple_of(QUOTE_INDENT) {
                     "\\bullet "
                 } else {
                     "\\endash "
@@ -225,7 +225,7 @@ impl Renderer<'_> {
                 let mut shown = *attributes;
                 if shown.style == ListNumberStyle::DefaultStyle
                     && shown.delimiter == ListNumberDelimiter::DefaultDelim
-                    && place.indent % QUOTE_INDENT != 0
+                    && !place.indent.is_multiple_of(QUOTE_INDENT)
                 {
                     shown.style = ListNumberStyle::LowerAlpha;
                 }

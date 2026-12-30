@@ -275,13 +275,13 @@ impl CellWriter<'_> {
             match block {
                 Block::Div(_, inner) => self.mime_bundle(inner, metadata, data)?,
                 Block::Para(content) => {
-                    if let [Inline::Image(attr, _, target)] = content.as_slice() {
-                        if let Some((Some(mime), content)) = self.media(&target.url)? {
-                            for (key, value) in attributes(attr) {
-                                metadata.entry(key).or_insert(value);
-                            }
-                            data.insert(mime, content);
+                    if let [Inline::Image(attr, _, target)] = content.as_slice()
+                        && let Some((Some(mime), content)) = self.media(&target.url)?
+                    {
+                        for (key, value) in attributes(attr) {
+                            metadata.entry(key).or_insert(value);
                         }
+                        data.insert(mime, content);
                     }
                 }
                 Block::CodeBlock(attr, code) if *attr == Attr::empty() => {

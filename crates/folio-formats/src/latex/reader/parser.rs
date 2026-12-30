@@ -544,11 +544,11 @@ impl<'a> Parser<'a> {
     /// Repeat what the first reading of the markup at the next token recorded.
     pub(super) fn recall_first_reading(&mut self) {
         let place = self.reading_place();
-        if let Some(notes) = self.read_twice.get(&place) {
-            if let Some(left) = self.repeated_notes.checked_sub(notes.len()) {
-                self.repeated_notes = left;
-                self.mistakes.extend(notes.iter().cloned());
-            }
+        if let Some(notes) = self.read_twice.get(&place)
+            && let Some(left) = self.repeated_notes.checked_sub(notes.len())
+        {
+            self.repeated_notes = left;
+            self.mistakes.extend(notes.iter().cloned());
         }
     }
 

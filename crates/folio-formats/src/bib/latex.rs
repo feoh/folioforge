@@ -501,11 +501,11 @@ impl Parser<'_> {
             let c = self.chars[self.pos];
             text.push(c);
             self.pos += 1;
-            if c == '\\' {
-                if let Some(next) = self.peek() {
-                    text.push(next);
-                    self.pos += 1;
-                }
+            if c == '\\'
+                && let Some(next) = self.peek()
+            {
+                text.push(next);
+                self.pos += 1;
             }
         }
         self.pos = start;

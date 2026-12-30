@@ -625,14 +625,14 @@ fn string_variable(lexer: &mut Lexer<'_>) -> bool {
         }
         return true;
     }
-    if rest.starts_with('{') && lexer.starts_with("$") {
-        if let Some(end) = rest
+    if rest.starts_with('{')
+        && lexer.starts_with("$")
+        && let Some(end) = rest
             .find('}')
             .filter(|end| rest[1..*end].chars().all(is_word_character))
-        {
-            lexer.take(TokenKind::Type, end + 2);
-            return true;
-        }
+    {
+        lexer.take(TokenKind::Type, end + 2);
+        return true;
     }
     let is_reference = rest.starts_with(['{', '$']);
     lexer.take(TokenKind::Type, usize::from(is_reference));

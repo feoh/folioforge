@@ -393,11 +393,10 @@ fn inner_text(value: &str) -> String {
             && chars
                 .get(index + 1)
                 .is_some_and(|ch| ch.is_ascii_alphabetic() || matches!(ch, '/' | '!'))
+            && let Some(close) = chars[index..].iter().position(|ch| *ch == '>')
         {
-            if let Some(close) = chars[index..].iter().position(|ch| *ch == '>') {
-                index += close + 1;
-                continue;
-            }
+            index += close + 1;
+            continue;
         }
         stripped.push(chars[index]);
         index += 1;
@@ -1680,10 +1679,10 @@ impl<'s> Parser<'s> {
         if let Some(inlines) = self.whitespace() {
             return Some(inlines);
         }
-        if ch.is_ascii_alphabetic() {
-            if let Some(inlines) = self.url() {
-                return Some(inlines);
-            }
+        if ch.is_ascii_alphabetic()
+            && let Some(inlines) = self.url()
+        {
+            return Some(inlines);
         }
         if let Some(inlines) = self.str_run() {
             return Some(inlines);
@@ -1770,12 +1769,11 @@ impl<'s> Parser<'s> {
         if !lexicon::SPECIAL_CHARS.contains(&ch) {
             return None;
         }
-        if ch == '<' {
-            if let Some(tag) = self.html_tag_at(self.pos) {
-                if lexicon::ends_inline_run(&tag.name, tag.closing) {
-                    return None;
-                }
-            }
+        if ch == '<'
+            && let Some(tag) = self.html_tag_at(self.pos)
+            && lexicon::ends_inline_run(&tag.name, tag.closing)
+        {
+            return None;
         }
         self.pos += 1;
         Some(vec![Inline::Str(ch.to_string())])

@@ -67,10 +67,10 @@ fn protect(inlines: &mut [Inline]) {
         if let Some(children) = children_mut(inline) {
             protect(children);
         }
-        if let Inline::Span(attr, _) = inline {
-            if *attr == Attr::empty() {
-                attr.classes.push(NOCASE.into());
-            }
+        if let Inline::Span(attr, _) = inline
+            && *attr == Attr::empty()
+        {
+            attr.classes.push(NOCASE.into());
         }
     }
 }
@@ -84,10 +84,11 @@ fn unprotect(inlines: &mut [Inline]) {
         if let Some(children) = children_mut(inline) {
             unprotect(children);
         }
-        if let Inline::Span(attr, children) = inline {
-            if is_nocase(attr) && !has_lowercase_word(children) {
-                *attr = Attr::empty();
-            }
+        if let Inline::Span(attr, children) = inline
+            && is_nocase(attr)
+            && !has_lowercase_word(children)
+        {
+            *attr = Attr::empty();
         }
     }
 }

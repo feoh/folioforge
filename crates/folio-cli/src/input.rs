@@ -84,13 +84,12 @@ fn normalize_tabbed_input(
 
 /// The directory that holds the first input.
 pub(crate) fn directory(input: Option<&Path>) -> Result<PathBuf, String> {
-    if let Some(path) = input.filter(|path| path.as_os_str() != "-") {
-        if let Some(parent) = path
+    if let Some(path) = input.filter(|path| path.as_os_str() != "-")
+        && let Some(parent) = path
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty() && parent.is_dir())
-        {
-            return Ok(parent.to_owned());
-        }
+    {
+        return Ok(parent.to_owned());
     }
     env::current_dir().map_err(|error| format!("cannot determine current directory: {error}"))
 }

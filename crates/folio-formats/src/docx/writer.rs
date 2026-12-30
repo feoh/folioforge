@@ -724,17 +724,15 @@ impl DocumentWriter<'_> {
         if self.options.number_sections
             && self.containers == 0
             && !attr.classes.iter().any(|class| class == "unnumbered")
-        {
-            if let Some(text) =
+            && let Some(text) =
                 self.next_section_number(level.saturating_add(self.section_level_shift))
-            {
-                let numbered = RunFormat {
-                    style: Some("SectionNumber".to_owned()),
-                    ..run.clone()
-                };
-                number = numbered.run(&format!("<w:t xml:space=\"preserve\">{text}</w:t>"));
-                number.push_str("<w:r><w:tab /></w:r>");
-            }
+        {
+            let numbered = RunFormat {
+                style: Some("SectionNumber".to_owned()),
+                ..run.clone()
+            };
+            number = numbered.run(&format!("<w:t xml:space=\"preserve\">{text}</w:t>"));
+            number.push_str("<w:r><w:tab /></w:r>");
         }
         let properties = self.paragraph_properties(format, Some(&style));
         let mut runs = String::new();

@@ -89,11 +89,9 @@ pub(super) fn nfc(base: char, marks: &[char]) -> String {
         let class = combining_class(character);
         if let Some(index) = starter {
             let blocked = result.len() > index + 1 && (last_class == 0 || last_class >= class);
-            if !blocked {
-                if let Some(composite) = compose_pair(result[index], character) {
-                    result[index] = composite;
-                    continue;
-                }
+            if !blocked && let Some(composite) = compose_pair(result[index], character) {
+                result[index] = composite;
+                continue;
             }
         }
         if class == 0 {

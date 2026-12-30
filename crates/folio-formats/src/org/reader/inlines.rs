@@ -781,7 +781,7 @@ impl<'a> Parser<'a> {
             if self.closes(mark) {
                 break;
             }
-            self.spend(usize::from(self.place.at % SCAN == 0));
+            self.spend(usize::from(self.place.at.is_multiple_of(SCAN)));
         }
         self.close();
         let classes: &[&str] = if mark == '=' { &["verbatim"] } else { &[] };

@@ -198,11 +198,11 @@ impl Converter<'_> {
                     continue;
                 }
                 self.paragraph(element, pieces);
-            } else if element.name == "w:tbl" {
-                if let Some(table) = self.table(element) {
-                    self.lists = ListContext::default();
-                    pieces.push(Piece::Block(table));
-                }
+            } else if element.name == "w:tbl"
+                && let Some(table) = self.table(element)
+            {
+                self.lists = ListContext::default();
+                pieces.push(Piece::Block(table));
             }
         }
     }

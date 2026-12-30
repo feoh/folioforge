@@ -437,15 +437,13 @@ fn list_marker(line: &[char], pos: usize) -> Option<(Marker, usize)> {
         if line.get(after) == Some(&'[')
             && line.get(after + 2) == Some(&']')
             && followed_by_space(after + 3)
+            && let Some(&state) = line.get(after + 1)
+            && matches!(state, ' ' | 'x' | 'X')
         {
-            if let Some(&state) = line.get(after + 1) {
-                if matches!(state, ' ' | 'x' | 'X') {
-                    return Some((
-                        Marker::Task(first, state != ' '),
-                        skip_spaces(line, after + 3),
-                    ));
-                }
-            }
+            return Some((
+                Marker::Task(first, state != ' '),
+                skip_spaces(line, after + 3),
+            ));
         }
         return Some((Marker::Bullet(first), after));
     }
@@ -788,10 +786,9 @@ impl BlockParser {
             source_pos: Some(source_pos),
             ..
         }) = tip.last_block_mut()
+            && is_kind(kind)
         {
-            if is_kind(kind) {
-                source_pos.end = end;
-            }
+            source_pos.end = end;
         }
     }
 
