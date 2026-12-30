@@ -29,6 +29,16 @@ const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const CASES: &str = include_str!("../../../compat/3.14/conformance-cases.json");
 const REFERENCE_INVENTORY: &str = include_str!("../../../compat/3.14/manifest.json");
 const CASES_DIR: &str = "compat/3.14/cases";
+/// Options that print something and end, so that nothing is converted.
+const PRINTING_OPTIONS: [&str; 7] = [
+    "--list-extensions",
+    "--list-highlight-languages",
+    "--list-highlight-styles",
+    "--list-input-formats",
+    "--list-output-formats",
+    "--print-default-template",
+    "--print-highlight-style",
+];
 const STRUCTURAL_NORMALIZER: &str = r#"
 import html.parser, json, re, sys, zipfile, xml.parsers.expat as expat
 kind, filename = sys.argv[1:]
@@ -1743,13 +1753,13 @@ fn run_case(
         reference.status.success() && native.status.success()
     };
     // A reader route always emits Pandoc JSON, even for a pair case whose
-    // `compare_as` describes the writer's output format. Only the option that
-    // prints a template converts nothing, on any route.
-    let prints_template = case
-        .writer_options
-        .iter()
-        .any(|option| option.starts_with("--print-default-template"));
-    let compare_as = if route == "reader" && !prints_template {
+    // `compare_as` describes the writer's output format. Only an option that
+    // prints something and ends converts nothing, on any route.
+    let only_prints = case.writer_options.iter().any(|option| {
+        let name = option.split('=').next().unwrap_or_default();
+        PRINTING_OPTIONS.contains(&name)
+    });
+    let compare_as = if route == "reader" && !only_prints {
         "json"
     } else {
         case.compare_as.as_str()

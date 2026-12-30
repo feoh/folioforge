@@ -119,7 +119,47 @@ def page_setup():
     return members
 
 
-VARIANTS = {"localized-styles.docx": localized_styles, "page-setup.docx": page_setup}
+def body_pictures():
+    """Pictures in the text, among them a linked one, around a header."""
+    members = parts()
+    members["word/header1.xml"] = f"<w:hdr {NAMESPACES}><w:p><w:r><w:t>Harbour office</w:t></w:r></w:p></w:hdr>"
+    members["word/media/quay.png"] = (HERE / "limpet.png").read_bytes()
+    members["word/media/buoy.svg"] = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><circle r="2"/></svg>'
+    )
+    for number, kind, target in [
+        (21, "image", 'Target="media/quay.png"'),
+        (24, "header", 'Target="header1.xml"'),
+        (23, "image", 'Target="media/buoy.svg"'),
+        (30, "image", 'Target="https://example.org/pier.png" TargetMode="External"'),
+    ]:
+        insert(
+            members,
+            RELATIONSHIPS,
+            "</Relationships>",
+            f'<Relationship Id="rId{number}" Type="{OFFICE}/{kind}" {target}/>',
+        )
+    return members
+
+
+def lost_picture():
+    """A relationship to a picture that is not in the package."""
+    members = parts()
+    insert(
+        members,
+        RELATIONSHIPS,
+        "</Relationships>",
+        f'<Relationship Id="rId21" Type="{OFFICE}/image" Target="media/quay.png"/>',
+    )
+    return members
+
+
+VARIANTS = {
+    "localized-styles.docx": localized_styles,
+    "page-setup.docx": page_setup,
+    "body-pictures.docx": body_pictures,
+    "lost-picture.docx": lost_picture,
+}
 
 
 def pack(members):

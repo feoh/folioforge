@@ -15,3 +15,5 @@ The case is `html-writer-highlighted-programs`; run it with `xtask compat writer
 ## Bundled definitions
 
 `GROUP-definitions.json` holds snippets for the languages of the bundled definitions, one or more for each of the 126; the cases are `html-writer-highlighted-GROUP-definitions`. The snippets of the two `more-` files were written after the reader of the definitions and compared once, so they had no part in making it. `left-out-definitions.json` holds samples that need a definition which is not bundled; its case is a known gap. All snippets were written for this repository.
+
+`Mini-Harbour.syntax` is `mini.syntax` under a name that is not the short name of a language, and `mini.css` a style sheet for a book.
