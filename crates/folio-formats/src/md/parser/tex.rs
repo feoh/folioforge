@@ -8,6 +8,7 @@ const MAX_EXPANDED_BYTES: usize = 1024 * 1024;
 /// Commands that end a paragraph wherever they appear.
 const BLOCK_COMMANDS: &[&str] = &[
     "addcontentsline",
+    "addtocounter",
     "address",
     "author",
     "bibliography",
@@ -84,6 +85,7 @@ const INLINE_COMMANDS: &[&str] = &[
     "itshape",
     "j",
     "l",
+    "label",
     "ldots",
     "mbox",
     "newline",
@@ -146,7 +148,6 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("hyperref", 1),
     ("hypertarget", 2),
     ("includegraphics", 1),
-    ("label", 1),
     ("newenvironment", 3),
     ("newtheorem", 1),
     ("nocite", 1),
