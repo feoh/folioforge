@@ -368,11 +368,15 @@ fn add_images(
         if url.starts_with("data:") || address == Address::Known {
             continue;
         }
-        let path = unescape_uri(url);
-        // Files outside the output directory stay where they are.
-        if path.starts_with('/') || path.split(['/', '\\']).any(|part| part == "..") {
+        // Files outside the output directory stay where they are. Escaped
+        // addresses of such files are for the context to refuse.
+        if url.starts_with('/') || url.split(['/', '\\', ':']).any(|part| part == "..") {
             continue;
         }
+        // Pandoc takes two dots in a name for the parent directory, too, so
+        // such a file may be missing.
+        let may_be_missing = url.contains("..");
+        let path = unescape_uri(url);
         let stored = document
             .media_references
             .iter()
@@ -381,12 +385,14 @@ fn add_images(
             .cloned();
         let asset = match stored {
             Some(asset) => asset,
+            None if address == Address::Unknown && may_be_missing => continue,
             None if address == Address::Unknown => {
                 return Err(FormatError::missing_resource(FORMAT, url));
             }
             None => match context.resolve(url) {
                 Ok(ResolvedResource::Embedded { asset, .. }) => asset,
                 // No valid URI, so Pandoc looks for a file of that name.
+                Ok(ResolvedResource::Remote(_)) if may_be_missing => continue,
                 Ok(ResolvedResource::Remote(_)) => {
                     return Err(FormatError {
                         resource_missing: true,
@@ -394,7 +400,14 @@ fn add_images(
                     });
                 }
                 Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceNotFound => {
-                    return Err(FormatError::missing_resource(FORMAT, url));
+                    if may_be_missing {
+                        continue;
+                    }
+                    let name = match path.strip_prefix("file:") {
+                        Some(name) => name.replace('\\', "/"),
+                        None => path,
+                    };
+                    return Err(FormatError::missing_resource(FORMAT, &name));
                 }
                 Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceDenied => {
                     context.warn(
@@ -422,7 +435,7 @@ fn add_images(
                 .map(|byte| format!("{byte:02x}"))
                 .collect::<String>();
             let suffix = path
-                .rsplit('/')
+                .rsplit(['/', '\\', ':'])
                 .next()
                 .and_then(|name| name.rsplit_once('.'))
                 .map(|(_, suffix)| format!(".{suffix}"))
