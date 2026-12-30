@@ -2547,8 +2547,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "With `cite-group-delimiter`, Pandoc moves a later item with an author up to an earlier one of the same author that leaves it out (\"Aa, Bb\"); Folioforge keeps the order (\"Bb, Aa\")."
+    "expected_warnings": []
   },
   {
     "id": "citations-note-number-after-an-example-label-in-a-note",
