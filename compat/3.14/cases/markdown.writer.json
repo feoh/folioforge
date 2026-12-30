@@ -1516,5 +1516,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-writer-captions-and-image-texts",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "markdown-writer-captions-and-image-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

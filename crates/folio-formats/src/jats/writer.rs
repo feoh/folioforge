@@ -2,6 +2,7 @@
 use super::element_citations;
 use crate::creole::uri::is_haskell_space;
 use crate::csl::item::Item;
+use crate::docx::writer::tables::stringify_blocks;
 use crate::extensions::Extensions;
 use crate::highlight::CustomSyntaxDefinition;
 use crate::layout::Doc;
@@ -561,7 +562,7 @@ impl Jats<'_> {
         self.doc.open_block("fig", &attributes);
         self.figure_caption(caption)?;
         // An alternate text that only repeats the caption is left out.
-        let caption_text = plain_text(&caption.long);
+        let caption_text = stringify_blocks(&caption.long);
         let mut body = body.to_vec();
         crate::walk::blocks(&mut body, &mut |part| {
             if let crate::walk::Part::Inline(Inline::Image(_, alternate, _)) = part
@@ -1142,24 +1143,4 @@ fn nc_name(identifier: &str) -> String {
         }
     }
     name
-}
-
-/// The text of the blocks without anything between them. Code is no text.
-fn plain_text(blocks: &[Block]) -> String {
-    blocks
-        .iter()
-        .map(|block| match block {
-            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
-                text_of(inlines)
-            }
-            Block::LineBlock(lines) => lines.iter().map(|line| text_of(line)).collect(),
-            Block::BlockQuote(children)
-            | Block::Div(_, children)
-            | Block::Figure(_, _, children) => plain_text(children),
-            Block::BulletList(items) | Block::OrderedList(_, items) => {
-                items.iter().map(|item| plain_text(item)).collect()
-            }
-            _ => String::new(),
-        })
-        .collect()
 }

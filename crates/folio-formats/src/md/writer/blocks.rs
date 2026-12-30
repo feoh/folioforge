@@ -2,6 +2,7 @@
 use super::html;
 use super::markdown_attribute::{ends_in_tag, with_markdown_attribute};
 use super::{MAX_DEPTH, Renderer, Variant, escape};
+use crate::docx::writer::tables::stringify_blocks;
 use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
 };
@@ -1957,13 +1958,14 @@ impl Renderer<'_> {
             // As in Pandoc, a longer caption is squeezed into one label.
             && let label = crate::wiki::blocks_to_inlines(&caption.long)
             && let label_text = shape::stringify(&label)
+            && let caption_text = stringify_blocks(&caption.long)
             // A stated alternative text that says nothing new does not count.
             && let image = (Attr {
                 key_values: image
                     .key_values
                     .iter()
                     .filter(|(key, value)| {
-                        key != "alt" || !value.is_empty() && *value != label_text
+                        key != "alt" || !value.is_empty() && value != caption_text.trim()
                     })
                     .cloned()
                     .collect(),
