@@ -5919,5 +5919,61 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "A block pipe right after the last word of the body: Pandoc counts the text up to the end of the block, border included, before it breaks the line at the space before that word. Folioforge counts the text of the first line of the block only. Counting the width of the block without its border did not change this line."
+  },
+  {
+    "id": "options-haddock-defaults-no-tab-stop",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--defaults=no-tab-stop.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file",
+      "tab-stop"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-defaults-repeated-json-keys",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--defaults=repeated-keys.json"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-defaults-verbosity-info",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/raw-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-texts.json",
+    "writer_options": [
+      "--defaults=verbosity-info.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file",
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Not rendering RawBlock (Format \"foo\") \"x\""
+    ],
+    "known_gap": "With `verbosity: INFO` Pandoc says which raw text the writer leaves out, which resources it loads and which title it assumes. Our writers do not record this, and each leaves out raw text by its own rules."
   }
 ]

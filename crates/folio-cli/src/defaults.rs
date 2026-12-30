@@ -3,6 +3,7 @@
 use crate::failure::{self, Failure};
 use crate::options::{Cli, Verbosity, default_data_directory};
 use crate::read_local_file;
+use crate::repeated_keys::without_repeated_keys;
 use folio_formats::MetaValue;
 use folio_formats::markdown::parse_metadata_file;
 use folio_formats::md::{WholeNumbers, normalize_plain_numbers};
@@ -76,11 +77,12 @@ fn apply_file(
     }
     let invalid =
         |message: String| Failure::new(64, format!("Error parsing {}:\n{message}", path.display()));
-    let text = String::from_utf8(bytes).map_err(|error| invalid(error.to_string()))?;
+    let mut text = String::from_utf8(bytes).map_err(|error| invalid(error.to_string()))?;
     // Pandoc reads what starts like JSON as JSON, not as a YAML flow mapping.
     if text.trim_start().starts_with('{') {
         serde_json::from_str::<serde::de::IgnoredAny>(&text)
             .map_err(|error| invalid(error.to_string()))?;
+        text = without_repeated_keys(&text);
     }
     let parse = |whole_numbers| {
         let text = normalize_plain_numbers(&text, whole_numbers)?;
@@ -359,12 +361,16 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
     }
     if NUMBERS.contains(&key) {
         let number = whole_number(value).ok_or_else(|| mismatch(given, "a number"))?;
-        // Pandoc checks the range of numbers only on the command line. A tab
-        // stop below one breaks its readers, so that is still refused.
+        // Pandoc checks the range of numbers only on the command line.
         let number = match key {
             "columns" | "dpi" => number.clamp(1, i64::from(i32::MAX)),
             "epub-chapter-level" | "split-level" => number.clamp(1, 6),
             "slide-level" => number.clamp(0, 6),
+            "tab-stop" if number < 1 => {
+                cli.tab_stop = Some(0);
+                cli.drop_tabs = number < 0;
+                return Ok(());
+            }
             "toc-depth" => {
                 cli.toc_depth = usize::try_from(number.clamp(0, 6)).ok();
                 return Ok(());

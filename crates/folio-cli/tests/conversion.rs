@@ -893,7 +893,7 @@ fn tab_defaults_and_cli_overrides_match_pandoc_314() {
             String::from_utf8_lossy(&output.stderr)
         );
     }
-    for content in ["tab-stop: 0\n", "tab-stop: nope\n", "preserve-tabs: nope\n"] {
+    for content in ["tab-stop: nope\n", "preserve-tabs: nope\n"] {
         fs::write(&second, content).unwrap();
         let output = run_with_stdin(&["--defaults", second.to_str().unwrap()], input, &home);
         assert!(!output.status.success(), "accepted {content:?}");
