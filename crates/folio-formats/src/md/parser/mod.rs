@@ -15,8 +15,6 @@ mod sequence;
 mod tables;
 pub(crate) mod tex;
 
-pub(crate) use macros::inline_definition_length;
-
 use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
 use crate::repetition;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
@@ -183,6 +181,28 @@ enum Origin {
     },
     /// Pandoc counts from the start of the text too.
     Unknown,
+}
+
+/// The commands in the paragraphs of another format. It remembers what a search
+/// for the end of an environment found, so that many of them take linear time.
+pub(crate) struct InlineCommands(tex::EnvironmentSearches);
+
+impl InlineCommands {
+    pub(crate) fn new(text: &str) -> Self {
+        Self(tex::EnvironmentSearches::new(text))
+    }
+
+    /// The length of the command or definition at `from` in the same text. It can
+    /// end in white space.
+    pub(crate) fn length(&self, text: &str, from: usize) -> Option<usize> {
+        let rest = &text[from..];
+        let searches = tex::SearchesFrom {
+            searches: &self.0,
+            from,
+        };
+        macros::inline_definition_length(rest)
+            .or_else(|| tex::markdown_inline_command(rest, searches).map(|(raw, _)| raw))
+    }
 }
 
 /// One text being parsed, with look-ups memoized for that text only.

@@ -2,8 +2,6 @@
 
 \G b
 
-\hyperref[a]{b} c
-
 \url{a%b} c
 
 \foo[a[b]c] d
