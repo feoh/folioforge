@@ -761,7 +761,22 @@
     "expected_errors": [],
     "expected_warnings": [
       "include-in-hidden-sections.org line 8 column 1"
+    ]
+  },
+  {
+    "id": "org-reader-hidden-items",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/hidden-items.org",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/hidden-items.org",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "noexport",
+      "archive-tag"
     ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc reads the text of a section with the tag ARCHIVE, or whose title starts with COMMENT, and throws it away afterwards, so a missing include in it draws a warning. Folioforge does not read such a section, so it gives none; the output is the same. Reading it as well would let its notes and identifiers reach the document. Not tried."
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

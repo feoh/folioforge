@@ -576,26 +576,31 @@ impl State<'_> {
         let mut at = first;
         while let Some((level, title)) = lines.get(at).and_then(|line| self.section_heading(line)) {
             let end = self.section_end(lines, at, level);
-            blocks.extend(self.section(level, title, &lines[at + 1..end])?);
+            let section = self.section(level, title, &lines[at + 1..end])?;
+            blocks.extend(section.unwrap_or_default());
             at = end;
         }
         Ok(blocks)
     }
 
+    /// A heading with the text below it, or nothing if it is not exported.
     fn section(
         &mut self,
         level: usize,
         title: &str,
         lines: &[&str],
-    ) -> Result<Vec<Block>, FormatError> {
+    ) -> Result<Option<Vec<Block>>, FormatError> {
         let (properties, skipped) = properties(lines);
         let lines = &lines[skipped..];
         let head = self.heading(title, properties);
-        let hidden = title.starts_with("COMMENT ") || head.tags.iter().any(|tag| tag == "noexport");
-        if hidden {
-            return Ok(Vec::new());
+        let has_tag = |name: &str| head.tags.iter().any(|tag| tag == name);
+        let is_exported = !has_tag("noexport");
+        let is_archived = has_tag("ARCHIVE");
+        if !is_exported || title.starts_with("COMMENT ") && !is_archived {
+            self.warn_of_hidden_text(lines)?;
+            return Ok(is_exported.then(Vec::new));
         }
-        let head_block = if level <= self.heading_levels {
+        let head_block = if level <= self.heading_levels || is_archived {
             let mut attr = head.attr;
             let options = self.extensions.identifiers;
             if options.auto {
@@ -610,15 +615,16 @@ impl State<'_> {
             Block::Para(head.title)
         };
         let mut blocks = vec![head_block];
-        if head.tags.iter().any(|tag| tag == "ARCHIVE") {
+        if is_archived {
+            self.warn_of_hidden_text(lines)?;
             for line in lines {
                 self.settings(line);
             }
-            return Ok(blocks);
+            return Ok(Some(blocks));
         }
         if level < self.heading_levels {
             blocks.extend(self.sections(lines)?);
-            return Ok(blocks);
+            return Ok(Some(blocks));
         }
         // Headings below the deepest level become the items of one list.
         let first = lines
@@ -630,13 +636,40 @@ impl State<'_> {
         let mut at = first;
         while let Some((level, title)) = lines.get(at).and_then(|line| self.section_heading(line)) {
             let end = self.section_end(lines, at, level);
-            items.push(self.section(level, title, &lines[at + 1..end])?);
+            items.extend(self.section(level, title, &lines[at + 1..end])?);
             at = end;
         }
         if !items.is_empty() {
             blocks.push(Block::OrderedList(plain_list(), items));
         }
-        Ok(blocks)
+        Ok(Some(blocks))
+    }
+
+    /// Read text that is not shown, only for its missing includes, as Pandoc
+    /// does. Nothing else in it may reach the document.
+    fn warn_of_hidden_text(&mut self, lines: &[&str]) -> Result<(), FormatError> {
+        let includes = |line: &&str| keyword(line).is_some_and(|(name, _)| name == "include");
+        if !lines.iter().any(includes) {
+            return Ok(());
+        }
+        let extensions = self.extensions;
+        let words = (self.todo.clone(), self.done.clone());
+        let metadata = std::mem::take(&mut self.metadata);
+        let notes = std::mem::take(&mut self.notes);
+        let links = std::mem::take(&mut self.links);
+        let macros = std::mem::take(&mut self.macros);
+        let identifiers = std::mem::take(&mut self.identifiers);
+        self.sections(lines)?;
+        self.affiliated = Affiliated::default();
+        self.results = None;
+        self.follows_list = false;
+        self.starts_item = false;
+        self.identifiers = identifiers;
+        (self.metadata, self.notes) = (metadata, notes);
+        (self.links, self.macros) = (links, macros);
+        (self.todo, self.done) = words;
+        self.extensions = extensions;
+        Ok(())
     }
 
     fn heading(&mut self, title: &str, properties: Vec<(String, String)>) -> Heading {

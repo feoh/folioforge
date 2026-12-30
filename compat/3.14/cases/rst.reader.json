@@ -766,5 +766,27 @@
       "'missing.csv' not found in resource path"
     ],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-resource-path",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/include-resource-path.rst",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/include-resource-path.rst",
+    "reader_options": [
+      "--resource-path=include-path"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "csv-table",
+      "resource-path",
+      "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not load include file only-there.rst at "
+    ]
   }
 ]
