@@ -269,6 +269,20 @@ impl Parser<'_> {
             self.restore(position);
             return Ok(false);
         };
+        let body = if begins {
+            &definition.begin.body
+        } else {
+            &definition.end
+        };
+        // Its `\begin` or `\end` would have no partner in the table either.
+        if self.unpaired.contains(&token.start())
+            && body
+                .iter()
+                .any(|token| matches!(token.name(&self.text), "begin" | "end"))
+        {
+            self.restore(position);
+            return Ok(false);
+        }
         self.count_expansion("begin")?;
         if self.is_source(token) {
             self.last_expansion = self.place(token);

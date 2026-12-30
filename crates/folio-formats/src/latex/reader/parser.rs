@@ -188,6 +188,8 @@ pub(super) struct Parser<'a> {
     pub(super) mixes_marks: bool,
     /// Whether a mark of the other kind can have made a difference.
     pub(super) met_marks: bool,
+    /// Where a `\begin` or `\end` in a table has no partner.
+    pub(super) unpaired: HashSet<usize>,
     /// Whether an environment was left out that cannot be read.
     pub(super) left_out: bool,
     pub(super) scope: Scope,
@@ -261,6 +263,7 @@ pub(super) struct Parser<'a> {
 impl<'a> Parser<'a> {
     pub(super) fn new(mut text: String, extensions: Extensions, include: Box<Include<'a>>) -> Self {
         let tokens = lex(&text, 0, text.len());
+        let unpaired = super::tables::unpaired_in_tables(&text, &tokens);
         let steps = text.len().saturating_mul(64).saturating_add(20_000_000);
         let end = text.len();
         let marks = "\\bgroup \\egroup ";
@@ -279,6 +282,7 @@ impl<'a> Parser<'a> {
             in_figure: false,
             mixes_marks: false,
             met_marks: false,
+            unpaired,
             left_out: false,
             scope: Scope::default(),
             macros: HashMap::new(),

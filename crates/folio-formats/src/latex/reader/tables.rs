@@ -6,6 +6,7 @@ use super::tokens::{Kind, Token};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Row, Table, TableBody, TableFoot, TableHead,
 };
+use std::collections::{HashMap, HashSet};
 
 /// A column with the tokens its declaration puts around every cell.
 #[derive(Clone)]
@@ -123,7 +124,14 @@ impl Parser<'_> {
 
     fn at_end(&mut self) -> Parsed<bool> {
         self.skip_white()?;
-        Ok(self.peek_name()? == "end")
+        Ok(self.peek_name()? == "end" && !self.at_unpaired()?)
+    }
+
+    /// Whether a `\begin` or `\end` without a partner follows.
+    fn at_unpaired(&mut self) -> Parsed<bool> {
+        Ok(self
+            .peek()?
+            .is_some_and(|token| self.unpaired.contains(&token.start())))
     }
 
     /// A caption and a row end before the first rule or row.
@@ -295,6 +303,12 @@ impl Parser<'_> {
         let mut math = false;
         let mut tokens = Vec::new();
         while let Some(token) = self.peek()? {
+            if !math && self.at_unpaired()? {
+                // Pandoc drops the rest of the cell with it.
+                self.next_raw()?;
+                self.group_tokens()?;
+                continue;
+            }
             let name = self.name(token);
             let separates =
                 token.is(&self.text, '&') || matches!(name, "\\" | "tabularnewline" | "end");
@@ -360,10 +374,7 @@ impl Parser<'_> {
     fn skip_verbatim(&mut self) -> Parsed<()> {
         self.attempt(|parser| {
             let name = parser.begin()?;
-            if matches!(
-                name.as_str(),
-                "verbatim" | "Verbatim" | "lstlisting" | "minted"
-            ) {
+            if is_verbatim(&name) {
                 parser.verbatim_body(&name).map(drop)
             } else {
                 parser.unexpected()
@@ -500,6 +511,102 @@ impl Parser<'_> {
             _ => self.miss("expected a column"),
         }
     }
+}
+
+/// Where a `\begin` or `\end` in a table has no partner before the table ends,
+/// in one pass over the text.
+pub(super) fn unpaired_in_tables(text: &str, tokens: &[Token]) -> HashSet<usize> {
+    let mut unpaired = HashSet::new();
+    let mut open: Vec<(String, usize)> = Vec::new();
+    // Where the open tables are in `open`.
+    let mut tables: Vec<usize> = Vec::new();
+    // How many environments of each name are open.
+    let mut names: HashMap<String, usize> = HashMap::new();
+    let mut verbatim: Option<String> = None;
+    for (index, token) in tokens.iter().enumerate() {
+        let command = token.name(text);
+        if !matches!(command, "begin" | "end") {
+            continue;
+        }
+        let Some(name) = environment_name(text, &tokens[index + 1..]) else {
+            continue;
+        };
+        if let Some(outer) = &verbatim {
+            if command == "end" && *outer == name {
+                verbatim = None;
+            }
+            continue;
+        }
+        if command == "begin" {
+            if is_verbatim(&name) {
+                verbatim = Some(name);
+                continue;
+            }
+            if is_table(&name) {
+                tables.push(open.len());
+            }
+            *names.entry(name.clone()).or_default() += 1;
+            open.push((name, token.start()));
+            continue;
+        }
+        let partner = if names.get(&name).is_some_and(|count| *count > 0) {
+            open.iter().rposition(|(outer, _)| *outer == name)
+        } else {
+            None
+        };
+        let table = tables.last().copied();
+        let keep = match (partner, table) {
+            (Some(partner), Some(table)) if partner >= table => {
+                unpaired.extend(open[partner + 1..].iter().map(|(_, start)| *start));
+                partner
+            }
+            // The table has no end.
+            (Some(partner), _) => partner,
+            (None, Some(_)) => {
+                unpaired.insert(token.start());
+                continue;
+            }
+            (None, None) => continue,
+        };
+        for (name, _) in open.drain(keep..) {
+            if let Some(count) = names.get_mut(&name) {
+                *count -= 1;
+            }
+        }
+        while tables.last().is_some_and(|table| *table >= keep) {
+            tables.pop();
+        }
+    }
+    unpaired
+}
+
+/// The name in the braces that `tokens` start with.
+fn environment_name(text: &str, tokens: &[Token]) -> Option<String> {
+    let mut tokens = tokens.iter().skip_while(|token| token.kind == Kind::Space);
+    tokens.next().filter(|token| token.is(text, '{'))?;
+    let mut name = String::new();
+    for token in tokens {
+        if token.is(text, '}') {
+            return Some(name.trim().to_owned());
+        }
+        if token.kind == Kind::Newline || name.len() > 256 {
+            return None;
+        }
+        name.push_str(token.text(text));
+    }
+    None
+}
+
+fn is_table(name: &str) -> bool {
+    matches!(
+        name,
+        "tabular" | "tabular*" | "tabularx" | "longtable" | "supertabular"
+    )
+}
+
+/// Whether the content of an environment is not to be expanded.
+fn is_verbatim(name: &str) -> bool {
+    matches!(name, "verbatim" | "Verbatim" | "lstlisting" | "minted")
 }
 
 enum Span {

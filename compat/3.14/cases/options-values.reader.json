@@ -1003,6 +1003,50 @@
     "expected_warnings": []
   },
   {
+    "id": "latex-reader-unpaired-environment-in-table",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/unpaired-environment-in-table.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/unpaired-environment-in-table.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-text-after-unpaired-environment",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/text-after-unpaired-environment.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/text-after-unpaired-environment.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc loses text here: from a `\\begin` or `\\end` without a partner on, it drops the rest of a table cell. The words `tide` and `reef` are lost. Folioforge passes over the `\\end{e}` and `\\begin{e}` alone and keeps the words in their cells."
+  },
+  {
+    "id": "latex-reader-unpaired-environment-and-brace",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/unpaired-environment-and-brace.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/unpaired-environment-and-brace.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A table with a `\\begin` or `\\end` without a partner and a `{` or `\\bgroup` that a `&` cuts: Pandoc cannot read it as a table and writes a div with the text up to the group, here only `l`, and loses `quay` and `low`. Folioforge leaves out the table with all of its text, also words before the group, which Pandoc keeps. Two attempts, to pair the environments of a table by their number and by their names, cured the tables whose braces match; 7 of 13,606 random documents still lose words, those seen with unmatched braces as here. Not tried: to pass over the `\\begin` when the table is read as a div."
+  },
+  {
     "id": "latex-reader-command-before-heading",
     "reader": "latex+raw_tex",
     "writer": "json",
