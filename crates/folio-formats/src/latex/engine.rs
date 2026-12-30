@@ -275,27 +275,22 @@ impl<'a> Engine<'a> {
         if outer {
             return content;
         }
-        if !self.deferred_notes.is_empty() {
-            self.features.insert(Feature::DeferredNotes);
+        self.deferred_notes.drain(..).fold(content, Doc::above)
+    }
+
+    /// Put the texts of all notes that are held back below a finished block,
+    /// also those of a term or caption before it.
+    fn append_deferred_notes_after_block(&mut self, content: Doc) -> Doc {
+        if self.defer_notes || self.in_note {
+            return content;
         }
         self.deferred_notes.drain(..).fold(content, Doc::above)
     }
 
-    fn append_deferred_notes_after_block(&mut self, content: Doc, pending: usize) -> Doc {
-        if self.defer_notes || self.in_note || self.deferred_notes.len() <= pending {
-            return content;
-        }
-        self.deferred_notes
-            .split_off(pending)
-            .into_iter()
-            .fold(content, Doc::above)
-    }
-
     pub(crate) fn block_with_deferred_notes(&mut self, block: &Block) -> Doc {
-        let pending = self.deferred_notes.len();
         self.line_has_text = false;
         let rendered = self.block(block);
-        self.append_deferred_notes_after_block(rendered, pending)
+        self.append_deferred_notes_after_block(rendered)
     }
 
     /// Like [`Engine::blocks`], for the sections of the document. One whose
@@ -306,7 +301,6 @@ impl<'a> Engine<'a> {
         while let Some(block) = blocks.get(index) {
             let start = index;
             index += 1;
-            let pending_notes = self.deferred_notes.len();
             self.line_has_text = false;
             let mut consumed_section = false;
             let mut rendered = match block {
@@ -372,33 +366,31 @@ impl<'a> Engine<'a> {
                 rendered = in_language(attr, rendered.above_blank(content));
                 index = end;
             }
-            let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
+            let rendered = self.append_deferred_notes_after_block(rendered);
             result = result.above_blank(rendered);
         }
         result
     }
 
     pub fn blocks(&mut self, blocks: &[Block]) -> Doc {
-        if !blocks.is_empty() {
-            self.line_has_text = false;
-        }
-        self.blocks_on_same_line(blocks)
+        blocks.iter().fold(Doc::empty(), |result, block| {
+            result.above_blank(self.block_with_deferred_notes(block))
+        })
     }
 
     /// Like [`Engine::blocks`], but the first block counts as part of the line
     /// before it, as Pandoc has it after a caption or the term of a definition.
+    /// The texts of notes held back until then do not follow it either.
     fn blocks_on_same_line(&mut self, blocks: &[Block]) -> Doc {
-        let mut result = Doc::empty();
-        for (index, block) in blocks.iter().enumerate() {
-            let pending_notes = self.deferred_notes.len();
-            if index > 0 {
-                self.line_has_text = false;
-            }
-            let rendered = self.block(block);
-            let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
-            result = result.above_blank(rendered);
+        let Some((first, rest)) = blocks.split_first() else {
+            return Doc::empty();
+        };
+        let first = self.block(first);
+        if rest.is_empty() {
+            return first;
         }
-        result
+        let rest = self.blocks(rest);
+        first.above_blank(rest)
     }
 
     pub fn block(&mut self, block: &Block) -> Doc {
@@ -454,17 +446,12 @@ impl<'a> Engine<'a> {
             Block::Table(table) => {
                 let rendered = self.with_deferred_notes(|engine| engine.table(table));
                 if self.defer_notes && !self.in_note {
-                    if !self.deferred_notes.is_empty() {
-                        self.features.insert(Feature::DeferredNotes);
-                    }
                     self.deferred_notes.drain(..).fold(rendered, Doc::above)
                 } else {
                     rendered
                 }
             }
-            Block::Figure(attr, caption, content) => {
-                self.with_deferred_notes(|engine| engine.figure(attr, caption, content))
-            }
+            Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
         }
     }
 
@@ -848,11 +835,7 @@ impl<'a> Engine<'a> {
             }
             result = result.above(label).above(content);
         }
-        let result = result.above("\\end{description}");
-        if self.defer_notes {
-            return result;
-        }
-        self.deferred_notes.drain(..).fold(result, Doc::above)
+        result.above("\\end{description}")
     }
 
     // Pandoc groups top-level equals signs inside `\item[...]` labels.
@@ -896,7 +879,8 @@ impl<'a> Engine<'a> {
         let long = crate::wiki::blocks_to_inlines(&caption.long);
         let text = self.inlines(&long);
         let short = match &caption.short {
-            Some(short) => self.inlines(short).inside("[", "]"),
+            // Pandoc leaves the notes of a short caption out.
+            Some(short) => self.inlines(&without_notes(short)).inside("[", "]"),
             None if contains_note(&long) => {
                 let listed = without_notes(&long);
                 self.inlines(&listed).inside("[", "]")
@@ -909,11 +893,12 @@ impl<'a> Engine<'a> {
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
         let has_table = content.iter().any(contains_table);
         let is_subfigure = self.in_subfigure;
-        let (short, text) = if has_table {
-            Default::default()
-        } else {
-            self.caption(caption)
-        };
+        let outer_defer = std::mem::replace(&mut self.defer_notes, true);
+        let (short, text) = self.caption(caption);
+        // Beamer prints a `\footnote` in the content of a figure. LaTeX prints
+        // only its mark in a float and loses the text, so hold it back there.
+        // A figure with a table does not float.
+        self.defer_notes = outer_defer || self.slides.is_none() && !has_table;
         let outer = std::mem::replace(&mut self.in_subfigure, true);
         let body = if content.len() > 1 {
             self.side_by_side(content)
@@ -922,6 +907,7 @@ impl<'a> Engine<'a> {
             self.blocks_on_same_line(content)
         };
         self.in_subfigure = outer;
+        self.defer_notes = outer_defer;
         // Long tables cannot float.
         if has_table {
             return Doc::cr().then(body);
@@ -1394,6 +1380,7 @@ impl<'a> Engine<'a> {
             body.push(Doc::cr());
         }
         if defer_this_note {
+            self.features.insert(Feature::DeferredNotes);
             self.note_marks += 1;
             let mark = self.note_marks;
             self.deferred_notes
@@ -1409,10 +1396,7 @@ impl<'a> Engine<'a> {
             "\\footnote{"
         };
         let footnote = body.inside(open, "}");
-        if !nested.is_empty() {
-            self.features.insert(Feature::DeferredNotes);
-            self.deferred_notes.extend(nested);
-        }
+        self.deferred_notes.extend(nested);
         footnote
     }
 
