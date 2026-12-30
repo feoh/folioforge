@@ -220,7 +220,7 @@ pub(super) fn heading(line: &str) -> Option<(usize, &str)> {
 }
 
 /// `#+name: value`, with the name in lower case.
-fn keyword(line: &str) -> Option<(String, &str)> {
+pub(super) fn keyword(line: &str) -> Option<(String, &str)> {
     let rest = line.trim_start().strip_prefix("#+")?;
     let end = rest.find([':', ' ', '\t'])?;
     if !rest[end..].starts_with(':') || end == 0 {
@@ -899,7 +899,7 @@ impl State<'_> {
         }
     }
 
-    fn reader_options(&mut self, value: &str) {
+    pub(super) fn reader_options(&mut self, value: &str) {
         for (name, setting) in export_options(value) {
             let enabled = setting != "nil";
             match name {
