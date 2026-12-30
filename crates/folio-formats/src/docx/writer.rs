@@ -42,8 +42,10 @@ impl Writer for DocxWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, FORMAT)?;
-        let bytes =
-            encode(document, options, context).map_err(|error| FormatError::new(FORMAT, error))?;
+        let reference = Reference::open(options.reference_doc.as_deref(), context)
+            .map_err(|error| error.in_format(FORMAT))?;
+        let bytes = encode(document, &reference, options, context)
+            .map_err(|error| FormatError::new(FORMAT, error))?;
         sink.write_main(&bytes)
             .map_err(|error| FormatError::new(FORMAT, format!("failed writing output: {error}")))
     }
@@ -1074,17 +1076,17 @@ fn attribute<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
 
 fn encode(
     document: &Document,
+    reference: &Reference,
     options: &FormatOptions,
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, String> {
-    let reference = Reference::open(options.reference_doc.as_deref(), context)?;
     let extensions = Extensions::of_writer("docx", options);
     let next_id = reference.first_free_id();
     let mut writer = DocumentWriter {
         options,
         context,
         document,
-        reference: &reference,
+        reference,
         next_id,
         lists: NumberedLists::default(),
         links: BTreeMap::new(),

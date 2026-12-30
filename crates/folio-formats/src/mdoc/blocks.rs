@@ -45,6 +45,8 @@ pub(super) struct Parser {
     context: Context,
     section: String,
     depth: usize,
+    /// The name and the line of each macro that is passed over.
+    pub(super) unsupported: Vec<(String, usize)>,
 }
 
 /// Paragraph and synopsis line accumulation inside one block scope.
@@ -190,11 +192,16 @@ impl Parser {
             context: Context::default(),
             section: String::new(),
             depth: 0,
+            unsupported: Vec::new(),
         }
     }
 
     fn peek(&self) -> Option<&Line> {
         self.lines.get(self.pos)
+    }
+
+    fn note_unsupported(&mut self, line: &MacroLine) {
+        self.unsupported.push((line.name.clone(), line.number));
     }
 
     fn skip_empty(&mut self) {
@@ -365,7 +372,7 @@ impl Parser {
                     self.name_section(out)?;
                 }
             }
-            "Pp" | "Lp" | "sp" => pending.flush(out),
+            "Pp" => pending.flush(out),
             "br" => pending.line_break(),
             "Bl" => {
                 pending.flush(out);
@@ -397,6 +404,8 @@ impl Parser {
                 pending.flush(out);
                 if self.section == "NAME" {
                     out.push(Block::Para(description(&toks, line.number)?.into_vec()));
+                } else {
+                    self.note_unsupported(line);
                 }
             }
             "Ex" => pending.add(LineInlines {
@@ -441,7 +450,7 @@ impl Parser {
                     ..LineInlines::default()
                 });
             }
-            "Bk" | "Ek" => {}
+            "Bk" | "Ek" => self.note_unsupported(line),
             // In SEE ALSO a reference is a paragraph of its own.
             "Rs" if self.section == "SEE ALSO" => {
                 if scope != Scope::Top {
@@ -524,7 +533,10 @@ impl Parser {
             }
             // Unknown and presentation-only requests end the paragraph and
             // produce nothing.
-            _ => pending.flush(out),
+            _ => {
+                self.note_unsupported(line);
+                pending.flush(out);
+            }
         }
         Ok(())
     }

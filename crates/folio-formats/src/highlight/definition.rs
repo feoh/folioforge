@@ -4,7 +4,7 @@
 //! contexts.
 
 use super::TokenKind;
-use super::pattern::{FirstCharacters, Pattern};
+use super::pattern::{FirstCharacters, Pattern, is_alphanumeric};
 use crate::xml_tree::{self, Content, Element};
 use folio_core::model::ValidationLimits;
 use std::collections::{HashMap, HashSet};
@@ -316,12 +316,29 @@ pub fn find_custom_syntax<'a>(
     })
 }
 
-/// Read a definition file named `short_name`, without its extension.
+/// The short name that Pandoc makes of a file name: lower case, without signs.
+/// The character after a sign always stays, and so does a sign at the end.
+fn short_name_of_file(file_name: &str) -> String {
+    let mut name = String::new();
+    let mut characters = file_name.chars();
+    while let Some(character) = characters.next() {
+        let kept = if is_alphanumeric(character) {
+            character
+        } else {
+            characters.next().unwrap_or(character)
+        };
+        name.push(kept);
+    }
+    name.to_lowercase()
+}
+
+/// Read a definition file with this name, which goes without its extension.
 pub fn parse_custom_syntax(
     source: &str,
-    short_name: &str,
+    file_name: &str,
 ) -> Result<CustomSyntaxDefinition, String> {
-    let language = Arc::new(read_language(source, short_name)?);
+    let short_name = short_name_of_file(file_name);
+    let language = Arc::new(read_language(source, &short_name)?);
     Ok(CustomSyntaxDefinition { language })
 }
 
@@ -753,7 +770,25 @@ impl Reader<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::expand_entities;
+    use super::{expand_entities, short_name_of_file};
+
+    /// Values observed with Pandoc 3.14.
+    #[test]
+    fn a_file_name_gives_a_short_name_without_signs() {
+        for (file, name) in [
+            ("MyDef", "mydef"),
+            ("My Def_2.b", "mydef2b"),
+            ("\u{c4}b\u{b2}C", "\u{e4}b\u{b2}c"),
+            ("x\u{24b6}b\u{301}c", "xbc"),
+            ("+A", "a"),
+            ("++A", "+a"),
+            ("A---b", "a-b"),
+            ("A+", "a+"),
+            ("+-", "-"),
+        ] {
+            assert_eq!(short_name_of_file(file), name, "{file}");
+        }
+    }
 
     #[test]
     fn a_document_type_ends_after_its_declarations() {

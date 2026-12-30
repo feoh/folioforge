@@ -634,6 +634,39 @@
     "expected_warnings": []
   },
   {
+    "id": "gfm-writer-syntax-definition-language",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
+    "writer_options": [
+      "--syntax-definition=Mini-Harbour.syntax"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-definition",
+      "fenced-code"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-markers-inside-spans",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/markers-inside-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/markers-inside-spans.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "block-marker-escapes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "gfm-writer-alerts-first-in-list-items",
     "reader": "json",
     "writer": "gfm",
@@ -642,6 +675,82 @@
     "compare_as": "text",
     "feature_ids": [
       "gfm-writer-alerts-first-in-list-items"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-spaces-behind-markers",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/spaces-behind-markers.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/spaces-behind-markers.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "block-marker-escapes",
+      "leading-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-formulas-inside-other-inlines",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-formulas-inside-other-inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-displayed-formulas-in-emphasis",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/displayed-formulas-in-emphasis.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/displayed-formulas-in-emphasis.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-displayed-formulas-in-emphasis"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-empty-text-after-formula-in-emphasis",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/empty-text-after-formula-in-emphasis.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/empty-text-after-formula-in-emphasis.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-empty-text-after-formula-in-emphasis"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-raw-title-before-line-feeds",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/raw-title-before-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/raw-title-before-line-feeds.json",
+    "writer_options": [
+      "--template",
+      "title-in-brackets.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-raw-title-before-line-feeds"
     ],
     "expected_exit": 0,
     "expected_errors": [],

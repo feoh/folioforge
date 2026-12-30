@@ -65,10 +65,11 @@ fn the_name_decides_where_media_goes() {
         assert!(output.status.success(), "{arguments:?}: {errors}");
         String::from_utf8(output.stdout).unwrap()
     };
-    let page = html(&["source.md", "--extract-media=media.ZIP"]);
-    assert!(page.contains("src=\"media.ZIP/gate.png\""), "{page}");
+    // Not `media.ZIP`, which is `media.zip` where the case of names is ignored.
+    let page = html(&["source.md", "--extract-media=folder.ZIP"]);
+    assert!(page.contains("src=\"folder.ZIP/gate.png\""), "{page}");
     assert_eq!(
-        fs::read(directory.join("media.ZIP/gate.png")).unwrap(),
+        fs::read(directory.join("folder.ZIP/gate.png")).unwrap(),
         IMAGE
     );
     let page = html(&["source.md", "--extract-media=media.zip"]);

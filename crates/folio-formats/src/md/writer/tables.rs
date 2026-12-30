@@ -1,5 +1,6 @@
 //! Tables in the richest syntax a dialect offers for their contents.
 use super::blocks::is_empty_attr;
+use super::blocks::keep_first_space;
 use super::{Renderer, Variant, escape, html};
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
@@ -276,7 +277,7 @@ impl Renderer<'_> {
         multiline: bool,
     ) -> Result<Doc, FormatError> {
         let (head, rows) = self.head_and_body(table)?;
-        let unwrapped = self.options.wrap == WrapMode::None;
+        let unwrapped = self.options.wrap != WrapMode::Auto;
         let is_unsized = table.columns.iter().all(|column| column.width.is_none());
         // Pandoc measures relative widths against one column less.
         let available = self.options.columns.saturating_sub(1);
@@ -377,6 +378,9 @@ impl Renderer<'_> {
 
     fn pipe_table(&mut self, table: &Table) -> Result<Doc, FormatError> {
         let (head, rows) = self.head_and_body(table)?;
+        let spaced = |row: Vec<Doc>| row.into_iter().map(keep_first_space).collect::<Vec<_>>();
+        let head = spaced(head);
+        let rows: Vec<Vec<Doc>> = rows.into_iter().map(spaced).collect();
         // A column also makes room for spaces at the end of a cell, which the
         // rendered text no longer has.
         let offsets: Vec<usize> = (0..table.columns.len())

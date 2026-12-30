@@ -197,13 +197,36 @@ pub(crate) fn fragment(
     options: &FormatOptions,
     context: &mut ConversionContext,
 ) -> Result<String, FormatError> {
+    laid_out_fragment(format, blocks, options, context, Doc::chomp)
+}
+
+/// Like [`fragment`], with the line feeds that end the text of the last block.
+pub(crate) fn fragment_with_line_ends(
+    format: &str,
+    blocks: &[Block],
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) -> Result<String, FormatError> {
+    laid_out_fragment(format, blocks, options, context, |body| body)
+}
+
+fn laid_out_fragment(
+    format: &str,
+    blocks: &[Block],
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+    end: fn(Doc) -> Doc,
+) -> Result<String, FormatError> {
     let writer = MarkdownWriter::new(format)
         .ok_or_else(|| FormatError::new(format, "unknown Markdown profile"))?;
     let extensions = MarkdownOptions::for_writer_format(writer.format)
         .and_then(|extensions| extensions.apply_overrides(&options.extensions))
         .map_err(|failure| FormatError::new(format, failure.to_string()))?;
     let options = &effective_options(options, &extensions);
-    Renderer::new(&writer, options, extensions, context).body(blocks)
+    let body = Renderer::new(&writer, options, extensions, context).blocks_and_notes(blocks)?;
+    Ok(end(body)
+        .trim_start_blanks()
+        .render(crate::layout::blocks::wrap_columns(options)))
 }
 
 /// With `hard_line_breaks` a line break added by wrapping would be a hard one.
@@ -248,7 +271,14 @@ impl FragmentWriter for Renderer<'_> {
         if content.is_empty() {
             return Ok(content);
         }
-        if matches!(blocks.last(), Some(Block::RawBlock(..))) {
+        // Raw HTML in CommonMark is a block like others.
+        let ends_in_raw = match blocks.last() {
+            Some(Block::RawBlock(format, _)) => {
+                self.variant != Variant::CommonMark || !blocks::is_html(format)
+            }
+            _ => false,
+        };
+        if ends_in_raw {
             return Ok(cat![content.chomp(), cr()]);
         }
         Ok(cat![content, blankline()])
@@ -302,7 +332,6 @@ struct Renderer<'a> {
     /// Inside a superscript or subscript, where a space needs a backslash.
     escape_spaces: bool,
     in_inline_math: bool,
-    in_delimited: bool,
     /// The depth of a paragraph's own inlines, whose lines after a break need the
     /// same escapes as its first.
     lead_depth: Option<usize>,
@@ -338,7 +367,6 @@ impl<'a> Renderer<'a> {
             in_list: false,
             escape_spaces: false,
             in_inline_math: false,
-            in_delimited: false,
             lead_depth: None,
         }
     }
@@ -358,15 +386,6 @@ impl<'a> Renderer<'a> {
     }
 
     /// The blocks and the notes they collected.
-    fn body(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
-        let body = self
-            .blocks_and_notes(blocks)?
-            .chomp()
-            .trim_start_blanks()
-            .render(crate::layout::blocks::wrap_columns(self.options));
-        Ok(body)
-    }
-
     fn blocks_and_notes(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let mut body = Doc::default();
         let position = self.options.markup.reference_location;

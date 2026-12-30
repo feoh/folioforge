@@ -1,4 +1,5 @@
 //! The metadata that precedes a complete document.
+use super::blocks::without_final_line_ends;
 use crate::layout::{Doc, Node, cat, cr, hang, nest, space, text, vcat};
 use crate::template::{TemplateContext, TemplateValue};
 use std::collections::BTreeMap;
@@ -203,7 +204,7 @@ pub(super) fn multimarkdown_block(metadata: &TemplateContext) -> Doc {
 
 fn with_dotted_blank_lines(doc: Doc) -> Doc {
     let mut result = Doc::default();
-    let doc = doc.chomp();
+    let doc = without_final_line_ends(doc.chomp());
     // The marks of a quote also stand on the line that the name begins.
     let mut first = doc.nodes().first();
     while let Some(Node::Prefixed(mark, quoted)) = first {

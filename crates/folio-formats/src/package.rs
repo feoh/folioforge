@@ -2,6 +2,7 @@
 //!
 //! Format-specific manifests and relationship semantics belong in adapters;
 //! this module only owns safe package access and deterministic package output.
+use crate::registry::FormatError;
 use folio_core::model::{ContentDigest, MediaAsset};
 use folio_core::resource::ConversionContext;
 use quick_xml::{NsReader, events::Event, name::ResolveResult};
@@ -88,6 +89,57 @@ impl From<io::Error> for PackageError {
 impl From<zip::result::ZipError> for PackageError {
     fn from(e: zip::result::ZipError) -> Self {
         Self::Zip(e)
+    }
+}
+
+/// Why a reference document cannot be used.
+#[derive(Debug)]
+pub(crate) struct ReferenceError {
+    message: String,
+    /// The status Pandoc exits with, where it gives this reason one of its own.
+    status: Option<i32>,
+}
+impl ReferenceError {
+    /// The document is no package at all. What goes beyond a limit of this
+    /// program is not a fault of the document.
+    pub(crate) fn of_package(error: &PackageError) -> Self {
+        Self {
+            message: format!("reference document: {error}"),
+            status: (!matches!(error, PackageError::Limit(_))).then_some(64),
+        }
+    }
+    /// A part that the writer needs is not usable XML.
+    pub(crate) fn of_xml(name: &str, error: &str) -> Self {
+        Self {
+            message: format!("reference document: {name}: {error}"),
+            status: Some(44),
+        }
+    }
+    /// Something that the writer cannot do without is not in the document.
+    pub(crate) fn missing(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            status: Some(63),
+        }
+    }
+    pub(crate) fn in_format(self, format: &str) -> FormatError {
+        FormatError {
+            engine_status: self.status,
+            ..FormatError::new(format, self.message)
+        }
+    }
+}
+impl From<String> for ReferenceError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            status: None,
+        }
+    }
+}
+impl From<&str> for ReferenceError {
+    fn from(message: &str) -> Self {
+        message.to_owned().into()
     }
 }
 

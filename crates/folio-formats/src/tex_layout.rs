@@ -599,7 +599,18 @@ impl Renderer {
                         self.newline();
                     }
                 }
-                Token::NewLine => self.newline(),
+                Token::NewLine => {
+                    let next = tokens[index..]
+                        .iter()
+                        .find(|token| !matches!(token, Token::Space | Token::CarriageReturn));
+                    match next {
+                        // It merges with the blank line.
+                        Some(Token::BlankLines(_)) => {}
+                        // The last one of a scope is a break like others.
+                        None | Some(Token::Pop) if self.newlines > 0 => {}
+                        _ => self.newline(),
+                    }
+                }
                 Token::BlankLines(count) => {
                     let mut wanted = *count;
                     while let Some(Token::BlankLines(_) | Token::CarriageReturn) = tokens.get(index)

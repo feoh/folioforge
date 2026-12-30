@@ -239,8 +239,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Skipped '\\bgroup ' at"
-    ],
-    "known_gap": "The LaTeX reader names the commands and environments that it passes over as Pandoc does, and as often: twice at the start of a paragraph, since Pandoc reads them as blocks first (note_commands_before_text in blocks.rs). It says nothing of a \\bgroup or \\egroup without a partner and of \\long, \\def and \\newcommand after an unknown command, and it names a command in a table cell or in \\textcolor less often than Pandoc, which reads those several times. Tried: a note where the reader drops \\egroup, which has the wrong count at the start of a paragraph. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    ]
   },
   {
     "id": "options-docbook-reader-verbose-ignored-element",
@@ -260,8 +259,7 @@
     "expected_warnings": [
       "Ignored element drift",
       "Ignored element member"
-    ],
-    "known_gap": "The DocBook reader of Pandoc names each element that it has no reading for, without a place. Tried: a note in the last branch of element_blocks, element_inlines and metadata_field. That names 60 elements too many, since paragraphs, sections and lists go through the same branch, and an element that is tried as a block and then as text twice. It needs the list of the elements that Pandoc knows as blocks and as text, or one place that decides between the two. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    ]
   },
   {
     "id": "options-man-reader-verbose-skipped-markup",
@@ -281,8 +279,7 @@
     "expected_warnings": [
       "Skipped 'unknown string x' at",
       "Skipped '.drift' at"
-    ],
-    "known_gap": "The readers of man and mdoc name unknown requests, escapes and strings with their places: first the escapes and strings of the whole text, where its lexer drops them, then the requests, where the parser does. In Folioforge the lexer (roff/lexer.rs) can tell a place, but Token::Control does not carry it to the parser (roff/man.rs), and mdoc/lex.rs keeps only the line. Measured, not built. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    ]
   },
   {
     "id": "markdown-reader-extension-with-both-signs",
@@ -383,8 +380,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "a row of a grid table without its closing bar. Pandoc reads a table of two columns; Folioforge reads a paragraph, with all the text. Found next to rows that are longer than their border, and not tried yet. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    "expected_warnings": []
   },
   {
     "id": "marks-at-line-starts-markdown_strict",
@@ -469,5 +465,288 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-grid-open-row-as-long-as-its-border",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/grid-open-row-as-long-as-its-border.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/grid-open-row-as-long-as-its-border.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "grid-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: rows of a grid table without their closing bar. Pandoc puts the missing bar in the place of the last character of a row that is as long as the border or longer, so `tide` becomes `tid`, and it drops the row `ebb`, which has no border below it. Folioforge keeps both. Task: tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c"
+  },
+  {
+    "id": "markdown-reader-grid-columns-that-no-row-divides",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/grid-columns-that-no-row-divides.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/grid-columns-that-no-row-divides.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "grid-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-man-reader-verbose-skipped-requests",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-man-requests.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-man-requests.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\m(ab' at",
+      "Skipped '\\N'9'' at",
+      "Skipped '\\(zz' at",
+      "Skipped 'unknown string x' at",
+      "Skipped '\\p' at",
+      "line 4 column 10",
+      "Skipped '.if' at",
+      "line 5 column 4",
+      "Skipped '.pier' at",
+      "Skipped '.IP' at",
+      "line 14 column 4",
+      "Skipped '.crane' at",
+      "line 15 column 1"
+    ]
+  },
+  {
+    "id": "options-man-reader-verbose-known-markup",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/known-man-markup.man",
+    "json_document": "crates/folio-formats/tests/compat/options/known-man-markup.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expect_empty_stderr": true
+  },
+  {
+    "id": "options-mdoc-reader-verbose-skipped-markup",
+    "reader": "mdoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-mdoc-markup.mdoc",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-mdoc-markup.mdoc",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\fB' at",
+      "line 5 column 7",
+      "Skipped '\\m(ab' at",
+      "Skipped 'unsupported macro: pier' at",
+      "line 6 column 2",
+      "Skipped 'unsupported macro: Lp' at",
+      "Skipped 'unsupported macro: sp' at"
+    ]
+  },
+  {
+    "id": "options-man-reader-verbose-string-after-escape",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-man-string-after-escape.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-man-string-after-escape.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped 'unknown string x' at",
+      "line 2 column 9"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc looks for a string (`\\*x`) right after the letter of an escape, before it reads the rest of the escape. It then names the string first and gives the end of the string as the place of `\\p`; Folioforge names `\\p` first, at column 6. Likewise a string right after `\\n`, `\\z` or a comment mark, and one in a quoted argument without an end, which Pandoc names twice. The document is the same."
+  },
+  {
+    "id": "options-docbook-reader-verbose-ignored-elements",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/ignored-elements.dbk",
+    "json_document": "crates/folio-formats/tests/compat/options/ignored-elements.dbk",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Ignored element drift",
+      "Ignored element pubdate",
+      "Ignored element keywordset",
+      "Ignored element pier",
+      "Ignored element crane",
+      "Ignored element acronym",
+      "Ignored element berth",
+      "Ignored element gauge",
+      "Ignored element mooring",
+      "Ignored element attribution",
+      "Ignored element phrase"
+    ]
+  },
+  {
+    "id": "options-docbook-reader-verbose-known-elements",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/known-elements.dbk",
+    "json_document": "crates/folio-formats/tests/compat/options/known-elements.dbk",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expect_empty_stderr": true
+  },
+  {
+    "id": "docbook-reader-article-in-article",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/article-in-article.dbk",
+    "json_document": "crates/folio-formats/tests/compat/options/article-in-article.dbk",
+    "compare_as": "json",
+    "feature_ids": [
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Found with --verbose: Pandoc takes the title, date and other fields of an article directly inside the outermost one for those of the document, and the later ones win, so that the title is `Pier`. Folioforge keeps `Quay`, the title of the document. An article in a section or chapter sets nothing in either. Changing it changes converted documents, which the task that found it did not allow."
+  },
+  {
+    "id": "options-latex-reader-verbose-skipped-groups",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-latex-groups.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-latex-groups.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\bgroup ' at",
+      "Skipped '\\egroup ' at",
+      "Skipped '\\long ' at",
+      "Skipped '\\def\\pier{x}' at",
+      "Skipped '\\newcommand{\\berth}{y}' at",
+      "Skipped '\\mooring ' at",
+      "Skipped '\\gauge ' at"
+    ]
+  },
+  {
+    "id": "options-latex-reader-verbose-known-groups",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/known-latex-groups.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/known-latex-groups.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expect_empty_stderr": true
+  },
+  {
+    "id": "latex-reader-text-after-group-end",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/text-after-group-end.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/text-after-group-end.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Found with --verbose: an `\\egroup` without a partner in the middle of a paragraph means nothing to Pandoc, and the paragraph goes on. Folioforge starts a new one. Changing it changes converted documents, which the task that found it did not allow."
+  },
+  {
+    "id": "latex-reader-paragraphs-in-color",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/paragraphs-in-color.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/paragraphs-in-color.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Found with --verbose: Pandoc reads a `\\textcolor` or `\\colorbox` that holds several paragraphs or other blocks as a division with the color. Folioforge stops with an error. Changing it changes converted documents, which the task that found it did not allow."
+  },
+  {
+    "id": "options-latex-reader-verbose-definition-at-end-of-commands",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/definitions-lost-with-commands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/definitions-lost-with-commands.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\drift' at",
+      "Skipped '\\newcommand{\\x}{y}' at",
+      "Skipped '\\x' at"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A line of unknown commands and definitions that no text follows is one block to Pandoc: it names each once, makes no definition, and so loses the text of `\\x` below. Folioforge makes the definition and writes `y`, and names `\\drift` twice. Two more places differ: a command in the `>{...}` of a table column, and a `\\bgroup` from a user-defined environment, get the place in the definition instead of that of their use. In groups without an end inside each other Pandoc repeats its messages at each level; Folioforge repeats at most as many as the text has bytes."
   }
 ]

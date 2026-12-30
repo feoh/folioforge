@@ -2150,5 +2150,90 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-reference-of-another-type",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+    "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "odt-writer",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: the reference document is a DOCX file and has no styles.xml. Pandoc then writes an ODT package without styles.xml, whose text names styles that are not defined anywhere, and copies all members of the DOCX file into it, also its text (word/document.xml). Folioforge uses its own styles.xml and manifest.rdf, copies nothing and warns. content.xml is the same."
+  },
+  {
+    "id": "odt-writer-formulas-inside-other-inlines",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "odt-writer-formulas-inside-other-inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-formulas-with-options",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/rst/reader/formulas-with-options.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/formulas-with-options.expected.json",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "odt-writer-formulas-with-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-formulas-alone-in-spans",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formulas-alone-in-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formulas-alone-in-spans.json",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "odt-writer-formulas-alone-in-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

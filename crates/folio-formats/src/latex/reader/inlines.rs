@@ -389,7 +389,13 @@ impl Parser<'_> {
     /// One command inside inline text. Returns false if it ends the text.
     pub(super) fn command(&mut self, name: &str, out: &mut Inlines) -> Parsed<bool> {
         match name {
-            "end" | "egroup" | "and" => return Ok(false),
+            "egroup" => {
+                if !out.0.is_empty() {
+                    self.egroup_after_text = self.peek_raw().map(|token| token.start());
+                }
+                return Ok(false);
+            }
+            "end" | "and" => return Ok(false),
             "\\" if self.scope.cell => return Ok(false),
             "begin" => {
                 let math = self.math_environment()?;
@@ -412,7 +418,10 @@ impl Parser<'_> {
             return Ok(true);
         }
         if name == "long" {
-            self.next_raw()?;
+            self.recall_first_reading();
+            if let Some(token) = self.next_raw()? {
+                self.skip(token.text(&self.text).to_owned(), Some(token));
+            }
             return Ok(true);
         }
         if let Some(mark) = names::accent(name) {
@@ -501,6 +510,7 @@ impl Parser<'_> {
     /// Commands with their own reading. `None` means the name is unknown.
     fn attempt_simple_command(&mut self, name: &str, out: &mut Inlines) -> Parsed<Option<bool>> {
         let position = self.save();
+        self.recall_first_reading();
         self.next_raw()?;
         if self.simple_command(name, out)? {
             return Ok(Some(true));
@@ -757,11 +767,23 @@ impl Parser<'_> {
                 }
             }
             "bgroup" => {
+                let mark = self.last_token;
                 let start = self.input.peek().map_or(usize::MAX, Token::start);
                 let inlines = if self.hopeless_groups.contains(&start) {
                     None
                 } else {
-                    self.attempt(Self::marked_group)?
+                    let noted = self.mistakes.len();
+                    let mut notes = Vec::new();
+                    let group = self.attempt(|parser| {
+                        let group = parser.marked_group();
+                        if group.is_err() {
+                            notes = parser.take_skipped(noted);
+                        }
+                        group
+                    })?;
+                    // Pandoc says what is in it before it finds no end.
+                    self.keep_notes(notes);
+                    group
                 };
                 if inlines.is_none() {
                     self.hopeless_groups.insert(start);
@@ -772,7 +794,11 @@ impl Parser<'_> {
                         let source = "\\bgroup ".to_owned();
                         out.push(Inline::RawInline("latex".to_owned(), source));
                     }
-                    None => {}
+                    None => {
+                        if let Some(mark) = mark {
+                            self.skip(mark.text(&self.text).to_owned(), Some(mark));
+                        }
+                    }
                 }
             }
             _ if value_test(name).is_some() => {
@@ -1036,10 +1062,7 @@ impl Parser<'_> {
     /// Skip a command without a meaning in the document model, or keep its
     /// source with `raw_tex`.
     fn unknown_command(&mut self, name: &str, out: &mut Inlines) -> Parsed<()> {
-        let start = self.peek_raw().map(|token| token.start());
-        if let Some(notes) = start.and_then(|start| self.read_twice.get(&start)) {
-            self.mistakes.extend(notes.iter().cloned());
-        }
+        self.recall_first_reading();
         let ((), tokens) = self.recorded_tokens(|parser| parser.skip_command(name))?;
         let source = self.source(&tokens);
         if self.extensions.raw_tex && !is_ignored(name) {
