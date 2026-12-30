@@ -157,6 +157,11 @@ pub fn nest(columns: usize, contents: impl Into<Doc>) -> Doc {
 pub fn hang(columns: usize, marker: impl Into<Doc>, contents: impl Into<Doc>) -> Doc {
     cat![marker, nest(columns, contents)]
 }
+/// `marker` and a space before contents whose later lines are indented as far.
+/// A line that has no room for the space breaks there.
+pub fn hang_after_space(marker: &str, contents: impl Into<Doc>) -> Doc {
+    cat![marker, space(), nest(width(marker) + 1, contents)]
+}
 pub fn flush(contents: impl Into<Doc>) -> Doc {
     Node::Flush(contents.into()).into()
 }

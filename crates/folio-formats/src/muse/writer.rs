@@ -7,7 +7,8 @@ use crate::layout::blocks::{
 };
 use crate::layout::grid::{GridOptions, grid_table_ruled_above};
 use crate::layout::{
-    Doc, blankline, blanklines, cat, cr, hang, nest, prefixed, space, text, vcat, vsep, width,
+    Doc, blankline, blanklines, cat, cr, hang, hang_after_space, nest, prefixed, space, text, vcat,
+    vsep, width,
 };
 use crate::math::UnconvertedMath;
 use crate::registry::{ArtifactSink, BlockPosition, FormatError, FormatOptions, Writer};
@@ -348,7 +349,12 @@ impl State<'_> {
             return text(marker.trim_end());
         }
         let contents = self.list_blocks(blocks);
-        hang(marker.len(), marker, contents)
+        match marker.strip_suffix(". ") {
+            Some(number) if !contents.is_empty() => {
+                hang_after_space(&format!("{number}."), contents)
+            }
+            _ => hang(marker.len(), marker, contents),
+        }
     }
 
     fn definition(&mut self, term: &[Inline], definitions: &[Vec<Block>]) -> Doc {
