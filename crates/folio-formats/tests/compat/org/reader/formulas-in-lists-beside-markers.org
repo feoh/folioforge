@@ -1,0 +1,10 @@
+- - a \(x
+    #+begin_quote
+    y\) c
+    #+end_quote
+- b
+
+[fn:1] - a \(x
+  - y\) k
+
+z[fn:1]

@@ -1980,5 +1980,49 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: An image of zero by zero pixels with one side given. Pandoc divides zero by zero and writes svg:height=\"NaNin\". Folioforge takes such an image for one of unknown size. A decoder that accepts zero pixels makes the size zero without a side given, which shows nothing, and gives the broken numbers with one."
+  },
+  {
+    "id": "odt-writer-mislabelled-images",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer-mislabelled-images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "known_gap": "deliberate: Pandoc leaves a picture of unknown type (`Pictures/3`) out of META-INF/manifest.xml, though the text shows it. OpenDocument wants every file of the package in the manifest, and office programs call a package with a missing entry damaged. Folioforge lists it with an empty media type. Nothing else differs."
+  },
+  {
+    "id": "odt-writer-image-data-address-with-space",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "odt-writer-image-data-address-with-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "known_gap": "deliberate: Pandoc leaves a picture of unknown type (`Pictures/0`) out of META-INF/manifest.xml, though the text shows it. OpenDocument wants every file of the package in the manifest, and office programs call a package with a missing entry damaged. Folioforge lists it with an empty media type. Nothing else differs."
   }
 ]

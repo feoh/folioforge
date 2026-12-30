@@ -568,5 +568,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ipynb-writer-mislabelled-images",
+    "reader": "json",
+    "writer": "ipynb",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "compare_as": "ipynb",
+    "feature_ids": [
+      "ipynb-writer-mislabelled-images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ipynb-writer-image-data-address-with-space",
+    "reader": "json",
+    "writer": "ipynb",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "compare_as": "ipynb",
+    "feature_ids": [
+      "ipynb-writer-image-data-address-with-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

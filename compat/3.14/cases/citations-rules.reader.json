@@ -2698,7 +2698,196 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "`quotes=\"true\"` on the `<layout>` of a bibliography, which CSL does not allow: Pandoc puts the prefix and the suffix of the layout inside the quotation marks (“(T;”), Folioforge outside: (“T”; with a full stop and a semicolon, in en-US and en-GB. From there Pandoc moves a comma or full stop into a quotation inside as usual (“‘T.’”). Found by hand beside the commas in nested quotes; the build from before that fix does the same. No fix tried."
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-words-with-letters-without-case",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/words-with-letters-without-case.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/words-with-letters-without-case.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=words-with-letters-without-case.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-words-with-letters-without-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-order-of-kana-in-japanese",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/order-of-kana-in-japanese.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/order-of-kana-in-japanese.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=order-of-kana-in-japanese.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-order-of-kana-in-japanese"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-order-of-kana-and-wide-letters",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/order-of-kana-and-wide-letters.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/order-of-kana-and-wide-letters.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=order-of-kana-and-wide-letters.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-order-of-kana-and-wide-letters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-first-name-again-later-in-the-list",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/first-name-again-later-in-the-list.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/first-name-again-later-in-the-list.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=first-name-again-later-in-the-list.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-first-name-again-later-in-the-list"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-last-name-that-vanishes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/last-name-that-vanishes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/last-name-that-vanishes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=last-name-that-vanishes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-last-name-that-vanishes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-suffix-behind-displayed-parts",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-behind-displayed-parts.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-behind-displayed-parts.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=suffix-behind-displayed-parts.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-suffix-behind-displayed-parts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-suffix-behind-displayed-parts-with-a-margin",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-behind-displayed-parts-with-a-margin.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-behind-displayed-parts-with-a-margin.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=suffix-behind-displayed-parts-with-a-margin.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-suffix-behind-displayed-parts-with-a-margin"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-suffix-of-an-entry-that-would-be-all-link",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-of-an-entry-that-would-be-all-link.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-of-an-entry-that-would-be-all-link.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=suffix-of-an-entry-that-would-be-all-link.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-suffix-of-an-entry-that-would-be-all-link"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-margin-of-an-entry-that-is-all-link",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/margin-of-an-entry-that-is-all-link.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/margin-of-an-entry-that-is-all-link.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=margin-of-an-entry-that-is-all-link.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-margin-of-an-entry-that-is-all-link"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-language-of-a-substitute-for-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/language-of-a-substitute-for-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/language-of-a-substitute-for-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=language-of-a-substitute-for-names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-language-of-a-substitute-for-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

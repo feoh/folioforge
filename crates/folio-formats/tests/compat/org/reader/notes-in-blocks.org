@@ -1,0 +1,12 @@
+#+begin_quote
+[fn:1] a
+#+end_quote
+
+z[fn:1]
+
+#+begin_src c
+[fn:2]
+x
+#+end_src
+
+last

@@ -2,6 +2,7 @@
 
 pub(super) use super::style::TextCase;
 use crate::layout::blocks::stringify;
+use crate::tiki::identifiers::is_alpha_num;
 use folio_core::model::Inline;
 
 /// Words that stay lowercase in title case unless they start or end a title.
@@ -121,9 +122,9 @@ fn last_word(inlines: &[Inline]) -> Option<(usize, usize)> {
     for (index, inline) in inlines.iter().enumerate().rev() {
         match inline {
             Inline::Str(text) => {
-                if let Some(end) = text.rfind(char::is_alphanumeric) {
+                if let Some(end) = text.rfind(is_alpha_num) {
                     let start = text[..end]
-                        .rfind(|c: char| !c.is_alphanumeric())
+                        .rfind(|c: char| !is_alpha_num(c))
                         .map_or(0, |at| {
                             at + text[at..].chars().next().map_or(1, char::len_utf8)
                         });
@@ -194,10 +195,8 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
     let mut spaced = false;
     while let Some(first) = text[position..].chars().next() {
         let rest = &text[position..];
-        if first.is_alphanumeric() {
-            let end = rest
-                .find(|c: char| !c.is_alphanumeric())
-                .unwrap_or(rest.len());
+        if is_alpha_num(first) {
+            let end = rest.find(|c: char| !is_alpha_num(c)).unwrap_or(rest.len());
             let word = &rest[..end];
             // Markup inside a word does not start another.
             if position == 0 && *state == State::InWord && !changes_word_parts(case) {
@@ -256,9 +255,16 @@ fn word_case(case: TextCase, word: &str, state: State, last: bool, alone: bool) 
     // sentence case no last word does, unless its string has words before it.
     let stays = alone && (letter || case == TextCase::Sentence);
     let starts = state == State::Start || (state == State::SentenceStart && !stays);
-    let digits = case != TextCase::Title && !word.chars().all(char::is_alphabetic);
+    // Only title case changes words with digits or with letters without case,
+    // such as the ordinal nᵒ.
+    let mut letters = word.chars();
+    let has_case = letters
+        .next()
+        .is_some_and(|first| first.is_uppercase() || is_small_letter(first))
+        && letters.all(is_small_letter);
+    let mixed = case != TextCase::Title && !has_case;
     match case {
-        TextCase::CapitalizeFirst | TextCase::CapitalizeAll | TextCase::Sentence if digits => {
+        TextCase::CapitalizeFirst | TextCase::CapitalizeAll | TextCase::Sentence if mixed => {
             word.to_owned()
         }
         TextCase::Lowercase => word.to_lowercase(),
@@ -283,13 +289,38 @@ fn is_small(word: &str) -> bool {
 /// A word whose only capital is its first letter.
 fn is_capitalized(word: &str) -> bool {
     let mut characters = word.chars();
-    characters.next().is_some_and(char::is_uppercase)
-        && characters.all(|c| c.is_alphabetic() && !c.is_uppercase())
+    characters.next().is_some_and(char::is_uppercase) && characters.all(is_small_letter)
+}
+
+/// Whether a character is a lowercase letter (general category Ll). Modifier
+/// letters, ordinal indicators and small Roman numerals are not.
+fn is_small_letter(character: char) -> bool {
+    character.is_lowercase()
+        && !matches!(
+            character,
+            'ª' | 'º' | '\u{2b0}'..='\u{2b8}' | '\u{2c0}'..='\u{2c1}' | '\u{2e0}'..='\u{2e4}'
+                | '\u{345}' | '\u{37a}' | '\u{10fc}' | '\u{1d2c}'..='\u{1d6a}' | '\u{1d78}'
+                | '\u{1d9b}'..='\u{1dbf}' | '\u{2071}' | '\u{207f}' | '\u{2090}'..='\u{209c}'
+                | '\u{2170}'..='\u{217f}' | '\u{24d0}'..='\u{24e9}' | '\u{2c7c}'..='\u{2c7d}'
+                | '\u{a69c}'..='\u{a69d}' | '\u{a770}' | '\u{a7f2}'..='\u{a7f4}'
+                | '\u{a7f8}'..='\u{a7f9}' | '\u{ab5c}'..='\u{ab5f}' | '\u{ab69}'
+                | '\u{10780}'..='\u{107ba}' | '\u{1e030}'..='\u{1e06d}'
+        )
+}
+
+/// Whether a character is a capital with a small letter in it (Lt).
+fn is_titlecase(character: char) -> bool {
+    matches!(
+        character,
+        'ǅ' | 'ǈ' | 'ǋ' | 'ǲ' | '\u{1f88}'..='\u{1f8f}' | '\u{1f98}'..='\u{1f9f}'
+            | '\u{1fa8}'..='\u{1faf}' | '\u{1fbc}' | '\u{1fcc}' | '\u{1ffc}'
+    )
 }
 
 /// Capitalize a word that has no capitals of its own.
 fn capitalized(word: &str) -> String {
-    if word.chars().any(char::is_uppercase) {
+    let is_capital = |character: char| character.is_uppercase() || is_titlecase(character);
+    if word.chars().any(is_capital) {
         return word.to_owned();
     }
     let mut characters = word.chars();

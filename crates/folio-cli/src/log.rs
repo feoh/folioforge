@@ -1,9 +1,9 @@
 //! The file of `--log`: the warnings of a conversion as JSON, in the form of
 //! Pandoc 3.14.
 
-use folio_core::model::{Diagnostic, DiagnosticCode};
+use folio_core::model::{Block, Diagnostic, DiagnosticCode, Document};
 use folio_formats::native::quoted;
-use folio_formats::notices::{Notice, shown};
+use folio_formats::notices::{Notice, shown, shown_table};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -272,6 +272,20 @@ impl Warning {
     }
 }
 
+/// A block in Pandoc's JSON.
+fn json_of(block: Block) -> Value {
+    let document = Document {
+        api_version: vec![1, 23, 1],
+        blocks: vec![block],
+        ..Document::empty()
+    };
+    folio_formats::json::encode(&document)
+        .ok()
+        .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
+        .and_then(|mut value| value.pointer_mut("/blocks/0").map(Value::take))
+        .unwrap_or_default()
+}
+
 impl From<Notice> for Warning {
     fn from(notice: Notice) -> Self {
         let left_out = |kind, tag: &str, format: &str, text: &str| {
@@ -289,6 +303,15 @@ impl From<Notice> for Warning {
             }
             Notice::RawInline(format, text) => {
                 left_out("InlineNotRendered", "RawInline", &format, &text)
+            }
+            Notice::Table(table) => {
+                let plain = format!("Not rendering {}", shown_table(&table));
+                let contents = json_of(Block::Table(table));
+                Self::notice(
+                    "BlockNotRendered",
+                    vec![("contents", contents.into())],
+                    &plain,
+                )
             }
             Notice::Image(name) | Notice::File(name) => Self::loaded(&name, &name),
             Notice::NoLanguage => Self::notice(

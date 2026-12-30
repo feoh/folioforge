@@ -107,9 +107,9 @@ enum GroupKey {
     Lists(Vec<(String, Vec<usize>)>, String),
     /// The names that are shown and who they belong to.
     Shown(String, Vec<usize>, Look),
-    /// Text that stands in for names, before any change of case, and the dates
-    /// in it.
-    Substitute(String, Vec<Vec<Vec<i64>>>),
+    /// Text that stands in for names, before any change of case, the dates in
+    /// it, and the language of the reference where that counts.
+    Substitute(String, Vec<Vec<Vec<i64>>>, Option<String>),
     /// The text in front of the first date, where nothing stands in for names.
     Text(String),
 }
@@ -399,7 +399,12 @@ impl<'a> Processor<'a> {
                             let mut dates = Vec::new();
                             names.dates(&mut dates);
                             let dates = dates.iter().map(|date| date.parts.clone()).collect();
-                            groups.push(GroupKey::Substitute(text, dates));
+                            let language = names
+                                .has_language()
+                                .then(|| self.entries[entry].item.language())
+                                .flatten()
+                                .map(|language| language.to_lowercase().replace('_', "-"));
+                            groups.push(GroupKey::Substitute(text, dates, language));
                         }
                     } else {
                         let mut texts = String::new();
@@ -461,8 +466,12 @@ impl<'a> Processor<'a> {
                     if names.is_empty() {
                         piece.node = whole;
                     } else if index == 0 {
-                        author =
-                            output::mark_quotations(names.render(budget), self.locales, budget);
+                        author = output::mark_quotations(
+                            names.render(budget),
+                            self.locales,
+                            false,
+                            budget,
+                        );
                     }
                 }
             }
@@ -578,11 +587,15 @@ impl<'a> Processor<'a> {
         if format.strip_periods {
             strip_periods(&mut whole);
         }
-        let whole = recase_layout(format, whole);
+        let mut whole = recase_layout(format, whole);
+        if format.quotes {
+            let quoted = Inline::Quoted(folio_core::model::QuoteType::DoubleQuote, whole);
+            whole = output::mark_quotations(vec![quoted], self.locales, false, self.budget);
+        }
         Ok(RenderedCitation {
             author,
             body: {
-                let mut body = trimmed(whole);
+                let mut body = if format.quotes { whole } else { trimmed(whole) };
                 output::move_punctuation(&mut body, self.locales);
                 body
             },
@@ -919,7 +932,12 @@ impl<'a> Processor<'a> {
     /// An item with its prefix and suffix.
     fn finished(&self, piece: &Piece<'_>) -> Vec<Inline> {
         let core = piece.node.render(self.budget);
-        let core = output::mark_quotations(core, self.locales, self.budget);
+        let core = output::mark_quotations(
+            core,
+            self.locales,
+            self.style.citation.format.quotes,
+            self.budget,
+        );
         if piece.is_name() {
             return core;
         }
@@ -1040,6 +1058,12 @@ impl<'a> Processor<'a> {
                     None => before = None,
                 }
             }
+            // An entry that is all link is one part, also without the link.
+            let whole = match &address {
+                Some(_) if self.link_bibliography => Whole::Linked,
+                Some(_) => Whole::Unlinked,
+                None => Whole::No,
+            };
             if let Some(address) = address.filter(|_| self.link_bibliography) {
                 link_entry(&mut nodes, address, options.second_field_align, budget);
             }
@@ -1055,19 +1079,32 @@ impl<'a> Processor<'a> {
                 prefix: area.format.prefix.clone(),
                 suffix: area.format.suffix.clone(),
                 display: area.format.display,
-                quotes: area.format.quotes,
                 ..Format::default()
             };
             let inlines = if options.second_field_align {
-                aligned(nodes, format, budget)
+                aligned(nodes, format, whole, area.format.quotes, budget)
             } else {
                 // Pandoc has no use for a delimiter here.
                 let mut inlines = Node::Join(String::new(), nodes).render(budget);
-                finish_displayed(&mut inlines, format, parts == 1, budget)
+                finish_displayed(
+                    &mut inlines,
+                    format,
+                    parts == 1 || whole != Whole::No,
+                    area.format.quotes,
+                    budget,
+                )
             };
-            let inlines = output::decorated(&area.format, trimmed(inlines));
-            let inlines = recase_layout(&area.format, inlines);
-            let mut inlines = output::mark_quotations(inlines, self.locales, budget);
+            // Quotation marks of the layout stand around all of it, so that its
+            // affixes keep their spaces.
+            let quoted = area.format.quotes && !inlines.is_empty();
+            let inlines = if quoted { inlines } else { trimmed(inlines) };
+            let inlines = output::decorated(&area.format, inlines);
+            let mut inlines = recase_layout(&area.format, inlines);
+            if quoted {
+                let double = folio_core::model::QuoteType::DoubleQuote;
+                inlines = vec![Inline::Quoted(double, inlines)];
+            }
+            let mut inlines = output::mark_quotations(inlines, self.locales, false, budget);
             budget.check()?;
             output::move_punctuation(&mut inlines, self.locales);
             budget.release(held, budget::weight(&inlines));
@@ -1090,42 +1127,72 @@ fn finish_displayed(
     inlines: &mut Vec<Inline>,
     format: &Format,
     alone: bool,
+    quoted: bool,
     budget: &Budget,
 ) -> Vec<Inline> {
-    let displayed = |inline: &Inline| {
-        matches!(inline, Inline::Span(attr, _)
-            if attr.classes.iter().any(|class| class.starts_with("csl-")))
-    };
-    if !inlines.last().is_some_and(displayed) {
+    if !inlines.last().is_some_and(is_displayed) {
         return Node::Text(std::mem::take(inlines))
             .formatted(format, budget)
             .render(budget);
     }
-    if let Some(Inline::Span(attr, children)) = inlines.first_mut()
+    if let [Inline::Span(attr, children), Inline::Span(next, _), ..] = &mut inlines[..]
+        && !quoted
+        && format.prefix.is_empty()
         && attr.classes == ["csl-left-margin"]
+        && next.classes == ["csl-right-inline"]
     {
         append(children, vec![Inline::Space]);
     }
-    if let Some(Inline::Span(attr, children)) = inlines.last_mut()
-        && (!alone || attr.classes == ["csl-right-inline"])
-    {
+    if alone {
+        append_suffix(inlines, &format.suffix);
+    } else if let Some(Inline::Span(_, children)) = inlines.last_mut() {
         append(children, output::style_text(&format.suffix));
-        let prefix = Format {
-            suffix: String::new(),
-            ..format.clone()
-        };
-        return Node::Text(std::mem::take(inlines))
-            .formatted(&prefix, budget)
-            .render(budget);
     }
+    let prefix = Format {
+        suffix: String::new(),
+        ..format.clone()
+    };
     Node::Text(std::mem::take(inlines))
-        .formatted(format, budget)
+        .formatted(&prefix, budget)
         .render(budget)
 }
 
+fn is_displayed(inline: &Inline) -> bool {
+    matches!(inline, Inline::Span(attr, _)
+        if attr.classes.iter().any(|class| class.starts_with("csl-")))
+}
+
+/// Append the suffix of the layout to an entry that is one displayed part. It
+/// stands behind that part, or in the last part displayed inside.
+fn append_suffix(entry: &mut Vec<Inline>, suffix: &str) {
+    if let Some(Inline::Span(_, parts)) = entry.last_mut()
+        && let Some(last) = parts.last_mut().filter(|part| is_displayed(part))
+        && let Inline::Span(_, children) = last
+    {
+        append(children, output::style_text(suffix));
+    } else {
+        append(entry, output::style_text(suffix));
+    }
+}
+
+/// Whether a link goes around a whole entry, or would if the document wanted
+/// links.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Whole {
+    Linked,
+    Unlinked,
+    No,
+}
+
 /// The first field in the margin and the rest beside it.
-fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
-    if nodes.iter().all(Node::is_empty) {
+fn aligned(
+    nodes: Vec<Node>,
+    format: &Format,
+    whole: Whole,
+    quoted: bool,
+    budget: &Budget,
+) -> Vec<Inline> {
+    if nodes.iter().all(Node::is_empty) && whole != Whole::Linked {
         return Vec::new();
     }
     let mut nodes = nodes.into_iter();
@@ -1136,8 +1203,7 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
         display: Some(display),
         ..Format::default()
     };
-    let mut margin = output::style_text(&format.prefix);
-    append(&mut margin, first.render(budget));
+    let mut margin = first.render(budget);
     let boundary = output::last_character(&margin);
     // Only a repeated period should cross the alignment seam after its space.
     let preceding = if boundary == Some(' ') {
@@ -1145,16 +1211,35 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
     } else {
         boundary
     };
-    append(&mut margin, vec![Inline::Space]);
-    let mut body = Node::Join(String::new(), rest)
-        .formatted(
+    // Only an entry that starts with the margin has a space there.
+    if format.prefix.is_empty() && !quoted {
+        append(&mut margin, vec![Inline::Space]);
+    }
+    // A link without content still leads to the address of the entry.
+    let is_bare_link = whole == Whole::Linked && rest.iter().all(Node::is_empty);
+    let rest = Node::Join(String::new(), rest);
+    let mut body = if is_bare_link {
+        let mut link = rest.render(budget);
+        if has_margin {
+            append(&mut link, output::style_text(&format.suffix));
+        }
+        link
+    } else {
+        rest.formatted(
             &Format {
                 prefix: String::new(),
+                // With nothing in the margin it goes behind the entry.
+                suffix: if has_margin {
+                    format.suffix.clone()
+                } else {
+                    String::new()
+                },
                 ..format.clone()
             },
             budget,
         )
-        .render(budget);
+        .render(budget)
+    };
     let boundary = if boundary == Some(' ')
         && preceding == Some('.')
         && output::first_character(&body) == Some('.')
@@ -1164,19 +1249,35 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
         boundary
     };
     output::meet_across(boundary, &mut body);
+    let body = trimmed(body);
     if !has_margin {
         margin.clear();
+    } else if body.is_empty() {
+        margin = trimmed(margin);
     }
     let mut output = Node::Text(margin)
         .formatted(&display(Display::LeftMargin), budget)
         .render(budget);
-    let body = trimmed(body);
-    if body.is_empty() {
-        append(&mut output, output::style_text(&format.suffix));
-    } else {
+    let has_body = !body.is_empty();
+    if has_body {
         output.push(span("csl-right-inline", body));
     }
-    output
+    match (has_margin && has_body, whole) {
+        // The body has it.
+        (true, _) => {}
+        (false, Whole::Linked | Whole::Unlinked) if has_body => {
+            append(&mut output, output::style_text(&format.suffix));
+        }
+        // It goes with the empty link that would stand beside the margin.
+        (false, Whole::Unlinked) => {}
+        (false, _) => append_suffix(&mut output, &format.suffix),
+    }
+    if format.prefix.is_empty() {
+        return output;
+    }
+    let mut entry = output::style_text(&format.prefix);
+    append(&mut entry, output);
+    entry
 }
 
 /// Whether a text starts with punctuation that takes the place of a delimiter.
@@ -1317,7 +1418,10 @@ fn substitute_names(
                 return;
             }
             Some(SubstituteRule::PartialFirst) if shared > 0 => {
-                replace_names(target, &substitute, &mut names[..1].iter(), &|_| true);
+                // The first name also goes where the list has it again.
+                replace_names(target, &substitute, &mut names.iter(), &|name| {
+                    *name == names[0]
+                });
             }
             _ => {}
         }
@@ -1350,6 +1454,10 @@ fn replace_names(
                         children[before] = Node::Empty;
                     }
                     separator = Some(index + 1);
+                    // Nothing is left behind the separator before a last name.
+                    if index > 0 && index + 1 == children.len() {
+                        children[index - 1] = Node::Empty;
+                    }
                 } else if gone {
                     separator = None;
                 }
@@ -1407,14 +1515,12 @@ fn item_address(item: &Item) -> Option<String> {
 /// Link a whole entry. Punctuation does not meet across a part of it that has
 /// no output.
 fn link_entry(nodes: &mut Vec<Node>, address: String, second_field: bool, budget: &Budget) {
-    if nodes.iter().all(Node::is_empty) {
-        nodes.push(Node::Link(address, Box::new(Node::Empty)));
-        return;
-    }
-    let first = nodes
-        .iter()
-        .position(|node| !node.is_empty())
-        .map_or(0, |index| index + usize::from(second_field));
+    // The field in the margin stays outside, also where it is empty.
+    let first = if second_field {
+        nodes.len().min(1)
+    } else {
+        nodes.iter().take_while(|node| node.is_empty()).count()
+    };
     let mut linked = Vec::new();
     let mut part = Vec::new();
     for node in nodes.split_off(first).into_iter().chain([Node::Empty]) {
@@ -1426,5 +1532,10 @@ fn link_entry(nodes: &mut Vec<Node>, address: String, second_field: bool, budget
             push_inline(&mut linked, inline);
         }
     }
-    nodes.push(Node::Link(address, Box::new(Node::Text(linked))));
+    let content = if linked.is_empty() {
+        Node::Empty
+    } else {
+        Node::Text(linked)
+    };
+    nodes.push(Node::Link(address, Box::new(content)));
 }

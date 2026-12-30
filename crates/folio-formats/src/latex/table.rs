@@ -56,8 +56,9 @@ impl Engine<'_> {
             result = result.above(head.clone()).above(rule("midrule"));
             if repeats_head {
                 // The repeated head must not repeat its notes.
-                let repeated = without_notes(&table.head.rows);
-                let repeated = self.rows(&repeated, &columns, true);
+                let outer = std::mem::replace(&mut self.blanks_notes, true);
+                let repeated = self.rows(&table.head.rows, &columns, true);
+                self.blanks_notes = outer;
                 result = result
                     .above("\\endfirsthead")
                     .above(rule("toprule"))
@@ -486,38 +487,4 @@ fn box_lines(inlines: &mut Vec<Inline>) {
         boxed.push(raw("}"));
         boxed
     };
-}
-
-fn without_notes(rows: &[Row]) -> Vec<Row> {
-    let mut rows = rows.to_vec();
-    for cell in rows.iter_mut().flat_map(|row| &mut row.cells) {
-        for block in &mut cell.blocks {
-            if let Block::Plain(inlines) | Block::Para(inlines) = block {
-                blank_notes(inlines);
-            }
-        }
-    }
-    rows
-}
-
-fn blank_notes(inlines: &mut [Inline]) {
-    for inline in inlines {
-        match inline {
-            Inline::Note(_) => {
-                *inline = Inline::Span(folio_core::model::Attr::empty(), Vec::new());
-            }
-            Inline::Emph(children)
-            | Inline::Underline(children)
-            | Inline::Strong(children)
-            | Inline::Strikeout(children)
-            | Inline::Superscript(children)
-            | Inline::Subscript(children)
-            | Inline::SmallCaps(children)
-            | Inline::Quoted(_, children)
-            | Inline::Span(_, children)
-            | Inline::Link(_, children, _)
-            | Inline::Cite(_, children) => blank_notes(children),
-            _ => {}
-        }
-    }
 }

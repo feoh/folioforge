@@ -314,6 +314,15 @@
     ],
     "crates/folio-formats/tests/compat/markdown/reader/tex-command-over-closing-bracket.expected.json": [
       "rtf-writer-sweep-19a2e604-2"
+    ],
+    "crates/folio-formats/tests/compat/xml/writer/image-addresses-that-are-no-uris.json": [
+      "rtf-writer-sweep-19a2e604-2"
+    ],
+    "crates/folio-formats/tests/compat/xml/writer/image-addresses-with-two-dots.json": [
+      "rtf-writer-sweep-19a2e604-2"
+    ],
+    "crates/folio-formats/tests/compat/xml/writer/image-drive-letter-address.json": [
+      "rtf-writer-sweep-19a2e604-2"
     ]
   },
   "s5": {

@@ -118,6 +118,6 @@
     "expected_warnings": [
       "Skipped '<foo>' at"
     ],
-    "known_gap": "With --verbose the readers of Pandoc name the markup that they skip and its place, such as `Skipped '<foo>' at input line 1 column 5`. The html, latex and rst readers do so; others were not tried. Our readers do not record it. The messages of the writers are there (notices.rs). Tried: nothing in the readers yet; each would have to record what it skips, with the place. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    "known_gap": "With --verbose the readers of Pandoc name the markup that they skip, and its place, such as `Skipped '<foo>' at input line 1 column 5`; ours do not. Of the readers that were tried with one small input each, html, latex, rst, man and mdoc say `Skipped`, and docbook says `Ignored element foo` without a place. No message came from asciidoc, bibtex, biblatex, creole, djot, dokuwiki, endnotexml, fb2, haddock, ipynb, jats, jira, muse, opml, ris, rtf, t2t, tikiwiki, twiki, vimwiki and xml; docx, odt, pptx and epub were not tried. It needs a list of notices in ConversionContext beside the warnings, a call at each place where one of these six readers drops something, and the line and column there, which the html and docbook readers would have to keep for each tag. Not built. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   }
 ]

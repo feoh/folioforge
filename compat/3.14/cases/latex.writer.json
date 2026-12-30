@@ -1851,7 +1851,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Notes in the content of a figure: Pandoc writes them in place as \\footnote and holds back only those of the caption, as \\pandocfootnotemark with the text after the figure. Folioforge holds back all of them. Within a note both hold back all, but Pandoc writes the texts after the outer note. A note in the short caption is left out by Pandoc. Not tried: found while breaks after notes were fixed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+    "known_gap": "deliberate: Pandoc writes a note in the content of a figure as \\footnote inside the figure float. LaTeX prints only its mark there: pdflatex and pdftotext show no text of the note. Folioforge writes \\pandocfootnotemark and the text after the figure, where it is printed. Beamer prints both forms, so there Folioforge writes what Pandoc writes. The notes of captions are in latex-writer-notes-in-figure-caption. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
   },
   {
     "id": "latex-writer-no-break-space-after-empty-span",
@@ -1865,7 +1865,178 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-mail-address-with-encoded-characters",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/mail-address-with-encoded-characters.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/mail-address-with-encoded-characters.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-mail-address-with-encoded-characters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-notes-in-figure-caption",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/notes-in-figure-caption.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/notes-in-figure-caption.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-notes-in-figure-caption"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-figure-alone-in-figure",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figure-alone-in-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figure-alone-in-figure.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-figure-alone-in-figure"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-table-in-note-after-term-note",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/table-in-note-after-term-note.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/table-in-note-after-term-note.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-table-in-note-after-term-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A line that starts with an empty span and then a no-break space: Pandoc writes {}~, Folioforge {}\\strut ~. Only a no-break space right after the break (or after spaces) seems to need the \\strut. Not tried: found while breaks after notes were fixed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+    "known_gap": "deliberate: a table in a note, after a term with a note of its own: Pandoc writes the text of the term's note inside the other note, below the table. TeX loses a \\footnotetext within a \\footnote: pdflatex and pdftotext show the mark of the term's note but not its text. Folioforge writes the text after the list, where it is printed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+  },
+  {
+    "id": "latex-writer-table-in-note-in-figure",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/table-in-note-in-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/table-in-note-in-figure.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-table-in-note-in-figure"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: a table in a note in the content of a figure: Pandoc counts it as a table in the figure, writes no \\begin{figure} and drops the caption of the figure. For the caption \"CAPO\", neither the LaTeX or Beamer source nor the PDF text that pdflatex and pdftotext give holds the word: the text is lost. Folioforge keeps the figure and its caption, and pdflatex prints the note, its table and both captions without an error. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+  },
+  {
+    "id": "latex-writer-note-with-paragraphs-in-emphasis",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/note-with-paragraphs-in-emphasis.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/note-with-paragraphs-in-emphasis.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-note-with-paragraphs-in-emphasis"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-figures-in-figure-in-table-cell",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figures-in-figure-in-table-cell.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figures-in-figure-in-table-cell.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-figures-in-figure-in-table-cell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-figure-in-note-in-figure",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-figure-in-note-in-figure"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: a figure in a note in the content of a figure: Pandoc writes it as in a subfigure inside a \\footnote in the float. LaTeX prints only the mark of such a note: pdflatex and pdftotext show neither the inner figure nor its caption. Folioforge writes the text of the note after the figure, where \\caption does not work, so the inner figure is a center environment as in a table cell; pdflatex then prints all of it. Beamer prints both forms, so there Folioforge writes what Pandoc writes. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+  },
+  {
+    "id": "latex-writer-note-with-paragraphs-in-nested-commands",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/note-with-paragraphs-in-nested-commands.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/note-with-paragraphs-in-nested-commands.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-note-with-paragraphs-in-nested-commands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-notes-in-blocks-of-repeated-table-head",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/notes-in-blocks-of-repeated-table-head.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/notes-in-blocks-of-repeated-table-head.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-notes-in-blocks-of-repeated-table-head"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-heading-with-note-in-repeated-table-head",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/heading-with-note-in-repeated-table-head.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/heading-with-note-in-repeated-table-head.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-heading-with-note-in-repeated-table-head"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-note-in-caption-of-figure-with-div",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/note-in-caption-of-figure-with-div.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/note-in-caption-of-figure-with-div.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-note-in-caption-of-figure-with-div"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: a note in the caption of a figure whose content is a Div, quotation or list: Pandoc writes \\pandocfootnotetext after the first block in it, inside the float. That is before the mark it belongs to and in a float: pdflatex stops with \"Undefined control sequence\", and pdftotext shows the mark but not the text of the note. Folioforge writes the text after the figure, where it is printed. Beamer prints both forms, so there Folioforge writes what Pandoc writes. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
   }
 ]

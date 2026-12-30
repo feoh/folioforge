@@ -573,7 +573,12 @@ impl<'a> Site<'a> {
         let mut out = Markup::default();
         renderer.inlines(title, &mut out);
         renderer.append_footnotes(&mut out);
-        text(&out.render(self.options.wrap, self.options.columns))
+        let title = out.render(self.options.wrap, self.options.columns);
+        // The template drops one line end in front of the text, but not two.
+        match title.strip_prefix('\n') {
+            Some(rest) if !rest.starts_with('\n') => text(rest),
+            _ => text(&title),
+        }
     }
 
     fn contents(&self, outline: &[Entry], index: &FileIndex) -> Markup {
