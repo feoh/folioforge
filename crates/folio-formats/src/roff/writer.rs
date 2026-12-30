@@ -1088,7 +1088,23 @@ impl<'a> Roff<'a> {
     }
 
     fn inline_code(&mut self, attr: &Attr, text: &str) -> Doc {
-        let content = match self.tokens(attr, text) {
+        let mut tokens = self.tokens(attr, text);
+        // Numbered lines make it source code without a language too.
+        if tokens.is_none()
+            && !self.is_man()
+            && !matches!(
+                self.options.syntax_highlighting,
+                SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
+            )
+            && crate::highlight::numbers_lines(&self.options.syntax_definition, &attr.classes, text)
+        {
+            self.features.highlighting = true;
+            tokens = Some(vec![crate::highlight::Token {
+                kind: TokenKind::Normal,
+                text: text.to_owned(),
+            }]);
+        }
+        let content = match tokens {
             Some(tokens) if !self.is_man() => token_lines(Some(tokens), text)
                 .iter()
                 .map(|line| {

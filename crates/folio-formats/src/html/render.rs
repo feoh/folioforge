@@ -644,13 +644,11 @@ impl<'a> Renderer<'a> {
             .filter(|(name, _)| section.keeps_heading || names.insert(*name))
             .collect::<Vec<_>>();
         own.reverse();
-        let mut pairs = own
-            .into_iter()
-            .chain(number_pair(&section.heading))
+        let mut pairs = number_pair(&section.heading)
             .chain(borrow_pairs(heading))
             .collect::<Vec<_>>();
-        // In the parts of a book the last role and the last epub:type count, and
-        // come first.
+        // In the parts of a book the last role and the last epub:type of a
+        // heading count, and come before its other attributes.
         if matches!(self.format, "epub2" | "epub3" | "chunkedhtml") {
             let (mut roles, others) = pairs
                 .into_iter()
@@ -662,7 +660,8 @@ impl<'a> Renderer<'a> {
             roles.extend(others);
             pairs = roles;
         }
-        attributes.extend(key_values(pairs, self.naming()));
+        own.extend(pairs);
+        attributes.extend(key_values(own, self.naming()));
         attributes
     }
 

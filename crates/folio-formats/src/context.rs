@@ -584,15 +584,25 @@ impl Renderer<'_> {
             Inline::Quoted(QuoteType::DoubleQuote, children) => self.command("quotation", children),
             Inline::Cite(_, children) => self.inlines(children),
             Inline::Code(attr, text) => {
-                if !matches!(
-                    self.options.syntax_highlighting,
-                    SyntaxHighlighting::None | SyntaxHighlighting::Idiomatic
-                ) && let Some(tokens) = self.tokens(attr, text)
-                {
-                    return Doc::text(&format!(
-                        "\\highlight{{{}}}",
-                        highlighted_inline(tokens, text)
-                    ));
+                if self.highlights_code() {
+                    // Numbered lines make it source code without a language too.
+                    let definitions = &self.options.syntax_definition;
+                    let is_numbered =
+                        crate::highlight::numbers_lines(definitions, &attr.classes, text);
+                    let plain = || {
+                        vec![crate::highlight::Token {
+                            kind: crate::highlight::TokenKind::Normal,
+                            text: text.clone(),
+                        }]
+                    };
+                    let tokens = self.tokens(attr, text);
+                    if let Some(tokens) = tokens.or_else(|| is_numbered.then(plain)) {
+                        self.highlights = true;
+                        return Doc::text(&format!(
+                            "\\highlight{{{}}}",
+                            highlighted_inline(tokens, text)
+                        ));
+                    }
                 }
                 Doc::text(&typed(text))
             }
