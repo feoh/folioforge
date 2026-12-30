@@ -1,0 +1,2 @@
+#+options: ':t
+- a :: +"plus" word

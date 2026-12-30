@@ -1,0 +1,19 @@
+:END:
+[fn:1] a note in it
+:END:
+kept
+
+:END:
+text
+:NOTES:
+more
+:END:
+below
+
+- item
+  :END:
+  inside
+  :END:
+
+:END:
+alone
