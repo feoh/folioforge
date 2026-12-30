@@ -4,4 +4,4 @@ a \si{x} b
 
 a \SI{x}{y} b
 
-a \textbf[o]{x} b
+a \num{3} b

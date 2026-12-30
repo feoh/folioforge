@@ -1254,7 +1254,12 @@ impl Parser {
     fn text(&mut self, style: Style) -> Parsed<Expr> {
         self.skip_space();
         let source = match self.peek() {
-            Some(character) if character.is_alphanumeric() => {
+            // A single character needs no braces.
+            Some(character)
+                if character.is_alphanumeric()
+                    || character.is_ascii_punctuation()
+                        && !matches!(character, '$' | '%' | '\\' | '{' | '}') =>
+            {
                 self.position += 1;
                 vec![character]
             }
