@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>marks-behind-quotes-inside-quotes</title>
+    <id>marks-behind-quotes-inside-quotes</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout>
+      <group quotes="true" delimiter="; ">
+        <group delimiter=",. ">
+          <text variable="title" quotes="true"/>
+          <text value="two marks"/>
+        </group>
+        <group delimiter=", ">
+          <text value="‘A stop.’" quotes="true"/>
+          <text value="behind two quotations"/>
+        </group>
+        <group quotes="true" delimiter=". ">
+          <names variable="author" quotes="true"/>
+          <text value="three levels"/>
+        </group>
+      </group>
+    </layout>
+  </citation>
+</style>

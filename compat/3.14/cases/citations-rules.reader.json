@@ -2660,7 +2660,25 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A comma after a quoted text inside a group with `quotes=\"true\"`: Pandoc moves it into the inner quotation marks as it does outside of quotes (“‘T,’ x”), Folioforge leaves it behind them (“‘T’, x”). The same with a suffix in place of the delimiter and with quoted names. Without the outer quotes both agree. Found by hand beside the case of quoted names, older than it. Not tried."
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-marks-behind-quotes-inside-quotes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/marks-behind-quotes-inside-quotes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/marks-behind-quotes-inside-quotes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=marks-behind-quotes-inside-quotes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-marks-behind-quotes-inside-quotes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
