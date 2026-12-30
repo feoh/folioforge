@@ -667,7 +667,12 @@ impl Parts {
     pub(crate) fn flatten(self) -> Result<String, FormatError> {
         // The flat form is without carriage returns.
         let without_returns = |part: String| part.replace('\r', "");
-        let content = StyleSheet::parse(without_returns(self.content).as_bytes(), None)?;
+        // Only a template of the user can break this part. Pandoc exits 44 then.
+        let content = without_returns(self.content);
+        let content = StyleSheet::parse(content.as_bytes(), None).map_err(|error| FormatError {
+            engine_status: Some(44),
+            ..fail(format!("invalid XML in 'content.xml': {}", error.message))
+        })?;
         let styles = embed_pictures(&self.styles, &self.reference.members)?;
         let styles = StyleSheet::parse(styles.as_bytes(), None)?;
         let meta = StyleSheet::parse(without_returns(self.meta).as_bytes(), None)?;
@@ -925,7 +930,8 @@ impl StyleSheet {
             };
             let is_element = matches!(event, Event::Start(_) | Event::Empty(_));
             match (depth, sheet.children.last_mut()) {
-                (0, _) => {}
+                (0, _) if matches!(event, Event::End(_)) || xml.trim().is_empty() => {}
+                (0, _) => return Err(malformed("text outside the root element".into())),
                 (1, Some(Err(text))) => text.push_str(&xml),
                 (1, _) => sheet.children.push(Err(xml)),
                 (2, Some(Ok(section))) if is_element => {

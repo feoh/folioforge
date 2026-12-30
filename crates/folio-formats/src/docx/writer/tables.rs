@@ -218,10 +218,12 @@ impl DocumentWriter<'_> {
                 self.blocks(&cell.blocks, &format, run)
             };
             end_with_paragraph(&mut content);
-            xml.push_str(&format!(
-                "<w:tc><w:tcPr>{properties}</w:tcPr>{}</w:tc>",
-                content.concat()
-            ));
+            let properties = if properties.is_empty() {
+                "<w:tcPr />".to_owned()
+            } else {
+                format!("<w:tcPr>{properties}</w:tcPr>")
+            };
+            xml.push_str(&format!("<w:tc>{properties}{}</w:tc>", content.concat()));
             for (index, position) in covered[column..end].iter_mut().enumerate() {
                 *position = Covered {
                     rows: row_span - 1,
