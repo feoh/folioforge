@@ -1068,5 +1068,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "epub-writer-highlighted-bash-subscripts-and-inner-parentheses", "reader": "json", "writer": "epub", "input": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "json_document": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "compare_as": "zip", "feature_ids": ["highlighted-bash-subscripts-and-inner-parentheses"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "normalization_exceptions": ["epub-generated-identity"], "known_gap": "The same gap as html-writer-highlighted-bash-subscripts-and-inner-parentheses, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."}
 ]
