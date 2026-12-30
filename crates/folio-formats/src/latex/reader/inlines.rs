@@ -411,6 +411,10 @@ impl Parser<'_> {
             }
             return Ok(true);
         }
+        if name == "long" {
+            self.next_raw()?;
+            return Ok(true);
+        }
         if let Some(mark) = names::accent(name) {
             self.next_raw()?;
             self.accent(name, mark, out)?;
@@ -775,8 +779,8 @@ impl Parser<'_> {
                 let (kind, form) = value_test(name).unwrap_or_default();
                 let value = self.group_text()?;
                 let holds = match kind {
-                    "Value" => value != "-NoValue-",
-                    "NoValue" => value == "-NoValue-",
+                    "Value" => value.trim_end() != "\\NoValue",
+                    "NoValue" => value.trim_end() == "\\NoValue",
                     "Boolean" => value == "\\BooleanTrue",
                     _ => value.is_empty(),
                 };

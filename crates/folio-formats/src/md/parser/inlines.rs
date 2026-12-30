@@ -986,13 +986,9 @@ impl Parser<'_> {
             return true;
         }
         let start = self.source.pos + 1;
-        if self.ext.footnotes
-            && let Some((label, _)) = note_label(&self.source.text[start..])
-        {
-            let label = label.to_owned();
-            if !self.in_note && !self.unresolved && self.has_footnote(&label) {
-                return false;
-            }
+        // A note after an exclamation mark, whether it is defined or not.
+        if self.ext.footnotes && note_label(&self.source.text[start..]).is_some() {
+            return false;
         }
         let Some(close) = self.matching_bracket(start) else {
             return false;

@@ -47,6 +47,9 @@ pub(super) struct Position {
     log: usize,
     metadata: usize,
     labels: usize,
+    shadowed: usize,
+    repeated_definitions: usize,
+    last_expansion: usize,
     counters: Counters,
 }
 
@@ -163,6 +166,8 @@ pub(super) struct Parser<'a> {
     /// Expansions since the last token was consumed.
     pub(super) expansion_chain: usize,
     pub(super) expanded_tokens: usize,
+    /// Where in the document's own source the last macro was used.
+    pub(super) last_expansion: usize,
     pub(super) enquote_depth: usize,
     pub(super) depth: usize,
     steps: usize,
@@ -185,6 +190,10 @@ pub(super) struct Parser<'a> {
     pub(super) footnote_texts: HashMap<String, Vec<Block>>,
     pub(super) include: Box<Include<'a>>,
     pub(super) include_depth: usize,
+    /// Start and end in `text` of each included file, with its path.
+    pub(super) included_files: Vec<(usize, usize, String)>,
+    /// Definitions without effect: where they are and what they are for.
+    pub(super) repeated_definitions: Vec<(usize, String)>,
 }
 
 impl<'a> Parser<'a> {
@@ -219,6 +228,7 @@ impl<'a> Parser<'a> {
             table_cells: 0,
             expansion_chain: 0,
             expanded_tokens: 0,
+            last_expansion: 0,
             enquote_depth: 0,
             depth: 0,
             steps,
@@ -236,6 +246,8 @@ impl<'a> Parser<'a> {
             footnote_texts: HashMap::new(),
             include,
             include_depth: 0,
+            included_files: Vec::new(),
+            repeated_definitions: Vec::new(),
         }
     }
 
@@ -278,6 +290,9 @@ impl<'a> Parser<'a> {
             log: self.log.len(),
             metadata: self.metadata.len(),
             labels: self.labels.len(),
+            shadowed: self.shadowed.len(),
+            repeated_definitions: self.repeated_definitions.len(),
+            last_expansion: self.last_expansion,
             counters: self.counters,
         }
     }
@@ -287,6 +302,10 @@ impl<'a> Parser<'a> {
         self.log.truncate(position.log);
         self.metadata.truncate(position.metadata);
         self.labels.truncate(position.labels);
+        self.undo_definitions(position.shadowed);
+        self.last_expansion = position.last_expansion;
+        self.repeated_definitions
+            .truncate(position.repeated_definitions);
         self.counters = position.counters;
     }
 
@@ -358,7 +377,13 @@ impl<'a> Parser<'a> {
     ) -> Parsed<T> {
         let mark = self.shadowed.len();
         let result = parse(self);
-        while self.shadowed.len() > mark {
+        self.undo_definitions(mark);
+        result
+    }
+
+    /// Forget the definitions after the first `count`.
+    fn undo_definitions(&mut self, count: usize) {
+        while self.shadowed.len() > count {
             if let Some((name, previous)) = self.shadowed.pop() {
                 match previous {
                     Some(previous) => self.macros.insert(name, previous),
@@ -366,7 +391,65 @@ impl<'a> Parser<'a> {
                 };
             }
         }
-        result
+    }
+
+    /// Where `token` is in the source, or the macro that it comes from: the text
+    /// of a macro is before its use.
+    pub(super) fn place(&self, token: Token) -> usize {
+        let start = token.start();
+        if start < self.source_len {
+            start.max(self.last_expansion)
+        } else {
+            start
+        }
+    }
+
+    pub(super) fn is_source(&self, token: Token) -> bool {
+        token.start() < self.source_len
+    }
+
+    /// Warnings about definitions without effect.
+    pub(super) fn warnings(&self, inputs: &[(usize, String)]) -> Vec<String> {
+        let mut warnings = Vec::new();
+        // The place, line and column of the last one, to count on from there.
+        let mut last = (0, 0, 0);
+        for (at, name) in &self.repeated_definitions {
+            let at = *at;
+            let included = self
+                .included_files
+                .iter()
+                .find(|(start, end, _)| (*start..*end).contains(&at));
+            if at >= self.source_len && included.is_none() {
+                continue;
+            }
+            let start = included.map_or(0, |(start, ..)| *start);
+            if last.0 < start || last.0 > at {
+                last = (start, 0, 0);
+            }
+            let text = &self.text[last.0..at];
+            let lines = text.matches('\n').count();
+            let line_start = text.rfind('\n').map_or(0, |end| end + 1);
+            let column = text[line_start..].chars().count();
+            last = (
+                at,
+                last.1 + lines,
+                if lines > 0 { column } else { last.2 + column },
+            );
+            let (_, line, column) = last;
+            let input = inputs
+                .iter()
+                .rev()
+                .find(|(first, _)| *first <= line)
+                .map_or((0, ""), |(first, name)| (*first, name.as_str()));
+            let (first, source) = included.map_or(input, |(_, _, path)| (0, path.as_str()));
+            let space = if source.is_empty() { "" } else { " " };
+            warnings.push(format!(
+                "Macro '{name}' already defined, ignoring at {source}{space}line {} column {}",
+                line - first + 1,
+                column + 1
+            ));
+        }
+        warnings
     }
 
     /// The next token as written, without expanding macros.
