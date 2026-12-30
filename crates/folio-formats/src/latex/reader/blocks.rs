@@ -36,6 +36,11 @@ fn is_colored(name: &str) -> bool {
     matches!(name, "textcolor" | "colorbox")
 }
 
+/// Commands that define something, also a switch.
+fn may_define(name: &str) -> bool {
+    super::macros::is_definition(name) || name == "newif"
+}
+
 impl Parser<'_> {
     /// Blocks up to something that ends them, which is not consumed.
     pub(super) fn blocks(&mut self) -> Parsed<Vec<Block>> {
@@ -72,6 +77,11 @@ impl Parser<'_> {
                     out.extend(block);
                     return Ok(true);
                 }
+            }
+            _ if self.is_raw_definition(&name) => {
+                let ((), source) = self.recorded(|parser| parser.skip_definition(&name))?;
+                out.push(Block::RawBlock("latex".to_owned(), source));
+                return Ok(true);
             }
             _ if super::macros::is_definition(&name) => {
                 let ((), source) = self.recorded(Self::definition)?;
@@ -314,11 +324,15 @@ impl Parser<'_> {
                 }
                 continue;
             }
-            if name != "bgroup" && !self.may_be_raw_block(&name) {
+            let defines = !starts.is_empty() && self.extensions.raw_tex && may_define(&name);
+            if name != "bgroup" && !defines && !self.may_be_raw_block(&name) {
                 break false;
             }
             starts.push(self.reading_place());
-            if self.attempt(|parser| parser.skip_command(&name))?.is_none() {
+            if self
+                .attempt(|parser| parser.skip_definition(&name))?
+                .is_none()
+            {
                 break false;
             }
         };
@@ -327,6 +341,25 @@ impl Parser<'_> {
             self.raw_blocks.insert(start, verdict);
         }
         Ok(verdict)
+    }
+
+    /// Whether a definition here is one of the commands of a line that starts
+    /// with a raw block. Pandoc then keeps it as a raw block and does not make it.
+    fn is_raw_definition(&mut self, name: &str) -> bool {
+        self.extensions.raw_tex && may_define(name) && {
+            let place = self.reading_place();
+            self.raw_blocks.get(&place).copied().unwrap_or_default()
+        }
+    }
+
+    /// Consume a command, or a definition without making it. Of all definitions
+    /// only `\def` is more than a command with arguments.
+    fn skip_definition(&mut self, name: &str) -> Parsed<()> {
+        if name == "def" {
+            self.with_local_macros(Self::definition)
+        } else {
+            self.skip_command(name)
+        }
     }
 
     /// Consume a block command without reading what its arguments hold.
@@ -341,6 +374,14 @@ impl Parser<'_> {
             self.option_tokens()?;
             self.raw_group_or_token()?;
             self.attempt(Self::heading_label)?;
+            return Ok(());
+        }
+        if name == "newtheorem" {
+            self.accept('*')?;
+            for _ in 0..2 {
+                self.group_tokens()?;
+                self.option_tokens()?;
+            }
             return Ok(());
         }
         let arguments = match name {

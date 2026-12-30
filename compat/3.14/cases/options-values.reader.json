@@ -1148,8 +1148,50 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-definitions-in-line-of-commands",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-definitions-in-line-of-commands-as-written",
+    "reader": "latex+raw_tex-latex_macros",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-definition-after-command-text-lost",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. With raw_tex, a line of unknown commands and definitions without text is a run of raw blocks in Pandoc, with the definition as one of them. Folioforge makes the definition and writes the command as a paragraph of raw text. No attempt was made."
+    "known_gap": "deliberate: Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc loses text here: it does not make a definition that follows an unknown command on a line of commands, and without raw_tex it does not keep the definition either. The words `tide` and `reef` are lost: `text \\x` becomes `text`, and `\\pier \\cape` becomes `ebb`. Folioforge makes the definitions and writes `text tide` and `reefebb`."
   },
   {
     "id": "latex-reader-multicolumn-after-column-command",
