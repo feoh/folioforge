@@ -621,5 +621,63 @@
   },
   {"id": "latex-reader-repeated-definitions", "reader": "latex", "writer": "json", "input": "crates/folio-formats/tests/compat/latex/reader/repeated-definitions.tex", "json_document": "crates/folio-formats/tests/compat/latex/reader/repeated-definitions.expected.json", "compare_as": "json", "feature_ids": ["repeated-definitions"], "expected_exit": 0, "expected_errors": [], "expected_warnings": ["Macro '\\a' already defined, ignoring at ", "line 2 column 1", "line 3 column 1", "line 5 column 1", "line 8 column 12", "Macro 'e' already defined", "line 11 column 1", "Macro '\\b' already defined", "line 16 column 3"]},
   {"id": "latex-reader-long-definition-in-own-paragraph", "reader": "latex", "writer": "json", "input": "crates/folio-formats/tests/compat/latex/reader/long-definition-in-own-paragraph.tex", "json_document": "crates/folio-formats/tests/compat/latex/reader/long-definition-in-own-paragraph.expected.json", "compare_as": "json", "feature_ids": ["long-definition-in-own-paragraph"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: Pandoc loses text here: `\\long` starts a paragraph for it, and if nothing but the definition is in that paragraph, Pandoc drops the paragraph with the definition. So the text of `\\a` is missing from the rest of the document, and `$\\a$` is written without its definition. With any text in the same paragraph Pandoc keeps the definition, as TeX and Folioforge always do."},
-  {"id": "latex-reader-line-end-before-defined-name", "reader": "latex", "writer": "json", "input": "crates/folio-formats/tests/compat/latex/reader/line-end-before-defined-name.tex", "json_document": "crates/folio-formats/tests/compat/latex/reader/empty.expected.json", "compare_as": "json", "feature_ids": ["line-end-before-defined-name"], "expected_exit": 64, "expected_errors": ["unexpected"], "expected_warnings": [], "known_gap": "deliberate: Pandoc writes nothing here: it exits with 64 if a line end comes between `\\newcommand` (or a command like it) and the name that it defines, and also if `\\global` comes before `\\newcommand`. Both are valid TeX. Folioforge reads the definition and the rest of the document."}
+  {"id": "latex-reader-line-end-before-defined-name", "reader": "latex", "writer": "json", "input": "crates/folio-formats/tests/compat/latex/reader/line-end-before-defined-name.tex", "json_document": "crates/folio-formats/tests/compat/latex/reader/empty.expected.json", "compare_as": "json", "feature_ids": ["line-end-before-defined-name"], "expected_exit": 64, "expected_errors": ["unexpected"], "expected_warnings": [], "known_gap": "deliberate: Pandoc writes nothing here: it exits with 64 if a line end comes between `\\newcommand` (or a command like it) and the name that it defines, and also if `\\global` comes before `\\newcommand`. Both are valid TeX. Folioforge reads the definition and the rest of the document."},
+  {
+    "id": "latex-reader-missing-include-places",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/missing-include-places.tex",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/missing-include-places.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader",
+      "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not load include file missing-third.part.tex at ",
+      "missing-include-places.tex line 2 column 27",
+      "missing-include-places.tex line 2 column 32",
+      "missing-include-places.tex line 4 column 29",
+      "missing-include-places.tex line 7 column 29",
+      "missing-include-places.tex line 10 column 17",
+      "missing-include-places.tex line 13 column 22",
+      "missing-include-places.tex line 17 column 21"
+    ]
+  },
+  {
+    "id": "latex-reader-input-without-braces",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/input-without-braces.tex",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/input-without-braces.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader",
+      "missing-include"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [
+      "unexpected missing"
+    ],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc refuses the whole document with `unexpected missing-file` because the file name of \\input has no braces, although this is the primitive form of TeX (`\\input name`) and every engine accepts it. Folioforge reads the document and includes the file, or warns that it is missing."
+  },
+  {
+    "id": "latex-reader-listing-language-of-file",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/listing-language-of-file.tex",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/listing-language-of-file.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader",
+      "lstinputlisting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Without the option `language`, Pandoc takes the class of the code block from the extension of the file that \\lstinputlisting names, whether or not the file is there: .c gives c and .rst gives restructuredtext. Folioforge gives no class. Not tried: it needs the file patterns of the syntax definitions of Pandoc for each language."
+  }
 ]

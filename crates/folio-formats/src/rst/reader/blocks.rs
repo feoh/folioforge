@@ -1,6 +1,6 @@
 //! Block grammar: Pandoc's `block` alternatives in the reference order.
 use super::inlines::{self, Builder};
-use super::{HeaderStyle, Parser, Target, stringify, to_key};
+use super::{HeaderStyle, Note, Parser, Target, stringify, to_key};
 use folio_core::model::{
     Attr, Block, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
 };
@@ -444,7 +444,9 @@ impl<'s, 'c> Parser<'s, 'c> {
         let blanks = self.blank_lines().unwrap_or_default();
         let rest = self.indented_block().unwrap_or_default();
         let raw = format!("{first}\n{blanks}{rest}\n");
+        let outer = std::mem::take(&mut self.st.sources.warnings);
         let body = self.parse_blocks_text(&raw, false);
+        let warnings = std::mem::replace(&mut self.st.sources.warnings, outer);
         if citation {
             self.st.keys.insert(
                 to_key(&label),
@@ -457,9 +459,14 @@ impl<'s, 'c> Parser<'s, 'c> {
                     },
                 },
             );
+            self.st.sources.warnings.extend(warnings);
             self.st.citations.insert(label, body);
         } else {
-            self.st.notes.push((label, body));
+            self.st.notes.push(Note {
+                label,
+                body,
+                warnings,
+            });
         }
         Some(Vec::new())
     }
@@ -934,7 +941,8 @@ impl<'s, 'c> Parser<'s, 'c> {
             self.pos = save;
             self.blank_lines();
         }
-        raw.push_str(&blanks);
+        // One blank line, however many the source has.
+        raw.push('\n');
         let parsed = self.parse_blocks_text(&raw, true);
         Some(match parsed.as_slice() {
             [Block::Para(inlines)] => vec![Block::Plain(inlines.clone())],
@@ -1117,7 +1125,7 @@ impl<'s, 'c> Parser<'s, 'c> {
             return None;
         }
         let raw = self.indented_block()?;
-        let contents = self.parse_blocks_text(&(raw + "\n\n"), false);
+        let contents = self.parse_blocks_text(&(raw + "\n"), false);
         Some((term.trimmed(), vec![contents]))
     }
 

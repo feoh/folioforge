@@ -714,5 +714,44 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-missing-include-places",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/missing-include-places.rst",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/missing-include-places.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "missing-include-places.rst line 6 column 1",
+      "missing-include-places.rst_chunk line 5 column 1",
+      "missing-include-places.rst_chunk_chunk line 5 column 1",
+      "missing-include-places.rst_chunk line 6 column 1",
+      "missing-include-places.rst line 30 column 1"
+    ]
+  },
+  {
+    "id": "rst-reader-missing-csv-file",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/missing-csv-file.rst",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/missing-csv-file.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "csv-table"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File 'missing.csv' not found in resource path"
+    ],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc stops with exit 99 and `File 'missing.csv' not found in resource path`. Folioforge stops with exit 64 and a message that does not name the file. Every error of a reader exits 64 here; a FormatError carries no other code."
   }
 ]

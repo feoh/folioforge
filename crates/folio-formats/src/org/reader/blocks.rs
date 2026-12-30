@@ -30,7 +30,7 @@ pub(super) fn read_document(
     context: &mut ConversionContext,
 ) -> Result<Document, FormatError> {
     let mut state = State {
-        files: Files::new(context),
+        files: Files::new(context, lines),
         extensions,
         metadata: BTreeMap::new(),
         notes: HashMap::new(),
@@ -59,8 +59,10 @@ pub(super) fn read_document(
     };
     // An empty title would be named "section", which Pandoc never gives out.
     state.identifiers.reserve("section");
-    let body = state.read_notes(lines, false)?;
-    let mut blocks = state.sections(&body)?;
+    let body = state.read_notes(lines, false);
+    let blocks = body.and_then(|body| state.sections(&body));
+    state.files.warn_of_missing();
+    let mut blocks = blocks?;
     let mut anchors = HashSet::new();
     collect_anchors(&blocks, &mut anchors);
     resolve_names(&mut blocks, &anchors);
@@ -705,7 +707,7 @@ impl State<'_> {
         }
     }
 
-    fn blocks(&mut self, lines: &[&str]) -> Result<Vec<Block>, FormatError> {
+    pub(super) fn blocks(&mut self, lines: &[&str]) -> Result<Vec<Block>, FormatError> {
         if self.depth == MAX_NESTING {
             return Err(FormatError::new("org", "block nesting exceeds 64 levels"));
         }
@@ -809,7 +811,7 @@ impl State<'_> {
         if let Some(name) = drawer_start(line)
             && let Some(end) = self.closing_line(lines, ":end:")
         {
-            let contents = self.blocks(&lines[1..end])?;
+            let contents = self.chunk(&lines[1..end])?;
             if !matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES") {
                 out.push(Block::Div(
                     class_attr(&[&name.to_uppercase(), "drawer"]),
@@ -1016,7 +1018,7 @@ impl State<'_> {
                 out.push(raw(&format.to_lowercase()));
             }
             "html" | "latex" | "ascii" | "beamer" => out.push(raw(name)),
-            "quote" => out.push(Block::BlockQuote(self.blocks(contents)?)),
+            "quote" => out.push(Block::BlockQuote(self.chunk(contents)?)),
             "verse" => {
                 let count = contents.len();
                 let verses = contents.iter().enumerate().map(|(index, line)| {
@@ -1034,12 +1036,12 @@ impl State<'_> {
                 out.push(Block::LineBlock(verses.collect()));
             }
             "abstract" if spelled == name => {
-                let contents = self.blocks(contents)?;
+                let contents = self.chunk(contents)?;
                 self.metadata
                     .insert("abstract".into(), MetaValue::Blocks(contents));
             }
             _ => {
-                let mut inner = self.blocks(contents)?;
+                let mut inner = self.chunk(contents)?;
                 let mut class = spelled;
                 if matches!(name, "note" | "warning" | "tip" | "caution" | "important") {
                     let title = name[..1].to_uppercase() + &name[1..];
@@ -1203,7 +1205,9 @@ impl State<'_> {
             let Some(item) = same else { break };
             let (length, blocks) = self.item_length(&lines[at..], item.indent);
             let end = at + length;
-            let mut text = lines[at].get(item.offset..).unwrap_or("").trim_start();
+            let marker_line = lines[at];
+            let text = &marker_line[item.offset.min(marker_line.len())..];
+            let mut text = text.trim_start();
             if let Some((number, rest)) = text
                 .strip_prefix("[@")
                 .filter(|_| first.ordered)
@@ -1310,7 +1314,7 @@ impl State<'_> {
                 && self.interrupts(text)
                 && heading(text).is_none()
                 && self.item_start(text).is_none();
-            let contents = self.blocks(&body[..kept]);
+            let contents = self.chunk(&body[..kept]);
             self.lists -= 1;
             self.items -= usize::from(!definitions);
             let mut contents = contents?;
@@ -1666,7 +1670,7 @@ fn dedent<'a>(lines: &[&'a str]) -> Vec<&'a str> {
         .unwrap_or(0);
     lines
         .iter()
-        .map(|line| line.get(indent..).unwrap_or(""))
+        .map(|line| &line[indent.min(line.len())..])
         .collect()
 }
 

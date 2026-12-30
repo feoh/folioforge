@@ -1,0 +1,6 @@
+.TH outer 1
+.SH NAME
+outer \- a page
+.so included-page.inc
+.SH END
+Last text.

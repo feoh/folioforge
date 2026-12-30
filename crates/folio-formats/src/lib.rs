@@ -68,6 +68,7 @@ pub mod roff;
 pub mod rst;
 pub mod rtf;
 pub mod slides;
+mod source_place;
 pub mod t2t;
 mod tab_options;
 mod table_fill;

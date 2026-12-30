@@ -354,5 +354,23 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-missing-include",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/missing-include.adoc",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/missing-include.adoc",
+    "compare_as": "json",
+    "feature_ids": [
+      "asciidoc-reader",
+      "missing-include"
+    ],
+    "expected_exit": 1,
+    "expected_errors": [
+      "missing.adoc: "
+    ],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc stops with exit 1 and `missing.adoc: withBinaryFile: does not exist (No such file or directory)`, in a paragraph as in a listing. Folioforge stops too, but with exit 64 and a message that names the outer file and not the missing one. Every error of a reader exits 64 here; a FormatError carries no other code."
   }
 ]

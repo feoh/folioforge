@@ -17,6 +17,7 @@ pub(crate) use lexer::resolve_glyph;
 
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::source_place::{SourceName, missing_include};
 use crate::tiki::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Document};
 use folio_core::resource::ConversionContext;
@@ -28,15 +29,20 @@ impl Reader for ManReader {
         &self,
         source: &[u8],
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
-        read_man(source, Extensions::of_reader("man", options)?.identifiers())
+        let identifiers = Extensions::of_reader("man", options)?.identifiers();
+        read_man(source, identifiers, context)
     }
 }
 
 /// Read man source. Invalid UTF-8 is decoded as Latin-1, as the reference
 /// reader does; a byte-order mark and carriage returns are dropped.
-fn read_man(source: &[u8], identifiers: IdentifierOptions) -> Result<Document, FormatError> {
+fn read_man(
+    source: &[u8],
+    identifiers: IdentifierOptions,
+    context: &mut ConversionContext,
+) -> Result<Document, FormatError> {
     let decoded = match std::str::from_utf8(source) {
         Ok(text) => text.to_owned(),
         Err(_) => source.iter().map(|byte| char::from(*byte)).collect(),
@@ -47,7 +53,7 @@ fn read_man(source: &[u8], identifiers: IdentifierOptions) -> Result<Document, F
         .chars()
         .filter(|character| *character != '\r')
         .collect();
-    let tokens = lexer::tokenize(&text).map_err(|error| {
+    let (tokens, includes) = lexer::tokenize(&text).map_err(|error| {
         FormatError::new(
             "man",
             format!(
@@ -56,6 +62,10 @@ fn read_man(source: &[u8], identifiers: IdentifierOptions) -> Result<Document, F
             ),
         )
     })?;
+    let name = SourceName::of_input(context);
+    for (path, line, column) in includes {
+        context.warn_of_mistake(missing_include(&path, &name.place(line, column)));
+    }
     let parsed = man::parse(&tokens).map_err(|message| FormatError::new("man", message))?;
     let mut blocks = parsed.blocks;
     if identifiers.auto {

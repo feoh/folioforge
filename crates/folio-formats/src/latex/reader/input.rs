@@ -7,12 +7,15 @@ use std::rc::Rc;
 pub(super) struct Input {
     tokens: Rc<[Token]>,
     at: usize,
+    /// Where the macro is used that `tokens` come from.
+    expansion: Option<usize>,
     rest: Option<Rc<Frame>>,
 }
 
 struct Frame {
     tokens: Rc<[Token]>,
     at: usize,
+    expansion: Option<usize>,
     rest: Option<Rc<Frame>>,
 }
 
@@ -32,6 +35,7 @@ impl Input {
         Self {
             tokens: tokens.into(),
             at: 0,
+            expansion: None,
             rest: None,
         }
     }
@@ -41,6 +45,7 @@ impl Input {
             let frame = self.rest.take()?;
             self.tokens = Rc::clone(&frame.tokens);
             self.at = frame.at;
+            self.expansion = frame.expansion;
             self.rest.clone_from(&frame.rest);
         }
         Some(self.tokens[self.at])
@@ -52,6 +57,11 @@ impl Input {
             self.at += 1;
         }
         token
+    }
+
+    /// Where the macro is used that the next token comes from.
+    pub(super) fn expansion(&mut self) -> Option<usize> {
+        self.peek().and(self.expansion)
     }
 
     /// Whether a control symbol such as `\{` comes after any white space.
@@ -72,6 +82,12 @@ impl Input {
 
     /// Put tokens in front of the stream.
     pub(super) fn push(&mut self, tokens: Vec<Token>) {
+        self.push_expansion(tokens, None);
+    }
+
+    /// Put the tokens of a macro in front of the stream, with the place where
+    /// it is used.
+    pub(super) fn push_expansion(&mut self, tokens: Vec<Token>, expansion: Option<usize>) {
         if tokens.is_empty() {
             return;
         }
@@ -84,12 +100,14 @@ impl Input {
             Rc::new(Frame {
                 tokens: Rc::clone(&self.tokens),
                 at: self.at,
+                expansion: self.expansion,
                 rest: self.rest.clone(),
             })
         });
         *self = Self {
             tokens: tokens.into(),
             at: 0,
+            expansion,
             rest,
         };
     }

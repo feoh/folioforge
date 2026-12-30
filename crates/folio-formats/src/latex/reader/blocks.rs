@@ -1,7 +1,7 @@
 //! Blocks: paragraphs, headings, lists, environments and block commands.
 use super::builder::{Inlines, attributes, class, string, trim, typewriter};
 use super::names;
-use super::parser::{Float, Miss, Parsed, Parser, Scope, Theorem, TheoremStyle};
+use super::parser::{Float, Miss, Mistake, Parsed, Parser, Scope, Theorem, TheoremStyle};
 use super::tokens::{Kind, lex};
 use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MetaValue,
@@ -334,15 +334,9 @@ impl Parser<'_> {
             return Ok(vec![self.heading(name, level)?]);
         }
         if names::is_raw_block(name) {
-            if !self.extensions.raw_tex
-                && let Some(extension) = match name {
-                    "include" | "subfile" => Some("tex"),
-                    "usepackage" => Some("sty"),
-                    _ => None,
-                }
-            {
+            if !self.extensions.raw_tex && matches!(name, "include" | "subfile" | "usepackage") {
                 self.next_raw()?;
-                self.include_file(extension, extension == "tex")?;
+                self.include_file(name)?;
                 return Ok(Vec::new());
             }
             let ((), source) = self.recorded(|parser| parser.skip_command(name))?;
@@ -435,15 +429,17 @@ impl Parser<'_> {
                 self.scoped(scope, Self::block_argument)?
             }
             "lstinputlisting" => {
+                let at = self.next_place();
                 let options = self.option_pairs()?;
                 let attr = listing_attributes(options, None);
-                vec![Block::CodeBlock(attr, self.included_code()?)]
+                vec![Block::CodeBlock(attr, self.included_code(at)?)]
             }
             "inputminted" => {
+                let at = self.next_place();
                 let options = self.option_pairs()?;
                 let language = self.group_text()?;
                 let attr = listing_attributes(options, Some(language));
-                vec![Block::CodeBlock(attr, self.included_code()?)]
+                vec![Block::CodeBlock(attr, self.included_code(at)?)]
             }
             "newtheorem" => {
                 self.new_theorem()?;
@@ -1132,8 +1128,8 @@ impl Parser<'_> {
         Ok(Block::Div(attr, blocks))
     }
 
-    /// Insert the tokens of an included file.
-    pub(super) fn include_file(&mut self, extension: &str, report: bool) -> Parsed<()> {
+    /// Insert the tokens of the files that a command such as `include` names.
+    pub(super) fn include_file(&mut self, command: &str) -> Parsed<()> {
         self.option_tokens()?;
         self.skip_spaces()?;
         let names = if self.peek_is('{')? {
@@ -1155,14 +1151,21 @@ impl Parser<'_> {
         if self.include_depth >= super::MAX_INCLUDES {
             return Err(Miss::Fatal(super::error("too many included files")));
         }
+        let at = self.next_place();
         for name in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
             let has_extension = name.rsplit('/').next().is_some_and(|n| n.contains('.'));
-            let path = if has_extension && extension != "sty" {
-                name.to_owned()
-            } else {
-                format!("{name}.{extension}")
+            let path = match command {
+                "usepackage" => format!("{name}.sty"),
+                "include" if !name.ends_with(".tex") => format!("{name}.tex"),
+                _ if !has_extension => format!("{name}.tex"),
+                _ => name.to_owned(),
             };
-            if let Some(text) = (self.include)(&path, report) {
+            let text = (self.include)(&path);
+            if text.is_none() && command != "usepackage" {
+                let missing = Mistake::MissingInclude(path.clone());
+                self.mistakes.push((at, missing));
+            }
+            if let Some(text) = text {
                 self.include_depth += 1;
                 let start = self.text.len();
                 let tokens = self.synthesize(&text);
@@ -1173,9 +1176,13 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn included_code(&mut self) -> Parsed<String> {
+    /// The text of a listing whose command ends at `at`.
+    fn included_code(&mut self, at: usize) -> Parsed<String> {
         let path = self.group_text()?;
-        let code = (self.include)(&path, true).unwrap_or_default();
+        let code = (self.include)(&path).unwrap_or_else(|| {
+            self.mistakes.push((at, Mistake::MissingInclude(path)));
+            String::new()
+        });
         Ok(code.strip_suffix('\n').unwrap_or(&code).to_owned())
     }
 }

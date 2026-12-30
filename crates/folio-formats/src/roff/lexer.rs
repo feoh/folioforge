@@ -6,6 +6,7 @@
 //! becomes a [`Token::Control`] for the man macro parser to interpret or skip.
 use super::{compose, glyphs, tbl};
 use crate::repetition::{Weigh, may_copy, weigh_text};
+use crate::source_place::LineCounter;
 use folio_core::model::Alignment;
 use std::collections::HashMap;
 
@@ -76,7 +77,11 @@ pub(super) fn parts_text(parts: &[Part]) -> String {
         .collect()
 }
 
-pub(super) fn tokenize(text: &str) -> Result<Vec<Token>, LexError> {
+/// The tokens of a text and the files that it asks to include, each with the
+/// line and the column, from 0, where the request ends.
+pub(super) type Tokenized = (Vec<Token>, Vec<(String, usize, usize)>);
+
+pub(super) fn tokenize(text: &str) -> Result<Tokenized, LexError> {
     let mut chars: Vec<char> = text.chars().collect();
     // The reference reader always sees one more line ending than the source
     // has, which is observable as a trailing empty line in unterminated `.nf`.
@@ -96,12 +101,20 @@ pub(super) fn tokenize(text: &str) -> Result<Vec<Token>, LexError> {
         rereads: 0,
         nesting: 0,
         budget: EXPANSION_BUDGET,
+        lines: LineCounter::default(),
+        includes: Vec::new(),
     };
     let mut tokens = Vec::new();
     while !lexer.at_end() {
         lexer.token(&mut tokens)?;
     }
-    Ok(tokens)
+    let includes = std::mem::take(&mut lexer.includes);
+    let includes = includes.into_iter().map(|(path, at)| {
+        let (line, column) = lexer.place(at);
+        (path, line, column)
+    });
+    let includes = includes.collect();
+    Ok((tokens, includes))
 }
 
 /// Strings predefined by the reference reader.
@@ -132,6 +145,9 @@ struct Lexer {
     group_depth: usize,
     /// The text does not begin a source line (later table cells).
     starts_mid_line: bool,
+    lines: LineCounter,
+    /// The files that the text asks to include, and where each request ends.
+    includes: Vec<(String, usize)>,
     /// Where the last one-character escape ended.
     simple_escape_end: Option<usize>,
     rereads: usize,
@@ -341,7 +357,11 @@ impl Lexer {
             "ds" | "ds1" => self.string_definition(args, request_pos)?,
             "sp" => out.push(Token::Empty),
             // Included files are never opened while reading.
-            "so" => {}
+            "so" => {
+                if let Some(path) = args.first() {
+                    self.includes.push((parts_text(path), self.pos));
+                }
+            }
             _ => match self.definitions.get(&name) {
                 Some(body) => {
                     let remaining = check_macro(body, &args, self.budget).ok_or_else(|| {
@@ -361,6 +381,13 @@ impl Lexer {
         Ok(())
     }
 
+    fn place(&mut self, at: usize) -> (usize, usize) {
+        let line = self.lines.lines_before(&self.chars, at);
+        let before = self.chars[..at].iter().rev();
+        let column = before.take_while(|character| **character != '\n').count();
+        (line, column)
+    }
+
     /// A tbl table starting at the line after `.TS`.
     fn table(&mut self) -> Result<Token, LexError> {
         let mut table_lexer = tbl::TblLexer::new(&self.chars, self.pos);
@@ -372,7 +399,7 @@ impl Lexer {
         for row in raw.rows {
             let mut cells = Vec::with_capacity(row.cells.len());
             for cell in row.cells {
-                cells.push(self.cell_tokens(&cell.text, cell.line_start)?);
+                cells.push(self.cell_tokens(&cell.text, cell.line_start, cell.source)?);
             }
             rows.push(TableRow {
                 hrule: row.hrule,
@@ -387,7 +414,12 @@ impl Lexer {
 
     /// Lex a table cell's text in a fresh lexer state: the reference does
     /// not apply strings or macros defined outside the cell.
-    fn cell_tokens(&mut self, text: &str, line_start: bool) -> Result<Vec<Token>, LexError> {
+    fn cell_tokens(
+        &mut self,
+        text: &str,
+        line_start: bool,
+        source: tbl::CellSource,
+    ) -> Result<Vec<Token>, LexError> {
         if text.is_empty() {
             return Ok(Vec::new());
         }
@@ -408,6 +440,8 @@ impl Lexer {
             rereads: self.rereads,
             nesting: self.nesting,
             budget: self.budget,
+            lines: LineCounter::default(),
+            includes: Vec::new(),
         };
         let mut tokens = Vec::new();
         while !lexer.at_end() {
@@ -415,6 +449,13 @@ impl Lexer {
         }
         self.budget = lexer.budget;
         self.rereads = lexer.rereads;
+        for (path, at) in lexer.includes {
+            let at = match source {
+                tbl::CellSource::Block(start) => start + at,
+                tbl::CellSource::End(end) => end,
+            };
+            self.includes.push((path, at));
+        }
         Ok(tokens)
     }
 
