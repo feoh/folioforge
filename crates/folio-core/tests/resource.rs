@@ -137,12 +137,14 @@ fn a_search_path_opens_no_file_outside_the_allowed_roots() {
         source: None,
     })
     .unwrap();
-    let mut targets = vec![secret.clone(), up];
     #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(&secret, tree.path().join("link.txt")).unwrap();
-        targets.push("link.txt".into());
-    }
+    std::os::unix::fs::symlink(&secret, tree.path().join("link.txt")).unwrap();
+    let targets = [
+        secret.clone(),
+        up,
+        #[cfg(unix)]
+        "link.txt".into(),
+    ];
     for target in targets {
         let error = ctx.find_source_file(&target).unwrap_err();
         assert_eq!(error.code, DiagnosticCode::ResourceDenied, "{target:?}");
