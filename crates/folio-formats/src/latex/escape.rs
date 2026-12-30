@@ -261,23 +261,11 @@ pub(crate) fn image_source(target: &str) -> String {
                 .chars()
                 .all(|ch| ch.is_ascii_alphanumeric() || "+-.".contains(ch))
     });
-    let decoded = if is_uri {
-        target.to_owned()
+    if is_uri {
+        escape_fragment(target)
     } else {
-        percent_decode(target)
-    };
-    let mut out = String::with_capacity(decoded.len());
-    for ch in decoded.chars() {
-        match ch {
-            '#' => out.push_str("\\#"),
-            '%' => out.push_str("\\%"),
-            '\\' => out.push('/'),
-            '{' => out.push_str("\\%7B"),
-            '}' => out.push_str("\\%7D"),
-            _ => out.push(ch),
-        }
+        escape_fragment(&percent_decode(target))
     }
-    out
 }
 
 pub(crate) fn percent_decode(text: &str) -> String {
@@ -471,6 +459,7 @@ mod tests {
     fn urls_are_percent_encoded_for_tex() {
         assert_eq!(url("a{b}#c%20 \\"), "a\\%7Bb\\%7D\\#c\\%20\\%20/");
         assert_eq!(image_source("a%20b#{"), "a b\\#\\%7B");
+        assert_eq!(image_source("%5Ba^\\].png"), "\\%5Ba\\%5E/\\%5D.png");
     }
 
     #[test]
