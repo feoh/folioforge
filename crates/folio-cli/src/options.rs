@@ -855,8 +855,14 @@ pub(crate) fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli
 }
 
 fn print_version() -> ! {
-    println!("folioforge {}", env!("CARGO_PKG_VERSION"));
-    std::process::exit(0);
+    print_and_exit(&format!("folioforge {}\n", env!("CARGO_PKG_VERSION")))
+}
+
+/// It does not matter if nobody reads all of it.
+fn print_and_exit(text: &str) -> ! {
+    let written = std::io::Write::write_all(&mut std::io::stdout(), text.as_bytes());
+    let is_failure = written.is_err_and(|error| error.kind() != std::io::ErrorKind::BrokenPipe);
+    std::process::exit(i32::from(is_failure));
 }
 
 type GivenOption = (&'static OptionSpec, Option<String>);
@@ -1107,10 +1113,7 @@ impl Cli {
                 let styles = highlight::BUILT_IN_STYLES.iter().copied();
                 self.printout = Some(Printout::list(styles));
             }
-            "help" => {
-                print!("{}", usage());
-                std::process::exit(0);
-            }
+            "help" => print_and_exit(&usage()),
             "version" => print_version(),
             _ => return Err(failure::usage(format!("Unknown option --{name}."))),
         }

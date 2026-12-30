@@ -341,6 +341,34 @@ fn the_default_template_goes_to_the_output_named_before_it() {
 }
 
 #[test]
+fn output_that_nobody_reads_is_no_failure() {
+    let directory = temp_path("closed-pipe");
+    fs::create_dir(&directory).unwrap();
+    fs::write(directory.join("a.md"), "low tide\n\n".repeat(20_000)).unwrap();
+    for arguments in [
+        &["--list-output-formats"][..],
+        &["--list-extensions"],
+        &["--dump-args", "a.md"],
+        &["--help"],
+        &["--version"],
+        &["a.md", "-t", "plain"],
+    ] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let output = isolated_command(&directory)
+            .current_dir(&directory)
+            .args(arguments)
+            .stdout(writer)
+            .output()
+            .unwrap();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{arguments:?}: {errors}");
+        assert!(errors.is_empty(), "{arguments:?}: {errors}");
+    }
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn line_endings_follow_the_option() {
     let files = Workspace::new("eol", &[("a.md", "# A\n\nb\n")]);
     assert_eq!(
