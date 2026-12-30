@@ -347,7 +347,7 @@ pub(super) fn drawer_start(line: &str) -> Option<&str> {
     let plain = name
         .chars()
         .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'));
-    (!name.is_empty() && plain).then_some(name)
+    plain.then_some(name)
 }
 
 fn is_rule(line: &str) -> bool {
@@ -412,9 +412,10 @@ impl ItemStart {
 
     /// Whether the list that starts with this item, on `line`, has terms.
     pub(super) fn starts_definitions(&self, line: &str) -> bool {
-        let is_unnamed = line
-            .get(self.offset..)
-            .is_some_and(|text| text.trim_start().starts_with("::"));
+        let (_, text) = self.counted_text(line);
+        let is_unnamed = text
+            .strip_prefix("::")
+            .is_some_and(|rest| !rest.contains(" ::"));
         self.is_definition(line) && !is_unnamed
     }
 
@@ -1829,9 +1830,8 @@ impl State<'_> {
                 text = rest.trim_start();
             } else if self.extensions.task_lists {
                 for (mark, sign) in [("[ ]", "☐ "), ("[X]", "☒ "), ("[-]", "☐ ")] {
-                    if let Some(rest) = text
-                        .strip_prefix(mark)
-                        .filter(|rest| rest.is_empty() || rest.starts_with(' '))
+                    if term.is_empty()
+                        && let Some(rest) = text.strip_prefix(mark)
                     {
                         term.push(Inline::Str(sign.trim_end().to_owned()));
                         term.push(Inline::Space);
@@ -1883,8 +1883,13 @@ impl State<'_> {
             let is_followed = end < lines.len()
                 || self.depth == self.text_depth + 1 && address(lines.last()) != self.last_line;
             let is_before_note = self.note_places.contains(&address(lines.get(at + kept)));
+            // Another list ends this one also below an empty line.
+            let is_before_list = lines.get(end).is_some_and(|line| {
+                let next = self.item_start(line);
+                next.is_some_and(|item| !item.continues(&first, line, definitions))
+            });
             if (trailing == 0 && (more || definitions && is_followed)
-                || definitions && is_before_note)
+                || definitions && (is_before_note || is_before_list && contents.len() == 1))
                 && !ends_with_setting
                 && let Some(last) = contents.last_mut()
             {
@@ -1905,10 +1910,10 @@ impl State<'_> {
                         term.append(inlines);
                         *inlines = std::mem::take(&mut term);
                     }
-                    Some(block) if is_list(block) => {
-                        contents.insert(0, Block::Plain(std::mem::take(&mut term)));
+                    Some(block) if !is_list(block) => {
+                        contents.insert(0, Block::Para(std::mem::take(&mut term)));
                     }
-                    _ => contents.insert(0, Block::Para(std::mem::take(&mut term))),
+                    _ => contents.insert(0, Block::Plain(std::mem::take(&mut term))),
                 }
             }
             if definitions && !loose && !contents.iter().any(is_list) {
@@ -2281,8 +2286,11 @@ pub(super) fn item_lines<'a>(
         .unwrap_or(0);
     // A star needs a space before it to stay a list marker, and the lines
     // beside it too, to stay on its level.
-    let is_star =
-        |line: &&str| leading_spaces(line) == indent && heading(&line[indent..]).is_some();
+    let is_star = |line: &&str| {
+        let text = &line[leading_spaces(line)..];
+        leading_spaces(line) == indent
+            && (heading(text).is_some() || indent > item.indent + 1 && text.trim_end() == "*")
+    };
     let indent = if holds_list || rest.iter().any(is_star) {
         indent.saturating_sub(1)
     } else {
