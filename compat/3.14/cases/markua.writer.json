@@ -1166,5 +1166,52 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-markers-inside-spans",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/markers-inside-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/markers-inside-spans.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "block-marker-escapes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-note-starts-with-marker",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/note-starts-with-marker.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/note-starts-with-marker.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "block-marker-escapes",
+      "notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markua-writer-spaces-behind-markers",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/robustness/writer/spaces-behind-markers.json",
+    "json_document": "crates/folio-formats/tests/compat/robustness/writer/spaces-behind-markers.json",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "block-marker-escapes",
+      "leading-spaces"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

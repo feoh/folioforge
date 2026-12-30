@@ -9,7 +9,9 @@ use crate::{
     html::terms,
     layout::Doc,
     opendocument::HIGHLIGHT_TOKENS,
-    package::{NodeBudget, Package, PackageError, PackageLimits, write_deterministic},
+    package::{
+        NodeBudget, Package, PackageError, PackageLimits, ReferenceError, write_deterministic,
+    },
     registry::{FormatError, SyntaxHighlighting},
     template::{self, FragmentWriter, TemplateContext},
 };
@@ -326,12 +328,18 @@ pub(super) struct Reference {
     /// Media in the order of the archive.
     media: Vec<String>,
     section: Vec<Fragment>,
-    /// Headers and footers with the relationships that name them.
-    furniture: Vec<Fragment>,
+    /// Relationships of the main document that come along: those of headers,
+    /// footers and pictures.
+    relationships: Vec<Fragment>,
 }
 
 impl Reference {
-    pub(super) fn open(source: Option<&[u8]>, context: &ConversionContext) -> Result<Self, String> {
+    /// Whatever the reference document lacks comes from the default one. That
+    /// may be everything, as in a package of another type.
+    pub(super) fn open(
+        source: Option<&[u8]>,
+        context: &ConversionContext,
+    ) -> Result<Self, ReferenceError> {
         let mut nodes = NodeBudget::for_reference_document();
         let mut media = Vec::new();
         let mut parts = DEFAULT_PARTS
@@ -340,12 +348,9 @@ impl Reference {
             .collect::<BTreeMap<_, _>>();
         if let Some(source) = source {
             let limits = PackageLimits::for_archive(context, source.len());
-            let describe = |error: PackageError| format!("reference document: {error}");
+            let describe = |error: PackageError| ReferenceError::of_package(&error);
             let mut package = Package::open(Cursor::new(source), limits).map_err(describe)?;
             let main = main_part(&mut package).map_err(describe)?;
-            if !main.starts_with("word/") || !package.contains(&main) {
-                return Err("reference document is not a DOCX package".into());
-            }
             // Page setup counts only under the usual name, as in Pandoc.
             if main != MAIN {
                 parts.remove(MAIN);
@@ -365,7 +370,7 @@ impl Reference {
                 let bytes = package.read(&name).map_err(describe)?;
                 if name.ends_with(".xml") || name.ends_with(".rels") {
                     crate::docx::xml::parse(&bytes, context.max_xml_depth(), &mut nodes)
-                        .map_err(|error| format!("reference document: {name}: {error}"))?;
+                        .map_err(|error| ReferenceError::of_xml(&name, &error))?;
                 }
                 parts.insert(name, bytes);
             }
@@ -375,7 +380,7 @@ impl Reference {
             parts,
             media,
             section: Vec::new(),
-            furniture: Vec::new(),
+            relationships: Vec::new(),
         };
         let section = if reference.parts.contains_key(MAIN) {
             first_element(reference.text(MAIN)?, "sectPr")?
@@ -386,24 +391,32 @@ impl Reference {
         reference.section = fragments(section, &["sectPr"])?.1;
         let styles = reference.text("word/styles.xml")?;
         let styles = xml::parse(styles.as_bytes(), context.max_xml_depth(), &mut nodes)
-            .map_err(|error| format!("reference document: word/styles.xml: {error}"))?;
+            .map_err(|error| ReferenceError::of_xml("word/styles.xml", &error))?;
         reference.styles = StyleIds::read(&styles);
         let relationships = reference.text(MAIN_RELATIONSHIPS)?;
-        reference.furniture = fragments(relationships, &["Relationships"])?
-            .1
-            .into_iter()
-            .filter(|relationship| {
-                relationship
-                    .attr("Type")
-                    .is_some_and(|kind| kind.ends_with("/header") || kind.ends_with("/footer"))
-            })
-            .collect();
-        for part in reference.furniture.iter().filter_map(furniture_part) {
+        let mut relationships = fragments(relationships, &["Relationships"])?.1;
+        // Pandoc also keeps a relationship to a picture that is not there.
+        relationships.retain(|relationship| {
+            is_furniture(relationship)
+                || is_picture(relationship)
+                    && (relationship.attr("TargetMode") == Some("External")
+                        || related_part(relationship)
+                            .is_some_and(|part| reference.media.contains(&part)))
+        });
+        reference.relationships = relationships;
+        for part in reference.furniture().filter_map(related_part) {
             if !reference.parts.contains_key(&part) {
-                return Err(format!("reference document has no {part}"));
+                return Err(format!("reference document has no {part}").into());
             }
         }
         Ok(reference)
+    }
+
+    /// Relationships of headers and footers.
+    fn furniture(&self) -> impl Iterator<Item = &Fragment> {
+        self.relationships
+            .iter()
+            .filter(|relationship| is_furniture(relationship))
     }
 
     fn text(&self, name: &str) -> Result<&str, String> {
@@ -416,9 +429,9 @@ impl Reference {
         Ok(text.trim_start_matches('\u{feff}'))
     }
 
-    /// Relationship numbers up to here belong to headers and footers.
+    /// Relationship numbers up to here belong to what comes along.
     fn last_reserved_id(&self) -> u64 {
-        self.furniture
+        self.relationships
             .iter()
             .filter_map(|relationship| relationship.attr("Id")?.strip_prefix("rId")?.parse().ok())
             .max()
@@ -628,8 +641,22 @@ pub(crate) fn utc_timestamp() -> String {
     )
 }
 
-/// Package path of the header or footer that a relationship names.
-fn furniture_part(relationship: &Fragment) -> Option<String> {
+/// Whether a relationship names a header or a footer.
+fn is_furniture(relationship: &Fragment) -> bool {
+    relationship
+        .attr("Type")
+        .is_some_and(|kind| kind.ends_with("/header") || kind.ends_with("/footer"))
+}
+
+fn is_picture(relationship: &Fragment) -> bool {
+    relationship
+        .attr("Type")
+        .and_then(|kind| kind.strip_prefix(OFFICE))
+        == Some("/image")
+}
+
+/// Package path of the part that a relationship of the main document names.
+fn related_part(relationship: &Fragment) -> Option<String> {
     resolve_target("word", relationship.attr("Target")?)
 }
 
@@ -1130,7 +1157,7 @@ impl DocumentWriter<'_> {
                 last + count - index as u64
             ));
         }
-        for relationship in &self.reference.furniture {
+        for relationship in &self.reference.relationships {
             document.push_str(&relationship.source);
         }
         for picture in &self.pictures {
@@ -1191,12 +1218,12 @@ impl DocumentWriter<'_> {
         part("word/document.xml", &format!("{WORD}.document.main+xml"));
         part("word/comments.xml", &format!("{WORD}.comments+xml"));
         part("word/footnotes.xml", &format!("{WORD}.footnotes+xml"));
-        for relationship in &self.reference.furniture {
+        for relationship in self.reference.furniture() {
             let kind = relationship
                 .attr("Type")
                 .and_then(|kind| kind.rsplit('/').next())
                 .unwrap_or_default();
-            if let Some(name) = furniture_part(relationship) {
+            if let Some(name) = related_part(relationship) {
                 part(&name, &format!("{WORD}.{kind}+xml"));
             }
         }
@@ -1224,7 +1251,7 @@ impl DocumentWriter<'_> {
         ] {
             members.insert(name.to_owned(), self.reference.parts[name].clone());
         }
-        let furniture = self.reference.furniture.iter().filter_map(furniture_part);
+        let furniture = self.reference.furniture().filter_map(related_part);
         let furniture = furniture.flat_map(|name| [relationships_part(&name), name]);
         for name in furniture.chain(self.reference.media.iter().cloned()) {
             if let Some(bytes) = self.reference.parts.get(&name) {

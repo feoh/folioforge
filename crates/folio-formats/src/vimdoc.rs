@@ -461,7 +461,7 @@ impl Renderer {
             .map(|row| self.row(row, table.columns.len()))
             .collect();
         body.extend(rows.iter().map(|row| self.row(row, table.columns.len())));
-        let content = table_rows(self.columns, table, !is_simple, &head, &body);
+        let content = table_rows((self.columns, self.wrap), table, !is_simple, &head, &body);
         // The blank line inside does not merge with those of the template.
         Doc::blank()
             .then(content.above_blank(caption))
@@ -605,9 +605,10 @@ fn is_one_line(cell: &Cell) -> bool {
     !has_line_break
 }
 
-/// The rows of a table, with blank lines between them if it is `spaced`.
+/// The rows of a table, with blank lines between them if it is `spaced`. Lines
+/// in cells are only broken with `WrapMode::Auto`.
 fn table_rows(
-    line_width: usize,
+    (line_width, wrap): (usize, WrapMode),
     table: &Table,
     spaced: bool,
     head: &[Doc],
@@ -632,7 +633,7 @@ fn table_rows(
                 .filter_map(|row| row.get(index))
                 .map(|cell| {
                     let offset = cell.offset();
-                    if has_widths {
+                    if has_widths && wrap == WrapMode::Auto {
                         cell.min_width().max(if offset > 0 { 1 } else { 0 })
                     } else {
                         offset

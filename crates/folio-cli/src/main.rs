@@ -605,6 +605,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         variables.define("title-prefix", prefix);
     }
     let template_data_dir = cli.data_directory();
+    let reference_doc = cli.reference_document(&to.0)?;
     to.1.template.template = cli.template.take();
     to.1.template.piped_template = piped_template;
     to.1.template.data_dir = template_data_dir.clone();
@@ -621,17 +622,6 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
 
     // Project the CLI's shared format syntax onto direction-specific adapter
     // settings, while keeping template context in its own pass-owned type.
-    let reference_doc = cli
-        .reference_doc
-        .as_deref()
-        .filter(|_| matches!(to.0.as_str(), "odt" | "fodt" | "docx" | "pptx"))
-        .map(|path| {
-            if !path.exists() || path.is_dir() {
-                return Err(failure::not_found(&path.to_string_lossy()));
-            }
-            Ok(read_local_file(path, "reference document")?)
-        })
-        .transpose()?;
     let reader_options = from.1.reader_options();
     let writer_options = to.1.writer_options();
     let mut pass_options = to.1.pass_options();

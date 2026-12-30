@@ -1025,5 +1025,48 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "epub-writer-syntax-definition-file-name-with-capitals",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/synthetic-mini.json",
+    "writer_options": [
+      "--syntax-definition=Mini-Harbour.syntax",
+      "--css=mini.css"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "feature_ids": [
+      "syntax-definition",
+      "short-language-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "epub-writer-contents-given-numbers",
+    "reader": "json",
+    "writer": "epub",
+    "input": "tests/compat/pptx/writer/given-numbers.json",
+    "json_document": "tests/compat/pptx/writer/given-numbers.json",
+    "writer_options": [
+      "--css=given-numbers.css"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "feature_ids": [
+      "table-of-contents",
+      "unlisted-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
