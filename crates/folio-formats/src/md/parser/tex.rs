@@ -108,6 +108,9 @@ const INLINE_COMMANDS: &[&str] = &[
     "vref",
 ];
 
+/// Commands whose last argument, without braces, is all the text that follows.
+const QUANTITY_COMMANDS: &[&str] = &["SI", "qty", "si", "unit"];
+
 /// Commands that need this many arguments; they are inline unless listed above.
 const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("DeclareMathOperator", 2),
@@ -150,6 +153,7 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("newtheorem", 1),
     ("nocite", 1),
     ("num", 1),
+    ("qty", 2),
     ("paragraph", 1),
     ("parbox", 2),
     ("parencite", 1),
@@ -182,6 +186,7 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("thanks", 1),
     ("title", 1),
     ("underline", 1),
+    ("unit", 1),
     ("url", 1),
 ];
 
@@ -228,6 +233,7 @@ const PROSE_COMMANDS: &[&str] = &[
     "opening",
     "paragraph",
     "part",
+    "qty",
     "section",
     "si",
     "signature",
@@ -252,6 +258,7 @@ const PROSE_COMMANDS: &[&str] = &[
     "textup",
     "uline",
     "underline",
+    "unit",
     "uppercase",
 ];
 
@@ -848,8 +855,7 @@ impl<'a> Groups<'a> {
     /// The end of the text between two of the same character on one line, which
     /// follows the name of a command.
     fn verbatim(&mut self, name: &str, at: usize) -> Option<usize> {
-        let at = at + usize::from(self.text[at..].starts_with('*'));
-        let mut start = skip_spaces(self.text, at);
+        let mut start = skip_spaces(self.text, self.after_star(at));
         if name == "lstinline" {
             if self.text[start..].starts_with('[') {
                 start = self.balanced(start, '[', ']', GroupText::Lines)?;
@@ -860,7 +866,7 @@ impl<'a> Groups<'a> {
         }
         let mark = self
             .at(start)
-            .filter(|ch| !matches!(ch, '\n' | '%' | '\\'))?;
+            .filter(|ch| !matches!(ch, '\n' | '%' | '\\') && !ch.is_alphabetic())?;
         let start = start + mark.len_utf8();
         let length = self.text[start..].find([mark, '\n', '%'])?;
         let end = self.skip(start, length)?;
@@ -1000,11 +1006,63 @@ impl<'a> Groups<'a> {
                     Some(_) => groups.inline_invocation(at).map(|parsed| parsed.end),
                 });
                 self.commands -= 1;
-                end
+                let end = end?;
+                // The space after a line break goes with it.
+                let options = if self.text[at..].starts_with("\\\\") {
+                    self.attempt(|groups| groups.balanced(end, '[', ']', GroupText::Lines))
+                } else {
+                    None
+                };
+                Some(options.map_or(end, |options| self.skip_line_end(options)))
             }
             '\n' | '#' | '$' | '%' | '&' | '^' | '_' | '{' | '}' | '~' => None,
             ch => Some(at + ch.len_utf8()),
         }
+    }
+
+    /// The end of the quantity or unit from `at` on, which has no braces: all up
+    /// to something that cannot be read, also after empty lines.
+    fn quantity(&mut self, mut at: usize) -> Option<usize> {
+        let mut last = None;
+        while let Some(ch) = self.at(at) {
+            let end = match ch {
+                '}' | '$' | '&' | '#' => None,
+                '{' => self.attempt(|groups| groups.group(at, GroupText::Paragraphs)),
+                '\\' => self.attempt(|groups| groups.control(at, GroupText::Paragraphs)),
+                '%' => self.comment(at),
+                _ => Some(at + ch.len_utf8()),
+            };
+            match end {
+                Some(end) if self.skipped <= MAX_GROUP_DEPTH => at = end,
+                _ => break,
+            }
+            if !super::scan::is_space(ch) {
+                last = Some(at);
+            }
+        }
+        last
+    }
+
+    /// The end of a specification of slides in angle brackets.
+    fn overlay(&self, at: usize) -> Option<usize> {
+        let text = self.text[at..].strip_prefix('<')?;
+        let length =
+            text.find(|ch: char| !ch.is_ascii_alphanumeric() && !" +-,@|:".contains(ch))?;
+        let is_tag = text[..length]
+            .bytes()
+            .all(|byte| byte.is_ascii_alphabetic());
+        (text[length..].starts_with('>') && !is_tag).then_some(at + length + 2)
+    }
+
+    /// The place after spaces, comments and line ends, but no empty line.
+    fn skip_comments(&self, at: usize) -> usize {
+        let mut next = self.skip_line_end(at);
+        while self.text[next..].starts_with('%')
+            && let Some(length) = self.text[next..].find('\n')
+        {
+            next = self.skip_line_end(next + length);
+        }
+        next
     }
 
     /// The end of the arguments from `at` on. Once a command has the `expected`
@@ -1021,6 +1079,8 @@ impl<'a> Groups<'a> {
         let expected = required_arguments(name);
         let mut groups = 0;
         let mut has_options = false;
+        // Whether the last thing read is an overlay specification.
+        let mut after_overlay = false;
         let options = match last {
             GroupText::Any => GroupText::Any,
             _ => GroupText::Lines,
@@ -1043,7 +1103,35 @@ impl<'a> Groups<'a> {
             } else {
                 last
             };
-            if let Some(end) = self.attempt(|reader| reader.group(next, holds)) {
+            let bracket = if groups == 0 && !last.is_read() {
+                self.skip_comments(at)
+            } else {
+                next
+            };
+            // Only after options the argument can be on the next line.
+            let group = match (after_overlay, has_options) {
+                (true, _) => at,
+                (false, true) => bracket,
+                (false, false) => next,
+            };
+            if let Some(end) = self.attempt(|reader| reader.group(group, holds)) {
+                groups += 1;
+                at = end;
+            } else if groups == 0
+                && !after_overlay
+                && let Some(end) = self.overlay(next)
+            {
+                after_overlay = true;
+                at = end;
+            } else if QUANTITY_COMMANDS.contains(&name)
+                && let Some(end) = self.attempt(|reader| reader.balanced(next, '[', ']', options))
+            {
+                has_options = true;
+                at = end;
+            } else if groups + 1 == expected
+                && QUANTITY_COMMANDS.contains(&name)
+                && let Some(end) = self.quantity(skip_blank_lines(self.text, at))
+            {
                 groups += 1;
                 at = end;
             } else if groups + 1 == expected
@@ -1054,11 +1142,13 @@ impl<'a> Groups<'a> {
                 groups += 1;
                 at = end;
             } else if is_open
-                && let Some(end) = self.attempt(|reader| reader.balanced(next, '[', ']', options))
+                && let Some(end) =
+                    self.attempt(|reader| reader.balanced(bracket, '[', ']', options))
             {
                 has_options = true;
+                after_overlay = false;
                 at = end;
-            } else if groups == 0 && at > start {
+            } else if groups == 0 && at > start && !after_overlay {
                 // Options without a group take the space after them.
                 return (next, groups, has_options);
             } else {
@@ -1085,7 +1175,9 @@ impl<'a> Groups<'a> {
                 }
             }
         }
-        let rest = &self.text[if groups == 0 && !has_number {
+        // An overlay specification or a number comes right before the argument.
+        let is_adjacent = has_number || self.text[at..end].ends_with('>');
+        let rest = &self.text[if groups == 0 && !is_adjacent {
             skip_spaces(self.text, end)
         } else {
             end
@@ -1114,7 +1206,7 @@ impl<'a> Groups<'a> {
             {
                 next + length
             } else {
-                starred
+                self.overlay(starred).unwrap_or(starred)
             }
         } else if FONT_SWITCHES.contains(&name) {
             self.switched_text(at)?
@@ -1124,7 +1216,7 @@ impl<'a> Groups<'a> {
             self.verbatim(name, at)?
         } else if name == "item" {
             // A group after an item is its text.
-            let mut end = starred;
+            let mut end = self.overlay(starred).unwrap_or(starred);
             while let Some(next) = {
                 let next = self.skip_line_end(end);
                 self.attempt(|groups| groups.balanced(next, '[', ']', GroupText::Any))
@@ -1471,6 +1563,12 @@ mod tests {
             "\\it\\begin{equation} ",
             "\\title\\begin{equation}{\\end{equation}}\n\n",
             "\\emph\\end{",
+            "\\si x {",
+            "\\si x \\foo[",
+            "\\si $",
+            "\\foo<1",
+            "\\foo %a\n",
+            "\\emph\\\\[",
             "\\it {",
             "\\it \\foo[",
             "\\it $x",
