@@ -67,6 +67,33 @@ fn text_of(value: &MetaValue) -> Option<String> {
     })
 }
 
+/// A tag as Pandoc writes it, and the language in it.
+fn parts_of(tag: &str) -> (String, String) {
+    let tag = tag.split_whitespace().next().unwrap_or_default();
+    let mut parts = tag.split(['-', '_']).filter(|part| !part.is_empty());
+    let primary = parts.next().unwrap_or_default().to_ascii_lowercase();
+    let mut tag = primary.clone();
+    for part in parts {
+        tag.push('-');
+        tag.push_str(part);
+    }
+    (tag, primary)
+}
+
+/// The tag and the language of a `lang` that is one.
+pub(crate) fn language(value: &MetaValue) -> Option<(String, String)> {
+    let value = match value {
+        MetaValue::Bool(_) => return None,
+        MetaValue::List(values) => match values.as_slice() {
+            [value] => value,
+            _ => return None,
+        },
+        value => value,
+    };
+    let tag = text_of(value).filter(|tag| is_language(tag))?;
+    Some(parts_of(&tag))
+}
+
 /// The warnings of a language whose word for "Abstract" is not known.
 fn missing_terms(value: &MetaValue) -> Vec<String> {
     let Some(tag) = text_of(value).filter(|tag| is_language(tag)) else {
@@ -75,13 +102,7 @@ fn missing_terms(value: &MetaValue) -> Vec<String> {
     if !crate::html::terms::abstract_title(&tag).is_empty() {
         return Vec::new();
     }
-    let tag = tag.split_whitespace().next().unwrap_or_default();
-    let mut parts = tag.split(['-', '_']).filter(|part| !part.is_empty());
-    let primary = parts.next().unwrap_or_default().to_ascii_lowercase();
-    let tag = std::iter::once(primary.as_str())
-        .chain(parts)
-        .collect::<Vec<_>>()
-        .join("-");
+    let (tag, primary) = parts_of(&tag);
     let missing = "The term Abstract has no translation defined.".to_owned();
     // Pandoc has other words of these languages.
     if matches!(primary.as_str(), "alt" | "gu") {
@@ -194,8 +215,12 @@ pub fn of_writer(
     if writer == "chunkedhtml" {
         return of_pages(document, options, context);
     }
-    let mut notices = Walk::new(writer, options).document(document);
     let family = Family::of(writer);
+    let walk = Walk::new(writer, options);
+    let mut notices = match family {
+        Family::Epub => walk.book(document),
+        _ => walk.document(document),
+    };
     let is_page = match family {
         Family::Html | Family::Slides => options.standalone,
         Family::Epub => true,
@@ -219,11 +244,21 @@ fn has_language(document: &Document, options: &FormatOptions) -> bool {
 fn has_title(document: &Document, options: &FormatOptions) -> bool {
     options.template.variables.is_set("pagetitle")
         || ["title", "pagetitle"].iter().any(|name| {
-            document.metadata.get(*name).is_some_and(|title| {
-                !matches!(title, MetaValue::String(text) if text.is_empty())
-                    && !matches!(title, MetaValue::Inlines(content) if content.is_empty())
+            let title = document.metadata.get(*name);
+            title.is_some_and(|title| {
+                !matches!(title, MetaValue::Inlines(content) if !has_text(content))
+                    && text_of(title).is_none_or(|text| {
+                        !text.is_empty() || matches!(title, MetaValue::Inlines(_))
+                    })
             })
         })
+}
+
+/// Whether there is more than raw text, which a page title leaves out.
+fn has_text(content: &[Inline]) -> bool {
+    content
+        .iter()
+        .any(|inline| !matches!(inline, Inline::RawInline(..)))
 }
 
 /// The pages of `chunkedhtml`: each starts with a heading that splits the text.
@@ -267,7 +302,10 @@ fn of_pages(
         walk.fields(document, &[]);
         walk.contents(page);
         walk.blocks(page);
-        finish_page(&mut walk, matches!(page, [Block::Header(..), ..]));
+        finish_page(
+            &mut walk,
+            matches!(page, [Block::Header(_, _, heading), ..] if has_text(heading)),
+        );
     }
     walk.images.append(&mut walk.notices);
     walk.images
@@ -382,19 +420,7 @@ impl<'a> Walk<'a> {
     }
 
     fn document(mut self, document: &'a Document) -> Vec<Notice> {
-        // The title is the heading of a book that starts without one.
-        let is_untitled = self.family == Family::Epub
-            && !matches!(document.blocks.first(), Some(Block::Header(..)));
-        let heading = document.metadata.get("title").filter(|_| is_untitled);
         for step in self.steps() {
-            if let (Step::Headings | Step::Body, Some(title)) = (step, heading) {
-                self.metadata(title);
-            }
-            if let (Step::Contents, Some(title), true) =
-                (step, heading, self.options.table_of_contents)
-            {
-                self.metadata(title);
-            }
             match step {
                 Step::Field(name) => {
                     if let Some(value) = document.metadata.get(name) {
@@ -425,13 +451,64 @@ impl<'a> Walk<'a> {
         self.images
     }
 
+    /// An EPUB: its chapters, then its contents.
+    fn book(mut self, document: &'a Document) -> Vec<Notice> {
+        self.fields(document, &[]);
+        let title = document.metadata.get("title");
+        // The title is the heading of a book that starts without one.
+        let is_untitled = !matches!(document.blocks.first(), Some(Block::Header(..)));
+        for (index, page) in pages(document, self.options).into_iter().enumerate() {
+            if let Some(title) = title.filter(|_| index == 0 && is_untitled) {
+                let times = if self.options.table_of_contents { 3 } else { 2 };
+                (0..times).for_each(|_| self.metadata(title));
+            }
+            if let Some(Block::Header(_, _, heading)) = page.first() {
+                self.inlines(heading);
+            }
+            self.contents(page);
+            self.blocks(page);
+        }
+        if let Some(title) = title.filter(|_| is_untitled) {
+            self.metadata(title);
+        }
+        self.nested_headings(&document.blocks);
+        if let Some(title) = title {
+            self.metadata(title);
+        }
+        self.images.append(&mut self.notices);
+        self.images
+    }
+
+    /// The headings of the contents, each after those below it.
+    fn nested_headings(&mut self, blocks: &'a [Block]) {
+        let mut open: Vec<(i64, &[Inline])> = Vec::new();
+        for block in blocks {
+            let Block::Header(level, _, heading) = block else {
+                continue;
+            };
+            if usize::try_from(*level).is_ok_and(|level| level > self.options.toc_depth) {
+                continue;
+            }
+            let kept = open
+                .iter()
+                .rposition(|(above, _)| above < level)
+                .map_or(0, |last| last + 1);
+            for (_, heading) in open.split_off(kept).into_iter().rev() {
+                self.inlines(heading);
+            }
+            open.push((*level, heading));
+        }
+        while let Some((_, heading)) = open.pop() {
+            self.inlines(heading);
+        }
+    }
+
     fn steps(&self) -> Vec<Step> {
         use Step::{Body, Contents, Field, Fields, Headings};
         // The parts of a package and the page around them are always there.
         let is_standalone = self.options.standalone
             || self.options.template.template.is_some()
-            || matches!(self.writer, "odt" | "fodt" | "docx" | "pptx" | "fb2")
-            || self.family == Family::Epub;
+            || matches!(self.writer, "odt" | "fodt" | "docx" | "pptx" | "fb2");
         match (self.family, self.writer) {
             (Family::Ipynb, _) => vec![Contents, Body],
             // The text itself is Markdown, which takes everything.
@@ -439,16 +516,6 @@ impl<'a> Walk<'a> {
             (_, "texinfo") if !is_standalone => vec![Headings, Body],
             (_, "rtf") if !is_standalone => vec![Body, Headings],
             _ if !is_standalone => vec![Body],
-            (Family::Epub, _) => {
-                vec![
-                    Fields(&[]),
-                    Headings,
-                    Contents,
-                    Body,
-                    Headings,
-                    Field("title"),
-                ]
-            }
             (Family::Docx, _) => vec![
                 Field("title"),
                 Field("date"),
@@ -912,9 +979,10 @@ fn is_tex(format: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Notice, Walk, invalid_language, language_warnings};
+    use super::{Notice, Walk, invalid_language, language_warnings, of_writer};
     use crate::registry::FormatOptions;
     use folio_core::model::{Attr, Block, Document, Inline, MetaValue, Target};
+    use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
 
     fn raw(name: &str) -> Inline {
         Inline::RawInline("foo".into(), name.into())
@@ -1004,6 +1072,46 @@ mod tests {
         assert_eq!(counts("e"), [1, 3, 2, 1, 2, 0]);
         assert_eq!(counts("english"), [2, 2, 0, 0, 4, 0]);
         assert_eq!(counts("gu"), [1, 1, 0, 0, 2, 0]);
+    }
+
+    #[test]
+    fn books_name_the_raw_text_of_each_page() {
+        let heading = |level, name| Block::Header(level, Attr::empty(), vec![raw(name)]);
+        let mut document = Document::empty();
+        document.blocks = vec![
+            Block::Para(vec![raw("p")]),
+            heading(1, "a"),
+            heading(2, "b"),
+            Block::Para(vec![raw("q")]),
+        ];
+        let title = MetaValue::Inlines(vec![Inline::Str("T".into()), raw("title")]);
+        document.metadata.insert("title".into(), title);
+        let options = FormatOptions {
+            toc_depth: 3,
+            ..FormatOptions::default()
+        };
+        let context = ConversionContext::new(ResourceOptions {
+            input_base: ".".into(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let order = |writer| {
+            let notices = of_writer(&document, writer, &options, &context);
+            let names = notices.iter().map(|notice| match notice {
+                Notice::RawInline(_, text) => text.as_str(),
+                Notice::NoLanguage => "<lang>",
+                _ => unreachable!(),
+            });
+            names.collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(order("epub"), "title title title p a a b q title b a title");
+        assert_eq!(
+            order("chunkedhtml"),
+            "a b title a b p a b q title <lang> title p <lang> title a b q <lang>"
+        );
     }
 
     #[test]

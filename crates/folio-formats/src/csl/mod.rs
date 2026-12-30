@@ -94,6 +94,19 @@ impl Writer for CslJsonWriter {
         _context: &mut ConversionContext,
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
+        // The references go through the citation processor in Pandoc, which
+        // stops without a locale.
+        let language = document
+            .metadata
+            .get("lang")
+            .and_then(crate::notices::language);
+        if let Some((tag, primary)) = language
+            && !locale::has_locale(&tag, &primary)
+        {
+            let mut error = FormatError::new("csljson", format!("CiteprocLocaleNotFound: {tag}"));
+            error.engine_status = Some(24);
+            return Err(error);
+        }
         let references = references_json(document);
         let mut bytes = serde_json::to_vec_pretty(&Value::Array(references))
             .map_err(|error| FormatError::new("csljson", error.to_string()))?;

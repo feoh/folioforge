@@ -143,6 +143,14 @@ pub(super) fn read(source: &Xml) -> Result<Locale, String> {
     Ok(locale)
 }
 
+/// Whether there is a locale for a tag, or else for its language.
+pub(super) fn has_locale(tag: &str, primary: &str) -> bool {
+    BUNDLED
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case(tag) || *name == primary)
+        || primary_dialect(primary).is_some()
+}
+
 /// The dialect that stands for a language given without a region. Languages
 /// that Pandoc leaves in English when they have no region are not listed.
 fn primary_dialect(language: &str) -> Option<&'static str> {
