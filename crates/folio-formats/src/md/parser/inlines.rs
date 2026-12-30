@@ -520,6 +520,7 @@ impl Parser<'_> {
         let result = self.deeper(|parser| {
             let mut inlines = Vec::new();
             loop {
+                let at = parser.source.pos;
                 let blank = parser.peek().is_none_or(scan::is_space);
                 if parser.rest().starts_with(close) && (allow_empty || !inlines.is_empty()) {
                     let raw = &parser.source.text[start..parser.source.pos];
@@ -533,7 +534,12 @@ impl Parser<'_> {
                     return None;
                 }
                 if blank && parser.rest().starts_with(close) {
-                    return None;
+                    // Spaces keep it open, but the end of a line does not, unless
+                    // it is a line break.
+                    let line_feed = parser.source.text[at..parser.source.pos].find('\n');
+                    if line_feed.is_none_or(|spaces| spaces > 1) {
+                        return None;
+                    }
                 }
             }
         });
@@ -553,7 +559,7 @@ impl Parser<'_> {
         {
             self.source.pos += 2;
             if let Some(inlines) = self.delimited(Construct::Strikeout, "~~", true, false) {
-                sequence::push(out, Inline::Strikeout(inlines));
+                sequence::push(out, Inline::Strikeout(sequence::trim(inlines)));
                 return true;
             }
             self.source.pos = start;

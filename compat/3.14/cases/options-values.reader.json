@@ -385,5 +385,73 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "a row of a grid table without its closing bar. Pandoc reads a table of two columns; Folioforge reads a paragraph, with all the text. Found next to rows that are longer than their border, and not tried yet. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+  },
+  {
+    "id": "marks-at-line-starts-markdown_strict",
+    "reader": "markdown_strict+strikeout+space_in_atx_header",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "strikeout",
+      "headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "marks-at-line-starts-markdown_github",
+    "reader": "markdown_github-fenced_code_blocks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "strikeout",
+      "headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "marks-at-line-starts-markdown_phpextra",
+    "reader": "markdown_phpextra+space_in_atx_header+strikeout",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "strikeout",
+      "headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "marks-at-line-starts-markdown",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "strikeout",
+      "headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

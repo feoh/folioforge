@@ -184,6 +184,8 @@ impl Parser<'_> {
                 && self.code_fence(at).is_some())
             || (!self.ext.blank_before_header
                 && (self.source.text[at..].starts_with(self.atx_mark())
+                    && (self.ext.lists_without_preceding_blankline
+                        || self.atx_level(at).is_some())
                     || !self.blank_at(at) && self.setext_underline(at).is_some()))
             || (self.ext.lists_without_preceding_blankline
                 && !self.in_list_item
@@ -609,21 +611,23 @@ impl Parser<'_> {
         if self.ext.literate_haskell { '=' } else { '#' }
     }
 
+    /// The number of marks that start a heading at `at`, unless something after
+    /// them says that it is none.
+    fn atx_level(&self, at: usize) -> Option<usize> {
+        let marks = self.source.text[at..].chars();
+        let level = marks.take_while(|ch| *ch == self.atx_mark()).count();
+        let next = self.source.text[at + level..].chars().next();
+        let is_text = (self.ext.fancy_lists && matches!(next, Some('.' | ')')))
+            || (self.ext.space_in_atx_header && next.is_some_and(|ch| !scan::BLANK.contains(&ch)));
+        (!is_text).then_some(level)
+    }
+
     fn atx_heading(&mut self, out: &mut Vec<Block>) -> bool {
-        let text = self.text();
         let start = self.source.pos;
-        let level = text[start..]
-            .chars()
-            .take_while(|ch| *ch == self.atx_mark())
-            .count();
-        let after = start + level;
-        let next = text[after..].chars().next();
-        if (self.ext.fancy_lists && matches!(next, Some('.' | ')')))
-            || (self.ext.space_in_atx_header && next.is_some_and(|ch| !scan::BLANK.contains(&ch)))
-        {
+        let Some(level) = self.atx_level(start) else {
             return false;
-        }
-        let Some((mut attr, inlines, raw)) = self.heading_text(after, true) else {
+        };
+        let Some((mut attr, inlines, raw)) = self.heading_text(start + level, true) else {
             return false;
         };
         self.source.pos = self.skip_blank_lines(self.next_line(self.source.pos));
