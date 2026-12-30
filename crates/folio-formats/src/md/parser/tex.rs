@@ -348,6 +348,11 @@ fn takes_token(name: &str) -> bool {
     name == "textcolor" || (PROSE_COMMANDS.contains(&name) && !BRACED_COMMANDS.contains(&name))
 }
 
+/// Whether empty lines can come before the last argument of a command.
+fn crosses_blank_lines(name: &str) -> bool {
+    takes_token(name) || matches!(name, "colorbox" | "hypertarget")
+}
+
 /// Whether a number or a length can be the first argument of a command. It cannot
 /// if the command needs an argument or stands for a character of text.
 fn takes_number(name: &str) -> bool {
@@ -867,7 +872,7 @@ impl<'a> Groups<'a> {
 
     /// The end of the accent whose name, with its star, ends at `end`.
     fn accent(&mut self, end: usize) -> usize {
-        let next = self.skip_line_end(end);
+        let next = skip_blank_lines(self.text, end);
         let argument = self.attempt(|groups| groups.group(next, GroupText::Prose));
         argument.or_else(|| self.token(next)).unwrap_or(end)
     }
@@ -961,6 +966,9 @@ impl<'a> Groups<'a> {
             let next = match (is_open, last.is_read()) {
                 (false, _) => at,
                 (true, false) => skip_spaces(self.text, at),
+                (true, true) if groups + 1 == expected && crosses_blank_lines(name) => {
+                    skip_blank_lines(self.text, at)
+                }
                 (true, true) => self.skip_line_end(at),
             };
             let holds = if last.is_read() && groups + 1 < expected {
