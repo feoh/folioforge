@@ -10,7 +10,7 @@ mod options;
 mod repeated_keys;
 
 use failure::Failure;
-use folio_core::named_file::{self, NamedFile};
+use folio_core::named_file::{self, NamedFile, input_path};
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
 use folio_formats::notices::{self, ImageFiles, Notice};
 use folio_formats::registry::{
@@ -708,7 +708,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     writer_adapter_options.email_obfuscation = cli.email_obfuscation;
     writer_adapter_options.html_q_tags = cli.html_q_tags;
 
-    let source_base = input::directory(cli.inputs.first().map(PathBuf::as_path))?;
+    let source_base = input::directory(cli.inputs.first().map(|name| input_path(name)).as_deref())?;
     let current_directory = env::current_dir()
         .map_err(|error| format!("cannot determine current directory: {error}"))?;
     let mut image_files = ImageFiles {
@@ -740,6 +740,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     })
     .and_then(|context| context.with_resource_base(&current_directory))
     .map_err(|error| error.to_string())?;
+    if let Some(first) = cli.inputs.first() {
+        input::set_include_base(&mut context, first);
+    }
     if cli.sandbox {
         context.deny_local_files();
         image_files.directories.clear();

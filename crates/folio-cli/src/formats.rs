@@ -1,6 +1,7 @@
 //! Which formats a conversion reads and writes.
 
 use crate::failure::{self, Failure};
+use folio_core::named_file::input_path;
 use folio_formats::registry::{Direction, ExtensionOverride, FormatOptions, FormatRegistry};
 use std::path::{Path, PathBuf};
 
@@ -142,7 +143,14 @@ pub(crate) fn resolve(
         Direction::Input => "markdown",
         Direction::Output => "html",
     };
-    let requested = requested.unwrap_or_else(|| deduce_or(files, default, warnings));
+    let paths = |name: &PathBuf| match direction {
+        Direction::Input => input_path(name).into_owned(),
+        Direction::Output => name.clone(),
+    };
+    let requested = requested.unwrap_or_else(|| {
+        let files = files.iter().map(paths).collect::<Vec<_>>();
+        deduce_or(&files, default, warnings)
+    });
     match requested.split(['+', '-']).next() {
         Some("asciidoctor") => {
             warnings.push("Deprecated: asciidoctor. use asciidoc instead".into());
