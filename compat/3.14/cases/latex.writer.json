@@ -1795,5 +1795,34 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-text-that-ends-with-line-ends",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/text-that-ends-with-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/text-that-ends-with-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-text-that-ends-with-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-break-after-note-that-ends-with-break",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/break-after-note-that-ends-with-break.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/break-after-note-that-ends-with-break.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-break-after-note-that-ends-with-break"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A hard line break right after a note whose own content ends with a hard line break or a code block: Pandoc writes `\\strut ` before the `\\\\`, Folioforge does not. Notes that end with text, or with line ends in raw TeX, get none, and text before the note does not matter. beamer and notes within notes are the same. Not tried."
   }
 ]

@@ -193,7 +193,7 @@ impl Renderer<'_> {
             }
             Block::RawBlock(..) => Doc::empty(),
             Block::BlockQuote(children) => Doc::from("\\startblockquote")
-                .above(self.blocks(children).chomp())
+                .above(self.blocks(children).chomp_keeping_line_ends().nest(0))
                 .above("\\stopblockquote")
                 .then(Doc::blank()),
             // A wrapper of the class `section` opens a section anywhere, and only
@@ -235,7 +235,7 @@ impl Renderer<'_> {
                 for (term, definitions) in items {
                     let term = self.inlines(term);
                     let content = definitions.iter().fold(Doc::empty(), |content, blocks| {
-                        let rendered = self.blocks(blocks).chomp();
+                        let rendered = self.blocks(blocks).chomp_keeping_line_ends();
                         content.above_blank(rendered)
                     });
                     result = result.above_blank(
@@ -255,7 +255,7 @@ impl Renderer<'_> {
     fn list(&mut self, open: &str, name: &str, items: &[Vec<Block>]) -> Doc {
         let mut result = Doc::from(open);
         for item in items {
-            let content = self.blocks(item).chomp();
+            let content = self.blocks(item).chomp_keeping_line_ends();
             result = result.above("\\item").above(content.nest(2));
         }
         result.above(format!("\\stop{name}")).then(Doc::blank())
