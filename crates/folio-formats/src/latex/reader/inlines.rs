@@ -159,7 +159,13 @@ impl Parser<'_> {
         let ch = token.text(&self.text).chars().next().unwrap_or(' ');
         match ch {
             '{' => {
-                let inlines = self.group()?;
+                let place = self.reading_place();
+                let noted = self.mistakes.len();
+                let inlines = self.group();
+                if inlines.is_err() && self.notes_skipped {
+                    self.failed_group = Some((place, self.take_skipped(noted)));
+                }
+                let inlines = inlines?;
                 if !inlines.is_empty() {
                     out.push(Inline::Span(Attr::empty(), inlines));
                 }
@@ -182,6 +188,7 @@ impl Parser<'_> {
                 }
             }
             '`' | '\'' | '“' | '”' | '‘' | '’' => return self.quote(ch, out),
+            '&' => self.note_ampersand(),
             _ => {}
         }
         self.next_raw()?;

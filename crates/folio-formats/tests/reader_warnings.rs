@@ -162,6 +162,26 @@ fn skipped_latex_commands_are_named_as_often_as_pandoc_reads_them() {
 }
 
 #[test]
+fn ampersands_in_latex_text_are_named_as_often_as_pandoc_reads_them() {
+    let source = include_str!("compat/options/unescaped-ampersands.tex");
+    let expected = [
+        "Parsing unescaped '&' at line 2 column 7",
+        "Parsing unescaped '&' at line 2 column 7",
+        "Parsing unescaped '&' at line 4 column 22",
+        "Parsing unescaped '&' at line 4 column 22",
+        "Skipped '\\foo{a & b}' at line 4 column 41",
+        "Parsing unescaped '&' at line 6 column 7",
+        "Parsing unescaped '&' at line 6 column 7",
+        "Skipped '\\shoal ' at line 8 column 8",
+        "Skipped '\\shoal ' at line 8 column 8",
+        "Parsing unescaped '&' at line 10 column 15",
+        "Skipped '\\begin{e}cape & bay { \\end{e}' at line 10 column 10",
+    ];
+    assert_eq!(findings("latex", source), expected);
+    assert_eq!(warnings("latex", source.as_bytes()), [""; 0]);
+}
+
+#[test]
 fn a_command_before_a_group_without_end_is_no_endless_search() {
     let mut context = context();
     context.request_information();

@@ -120,6 +120,9 @@ impl Parser<'_> {
                     out.push(Block::RawBlock("latex".to_owned(), source));
                     return Ok(true);
                 }
+                if self.notes_skipped && self.is_noted_before_text(&name) {
+                    self.note_commands_before_text()?;
+                }
             }
             _ if self.records_skipped() && self.is_noted_before_text(&name) => {
                 self.note_commands_before_text()?;
@@ -144,6 +147,11 @@ impl Parser<'_> {
         }
         if !token.is(&self.text, '{') {
             return self.unexpected();
+        }
+        // Pandoc says what is in it before it finds that it is no text.
+        let place = self.reading_place();
+        if let Some((_, notes)) = self.failed_group.take_if(|(failed, _)| *failed == place) {
+            self.keep_notes(notes);
         }
         self.next_raw()?;
         let scope = Scope {
@@ -1016,7 +1024,16 @@ impl Parser<'_> {
             // Reading the content applies macros and sets metadata; content
             // that cannot be read stays exactly as written.
             let scope = self.group_scope();
-            let read = self.attempt(|parser| parser.recorded(|p| p.body(&name, scope)))?;
+            let noted = self.mistakes.len();
+            let mut notes = Vec::new();
+            let read = self.attempt(|parser| {
+                let read = parser.recorded(|p| p.body(&name, scope));
+                if read.is_err() {
+                    notes = parser.take_skipped(noted);
+                }
+                read
+            })?;
+            self.keep_notes(notes);
             let body = match read {
                 Some((_, body)) => body,
                 None => self.recorded(|parser| parser.verbatim_body(&name))?.1,
@@ -1026,6 +1043,8 @@ impl Parser<'_> {
         }
         let name = self.begin()?;
         let begin_end = self.last_place();
+        let noted = self.mistakes.len();
+        let mut notes = Vec::new();
         let division = self.attempt(|parser| {
             let ((), options) = parser.recorded_tokens(|parser| {
                 while parser.option_tokens()?.is_some() {}
@@ -1043,11 +1062,17 @@ impl Parser<'_> {
             };
             let options = parser.source(&options);
             let scope = parser.group_scope();
-            let blocks = parser.body(&name, scope)?;
+            let blocks = parser.body(&name, scope);
+            if blocks.is_err() {
+                notes = parser.take_skipped(noted);
+            }
+            let blocks = blocks?;
             parser.skip_at(format!("\\begin{{{name}}}{options}"), options_end);
             parser.skip(format!("\\end{{{name}}}"), None);
             Ok(blocks)
         })?;
+        // Pandoc says what is in it before it finds that it cannot be read.
+        self.keep_notes(notes);
         if division.is_none() {
             // What cannot be read is left out with its environment.
             let ((), tokens) = self.recorded_tokens(|parser| {
