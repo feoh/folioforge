@@ -6203,7 +6203,66 @@
     "expected_errors": [],
     "expected_warnings": [
       "Invalid 'lang' value 'e'."
+    ]
+  },
+  {
+    "id": "options-html-language-without-translations",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "writer_options": [
+      "--standalone"
     ],
-    "known_gap": "Pandoc warns of a language that is no IETF tag (`Invalid 'lang' value 'e'.`, and on the next line `Use an IETF language tag like 'en-US'.`), twice for a page. Folioforge says nothing, so --fail-if-warnings does not stop either."
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not load translations for english",
+      "The term Abstract has no translation defined."
+    ]
+  },
+  {
+    "id": "options-html-language-without-translations-fails",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "writer_options": [
+      "--standalone",
+      "--fail-if-warnings"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata",
+      "fail-if-warnings"
+    ],
+    "expected_exit": 3,
+    "expected_errors": [
+      "Failing because there were warnings."
+    ],
+    "expected_warnings": [
+      "The term Abstract has no translation defined."
+    ]
+  },
+  {
+    "id": "options-csljson-language-without-locale",
+    "reader": "json",
+    "writer": "csljson",
+    "input": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata"
+    ],
+    "expected_exit": 24,
+    "expected_errors": [
+      "CiteprocLocaleNotFound"
+    ],
+    "expected_warnings": [],
+    "known_gap": "A language that citeproc has no locale for (`english`, `gu`): Pandoc writes no CSL JSON and exits 24 with `CiteprocLocaleNotFound: english`, Folioforge writes the references and exits 0. Not tried. Task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae"
   }
 ]

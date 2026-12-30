@@ -1,6 +1,6 @@
 //! What Pandoc says about a conversion at the level INFO: the raw text that a
 //! writer leaves out, the images that it loads, and the language and title that
-//! a page lacks.
+//! a page lacks; and its warnings of languages that are none.
 //!
 //! The writers do not record this themselves. Which raw text a format takes and
 //! in which order its writer goes through a document is all that differs, so
@@ -8,7 +8,7 @@
 
 use crate::extensions::Extensions;
 use crate::registry::{FormatOptions, MathMethod};
-use folio_core::model::{Block, Caption, Document, Inline, MetaValue, Row, Table};
+use folio_core::model::{Attr, Block, Caption, Document, Inline, MetaValue, Row, Table};
 use folio_core::resource::ConversionContext;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +28,157 @@ pub enum Notice {
 /// Haskell's `show` of a string.
 pub fn shown(text: &str) -> String {
     crate::native::quoted(text)
+}
+
+/// Whether Pandoc takes this for the tag of a language: letters that can be the
+/// name of one, alone or before a separator.
+fn is_language(tag: &str) -> bool {
+    let letters = tag
+        .find(|ch: char| !ch.is_ascii_alphabetic())
+        .unwrap_or(tag.len());
+    (2..=8).contains(&letters)
+        && !tag[letters..].starts_with(|ch: char| !matches!(ch, '-' | '_') && !ch.is_whitespace())
+}
+
+/// The warning of a `lang` in the metadata that is no language.
+pub fn invalid_language(value: &MetaValue) -> Option<String> {
+    wrong_language(value).map(|tag| warning_of(&tag))
+}
+
+fn warning_of(tag: &str) -> String {
+    format!("Invalid 'lang' value '{tag}'.\n  Use an IETF language tag like 'en-US'.")
+}
+
+/// A `lang` in the metadata that is no language.
+fn wrong_language(value: &MetaValue) -> Option<String> {
+    text_of(value).filter(|tag| !tag.is_empty() && !is_language(tag))
+}
+
+fn text_of(value: &MetaValue) -> Option<String> {
+    Some(match value {
+        MetaValue::String(text) => text.clone(),
+        MetaValue::Inlines(content) => crate::passes::plain_text(content),
+        MetaValue::Blocks(blocks) => match blocks.as_slice() {
+            [Block::Para(content) | Block::Plain(content)] => crate::passes::plain_text(content),
+            _ => return None,
+        },
+        MetaValue::Bool(value) => value.to_string(),
+        MetaValue::List(_) | MetaValue::Map(_) => return None,
+    })
+}
+
+/// The warnings of a language whose word for "Abstract" is not known.
+fn missing_terms(value: &MetaValue) -> Vec<String> {
+    let Some(tag) = text_of(value).filter(|tag| is_language(tag)) else {
+        return Vec::new();
+    };
+    if !crate::html::terms::abstract_title(&tag).is_empty() {
+        return Vec::new();
+    }
+    let tag = tag.split_whitespace().next().unwrap_or_default();
+    let mut parts = tag.split(['-', '_']).filter(|part| !part.is_empty());
+    let primary = parts.next().unwrap_or_default().to_ascii_lowercase();
+    let tag = std::iter::once(primary.as_str())
+        .chain(parts)
+        .collect::<Vec<_>>()
+        .join("-");
+    let missing = "The term Abstract has no translation defined.".to_owned();
+    // Pandoc has other words of these languages.
+    if matches!(primary.as_str(), "alt" | "gu") {
+        return vec![missing];
+    }
+    let file = format!("Could not load translations for {tag}\n  translations/{primary}.yaml");
+    vec![file, missing]
+}
+
+/// The warnings of a writer about languages, in Pandoc's order, each as often
+/// as the writer looks at the language.
+pub fn language_warnings(
+    document: &Document,
+    writer: &str,
+    options: &FormatOptions,
+) -> Vec<String> {
+    let pages = match (Family::of(writer), writer) {
+        (Family::Html | Family::Slides | Family::Epub | Family::Docx, _) | (_, "typst") => 1,
+        (_, "chunkedhtml") => 3,
+        _ => 0,
+    };
+    let terms = document.metadata.get("lang").map(missing_terms);
+    let terms = vec![terms.unwrap_or_default(); pages].concat();
+    let wrong = wrong_languages(document, writer, options);
+    wrong
+        .iter()
+        .map(|tag| warning_of(tag))
+        .chain(terms)
+        .collect()
+}
+
+/// What is no language, as often as the writer looks at it.
+fn wrong_languages(document: &Document, writer: &str, options: &FormatOptions) -> Vec<String> {
+    let field = document.metadata.get("lang");
+    let of_document = field.and_then(wrong_language);
+    // A variable goes before the metadata, and only plain text counts.
+    let of_page = match (options.template.variables.text("lang"), field) {
+        (Some(text), _) => wrong_language(&MetaValue::String(text.plain_text())),
+        (None, Some(MetaValue::String(text))) if text.is_empty() => Some(String::new()),
+        (None, Some(MetaValue::Inlines(content)))
+            if !matches!(content.as_slice(), [Inline::Str(_)]) =>
+        {
+            None
+        }
+        _ => of_document.clone(),
+    };
+    let in_text = || {
+        let mut walk = Walk::new(writer, options);
+        walk.blocks(&document.blocks);
+        walk.finish_notes();
+        walk.languages
+    };
+    let in_headings = || {
+        let languages = document.blocks.iter().filter_map(|block| match block {
+            Block::Header(_, attr, _) => language_of(attr),
+            _ => None,
+        });
+        languages.filter(|tag| !is_language(tag)).map(str::to_owned)
+    };
+    match (Family::of(writer), writer) {
+        (Family::Html | Family::Slides | Family::Epub, _) | (_, "typst") => {
+            of_document.into_iter().collect()
+        }
+        (_, "chunkedhtml") => of_document.map_or_else(Vec::new, |tag| vec![tag; 3]),
+        (Family::Docx, _) => [of_document.clone(), of_page, of_document]
+            .into_iter()
+            .flatten()
+            .collect(),
+        (Family::OpenDocument, "opendocument") => {
+            of_document.into_iter().chain(in_text()).collect()
+        }
+        (Family::OpenDocument, _) => {
+            let of_package = of_page.into_iter().chain(of_document);
+            of_package.chain(in_text()).collect()
+        }
+        // The text is written first, and then searched for languages to load.
+        (Family::Latex, _) => {
+            let in_text = in_text();
+            let written = in_text
+                .iter()
+                .filter(|tag| !tag.is_empty())
+                .cloned()
+                .chain(of_page);
+            written
+                .chain(in_text.iter().cloned())
+                .chain(in_headings())
+                .collect()
+        }
+        (_, "context") => in_text().into_iter().chain(of_page).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn language_of(attr: &Attr) -> Option<&str> {
+    let mut fields = attr.key_values.iter();
+    let (_, tag) = fields.find(|(name, _)| name == "lang")?;
+    Some(tag)
 }
 
 /// The notices of a writer in Pandoc's order.
@@ -138,6 +289,8 @@ struct Walk<'a> {
     /// Most writers look for all images before they write.
     images: Vec<Notice>,
     notices: Vec<Notice>,
+    /// What spans and divisions give as their language, but is none.
+    languages: Vec<String>,
 }
 
 impl<'a> Walk<'a> {
@@ -167,6 +320,7 @@ impl<'a> Walk<'a> {
             replaced: Vec::new(),
             images: Vec::new(),
             notices: Vec::new(),
+            languages: Vec::new(),
         }
     }
 
@@ -346,7 +500,11 @@ impl<'a> Walk<'a> {
             Block::Plain(content) | Block::Para(content) => self.inlines(content),
             Block::LineBlock(lines) => lines.iter().for_each(|line| self.inlines(line)),
             Block::RawBlock(..) => self.block_before(block, None),
-            Block::BlockQuote(content) | Block::Div(_, content) => self.blocks(content),
+            Block::Div(attr, content) => {
+                self.language(attr);
+                self.blocks(content);
+            }
+            Block::BlockQuote(content) => self.blocks(content),
             Block::OrderedList(_, items) | Block::BulletList(items) => {
                 items.iter().for_each(|item| self.blocks(item));
             }
@@ -487,8 +645,11 @@ impl<'a> Walk<'a> {
                 | Inline::Superscript(content)
                 | Inline::Subscript(content)
                 | Inline::SmallCaps(content)
-                | Inline::Quoted(_, content)
-                | Inline::Span(_, content) => self.inlines(content),
+                | Inline::Quoted(_, content) => self.inlines(content),
+                Inline::Span(attr, content) => {
+                    self.language(attr);
+                    self.inlines(content);
+                }
                 Inline::Link(_, content, _) => {
                     if !matches!(self.writer, "zimwiki" | "haddock") {
                         self.inlines(content);
@@ -548,6 +709,14 @@ impl<'a> Walk<'a> {
                 | "dokuwiki" | "tei" | "xwiki" | "zimwiki" | "pptx" | "t2t" | "bbcode_fluxbb",
             ) => 1,
             _ => 0,
+        }
+    }
+
+    fn language(&mut self, attr: &Attr) {
+        if let Some(tag) = language_of(attr)
+            && !is_language(tag)
+        {
+            self.languages.push(tag.to_owned());
         }
     }
 
@@ -663,7 +832,7 @@ fn is_tex(format: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Notice, Walk};
+    use super::{Notice, Walk, invalid_language, language_warnings};
     use crate::registry::FormatOptions;
     use folio_core::model::{Attr, Block, Document, Inline, MetaValue, Target};
 
@@ -733,6 +902,28 @@ mod tests {
             order("html", &page),
             "title heading heading note block text"
         );
+    }
+
+    #[test]
+    fn languages_that_are_none_or_have_no_terms_get_a_warning() {
+        let tag = |tag: &str| MetaValue::String(tag.into());
+        for valid in ["en", "en_US", "abcdefgh", "en-", "en US", "xx-YY", ""] {
+            assert_eq!(invalid_language(&tag(valid)), None, "{valid}");
+        }
+        for wrong in ["e", "x-foo", "abcdefghi", "en.UTF-8", "en1", " en"] {
+            let warning = invalid_language(&tag(wrong)).unwrap();
+            assert!(warning.starts_with(&format!("Invalid 'lang' value '{wrong}'.\n")));
+        }
+        let counts = |lang: &str| {
+            let mut document = Document::empty();
+            document.metadata.insert("lang".into(), tag(lang));
+            ["html", "docx", "odt", "latex", "chunkedhtml", "plain"]
+                .map(|writer| language_warnings(&document, writer, &FormatOptions::default()).len())
+        };
+        assert_eq!(counts("de"), [0; 6]);
+        assert_eq!(counts("e"), [1, 3, 2, 1, 3, 0]);
+        assert_eq!(counts("english"), [2, 2, 0, 0, 6, 0]);
+        assert_eq!(counts("gu"), [1, 1, 0, 0, 3, 0]);
     }
 
     #[test]
