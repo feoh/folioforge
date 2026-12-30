@@ -6276,5 +6276,23 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "options-man-title-in-span-before-three-line-feeds",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/options/title-in-span-before-three-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-in-span-before-three-line-feeds.json",
+    "writer_options": [
+      "--template=title-before-bar.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The title of a man page keeps the line feeds at its end, all but two (one, if there is only one). Folioforge counts them in the last words of the title (last_line_feeds in man.rs), so it finds none inside a span or a link, or before raw text that is left out, and drops them all; Pandoc keeps them there too. Emphasis, quotation marks, code and a line break at the end match. Tried: keeping the line ends for every field, which made author, date and other fields worse, since Pandoc drops them there. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   }
 ]

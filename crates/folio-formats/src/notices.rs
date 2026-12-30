@@ -1285,11 +1285,12 @@ mod tests {
         let raw_text = Notice::RawInline("foo".into(), "x".into());
         assert_eq!(notices("commonmark_x"), std::slice::from_ref(&raw_text));
         assert_eq!(notices("markdown"), []);
-        let [Notice::Table(table)] = notices("markua").try_into().unwrap() else {
-            panic!("one table");
+        let markua = notices("markua");
+        let [Notice::Table(table)] = markua.as_slice() else {
+            panic!("{markua:?}");
         };
         assert_eq!(
-            shown_table(&table),
+            shown_table(table),
             "Table (\"\",[],[]) (Caption Nothing []) [(AlignDefault,ColWidthDefault)] \
              (TableHead (\"\",[],[]) []) [TableBody (\"\",[],[]) (RowHeadColumns 0) [] \
              [Row (\"\",[],[]) [Cell (\"\",[],[]) AlignDefault (RowSpan 1) (ColSpan 1) \
