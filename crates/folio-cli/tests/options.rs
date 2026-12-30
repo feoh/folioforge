@@ -286,7 +286,10 @@ fn formats_and_options_fail_with_their_own_statuses() {
         (&["-t", "a.lua"], 84),
         (&["--metadata-file=none.yaml"], 98),
         (&["-t", "docx", "--reference-doc=none.docx"], 99),
-        (&["-t", "docx", "--reference-doc=http://localhost/a.docx"], 61),
+        (
+            &["-t", "docx", "--reference-doc=http://localhost/a.docx"],
+            61,
+        ),
     ] {
         let output = files.run(&[&["a.md"], args].concat());
         assert_eq!(output.status.code(), Some(status), "{args:?}");
@@ -756,4 +759,43 @@ fn pages_embed_files_outside_the_roots_only_if_the_user_names_them() {
     assert!(page.contains("src=\"../shared/x.png\""));
     assert!(!page.contains("color: teal"));
     assert_eq!(messages.lines().count(), 2, "{messages}");
+}
+
+/// Only the user may name a pipe: a document that does could take what is
+/// meant for something else.
+#[cfg(unix)]
+#[test]
+fn pages_embed_a_stylesheet_from_a_pipe_that_the_user_names() {
+    let files = Workspace::new(
+        "piped-stylesheet",
+        &[
+            ("a.md", "a\n"),
+            ("b.html", "<link rel=\"stylesheet\" href=\"/dev/stdin\">"),
+            ("s.css", "b { color: teal }\n"),
+        ],
+    );
+    let run = |arguments: &[&str], input: std::process::Stdio| {
+        isolated_command(&files.0)
+            .current_dir(&files.0)
+            .arg("--embed-resources")
+            .args(arguments)
+            .stdin(input)
+            .output()
+            .unwrap()
+    };
+    let named = ["-s", "a.md", "-c", "/dev/stdin"];
+    let expected = "<style type=\"text/css\">b { color: teal }\n</style>";
+    let redirected = fs::File::open(files.path("s.css")).unwrap();
+    let output = run(&named, redirected.into());
+    assert!(String::from_utf8_lossy(&output.stdout).contains(expected));
+
+    let (reader, mut writer) = std::io::pipe().unwrap();
+    std::io::Write::write_all(&mut writer, b"b { color: teal }\n").unwrap();
+    drop(writer);
+    let output = run(&named, reader.into());
+    assert!(String::from_utf8_lossy(&output.stdout).contains(expected));
+
+    let redirected = fs::File::open(files.path("s.css")).unwrap();
+    let output = run(&["b.html"], redirected.into());
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("teal"));
 }
