@@ -949,13 +949,14 @@ pub(super) fn text_without_marks(inlines: &[Inline]) -> String {
 }
 
 /// Turn quotations into the locale's quotation marks. Quotations inside
-/// others take the inner marks.
+/// others take the inner marks, all of them where `inside` is set.
 pub(super) fn mark_quotations(
     inlines: Vec<Inline>,
     locales: &Locales,
+    inside: bool,
     budget: &Budget,
 ) -> Vec<Inline> {
-    mark_quotes(inlines, &locales.quotes(), false, budget)
+    mark_quotes(inlines, &locales.quotes(), inside, budget)
 }
 
 fn mark_quotes(
