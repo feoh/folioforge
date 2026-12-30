@@ -324,13 +324,13 @@ impl Renderer<'_> {
         if !attr.identifier.is_empty() {
             arguments.push(format!("reference={}", label(&attr.identifier)).into());
         }
-        let title_inlines = crate::xml_doc::blocks_to_inlines(&caption.long);
-        if !title_inlines.is_empty() {
-            let title = self.inlines(&title_inlines);
+        let title = self.inlines(&crate::xml_doc::blocks_to_inlines(&caption.long));
+        if !title.is_empty() {
             arguments.push(title.inside("title={", "}"));
         }
-        if let Some(short) = &caption.short {
-            arguments.push(self.inlines(short).inside("list={", "}"));
+        let short = self.inlines(caption.short.as_deref().unwrap_or_default());
+        if !short.is_empty() {
+            arguments.push(short.inside("list={", "}"));
         }
         joined(arguments)
             .inside("\\startplacefigure[", "]")
@@ -341,10 +341,10 @@ impl Renderer<'_> {
 
     fn table(&mut self, table: &Table) -> Doc {
         let mut arguments = Vec::new();
-        if table.caption.long.is_empty() {
+        let title = self.blocks(&table.caption.long);
+        if title.is_empty() {
             arguments.push("location=none".into());
         } else {
-            let title = self.blocks(&table.caption.long);
             arguments.push(title.inside("title={", "}"));
         }
         if !table.attr.identifier.is_empty() {
