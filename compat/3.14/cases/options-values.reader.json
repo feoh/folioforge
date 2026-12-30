@@ -929,8 +929,21 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. With raw_tex, one unknown command right before a heading is a paragraph with raw text in Pandoc; Folioforge writes a raw block. Two unknown commands are raw blocks in both, but `\\bgroup` or `\\egroup` and one unknown command are a paragraph again. No text differs. The reader has a rule for the case of two, which this one would have to be told apart from; seen while `\\bgroup` was fixed, and in Folioforge before that."
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-commands-before-blocks",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/commands-before-blocks.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/commands-before-blocks.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   },
   {
     "id": "latex-reader-paragraphs-in-color",

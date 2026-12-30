@@ -168,8 +168,8 @@ impl Parser<'_> {
         Ok((!inlines.is_empty()).then_some(Block::Para(inlines)))
     }
 
-    /// An unknown command that ends its line, that is followed by such a
-    /// command or a heading, or that always forms a block.
+    /// An unknown command with nothing but such commands and block commands up to
+    /// the end of its line, or one that always forms a block.
     fn raw_block(&mut self, name: &str) -> Parsed<String> {
         if !self.may_be_raw_block(name) {
             return self.unexpected();
@@ -274,8 +274,8 @@ impl Parser<'_> {
             && !self.is_known_inline(name)
     }
 
-    /// Look past a run of unknown commands for what follows it, once for all of
-    /// them.
+    /// Whether nothing but unknown and block commands follows up to the end of
+    /// the line, looked up once for all of them.
     fn starts_raw_block(&mut self) -> Parsed<bool> {
         let place = self.reading_place();
         if let Some(known) = self.raw_blocks.get(&place) {
@@ -298,11 +298,12 @@ impl Parser<'_> {
                     Some(token) => token.kind == Kind::Newline,
                 };
             }
-            if !starts.is_empty()
-                && (heading_level(&name).is_some()
-                    || names::is_raw_block(&name) && name != "bibliographystyle")
-            {
-                break true;
+            if !starts.is_empty() && names::is_block(&name) {
+                let passed = self.attempt(|parser| parser.look_past_block_command(&name))?;
+                if passed.is_none() {
+                    break false;
+                }
+                continue;
             }
             if name != "bgroup" && !self.may_be_raw_block(&name) {
                 break false;
@@ -317,6 +318,51 @@ impl Parser<'_> {
             self.raw_blocks.insert(start, verdict);
         }
         Ok(verdict)
+    }
+
+    /// Consume a block command without reading what its arguments hold.
+    fn look_past_block_command(&mut self, name: &str) -> Parsed<()> {
+        if names::is_raw_block(name) {
+            return self.skip_command(name);
+        }
+        self.next_raw()?;
+        if heading_level(name).is_some() {
+            self.accept('*')?;
+            self.skip_overlay()?;
+            self.option_tokens()?;
+            self.raw_group_or_token()?;
+            self.attempt(Self::heading_label)?;
+            return Ok(());
+        }
+        let arguments = match name {
+            "hrule" | "par" | "pfbreak" | "raggedright" | "strut" => 0,
+            "item" if !self.scope.list => 0,
+            "blockquote" | "caption" => {
+                self.accept('*')?;
+                1
+            }
+            "author" | "bibliography" | "centerline" => 1,
+            "epigraph" | "parbox" | "rule" => 2,
+            _ if METADATA.contains(&name) => 1,
+            _ => return self.unexpected(),
+        };
+        if arguments > 0 || name == "item" {
+            self.option_tokens()?;
+        }
+        for _ in 0..arguments {
+            self.raw_group_or_token()?;
+        }
+        Ok(())
+    }
+
+    /// The `\label` after a heading.
+    fn heading_label(&mut self) -> Parsed<String> {
+        self.skip_white()?;
+        if self.accept_name("label")? {
+            self.group_text()
+        } else {
+            self.unexpected()
+        }
     }
 
     /// The content of a `{...}` group as blocks.
@@ -694,14 +740,7 @@ impl Parser<'_> {
         self.skip_overlay()?;
         self.option_tokens()?;
         let title = self.argument()?;
-        let label = self.attempt(|parser| {
-            parser.skip_white()?;
-            if parser.accept_name("label")? {
-                parser.group_text()
-            } else {
-                parser.unexpected()
-            }
-        })?;
+        let label = self.attempt(Self::heading_label)?;
         self.counters.has_chapters |= level == 0;
         if attr.classes.is_empty() {
             self.number_heading(level, label.as_deref());
