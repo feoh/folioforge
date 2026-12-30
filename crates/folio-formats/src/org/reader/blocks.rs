@@ -427,9 +427,18 @@ impl ItemStart {
 
     /// The text beside the marker, or that beside the term.
     pub(super) fn text<'a>(&self, line: &'a str, definitions: bool) -> &'a str {
-        let text = &line[self.offset.min(line.len())..];
+        let (_, text) = self.counted_text(line);
         let after_term = text.split_once(" ::").filter(|_| definitions);
         after_term.map_or(text, |(_, text)| text).trim_start()
+    }
+
+    /// The counter beside the marker, as in `[@3]`, and the text after it.
+    fn counted_text<'a>(&self, line: &'a str) -> (Option<i64>, &'a str) {
+        let text = line[self.offset.min(line.len())..].trim_start();
+        text.strip_prefix("[@")
+            .and_then(|text| text.split_once(']'))
+            .and_then(|(number, rest)| Some((Some(counter(number)?), rest.trim_start())))
+            .unwrap_or((None, text))
     }
 }
 
@@ -454,7 +463,8 @@ fn counter(source: &str) -> Option<i64> {
         [letter] if letter.is_ascii_alphabetic() => {
             Some(i64::from(letter.to_ascii_lowercase() - b'a') + 1)
         }
-        _ => source.parse().ok(),
+        digits if digits.iter().all(u8::is_ascii_digit) => source.parse().ok(),
+        _ => None,
     }
 }
 
@@ -1789,18 +1799,9 @@ impl State<'_> {
             let (length, blocks) = self.item_length(&lines[at..], item.indent);
             let end = at + length;
             let marker_line = lines[at];
-            let text = &marker_line[item.offset.min(marker_line.len())..];
-            let mut text = text.trim_start();
-            if let Some((number, rest)) = text
-                .strip_prefix("[@")
-                .filter(|_| first.ordered)
-                .and_then(|text| text.split_once(']'))
-                && let Some(number) = counter(number)
-            {
-                if at == 0 {
-                    start = number;
-                }
-                text = rest.trim_start();
+            let (number, mut text) = item.counted_text(marker_line);
+            if at == 0 {
+                start = number.unwrap_or(start);
             }
             let mut term = Vec::new();
             if definitions {
@@ -2134,7 +2135,6 @@ fn set_heading_names(blocks: &mut [Block], names: &[String]) {
     edit_inline_lists(blocks, &mut |inlines| in_inlines(inlines, names));
 }
 
-/// The property drawer and planning lines right below a heading.
 /// The properties of the file, which only comments may come before. One line
 /// that is no property makes all of them void.
 fn file_properties(lines: &[&str]) -> Option<Vec<(String, MetaValue)>> {
@@ -2156,6 +2156,7 @@ fn file_properties(lines: &[&str]) -> Option<Vec<(String, MetaValue)>> {
     None
 }
 
+/// The property drawer and planning lines right below a heading.
 fn properties(lines: &[&str]) -> (Vec<(String, String)>, usize) {
     let mut at = lines
         .iter()
