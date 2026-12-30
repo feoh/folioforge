@@ -237,14 +237,14 @@ impl Renderer {
             self.out.text("<p>");
             contents(self);
             self.out.text("</p>");
-        } else if self.markers.is_empty() {
+        } else {
             if first.is_some_and(|first| LINE_START_MARKUP.contains(&first)) {
                 self.out.text("<nowiki></nowiki>");
             }
             contents(self);
-            self.out.blank();
-        } else {
-            contents(self);
+            if self.markers.is_empty() {
+                self.out.blank();
+            }
         }
     }
 
