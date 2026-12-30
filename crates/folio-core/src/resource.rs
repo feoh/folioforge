@@ -6,6 +6,7 @@
 use crate::model::{
     ContentDigest, Diagnostic, DiagnosticCode, Document, MediaAsset, ValidationLimits,
 };
+use crate::named_file::input_path;
 use base64::{
     Engine as _, alphabet,
     engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
@@ -262,6 +263,11 @@ impl ConversionContext {
     pub fn is_sandboxed(&self) -> bool {
         self.sandbox
     }
+    /// Take the files that the input includes from `base`, which need not exist,
+    /// instead of the input's directory.
+    pub fn set_include_base(&mut self, base: &Path) {
+        self.input_base = base.to_owned();
+    }
     /// Go on with another input, whose directory becomes readable.
     pub fn set_source(&mut self, input_base: &Path, source: &str) -> Result<(), Diagnostic> {
         self.input_base = canonical_dir(input_base, Some(source))?;
@@ -295,9 +301,9 @@ impl ConversionContext {
     }
     /// Canonical input file, when `source` names an existing local file.
     pub fn source_path(&self) -> Option<PathBuf> {
-        let source = Path::new(self.source.as_deref()?);
+        let source = input_path(Path::new(self.source.as_deref()?));
         let candidate = if source.is_absolute() {
-            source.to_owned()
+            source.into_owned()
         } else {
             std::env::current_dir().ok()?.join(source)
         };
@@ -686,56 +692,27 @@ impl ConversionContext {
     }
 
     fn resolve_data(&mut self, uri: &str) -> Result<ResolvedResource, Diagnostic> {
-        let (_, raw) = uri.split_once(':').expect("data scheme checked");
-        let (raw, fragment) = split_fragment(raw);
-        // Pandoc takes this for the name of a file.
-        let has_broken_escape = raw.split('%').skip(1).any(|rest| {
-            !rest
-                .as_bytes()
-                .get(..2)
-                .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-        });
-        if has_broken_escape {
-            return Err(diag(
-                DiagnosticCode::ResourceNotFound,
-                "invalid escape in data URI",
-                self.source.as_deref(),
-                None,
-            ));
-        }
-        // Without a comma there is a type, but no data.
-        let (metadata, encoded_payload) = raw.split_once(',').unwrap_or((raw, ""));
-        let (mime, base64) = parse_data_metadata(metadata);
-        let maximum_encoded = if base64 {
-            (self.quotas.max_resource_bytes.saturating_add(2) / 3).saturating_mul(4)
-        } else {
-            self.quotas.max_resource_bytes.saturating_mul(3)
-        };
-        if encoded_payload.len() as u64 > maximum_encoded.saturating_add(8) {
-            return Err(diag(
-                DiagnosticCode::ResourceLimitExceeded,
-                "encoded data URI exceeds resource byte limit",
-                self.source.as_deref(),
-                None,
-            ));
-        }
-        let decoded = percent_decode_bytes(encoded_payload).map_err(|e| {
-            diag(
-                DiagnosticCode::DataUriInvalid,
-                "invalid data URI escape",
-                self.source.as_deref(),
-                Some(e),
-            )
-        })?;
-        let bytes = if base64 {
-            decode_base64_leniently(&decoded)
-        } else {
-            decoded
-        };
-        self.check_resource_size(bytes.len() as u64)?;
+        let (address, fragment) = split_fragment(uri);
+        let limit = self.quotas.max_resource_bytes;
+        let DataUri { media_type, bytes } =
+            decode_data_uri(address, limit).map_err(|error| match error {
+                // Pandoc takes this for the name of a file.
+                DataUriError::BrokenEscape => diag(
+                    DiagnosticCode::ResourceNotFound,
+                    "invalid escape in data URI",
+                    self.source.as_deref(),
+                    None,
+                ),
+                DataUriError::TooLarge => diag(
+                    DiagnosticCode::ResourceLimitExceeded,
+                    "data URI exceeds resource byte limit",
+                    self.source.as_deref(),
+                    None,
+                ),
+            })?;
         let digest = digest(&bytes);
         let logical = format!("data-{}", digest_hex(&digest)[..16].to_owned());
-        let asset = self.register_asset(logical, mime, bytes)?;
+        let asset = self.register_asset(logical, media_type, bytes)?;
         Ok(ResolvedResource::Embedded { asset, fragment })
     }
 
@@ -1130,7 +1107,15 @@ fn file_uri_path(value: &str) -> Result<PathBuf, String> {
     } else {
         remainder.to_owned()
     };
-    Ok(PathBuf::from(path))
+    Ok(uri_path_to_path(&path))
+}
+/// The path of a `file:` address as the system has it: a drive letter comes
+/// after no slash.
+pub(crate) fn uri_path_to_path(path: &str) -> PathBuf {
+    let after_slash = path.strip_prefix('/').filter(|rest| {
+        cfg!(windows) && matches!(rest.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic())
+    });
+    PathBuf::from(after_slash.unwrap_or(path))
 }
 /// The path that the address of a local file stands for.
 pub fn decoded_path(address: &str) -> String {
@@ -1166,6 +1151,52 @@ fn hex(c: u8) -> Option<u8> {
         b'A'..=b'F' => Some(c - b'A' + 10),
         _ => None,
     }
+}
+/// What a `data:` address holds.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DataUri {
+    pub media_type: Option<String>,
+    pub bytes: Vec<u8>,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DataUriError {
+    BrokenEscape,
+    TooLarge,
+}
+/// Decode a `data:` address without a fragment, whose content may have up to
+/// `max_bytes`.
+pub fn decode_data_uri(address: &str, max_bytes: u64) -> Result<DataUri, DataUriError> {
+    let (_, raw) = address.split_once(':').unwrap_or_default();
+    let has_broken_escape = raw.split('%').skip(1).any(|rest| {
+        !rest
+            .as_bytes()
+            .get(..2)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+    });
+    if has_broken_escape {
+        return Err(DataUriError::BrokenEscape);
+    }
+    // Without a comma there is a type, but no data.
+    let (metadata, encoded_payload) = raw.split_once(',').unwrap_or((raw, ""));
+    let (media_type, base64) = parse_data_metadata(metadata);
+    let maximum_encoded = if base64 {
+        (max_bytes.saturating_add(2) / 3).saturating_mul(4)
+    } else {
+        max_bytes.saturating_mul(3)
+    };
+    if encoded_payload.len() as u64 > maximum_encoded.saturating_add(8) {
+        return Err(DataUriError::TooLarge);
+    }
+    let decoded = percent_decode_bytes(encoded_payload).map_err(|_| DataUriError::BrokenEscape)?;
+    let bytes = if base64 {
+        decode_base64_leniently(&decoded)
+    } else {
+        decoded
+    };
+    if bytes.len() as u64 > max_bytes {
+        return Err(DataUriError::TooLarge);
+    }
+    Ok(DataUri { media_type, bytes })
 }
 /// The type of a data URI and whether its data are in base64, which only the
 /// last field can say.

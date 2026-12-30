@@ -11,9 +11,9 @@ use crate::layout::{Doc, Node, styles};
 use crate::passes::SectionEntry;
 use crate::registry::{FormatError, FormatOptions};
 use folio_core::model::{Attr, Block, Document, Inline, MetaValue, Target};
+use folio_core::named_file::{self, FetchError, NamedFile};
 use std::fmt;
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 pub use value::{FragmentWriter, TemplateContext, TemplateValue, words};
 
@@ -24,6 +24,8 @@ const MAX_TEMPLATE_BYTES: u64 = 16 * 1024 * 1024;
 pub enum TemplateFault {
     /// The template or a partial is not there.
     Missing,
+    /// A file to include is not there.
+    MissingInclude,
     Syntax,
     /// It would have to be fetched, which is never done.
     Remote,
@@ -203,110 +205,90 @@ pub struct TemplateOptions {
     pub in_header: Vec<PathBuf>,
     pub before_body: Vec<PathBuf>,
     pub after_body: Vec<PathBuf>,
+    /// Directories to look in for the template and the included files before
+    /// the working directory.
+    pub resource_paths: Vec<PathBuf>,
     pub language: Option<String>,
 }
 
 impl TemplateOptions {
     /// Whether the chosen template, or the default one that a `standalone`
-    /// document in the format uses, can be loaded.
+    /// document in the format uses, and the included files can be loaded.
     pub fn check(&self, format: &str, standalone: bool) -> Result<(), TemplateError> {
         let has_template = self.template.is_some()
-            || standalone && self.read(&self.requested(format)?, false)?.is_some();
+            || standalone && self.read(&default_path(format), false)?.is_some();
         if has_template {
             self.load(format)?;
         }
-        let included = self.in_header.iter();
-        let included = included.chain(&self.before_body).chain(&self.after_body);
-        for path in included.filter(|path| path.is_file()) {
-            read_text(path)?;
+        let included = self.before_body.iter();
+        let included = included.chain(&self.after_body).chain(&self.in_header);
+        for name in included.filter(|name| !self.is_piped(name)) {
+            self.read_included(name)?;
         }
         Ok(())
+    }
+
+    /// Whether the file can be read only once.
+    fn is_piped(&self, name: &Path) -> bool {
+        let NamedFile::Path(path) = NamedFile::of_option(name) else {
+            return false;
+        };
+        fs::metadata(path).is_ok_and(|file| !file.is_file() && !file.is_dir())
     }
 
     /// Read the template now if it is a pipe, as in `--template <(COMMAND)`.
     pub fn read_piped_template(&mut self) -> Result<(), TemplateError> {
-        if let Some(path) = &self.template
-            && fs::metadata(path).is_ok_and(|file| !file.is_file() && !file.is_dir())
+        if let Some(name) = &self.template
+            && self.is_piped(name)
         {
-            self.piped_template = Some(read_text(path)?);
+            self.piped_template = self.read(name, true)?;
         }
         Ok(())
     }
 
-    fn requested(&self, format: &str) -> Result<PathBuf, TemplateError> {
-        Ok(match self.chosen()? {
-            Some(path) if path.extension().is_none() => path.with_extension(format),
-            Some(path) => path,
-            None => PathBuf::from(format!("default.{}", template_format(format))),
+    /// The template the user chose, or the default one of the format. One with
+    /// a mistake counts as missing if its name lacks an extension: Pandoc then
+    /// tries the name with that of the format.
+    pub fn load(&self, format: &str) -> Result<Template, TemplateError> {
+        let Some(chosen) = &self.template else {
+            return self.load_named(&default_path(format), format);
+        };
+        self.load_named(chosen, format).or_else(|error| {
+            if chosen.extension().is_some() {
+                return Err(error);
+            }
+            let mut name = chosen.clone().into_os_string();
+            name.push(format!(".{format}"));
+            self.load_named(Path::new(&name), format)
+                .map_err(|second| match error.fault {
+                    TemplateFault::Syntax if second.fault == TemplateFault::Missing => {
+                        TemplateError::with_fault(
+                            TemplateFault::Missing,
+                            format!("Error compiling template {}: {error}", chosen.display()),
+                        )
+                    }
+                    _ => second,
+                })
         })
     }
 
-    /// The path of the template that the user chose, which can be a `file:`
-    /// address.
-    fn chosen(&self) -> Result<Option<PathBuf>, TemplateError> {
-        let Some(path) = &self.template else {
-            return Ok(None);
-        };
-        let Some((scheme, rest)) = path.to_str().and_then(|address| address.split_once(':')) else {
-            return Ok(Some(path.clone()));
-        };
-        match scheme.to_ascii_lowercase().as_str() {
-            "file" => {
-                let local = match rest.strip_prefix("//") {
-                    Some(rest) => &rest[rest.find('/').unwrap_or(rest.len())..],
-                    None => rest,
-                };
-                Ok(Some(PathBuf::from(local)))
-            }
-            "http" | "https" | "ftp" | "data" => Err(TemplateError::with_fault(
-                TemplateFault::Remote,
-                format!(
-                    "Could not fetch {}: templates are read from local files only",
-                    path.display()
-                ),
-            )),
-            _ => Ok(Some(path.clone())),
-        }
-    }
-
-    /// The template the user chose, or the default one of the format.
-    pub fn load(&self, format: &str) -> Result<Template, TemplateError> {
-        let requested = self.requested(format)?;
-        let named = self.read(&requested, self.template.is_some())?;
-        let has_extension = named.is_some();
-        let source = match named {
-            Some(source) => source,
-            None => match self.chosen()?.map(|path| self.read(&path, true)) {
-                Some(result) => result?.ok_or_else(|| not_found(&requested))?,
-                None => return Err(not_found(&requested)),
-            },
-        };
+    fn load_named(&self, name: &Path, format: &str) -> Result<Template, TemplateError> {
         let own_text = |source: String| match format {
             "ansi" => styles::neutral(&source),
             _ => source,
         };
-        let template = Template::parse(&own_text(source), &|name| {
-            let mut path = requested.with_file_name(name);
+        let is_chosen = self.template.is_some();
+        let source = self.read(name, is_chosen)?.ok_or_else(|| not_found(name))?;
+        Template::parse(&own_text(source), &|partial| {
+            let mut path = name.with_file_name(partial);
             if path.extension().is_none()
-                && let Some(extension) = requested.extension()
+                && let Some(extension) = name.extension()
             {
                 path.set_extension(extension);
             }
-            self.read(&path, self.template.is_some())?
+            self.read(&path, is_chosen)?
                 .map(own_text)
                 .ok_or_else(|| not_found(&path))
-        });
-        // Pandoc takes a file without the extension of the format for missing
-        // if it has a mistake.
-        template.map_err(|error| match error.fault {
-            TemplateFault::Syntax if !has_extension => TemplateError::with_fault(
-                TemplateFault::Missing,
-                format!(
-                    "Error compiling template {}: {error}",
-                    requested.with_extension("").display()
-                ),
-            ),
-            _ => error,
         })
     }
 
@@ -316,8 +298,8 @@ impl TemplateOptions {
             .ok_or_else(|| not_found(Path::new(name)))
     }
 
-    /// Look for a template at its own path if `local`, then by its file name
-    /// in the data directories and among Pandoc's templates.
+    /// Look for a template at its own path or address if `local`, then by its
+    /// file name in the data directories and among Pandoc's templates.
     fn read(&self, path: &Path, local: bool) -> Result<Option<String>, TemplateError> {
         if local
             && let Some(text) = &self.piped_template
@@ -325,8 +307,11 @@ impl TemplateOptions {
         {
             return Ok(Some(text.clone()));
         }
-        if local && path.is_file() {
-            return read_text(path).map(Some);
+        if local {
+            match named_file::fetch(path, &self.resource_paths, MAX_TEMPLATE_BYTES) {
+                Err(FetchError::Missing(_)) => {}
+                result => return text_of(path, result).map(Some),
+            }
         }
         let Some(name) = path.file_name() else {
             return Ok(None);
@@ -366,6 +351,11 @@ impl TemplateOptions {
         })
     }
 
+    fn read_included(&self, name: &Path) -> Result<String, TemplateError> {
+        let content = named_file::fetch(name, &self.resource_paths, MAX_TEMPLATE_BYTES);
+        text_of(name, content)
+    }
+
     fn user_variables(&self) -> Result<TemplateContext, TemplateError> {
         let mut variables = self.variables.clone();
         for (name, paths) in [
@@ -375,7 +365,7 @@ impl TemplateOptions {
         ] {
             let mut included = Vec::with_capacity(paths.len());
             for path in paths {
-                included.push(read_text(path)?);
+                included.push(self.read_included(path)?);
             }
             if !included.is_empty() {
                 variables.extend(name, included);
@@ -399,20 +389,34 @@ fn not_found(path: &Path) -> TemplateError {
     )
 }
 
+fn default_path(format: &str) -> PathBuf {
+    PathBuf::from(format!("default.{}", template_format(format)))
+}
+
+/// Read a file of the user's data directories.
 fn read_text(path: &Path) -> Result<String, TemplateError> {
-    let failure = |error: std::io::Error| {
-        TemplateError::new(format!("cannot read {}: {error}", path.display()))
-    };
-    let mut bytes = Vec::new();
-    fs::File::open(path)
-        .and_then(|file| file.take(MAX_TEMPLATE_BYTES + 1).read_to_end(&mut bytes))
-        .map_err(failure)?;
-    if bytes.len() as u64 > MAX_TEMPLATE_BYTES {
-        return Err(TemplateError::new(format!(
-            "{} is too large",
-            path.display()
-        )));
-    }
+    text_of(path, named_file::read(path, MAX_TEMPLATE_BYTES))
+}
+
+/// The text of a file that was read.
+fn text_of(path: &Path, content: Result<Vec<u8>, FetchError>) -> Result<String, TemplateError> {
+    let name = path.display();
+    let bytes = content.map_err(|error| match error {
+        FetchError::Remote => TemplateError::with_fault(
+            TemplateFault::Remote,
+            format!("Could not fetch {name}: only local files are read"),
+        ),
+        // Pandoc opens an absolute path itself, so that is an ordinary failure.
+        FetchError::Missing(path) if path.is_absolute() || path.starts_with("/") => {
+            TemplateError::new(format!("{}: there is no such file", path.display()))
+        }
+        FetchError::Missing(path) => TemplateError::with_fault(
+            TemplateFault::MissingInclude,
+            format!("File '{}' not found in resource path", path.display()),
+        ),
+        FetchError::TooLarge => TemplateError::new(format!("{name} is too large")),
+        FetchError::Unreadable(error) => TemplateError::new(format!("cannot read {name}: {error}")),
+    })?;
     let text = String::from_utf8(bytes).map_err(|error| {
         let start = error.utf8_error().valid_up_to();
         // A byte that can start a character is not wrong itself, but the one

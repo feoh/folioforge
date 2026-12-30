@@ -952,5 +952,225 @@
       "Could not fetch ftp://127.0.0.1/quay"
     ],
     "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:,$for(include-before)$$include-before$|$endfor$$body$$for(include-after)$|$include-after$$endfor$",
+      "--include-before-body=data:text/html,%3Cb%3Equay%3C/b%3E a{b\\c?d",
+      "--include-before-body=before.html",
+      "--include-after-body=data:text/html;charset=iso-8859-1;base64,Y2Fmw6k=#x"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-data-address-not-utf-8",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-in-header=data:text/html;charset=iso-8859-1,caf%E9"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 92,
+    "expected_errors": [
+      "UTF-8 decoding error in 'data:text/html;charset=iso-8859-1,caf%E9' at byte offset 3 (e9)."
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-broken-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-before-body=data:text/html,50%"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File 'data:text/html,50%' not found in resource path"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-file-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-before-body=file:before.html",
+      "--include-after-body=file://quay/dev/null",
+      "--include-in-header=file:after.html?a#b"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-file-address-with-escape",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-before-body=file:before%2Ehtml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File 'before%2Ehtml' not found in resource path"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-path-with-escape",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-before-body=before%2Ehtml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-resource-path",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--resource-path=data/defaults",
+      "--include-before-body=port-inner.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:text/html;base64,PGk+JGJvZHkkPC9pPg0K"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-data-address-with-mistake",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:text/html,$if("
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 5,
+    "expected_errors": [
+      "Error compiling template"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-data-address-with-partial",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:,<${styles.citations.html()}>"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-broken-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:text/html,50%"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 97,
+    "expected_errors": [
+      "Could not find data file 'templates/html,50%.html'"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-file-address-with-query",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=file:nowrap-body.template?a"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

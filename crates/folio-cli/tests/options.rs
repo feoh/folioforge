@@ -1046,3 +1046,77 @@ fn pages_embed_a_stylesheet_from_a_pipe_that_the_user_names() {
     let output = run(&["b.html"], redirected.into());
     assert!(!String::from_utf8_lossy(&output.stdout).contains("teal"));
 }
+
+/// The `file:` address of a path; one of Windows starts with a drive letter.
+fn file_address(path: &Path) -> String {
+    let path = path.to_str().unwrap().replace('\\', "/");
+    format!("file:///{}", path.trim_start_matches('/'))
+}
+
+#[test]
+fn templates_and_included_files_can_be_named_by_address() {
+    let files = Workspace::new(
+        "option-addresses",
+        &[
+            ("in.md", "text\n"),
+            ("sub/quay.html", "quay"),
+            ("sub/page.html", "$include-before$|$body$"),
+            (
+                "d.yaml",
+                "include-before-body: ['data:,one ', 'file:sub/quay.html']\n\
+                 template: 'data:,$include-before$|$body$'\n",
+            ),
+        ],
+    );
+    let address = |name: &str| file_address(&files.path(name));
+    let quay = address("sub/quay.html");
+    let page = address("sub/page.html");
+    let with_host = quay.replacen("file://", "file://elsewhere", 1);
+    for name in [&quay, &with_host, &format!("{quay}?a#b")] {
+        let text = files.text(&["--template", &page, "-B", name, "in.md"]);
+        assert_eq!(text, "quay|<p>text</p>", "{name}");
+    }
+    // These come after what the defaults file names.
+    let text = files.text(&["-d", "d.yaml", "-B", &quay, "in.md"]);
+    assert_eq!(text, "one quayquay|<p>text</p>");
+
+    let status = |arguments: &[&str]| {
+        let output = files.run(&[arguments, &["in.md"]].concat());
+        output.status.code()
+    };
+    for (option, name, expected) in [
+        ("-B", address("sub/none.html"), 1),
+        ("-A", address("sub"), 1),
+        ("-H", "file:none.html".to_owned(), 99),
+        ("-H", "file:sub".to_owned(), 99),
+        ("-B", address("sub/%zz.html"), 99),
+        ("-A", "data:,%zz".to_owned(), 99),
+        ("-A", "data:,%E9".to_owned(), 92),
+        ("--template", address("sub/none.html"), 97),
+        ("--template", "data:text/x.y,$if(".to_owned(), 5),
+        ("--template", "data:,%zz".to_owned(), 97),
+        ("--metadata-file", "data:,x".to_owned(), 98),
+        ("--metadata-file", address("d.yaml"), 98),
+    ] {
+        assert_eq!(status(&[option, &name]), Some(expected), "{option} {name}");
+    }
+    // The first file that is wrong counts.
+    let arguments = ["-B", "none.html", "-A", "data:,%E9"];
+    assert_eq!(status(&arguments), Some(99));
+}
+
+#[test]
+fn a_name_without_an_extension_is_tried_as_it_is_first() {
+    let files = Workspace::new(
+        "template-names",
+        &[
+            ("in.md", "text\n"),
+            ("page", "own"),
+            ("page.html", "extended"),
+            ("broken", "$if("),
+            ("broken.html", "extended"),
+        ],
+    );
+    assert_eq!(files.text(&["--template", "page", "in.md"]), "own");
+    assert_eq!(files.text(&["--template", "broken", "in.md"]), "extended");
+}
