@@ -1003,7 +1003,7 @@ fn notice(notice: Warning, warnings: &mut Vec<Warning>, options: &MessageOptions
 /// Put the notices of the writer and its warnings in Pandoc's order.
 fn add_notices(
     context: &mut ConversionContext,
-    notices: Vec<Notice>,
+    mut notices: Vec<Notice>,
     directories: &[PathBuf],
     warnings: &mut Vec<Warning>,
     options: &MessageOptions,
@@ -1013,7 +1013,13 @@ fn add_notices(
         .into_iter()
         .map(Warning::from)
         .collect();
-    let mut last = Vec::new();
+    // What a page lacks is said at its end, after the warnings.
+    let is_of_page = |entry: &Notice| matches!(entry, Notice::NoLanguage | Notice::NoTitle(_));
+    let end = notices
+        .iter()
+        .rposition(|entry| !is_of_page(entry))
+        .map_or(0, |last| last + 1);
+    let last = notices.split_off(end);
     for entry in notices {
         match entry {
             Notice::Image(address) => {
@@ -1033,10 +1039,7 @@ fn add_notices(
                     warnings.push(warning);
                 }
             }
-            Notice::NoLanguage | Notice::NoTitle(_) => last.push(entry),
-            Notice::File(_) | Notice::RawBlock(..) | Notice::RawInline(..) => {
-                notice(entry.into(), warnings, options);
-            }
+            entry => notice(entry.into(), warnings, options),
         }
     }
     for warning in waiting {

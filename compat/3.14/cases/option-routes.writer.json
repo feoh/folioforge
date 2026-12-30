@@ -6123,7 +6123,7 @@
     "expected_warnings": [
       "Not rendering Table ("
     ],
-    "known_gap": "A table that BBCode or Markua cannot hold (a cell has more than one block): Pandoc names the whole table with the text of the native format in one line, and none of the raw text in it. Folioforge names the raw text. vimdoc names both. The messages come from notices.rs, which goes through the document as each writer does."
+    "known_gap": "A table that BBCode or Markua cannot hold (a cell has more than one block): Pandoc names the whole table with the text of the native format in one line, and none of the raw text in it. Folioforge names the raw text. vimdoc names both. The messages come from notices.rs, which goes through the document as each writer does. Tried: the order of the raw text in tables for each writer, which matches for the tables that a writer can hold; which tables it cannot hold was not tried. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   },
   {
     "id": "options-commonmark_x-verbose-figure",
@@ -6143,7 +6143,7 @@
     "expected_warnings": [
       "Not rendering RawInline (Format \"foo\") \"x\""
     ],
-    "known_gap": "A figure that commonmark_x writes as HTML, and a table that markdown_mmd or commonmark_x writes as HTML: the raw text in it follows the rules of the HTML writer, so Pandoc names raw text of other formats that the Markdown around it would take. Folioforge names none. The messages come from notices.rs, which goes through the document as each writer does."
+    "known_gap": "A figure that commonmark_x writes as HTML, and a table that markdown_mmd or commonmark_x writes as HTML: the raw text in it follows the rules of the HTML writer, so Pandoc names raw text of other formats that the Markdown around it would take. Folioforge names none. The messages come from notices.rs, which goes through the document as each writer does. Tried: the rules of each Markdown writer for its own text, which match; when a writer falls back to HTML was not tried. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   },
   {
     "id": "options-fb2-verbose-loaded-image",
@@ -6163,7 +6163,7 @@
     "expected_warnings": [
       "Loaded gate.png from gate.png"
     ],
-    "known_gap": "FictionBook loads its images after the text, one message for each use. Pandoc says so, Folioforge does not. pptx is like it, with one message more than there are images in the one document tried. docx, odt and fodt name raw text in the label of an image only if the image is not found; Folioforge names it always. With --embed-resources Pandoc says once for each image that it was loaded, with --extract-media also `Extracting mm/i.png...`; Folioforge says neither. The messages come from notices.rs, which goes through the document as each writer does."
+    "known_gap": "FictionBook loads its images after the text, one message for each use. Pandoc says so, Folioforge does not. pptx is like it, with one message more than there are images in the one document tried. docx, odt and fodt name raw text in the label of an image only if the image is not found; Folioforge names it always. With --embed-resources Pandoc says once for each image that it was loaded, with --extract-media also `Extracting mm/i.png...`; Folioforge says neither. The messages come from notices.rs, which goes through the document as each writer does. Tried: one message for each image before the text (docx, odt, rtf, epub, ipynb) and in place (icml), which match; the others need to know from the writer what it loaded. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   },
   {
     "id": "options-chunkedhtml-verbose",
@@ -6182,8 +6182,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "No value for 'lang' was specified"
-    ],
-    "known_gap": "The pages of chunkedhtml: Pandoc gives the messages about raw text, language and title once for each page and for the metadata of each page. Folioforge gives none for this writer. An EPUB without headings also names the raw text of its title twice more before the text and once more after it."
+    ]
   },
   {
     "id": "options-html-invalid-language-warning",

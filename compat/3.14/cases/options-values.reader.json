@@ -118,6 +118,6 @@
     "expected_warnings": [
       "Skipped '<foo>' at"
     ],
-    "known_gap": "With --verbose the readers of Pandoc name the markup that they skip and its place, such as `Skipped '<foo>' at input line 1 column 5`. The html, latex and rst readers do so; others were not tried. Our readers do not record it. The messages of the writers are there (notices.rs)."
+    "known_gap": "With --verbose the readers of Pandoc name the markup that they skip and its place, such as `Skipped '<foo>' at input line 1 column 5`. The html, latex and rst readers do so; others were not tried. Our readers do not record it. The messages of the writers are there (notices.rs). Tried: nothing in the readers yet; each would have to record what it skips, with the place. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   }
 ]
