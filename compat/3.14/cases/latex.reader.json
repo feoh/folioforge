@@ -717,5 +717,6 @@
       "Could not load include file  included-listing.c "
     ],
     "known_gap": "deliberate: Pandoc looks for a file whose name has the spaces inside the braces and so loses the listing with a warning. TeX and the listings package drop them, so Folioforge finds the file and shows its text."
-  }
+  },
+  {"id": "latex-reader-math-environments-with-and-without-star", "reader": "latex", "writer": "json", "input": "crates/folio-formats/tests/compat/latex/reader/math-environments-with-and-without-star.tex", "json_document": "crates/folio-formats/tests/compat/latex/reader/math-environments-with-and-without-star.expected.json", "compare_as": "json", "feature_ids": ["math-environments-with-and-without-star"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

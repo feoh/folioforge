@@ -205,22 +205,21 @@ pub fn tex_to_formula_object(source: &str, kind: MathType) -> Result<String, Str
 
 /// Whether Pandoc recognizes an environment as math inside a paragraph.
 pub(crate) fn is_math_environment(name: &str) -> bool {
-    matches!(
-        name.strip_suffix('*').unwrap_or(name),
-        "align"
-            | "alignat"
-            | "darray"
-            | "dgroup"
-            | "displaymath"
-            | "dmath"
-            | "eqnarray"
-            | "equation"
-            | "flalign"
-            | "gather"
-            | "math"
-            | "multline"
-            | "subequations"
-    )
+    // These have no form with a star.
+    matches!(name, "displaymath" | "math" | "subequations")
+        || matches!(
+            name.strip_suffix('*').unwrap_or(name),
+            "align"
+                | "alignat"
+                | "darray"
+                | "dgroup"
+                | "dmath"
+                | "eqnarray"
+                | "equation"
+                | "flalign"
+                | "gather"
+                | "multline"
+        )
 }
 
 #[cfg(test)]

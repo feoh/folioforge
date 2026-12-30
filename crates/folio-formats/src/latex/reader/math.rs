@@ -18,10 +18,9 @@ fn shape(name: &str) -> Option<Shape> {
             Shape::Whole
         }
         "dmath" => Shape::Content,
-        "dgroup" => Shape::Aligned,
+        "darray" | "dgroup" => Shape::Aligned,
         _ => match name {
             "displaymath" | "subequations" => Shape::Content,
-            "darray" => Shape::Aligned,
             "math" => Shape::Inline,
             _ => return None,
         },
