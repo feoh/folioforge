@@ -1760,6 +1760,7 @@ pub(crate) fn is_uri_reference(text: &str) -> bool {
 }
 
 /// Whether raw TeX is a math environment, which is rendered as display math.
+/// Pandoc takes these names only, and drops `math` or `flalign` as other TeX.
 pub(crate) fn is_math_environment(format: &str, source: &str) -> bool {
     matches!(format.to_ascii_lowercase().as_str(), "tex" | "latex")
         && source
@@ -1768,16 +1769,24 @@ pub(crate) fn is_math_environment(format: &str, source: &str) -> bool {
             .is_some_and(|(name, _)| {
                 matches!(
                     name.strip_suffix('*').unwrap_or(name),
-                    "align"
-                        | "alignat"
-                        | "displaymath"
-                        | "dmath"
-                        | "eqnarray"
-                        | "equation"
-                        | "flalign"
-                        | "gather"
-                        | "math"
-                        | "multline"
+                    "align" | "alignat" | "eqnarray" | "equation" | "gather" | "multline"
+                ) || matches!(
+                    name,
+                    "alignedat"
+                        | "aligned"
+                        | "array"
+                        | "bmatrix"
+                        | "Bmatrix"
+                        | "cases"
+                        | "CD"
+                        | "gathered"
+                        | "matrix"
+                        | "pmatrix"
+                        | "smallmatrix"
+                        | "split"
+                        | "subarray"
+                        | "vmatrix"
+                        | "Vmatrix"
                 )
             })
 }
