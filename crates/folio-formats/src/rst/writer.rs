@@ -538,7 +538,8 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        let caption = self.table_caption(&table.caption.long);
+        let caption_inlines = crate::wiki::blocks_to_inlines(&table.caption.long);
+        let caption = self.inlines(&caption_inlines);
         if self.options.markup.list_tables {
             return self.list_table(table, caption);
         }
@@ -570,7 +571,7 @@ impl State<'_> {
                 };
                 grid_table(table, &options, &mut |blocks| self.blocks(blocks, false))
             });
-        if caption.is_empty() {
+        if caption_inlines.is_empty() {
             return cat![blankline(), contents, blankline()];
         }
         cat![
@@ -581,10 +582,6 @@ impl State<'_> {
             nest(3, contents),
             blankline()
         ]
-    }
-
-    fn table_caption(&mut self, blocks: &[Block]) -> Doc {
-        self.inlines(&crate::wiki::blocks_to_inlines(blocks))
     }
 
     fn list_table(&mut self, table: &Table, caption: Doc) -> Doc {
@@ -1100,8 +1097,9 @@ fn separate_markup(inlines: &mut Vec<Inline>) {
 fn has_contents(inline: &Inline) -> bool {
     match inline {
         Inline::Str(text) => !text.is_empty(),
-        Inline::Link(_, inner, target) => !inner.is_empty() || !target.url.is_empty(),
-        Inline::Image(_, inner, target) => !inner.is_empty() || !target.url.is_empty(),
+        Inline::Link(_, inner, target) | Inline::Image(_, inner, target) => {
+            !inner.is_empty() || !target.url.is_empty() || !target.title.is_empty()
+        }
         other => children(other).is_none_or(|inner| !inner.is_empty()),
     }
 }

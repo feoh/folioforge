@@ -100,13 +100,18 @@ impl Renderer<'_> {
         let caption_inlines = crate::wiki::blocks_to_inlines(&table.caption.long);
         // An HTML table has the notes of its caption, which are listed below too.
         let mut caption = self.inlines(&caption_inlines)?;
-        if !is_empty_attr(&table.attr) && !caption.is_empty() {
-            caption.push(cat![
-                space(),
-                escape::breakable_attributes(&table.attr, &self.options.identifier_prefix)
-            ]);
+        // A caption counts by what it holds, also when that writes nothing.
+        let has_caption = !caption_inlines.is_empty();
+        if !is_empty_attr(&table.attr) && has_caption {
+            if !caption.is_empty() {
+                caption.push(space());
+            }
+            caption.push(escape::breakable_attributes(
+                &table.attr,
+                &self.options.identifier_prefix,
+            ));
         }
-        let caption = if caption.is_empty() {
+        let caption = if !has_caption {
             caption
         } else if self.on("table_captions") {
             cat![blankline(), ": ", caption, blankline()]
