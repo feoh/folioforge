@@ -441,11 +441,28 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         }
         return Ok(());
     }
-    if let Some((format, output)) = &cli.print_template {
+    if let Some(format) = &cli.print_template {
+        let file = format.rsplit('/').next().unwrap_or_default();
+        if file.contains('.') {
+            // For Pandoc this is a script that may contain a template.
+            return Err(failure::lua_format(format));
+        }
         let is_writer = registry.names(Direction::Output).contains(&format.as_str());
         let template = folio_formats::template::default_template(format, is_writer)
             .map_err(|error| Failure::new(97, error.message))?;
-        let output = output.as_deref().filter(|path| path.as_os_str() != "-");
+        let output = cli.output.as_deref().filter(|path| path.as_os_str() != "-");
+        // Unlike a conversion, this makes no directories.
+        let directory = output.and_then(Path::parent);
+        if let (Some(path), Some(directory)) = (output, directory)
+            && !directory.as_os_str().is_empty()
+            && !directory.is_dir()
+        {
+            return Err(format!(
+                "cannot create {}: there is no such directory",
+                path.display()
+            )
+            .into());
+        }
         return deliver(output, "template", |sink| {
             sink.write_main(template.as_bytes())
         });

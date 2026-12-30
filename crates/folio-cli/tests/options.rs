@@ -252,6 +252,11 @@ fn the_default_template_goes_to_the_output_named_before_it() {
     assert!(!files.path("a.tex").exists());
     assert_eq!(files.text(&["-o", "a.tex", "-Dlatex", "-D", "html"]), "");
     assert_eq!(fs::read_to_string(files.path("a.tex")).unwrap(), template);
+    // A conversion makes the directories of its output, this does not.
+    let output = files.run(&["-o", "new/a.tex", "-Dlatex"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(!files.path("new").exists());
     let output = files.run(&["-D", "pptx"]);
     assert_eq!(output.status.code(), Some(97));
     assert_eq!(

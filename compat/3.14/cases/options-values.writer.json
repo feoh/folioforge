@@ -547,5 +547,277 @@
       "Could not convert image broken-image.svg"
     ],
     "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. For an SVG picture Pandoc runs rsvg-convert to store a PNG beside it, and warns `Could not convert image broken-image.svg: ...` when that fails or the program is missing; what follows the colon depends on the machine. Folioforge runs no other program for pictures by design (option-gaps.md), stores the SVG alone and has nothing that could fail."
+  },
+  {
+    "id": "options-html-print-default-template-of-script",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--print-default-template=page.lua"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "templates"
+    ],
+    "expected_exit": 84,
+    "expected_errors": [
+      "page.lua"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-default-template-before-list",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--print-default-template=json",
+      "--list-output-formats"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "templates"
+    ],
+    "expected_exit": 97,
+    "expected_errors": [
+      "Could not find data file 'templates/default.json'"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-before-wrong-value",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--list-output-formats",
+      "--columns=0"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-quiet-base-header-level",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--quiet",
+      "--base-header-level=2"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --base-header-level. Use --shift-heading-level-by instead."
+    ]
+  },
+  {
+    "id": "options-html-wrong-base-header-level",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--base-header-level=6"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Argument of --base-header-level must be 1-5"
+    ],
+    "expected_warnings": [
+      "Deprecated: --base-header-level. Use --shift-heading-level-by instead."
+    ]
+  },
+  {
+    "id": "options-html-quiet-highlight-style",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--quiet",
+      "--highlight-style=tango"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --highlight-style. Use --syntax-highlighting instead."
+    ]
+  },
+  {
+    "id": "options-html-wrong-highlight-style",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--highlight-style=quay"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Unknown highlight-style quay"
+    ],
+    "expected_warnings": [
+      "Deprecated: --highlight-style. Use --syntax-highlighting instead."
+    ]
+  },
+  {
+    "id": "options-html-quiet-no-highlight",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--quiet",
+      "--no-highlight"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --no-highlight. Use --syntax-highlighting=none instead."
+    ]
+  },
+  {
+    "id": "options-html-quiet-self-contained",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--quiet",
+      "--self-contained=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --self-contained. Use --embed-resources --standalone instead."
+    ]
+  },
+  {
+    "id": "options-html-wrong-self-contained",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--self-contained=quay"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Argument of --self-contained must be either true or false"
+    ],
+    "expected_warnings": [
+      "Deprecated: --self-contained. Use --embed-resources --standalone instead."
+    ]
+  },
+  {
+    "id": "options-latex-quiet-listings",
+    "reader": "markdown",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--quiet",
+      "--listings"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --listings. Use --syntax-highlighting=idiomatic instead."
+    ]
+  },
+  {
+    "id": "options-html-quiet-math-and-split-level",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--quiet",
+      "--mathml",
+      "--katex",
+      "--epub-chapter-level=2"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Deprecated: --mathml. Use --math-method=mathml instead.",
+      "Deprecated: --katex. Use --math-method=katex[:URL] instead.",
+      "Deprecated: --epub-chapter-level. Use --split-level instead."
+    ]
+  },
+  {
+    "id": "options-html-deprecated-names-in-defaults-file",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--defaults=defaults-deprecated-names.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults",
+      "deprecated-option-warning"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expect_empty_stderr": true
   }
 ]

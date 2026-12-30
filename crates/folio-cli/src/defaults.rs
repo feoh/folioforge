@@ -124,13 +124,7 @@ fn apply_file(
         let Some(key) = key.as_str() else {
             return Err(invalid("Expected a string key".into()));
         };
-        // Deprecated names draw a warning only on the command line.
-        let warnings = cli.warnings.len();
-        let applied = set(cli, key, value, &directory);
-        let mut added = cli.warnings.split_off(warnings);
-        added.retain(|warning| warning.starts_with(UNDEFINED));
-        cli.warnings.append(&mut added);
-        applied.map_err(|failure| {
+        set(cli, key, value, &directory).map_err(|failure| {
             // A style is only looked up once the file is read.
             let is_style = matches!(key, "highlight-style" | "syntax-highlighting")
                 && failure.message.starts_with("Unknown");
@@ -165,8 +159,6 @@ fn strings(value: &Value) -> Option<Vec<String>> {
     }
 }
 
-const UNDEFINED: &str = "Undefined environment variable ";
-
 /// Replace `${.}`, `${USERDATA}` and environment variables in a file name.
 fn expand(cli: &mut Cli, directory: &str, name: &str) -> String {
     let mut expanded = String::new();
@@ -187,8 +179,9 @@ fn expand(cli: &mut Cli, directory: &str, name: &str) -> String {
                 Ok(value) => expanded.push_str(&value),
                 Err(_) => {
                     expanded.push_str(&rest[start..=start + length]);
-                    cli.warnings
-                        .push(format!("{UNDEFINED}{variable} in defaults file."));
+                    cli.warnings.push(format!(
+                        "Undefined environment variable {variable} in defaults file."
+                    ));
                 }
             },
         }

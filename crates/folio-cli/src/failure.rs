@@ -46,6 +46,14 @@ pub(crate) fn filter(name: &str) -> Failure {
     )
 }
 
+/// A format is a Lua script.
+pub(crate) fn lua_format(name: &str) -> Failure {
+    Failure::new(
+        84,
+        format!("cannot use {name:?}: Folioforge does not support Lua formats"),
+    )
+}
+
 /// A file the conversion needs is not where it was looked for.
 pub(crate) fn not_found(name: &str) -> Failure {
     Failure::new(99, format!("File '{name}' not found in resource path"))
