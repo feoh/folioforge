@@ -352,8 +352,8 @@ impl<'a> Parser<'a> {
     }
 
     /// Take in the line below if it starts with an argument of the command here,
-    /// which is `source` so far: one in brackets, which the label of a note can
-    /// be, or whatever comes next if the command cannot do without.
+    /// which is `source` so far: digits, or one in brackets, which the label of a
+    /// note can be, or whatever comes next if the command cannot do without.
     fn take_argument_below(&mut self, source: Option<&str>) -> bool {
         let at = self.place.at;
         let name = self.chars[at + 1..].iter();
@@ -369,8 +369,10 @@ impl<'a> Parser<'a> {
         let argument = below.iter().take_while(|ch| is_space(**ch)).count();
         self.spend(argument / SCAN);
         let is_next = !below[..argument].iter().skip(1).any(|ch| *ch == '\n');
-        let is_bracket = is_next && below.get(argument) == Some(&'[');
-        if argument == below.len() || source.is_some() && !is_bracket {
+        let is_argument = below
+            .get(argument)
+            .is_some_and(|ch| *ch == '[' || ch.is_ascii_digit());
+        if argument == below.len() || source.is_some() && !(is_next && is_argument) {
             return false;
         }
         let line = below[argument..].iter().position(|ch| *ch == '\n');
