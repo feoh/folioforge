@@ -557,6 +557,7 @@ impl State<'_> {
             Inline::Math(MathType::InlineMath, source) => text(&format!("\\({source}\\)")),
             Inline::Math(MathType::DisplayMath, source) => text(&format!("\\[{source}\\]")),
             Inline::RawInline(format, source) => match format.to_lowercase().as_str() {
+                "latex" | "tex" if source.starts_with("\\begin") => cat![cr(), text(source), cr()],
                 "org" | "latex" | "tex" => text(source),
                 _ => Doc::default(),
             },
