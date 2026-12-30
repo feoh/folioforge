@@ -10,7 +10,8 @@ use std::fs;
 use std::path::Path;
 
 fn process(document: &mut Document, style: &str) -> Result<citeproc::CiteprocReport, String> {
-    citeproc::process(document, Some(style), Abbreviations::default())
+    let style = citeproc::CitationStyle::parse(Some(style)).map_err(|error| error.to_string())?;
+    citeproc::process(document, &style, Abbreviations::default())
 }
 
 fn rendered_text(blocks: &[Block]) -> String {

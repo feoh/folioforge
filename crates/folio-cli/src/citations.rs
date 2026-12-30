@@ -4,7 +4,8 @@ use crate::failure::{self, Failure};
 use crate::read_local_file;
 use folio_core::model::{DiagnosticCode, Document, MetaValue};
 use folio_core::resource::ConversionContext;
-use folio_formats::csl::{Abbreviations, citeproc};
+use folio_formats::csl::Abbreviations;
+use folio_formats::csl::citeproc::{self, CitationStyle};
 use folio_formats::markdown::parse_metadata_file;
 use folio_formats::registry::{CiteMethod, FormatOptions, FormatRegistry};
 use std::path::{Path, PathBuf};
@@ -89,6 +90,8 @@ impl CitationOptions {
             }
             None => None,
         };
+        let style =
+            CitationStyle::parse(style.as_deref()).map_err(|error| format!("citeproc: {error}"))?;
         let abbreviations = match abbreviations {
             Some(source) => {
                 let bytes = read(&source, None, context, "abbreviations file")?;
@@ -102,16 +105,18 @@ impl CitationOptions {
             None => Abbreviations::default(),
         };
         let own = document.metadata.get("references").cloned();
-        load_bibliographies(&bibliographies, registry, document, context)?;
-        let mut result = citeproc::process(document, style.as_deref(), abbreviations.clone());
+        let language = style
+            .language(document)
+            .map_err(|error| format!("citeproc: {error}"))?;
+        load_bibliographies(&bibliographies, &language, registry, document, context)?;
+        let mut result = citeproc::process(document, &style, abbreviations.clone());
         for _ in 1..self.citeproc {
             let Ok(first) = result else { break };
-            result = citeproc::process(document, style.as_deref(), abbreviations.clone()).map(
-                |mut report| {
+            result =
+                citeproc::process(document, &style, abbreviations.clone()).map(|mut report| {
                     report.warnings.splice(..0, first.warnings);
                     report
-                },
-            );
+                });
         }
         match own {
             Some(own) => document.metadata.insert("references".into(), own),
@@ -209,6 +214,7 @@ fn yaml_references(bytes: &[u8], path: &Path) -> Result<Vec<MetaValue>, Failure>
 
 fn load_bibliographies(
     sources: &[Source],
+    language: &str,
     registry: &FormatRegistry,
     document: &mut Document,
     context: &mut ConversionContext,
@@ -229,7 +235,7 @@ fn load_bibliographies(
         let format = bibliography_format(path)?;
         let reader = registry.reader(format).map_err(|error| error.to_string())?;
         let options = FormatOptions {
-            bibliography: true,
+            bibliography_language: Some(language.to_owned()),
             ..FormatOptions::default()
         };
         let parsed = reader

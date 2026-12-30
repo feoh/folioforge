@@ -2889,5 +2889,84 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-titles-keep-their-case-in-german",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/titles-by-language-german.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/titles-by-language-german.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=titles-by-language.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-titles-keep-their-case-in-german"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-titles-in-sentence-case-in-english",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/titles-by-language-american.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/titles-by-language-american.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles-german.csl",
+      "--bibliography=titles-by-language.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-titles-in-sentence-case-in-english"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-titles-keep-their-case-by-language-of-style",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/titles-by-language.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/titles-by-language.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles-german.csl",
+      "--bibliography=titles-by-language.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-titles-keep-their-case-by-language-of-style"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-titles-for-title-case-in-german",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/titles-by-language-german.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/titles-by-language-german.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=titles-by-language.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-titles-for-title-case-in-german"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

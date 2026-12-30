@@ -17,6 +17,7 @@ use folio_core::model::{
     Attr, Block, Caption, Citation, CitationMode, Document, Inline, MetaValue, Row,
 };
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::rc::Rc;
 
 /// Pandoc's default style, Chicago Manual of Style author-date.
@@ -28,27 +29,72 @@ pub struct CiteprocReport {
     pub warnings: Vec<String>,
 }
 
-/// Format the citations with a style, or with the default style.
+/// Why the text of a style cannot be used.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StyleError {
+    Invalid(String),
+    /// The style only names another one, which is never fetched.
+    Dependent(String),
+}
+
+impl fmt::Display for StyleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(message) => f.write_str(message),
+            Self::Dependent(parent) => write!(
+                f,
+                "the style only refers to {parent}; use the CSL file of that style"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for StyleError {}
+
+/// A style that was read.
+pub struct CitationStyle(Style);
+
+impl CitationStyle {
+    /// Read the text of a style, or the default style.
+    pub fn parse(source: Option<&str>) -> Result<Self, StyleError> {
+        parse_style(source.unwrap_or(DEFAULT_STYLE)).map(Self)
+    }
+
+    /// The language of the citations: that of the document, or else that of
+    /// the style. It is English if there is no locale for it.
+    pub fn language(&self, document: &Document) -> Result<String, String> {
+        let wanted = document_language(document);
+        select_locales(&self.0, wanted.as_deref()).map(|locales| locales.language)
+    }
+}
+
+/// Format the citations with a style.
 pub fn process(
     document: &mut Document,
-    style: Option<&str>,
+    style: &CitationStyle,
     abbreviations: Abbreviations,
 ) -> Result<CiteprocReport, String> {
     process_within(document, style, abbreviations, &Budget::default())
 }
 
+fn document_language(document: &Document) -> Option<String> {
+    text_option(document, "lang").filter(|language| !language.is_empty())
+}
+
+fn select_locales(style: &Style, language: Option<&str>) -> Result<Locales, String> {
+    let of_style = style.default_locale.as_deref();
+    Locales::select(&style.locales, language.or(of_style).unwrap_or("en-US"))
+}
+
 /// [`process`] with an allowance for the work and memory of the whole run.
 fn process_within(
     document: &mut Document,
-    style: Option<&str>,
+    CitationStyle(style): &CitationStyle,
     abbreviations: Abbreviations,
     budget: &Budget,
 ) -> Result<CiteprocReport, String> {
-    let style = parse_style(style.unwrap_or(DEFAULT_STYLE))?;
-    let language = text_option(document, "lang").filter(|language| !language.is_empty());
-    let of_style = style.default_locale.as_deref();
-    let wanted = language.as_deref().or(of_style).unwrap_or("en-US");
-    let mut locales = Locales::select(&style.locales, wanted)?;
+    let language = document_language(document);
+    let mut locales = select_locales(style, language.as_deref())?;
     if language.is_none() {
         locales.sort_language = "en-US".into();
     }
@@ -63,7 +109,7 @@ fn process_within(
 
     let (items, by_id) = cited_items(document, &collected, &mut report);
     let abbreviations = Rc::new(abbreviations);
-    let mut processor = Processor::new(&style, &locales, budget, items, abbreviations)?;
+    let mut processor = Processor::new(style, &locales, budget, items, abbreviations)?;
     processor.link_citations = flag(document, "link-citations").unwrap_or(false);
     processor.link_bibliography = flag(document, "link-bibliography").unwrap_or(true);
 
@@ -148,7 +194,7 @@ fn process_within(
     if flag(document, "suppress-bibliography") != Some(true) {
         let entries = processor.bibliography()?;
         if style.bibliography.is_some() {
-            place_bibliography(document, &style, entries, budget);
+            place_bibliography(document, style, entries, budget);
             budget.check()?;
         }
     }
@@ -163,15 +209,13 @@ fn process_within(
     Ok(report)
 }
 
-fn parse_style(source: &str) -> Result<Style, String> {
-    match style::parse(source)? {
+fn parse_style(source: &str) -> Result<Style, StyleError> {
+    match style::parse(source).map_err(StyleError::Invalid)? {
         Parsed::Independent(style) => Ok(*style),
         Parsed::Dependent(parent) if parent == DEFAULT_STYLE_ID && source != DEFAULT_STYLE => {
             parse_style(DEFAULT_STYLE)
         }
-        Parsed::Dependent(parent) => Err(format!(
-            "the style only refers to {parent}; use the CSL file of that style"
-        )),
+        Parsed::Dependent(parent) => Err(StyleError::Dependent(parent)),
     }
 }
 
@@ -1098,7 +1142,8 @@ mod tests {
     }
 
     fn run(document: &mut Document, style: Option<&str>, budget: &Budget) -> Result<(), String> {
-        process_within(document, style, Abbreviations::default(), budget).map(|_| ())
+        let style = CitationStyle::parse(style).map_err(|error| error.to_string())?;
+        process_within(document, &style, Abbreviations::default(), budget).map(|_| ())
     }
 
     fn citation(document: &Document, index: usize) -> String {
