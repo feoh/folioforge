@@ -43,6 +43,54 @@ fn empty_extract_media_clears_earlier_extraction_and_keeps_the_source_url() {
     fs::remove_dir_all(directory).unwrap();
 }
 
+/// Only `.zip` in lower case makes an archive, and only if there is something
+/// to put into it. An empty name is the working directory.
+#[test]
+fn the_name_decides_where_media_goes() {
+    let directory = image_directory("extract-media-names");
+    fs::create_dir(directory.join("other")).unwrap();
+    fs::rename(directory.join("gate.png"), directory.join("other/gate.png")).unwrap();
+    fs::write(directory.join("text.md"), "low tide\n").unwrap();
+    let convert = |arguments: &[&str]| {
+        isolated_command(&directory)
+            .current_dir(&directory)
+            .args(["-t", "html", "--resource-path=other"])
+            .args(arguments)
+            .output()
+            .unwrap()
+    };
+    let html = |arguments: &[&str]| {
+        let output = convert(arguments);
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{arguments:?}: {errors}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let page = html(&["source.md", "--extract-media=media.ZIP"]);
+    assert!(page.contains("src=\"media.ZIP/gate.png\""), "{page}");
+    assert_eq!(
+        fs::read(directory.join("media.ZIP/gate.png")).unwrap(),
+        IMAGE
+    );
+    let page = html(&["source.md", "--extract-media=media.zip"]);
+    assert!(page.contains("src=\"./gate.png\""), "{page}");
+    assert!(directory.join("media.zip").is_file());
+    html(&["text.md", "--extract-media=empty.zip"]);
+    assert!(!directory.join("empty.zip").exists());
+
+    let here = directory.join("gate.png");
+    let page = html(&["source.md", "--extract-media="]);
+    assert!(page.contains("src=\"gate.png\""), "{page}");
+    assert_eq!(fs::read(&here).unwrap(), IMAGE);
+    html(&["source.md", "--extract-media="]);
+    // Pandoc would put the other picture in its place.
+    fs::write(&here, "a file of the user").unwrap();
+    let refused = convert(&["source.md", "--extract-media="]);
+    assert_eq!(refused.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("gate.png is there"));
+    assert_eq!(fs::read(&here).unwrap(), b"a file of the user");
+    fs::remove_dir_all(directory).unwrap();
+}
+
 #[test]
 fn pictures_inside_packages_are_extracted_and_embedded() {
     let directory = image_directory("extract-media-packages");

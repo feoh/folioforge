@@ -366,9 +366,15 @@ fn resolve_route(engine: Option<&str>, format: Option<&str>) -> Result<EngineRou
     let name = Path::new(executable)
         .file_name()
         .and_then(OsStr::to_str)
-        .unwrap_or(executable)
-        .to_ascii_lowercase();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
+        .unwrap_or(executable);
+    let name = match name
+        .len()
+        .checked_sub(4)
+        .and_then(|at| name.split_at_checked(at))
+    {
+        Some((stem, extension)) if extension.eq_ignore_ascii_case(".exe") => stem,
+        _ => name,
+    };
     let mut route = ROUTES
         .iter()
         .copied()
