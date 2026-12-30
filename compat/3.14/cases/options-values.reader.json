@@ -239,8 +239,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Skipped '\\bgroup ' at"
-    ],
-    "known_gap": "The LaTeX reader names the commands and environments that it passes over as Pandoc does, and as often: twice at the start of a paragraph, since Pandoc reads them as blocks first (note_commands_before_text in blocks.rs). It says nothing of a \\bgroup or \\egroup without a partner and of \\long, \\def and \\newcommand after an unknown command, and it names a command in a table cell or in \\textcolor less often than Pandoc, which reads those several times. Tried: a note where the reader drops \\egroup, which has the wrong count at the start of a paragraph. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    ]
   },
   {
     "id": "options-docbook-reader-verbose-ignored-element",
@@ -624,5 +623,70 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Found with --verbose: Pandoc takes the title, date and other fields of an article directly inside the outermost one for those of the document, and the later ones win, so that the title is `Pier`. Folioforge keeps `Quay`, the title of the document. An article in a section or chapter sets nothing in either. Changing it changes converted documents, which the task that found it did not allow."
+  },
+  {
+    "id": "options-latex-reader-verbose-skipped-groups",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-latex-groups.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-latex-groups.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\bgroup ' at",
+      "Skipped '\\egroup ' at",
+      "Skipped '\\long ' at",
+      "Skipped '\\def\\pier{x}' at",
+      "Skipped '\\newcommand{\\berth}{y}' at",
+      "Skipped '\\mooring ' at",
+      "Skipped '\\gauge ' at"
+    ]
+  },
+  {
+    "id": "options-latex-reader-verbose-known-groups",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/known-latex-groups.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/known-latex-groups.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expect_empty_stderr": true
+  },
+  {
+    "id": "options-latex-reader-verbose-definition-at-end-of-commands",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/definitions-lost-with-commands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/definitions-lost-with-commands.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\drift' at",
+      "Skipped '\\newcommand{\\x}{y}' at",
+      "Skipped '\\x' at"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A line of unknown commands and definitions that no text follows is one block to Pandoc: it names each once, makes no definition, and so loses the text of `\\x` below. Folioforge makes the definition and writes `y`, and names `\\drift` twice. Two more places differ: a command in the `>{...}` of a table column, and a `\\bgroup` from a user-defined environment, get the place in the definition instead of that of their use. In groups without an end inside each other Pandoc repeats its messages at each level; Folioforge repeats at most as many as the text has bytes."
   }
 ]
