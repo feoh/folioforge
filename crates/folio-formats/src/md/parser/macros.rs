@@ -604,7 +604,7 @@ fn built_in(name: &str, text: &str, length: usize) -> Option<(String, usize)> {
 /// The value of a sum of whole numbers, or the word that `text` is. Pandoc drops what
 /// follows anything else, so that has none.
 fn evaluated(text: &str) -> Option<String> {
-    let is_word = !text.is_empty() && text.chars().all(char::is_alphanumeric);
+    let is_word = text.chars().all(char::is_alphanumeric);
     if is_word || inline_command(text) == Some(text.len()) {
         return Some(text.to_owned());
     }
@@ -776,6 +776,24 @@ impl Expander {
         true
     }
 
+    /// Put the value of a command in the place of its use, which is `length` bytes
+    /// long. The value is never longer than that, and a number sign in it is text.
+    fn replace_in_place(&mut self, mut value: String, length: usize, after_control_word: bool) {
+        self.replacements += 1;
+        let end = self.at + length;
+        // Keep what follows from joining a control word at the end of the value.
+        if value.chars().fold(Place::Text, Place::after) == Place::ControlWord
+            && self.pending[end..].starts_with(char::is_alphanumeric)
+        {
+            value.push(' ');
+        }
+        if after_control_word && value.starts_with(char::is_alphabetic) {
+            self.out.push(' ');
+        }
+        self.at = end - value.len();
+        self.pending.replace_range(self.at..end, &value);
+    }
+
     fn run(&mut self, known: &mut Known<'_>) -> String {
         let is_code = matches!(known, Known::Code(_));
         let mut unread = (!is_code).then_some(Unread::Math);
@@ -912,10 +930,8 @@ impl Expander {
                     self.at += end;
                     after_control_word &= value.is_empty() && !joins;
                 } else {
-                    if !self.replace(&Macro::constant(value), end, after_control_word) {
-                        break;
-                    }
-                    after_control_word &= self.pending.starts_with('\\');
+                    self.replace_in_place(value, end, after_control_word);
+                    after_control_word &= self.pending[self.at..].starts_with('\\');
                 }
                 continue;
             }

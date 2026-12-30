@@ -1807,18 +1807,19 @@ impl<'a> Groups<'a> {
     }
 
     /// The end of what comes after the prefix `name`, which ends at `at`: a group, a
-    /// formula, a command or a character. Letters and digits after `\xspace` stay
-    /// where they are, and so does a line end.
+    /// formula, a command, a word or a character. A word after `\xspace` stays where
+    /// it is, and a line end is left out.
     fn prefixed(&mut self, name: &str, at: usize) -> Option<usize> {
         let next = skip_spaces(self.text, at);
         match self.at(next)? {
-            '\n' => (self.skip_line_end(at) > next).then_some(at),
+            '\n' => (self.skip_line_end(at) > next).then_some(next),
             '}' => None,
             '%' => self.comment(next),
             '{' => self.group(next, GroupText::Prose),
             '$' => self.dollar_math(next),
             '\\' => self.token(next),
             ch if ch.is_alphanumeric() && name == "xspace" => Some(next),
+            ch if ch.is_alphanumeric() => self.word(next),
             '-' => {
                 let rest = &self.text[next..];
                 let dashes = rest.len() - rest.trim_start_matches('-').len();
@@ -1826,6 +1827,22 @@ impl<'a> Groups<'a> {
             }
             ch => Some(next + ch.len_utf8()),
         }
+    }
+
+    /// Whether only blanks and a line end come between `at` and what a prefix takes.
+    fn ends_name(&self, at: usize, end: usize) -> bool {
+        self.text[end..].starts_with('\n') && skip_spaces(self.text, at) == end
+    }
+
+    /// The end of the braces of a command that stands for its value, if they are
+    /// empty: the command vanishes then. Code after it stays code.
+    fn empty_value(&self, name: &str, at: usize) -> Option<usize> {
+        let next = skip_spaces(self.text, at);
+        let is_empty = self.dialect != Dialect::Org
+            && EVALUATIONS.contains(&name)
+            && self.text[next..].starts_with("{}")
+            && !self.text[next + 2..].starts_with('`');
+        is_empty.then_some(next + 2)
     }
 
     /// The command at `at` that can be used inside a paragraph.
@@ -1848,7 +1865,21 @@ impl<'a> Groups<'a> {
             let end = self.attempt(|reader| reader.prefixed(name, at + length))?;
             return Some(Invocation {
                 end,
-                joins_next_line: self.text[end..].starts_with('\n') && end == at + length,
+                joins_next_line: self.ends_name(at + length, end),
+            });
+        }
+        if let Some(value_end) = self.empty_value(name, at + length) {
+            let next = self.at(value_end)?;
+            if matches!(next, ' ' | '\t') {
+                return Some(Invocation {
+                    end: skip_spaces(self.text, value_end),
+                    joins_next_line: false,
+                });
+            }
+            let end = self.attempt(|reader| reader.prefixed(name, value_end))?;
+            return Some(Invocation {
+                end,
+                joins_next_line: self.ends_name(value_end, end),
             });
         }
         // Without an end this is a command like any unknown one.
@@ -2021,6 +2052,12 @@ pub(super) fn markdown_inline_command(
     if parsed.joins_next_line
         && let Some(next) = option_continuation(text, parsed.end)
     {
+        let name = command(text).map_or("", |(name, _)| name);
+        if PREFIXES.contains(&name) || EVALUATIONS.contains(&name) {
+            // The blanks before the line end vanish with it.
+            let raw_end = text[..parsed.end].trim_end_matches([' ', '\t']).len();
+            return Some((raw_end, parsed.end + 1));
+        }
         let raw_end = if next == parsed.end + 1 {
             parsed.end
         } else {
