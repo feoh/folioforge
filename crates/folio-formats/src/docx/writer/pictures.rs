@@ -87,6 +87,7 @@ fn png_size(bytes: &[u8]) -> Option<(f64, f64)> {
 fn jpeg_size(bytes: &[u8]) -> Option<(f64, f64)> {
     let mut at = 2_usize;
     let mut dpi = None;
+    let mut exif_dpi = None;
     loop {
         if *bytes.get(at)? != 0xff {
             return None;
@@ -110,14 +111,15 @@ fn jpeg_size(bytes: &[u8]) -> Option<(f64, f64)> {
                     _ => (PRINT_DPI, PRINT_DPI),
                 });
             }
-            0xe1 if bytes.get(at + 4..at + 8) == Some(b"Exif") && dpi.is_none() => {
-                dpi = Some((PRINT_DPI, PRINT_DPI));
+            0xe1 => {
+                let segment = bytes.get(at + 4..at + 2 + length);
+                exif_dpi = segment.and_then(image_size::exif_density).or(exif_dpi);
             }
             _ if image_size::is_jpeg_frame(marker) => {
                 return points(
                     be16(bytes, at + 7)?,
                     be16(bytes, at + 5)?,
-                    dpi.unwrap_or((PRINT_DPI, PRINT_DPI)),
+                    exif_dpi.or(dpi).unwrap_or((PRINT_DPI, PRINT_DPI)),
                 );
             }
             0x01 | 0xd0..=0xd7 | 0xd9 | 0xda => return None,
@@ -273,7 +275,7 @@ fn jpeg_pixel_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
         if image_size::is_jpeg_frame(marker) {
             return Some((be16(bytes, at + 7)?, be16(bytes, at + 5)?));
         }
-        if marker == 0xda || marker == 0xd9 {
+        if matches!(marker, 0x01 | 0xd0..=0xd7 | 0xd9 | 0xda) {
             return None;
         }
         at = at.checked_add(2)?.checked_add(length)?;

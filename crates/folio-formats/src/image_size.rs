@@ -156,11 +156,67 @@ pub(crate) fn is_jpeg_frame(marker: u8) -> bool {
     matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc)
 }
 
+/// The pixels per inch in an Exif segment, given without its marker and length.
+/// They go before those of a JFIF segment.
+pub(crate) fn exif_density(segment: &[u8]) -> Option<(f64, f64)> {
+    let data = segment.strip_prefix(b"Exif\0\0")?;
+    let is_little_endian = match data.get(..4)? {
+        b"II*\0" => true,
+        b"MM\0*" => false,
+        _ => return None,
+    };
+    let short = |at: usize| {
+        let field = data.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(if is_little_endian {
+            u16::from_le_bytes(field)
+        } else {
+            u16::from_be_bytes(field)
+        })
+    };
+    let long = |at: usize| {
+        let field = data.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        Some(if is_little_endian {
+            u32::from_le_bytes(field)
+        } else {
+            u32::from_be_bytes(field)
+        })
+    };
+    let directory = long(4)? as usize;
+    let (mut horizontal, mut vertical, mut per_inch) = (None, None, None);
+    for index in 0..usize::from(short(directory)?) {
+        let entry = directory + 2 + index * 12;
+        let value = entry + 8;
+        let ratio = || {
+            let at = long(value)? as usize;
+            let (numerator, denominator) = (long(at)?, long(at.checked_add(4)?)?);
+            (denominator > 0).then(|| f64::from(numerator) / f64::from(denominator))
+        };
+        match short(entry)? {
+            0x11a => horizontal = ratio(),
+            0x11b => vertical = ratio(),
+            0x128 => {
+                per_inch = match short(value)? {
+                    2 => Some(1.0),
+                    3 => Some(2.54),
+                    _ => None,
+                }
+            }
+            _ => {}
+        }
+    }
+    let per_inch = per_inch?;
+    Some((
+        (horizontal? * per_inch).floor(),
+        (vertical? * per_inch).floor(),
+    ))
+}
+
 fn jpeg(bytes: &[u8]) -> Option<ImageSize> {
     if !is_jpeg(bytes) {
         return None;
     }
     let (mut horizontal_dpi, mut vertical_dpi) = (72.0, 72.0);
+    let mut has_exif_density = false;
     let mut offset = 2usize;
     loop {
         // More of these bytes fill up, unless a length follows them.
@@ -173,7 +229,15 @@ fn jpeg(bytes: &[u8]) -> Option<ImageSize> {
         let marker = *bytes.get(offset + 1)?;
         let length = big_endian(bytes, offset + 2, 2)? as usize;
         match marker {
-            0xe0 if bytes.get(offset + 4..offset + 8) == Some(b"JFIF") => {
+            0xe1 => {
+                let segment = bytes.get(offset + 4..offset + 2 + length);
+                if let Some((horizontal, vertical)) = segment.and_then(exif_density) {
+                    horizontal_dpi = density(horizontal);
+                    vertical_dpi = density(vertical);
+                    has_exif_density = true;
+                }
+            }
+            0xe0 if !has_exif_density && bytes.get(offset + 4..offset + 8) == Some(b"JFIF") => {
                 let per_unit = match bytes.get(offset + 11)? {
                     1 => Some(1.0),
                     2 => Some(2.54),
@@ -351,6 +415,27 @@ mod tests {
             assert_eq!(size(broken), None);
         }
         assert_eq!(gif_pixels(&screen[..8]), None);
+    }
+
+    #[test]
+    fn exif_data_gives_the_density_of_a_jpeg() {
+        let exif = |unit: u8, denominator: u8| {
+            [
+                &b"Exif\0\0II*\0\x08\0\0\0\x03\0"[..],
+                b"\x1a\x01\x05\0\x01\0\0\0\x32\0\0\0",
+                b"\x1b\x01\x05\0\x01\0\0\0\x32\0\0\0",
+                &[0x28, 1, 3, 0, 1, 0, 0, 0, unit, 0, 0, 0],
+                b"\0\0\0\0\x90\0\0\0",
+                &[denominator, 0, 0, 0],
+            ]
+            .concat()
+        };
+        assert_eq!(exif_density(&exif(2, 1)), Some((144.0, 144.0)));
+        assert_eq!(exif_density(&exif(3, 2)), Some((182.0, 182.0)));
+        assert_eq!(exif_density(&exif(1, 1)), None);
+        assert_eq!(exif_density(&exif(2, 0)), None);
+        assert_eq!(exif_density(&exif(2, 1)[..60]), None);
+        assert_eq!(exif_density(b"Exif\0\0II*\0\xff\xff\xff\xff"), None);
     }
 
     #[test]
