@@ -180,10 +180,11 @@ impl Dialect {
     }
 }
 
+/// Of several attributes with one name, the last counts.
 fn value<'a>(attr: &'a Attr, name: &str) -> Option<&'a str> {
     attr.key_values
         .iter()
-        .find(|(key, _)| key == name)
+        .rfind(|(key, _)| key == name)
         .map(|(_, value)| value.as_str())
 }
 
@@ -607,7 +608,7 @@ impl Renderer {
     /// XenForo takes a width in percent, the others whole pixels without unit.
     fn image_dimensions(&self, attr: &Attr, open: &mut String) {
         if self.dialect == Dialect::XenForo {
-            if let Some((_, width)) = attr.key_values.iter().find(|(name, _)| name == "width")
+            if let Some(width) = value(attr, "width")
                 && width.strip_suffix('%').is_some_and(|digits| {
                     !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
                 })

@@ -264,23 +264,15 @@ impl State<'_> {
                 if is_generated {
                     attr.identifier.clear();
                 }
-                // Its section takes the last role, which comes first.
-                if self.outermost
-                    && let Some(at) = attr.key_values.iter().rposition(|(key, _)| key == "role")
-                {
-                    let role = attr.key_values.remove(at);
-                    attr.key_values.retain(|(key, _)| key != "role");
-                    attr.key_values.insert(0, role);
+                // Its section takes the last role of each kind, which come first.
+                if self.outermost {
+                    attr.key_values = roles_first(&attr.key_values);
                 }
                 let heading = if marks.is_empty() || contents.is_empty() {
                     cat![marks, contents]
                 } else {
                     cat![marks, space(), contents]
                 };
-                // Pandoc looks the role up first.
-                if let Some(at) = attr.key_values.iter().position(|(key, _)| key == "role") {
-                    attr.key_values[..=at].rotate_right(1);
-                }
                 cat![block_attributes(&attr), heading, blankline()]
             }
             Block::CodeBlock(attr, code) => {
@@ -417,9 +409,23 @@ impl State<'_> {
                     attr.classes.iter().filter(|class| *class != "section"),
                     &attr.key_values,
                 );
-                let mut blocks = vec![Block::Header(*level, section, title.clone())];
+                // The heading takes them as they are, in this order.
+                let mut bare = section.clone();
+                bare.key_values.clear();
+                let generated = bare.identifier == identifier(&stringify(title));
+                let mut shown = section;
+                if generated {
+                    shown.identifier.clear();
+                } else {
+                    self.headings
+                        .entry(stringify(title))
+                        .or_insert_with(|| format!("#{}", bare.identifier));
+                    bare.identifier.clear();
+                }
+                bare.classes.clear();
+                let mut blocks = vec![Block::Header(*level, bare, title.clone())];
                 blocks.extend(rest.iter().cloned());
-                return self.blocks(&blocks);
+                return cat![block_attributes(&shown), self.blocks(&blocks)];
             }
             if !self.outermost
                 && let Some((first, classes)) = attr.classes.split_first()
@@ -428,6 +434,7 @@ impl State<'_> {
                 self.look_at_title(title);
                 let mut section = Attr {
                     classes: classes.to_vec(),
+                    key_values: last_of_each(&attr.key_values),
                     ..attr.clone()
                 };
                 // The identifier a section would get anyway is not printed.
@@ -494,6 +501,9 @@ impl State<'_> {
             if self.outermost && own.identifier == generated {
                 own.identifier.clear();
                 attr.identifier = generated;
+            }
+            if !self.outermost {
+                return cat![merged_attributes(&own, added), self.block(&block)];
             }
             let merged = added.iter().fold(own, |own, added| {
                 heading_attributes(
@@ -1126,13 +1136,35 @@ fn heading_attributes<'a>(
             attr.classes.push(class.clone());
         }
     }
-    for (key, value) in key_values.iter().chain(&own.key_values) {
-        match attr.key_values.iter_mut().find(|(other, _)| other == key) {
-            Some(pair) => pair.1.clone_from(value),
-            None => attr.key_values.push((key.clone(), value.clone())),
-        }
-    }
+    let mut added = last_of_each(key_values);
+    added.retain(|(key, _)| own.key_values.iter().all(|(other, _)| other != key));
+    attr.key_values = added;
+    attr.key_values.extend(roles_first(&own.key_values));
     attr
+}
+
+/// Of the attributes with one name, only the last.
+fn last_of_each(key_values: &[(String, String)]) -> Vec<(String, String)> {
+    let mut names = std::collections::HashSet::new();
+    let mut kept = key_values
+        .iter()
+        .rev()
+        .filter(|(key, _)| names.insert(key))
+        .cloned()
+        .collect::<Vec<_>>();
+    kept.reverse();
+    kept
+}
+
+/// The last `role` and the last `epub:type`, and then all other attributes.
+fn roles_first(key_values: &[(String, String)]) -> Vec<(String, String)> {
+    let (roles, others): (Vec<_>, Vec<_>) = key_values
+        .iter()
+        .cloned()
+        .partition(|(key, _)| matches!(key.as_str(), "role" | "epub:type"));
+    let mut first = last_of_each(&roles);
+    first.extend(others);
+    first
 }
 
 /// The names of a block's attributes, each with what it prints.
@@ -1152,14 +1184,21 @@ fn attribute_entries(attr: &Attr) -> Vec<(&str, Vec<String>)> {
 /// goes to the end, except classes, which join those already there.
 fn merged_attributes(own: &Attr, added: &[Attr]) -> Doc {
     let mut all = attribute_entries(own);
-    for (key, printed) in added.iter().flat_map(attribute_entries) {
-        match all.iter().position(|(other, _)| *other == key) {
-            Some(at) if key == "." => all[at].1.extend(printed),
-            found => {
-                if let Some(at) = found {
-                    all.remove(at);
-                }
-                all.push((key, printed));
+    for attr in added {
+        // What is there already keeps the last value of each name.
+        let mut names = std::collections::HashSet::new();
+        all.reverse();
+        all.retain(|(key, _)| names.insert(*key));
+        all.reverse();
+        let entries = attribute_entries(attr);
+        all.retain(|(key, _)| *key == "." || entries.iter().all(|(other, _)| other != key));
+        for (key, printed) in entries {
+            match all
+                .iter_mut()
+                .find(|(other, _)| *other == "." && key == ".")
+            {
+                Some((_, classes)) => classes.extend(printed),
+                None => all.push((key, printed)),
             }
         }
     }

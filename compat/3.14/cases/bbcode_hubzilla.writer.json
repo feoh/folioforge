@@ -208,5 +208,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "bbcode_hubzilla-writer-repeated-attributes", "reader": "json", "writer": "bbcode_hubzilla", "input": "crates/folio-formats/tests/compat/bbcode/writer/repeated-attributes.json", "json_document": "crates/folio-formats/tests/compat/bbcode/writer/repeated-attributes.json", "compare_as": "text", "feature_ids": ["bbcode_hubzilla-writer-repeated-attributes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

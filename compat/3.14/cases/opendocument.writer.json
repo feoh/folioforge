@@ -1117,5 +1117,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "opendocument-writer-repeated-attributes", "reader": "json", "writer": "opendocument", "input": "crates/folio-formats/tests/compat/html/writer/repeated-attributes.json", "json_document": "crates/folio-formats/tests/compat/html/writer/repeated-attributes.json", "compare_as": "xml", "feature_ids": ["opendocument-writer-repeated-attributes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: an image with two widths. Pandoc writes svg:width twice on draw:frame, which is not well-formed XML. Folioforge writes the first one. The same as opendocument-writer-duplicate-image-width."}
 ]

@@ -643,6 +643,8 @@ impl Renderer<'_> {
             .link_attributes(attr)
             .or_else(|| (!self.on("raw_html")).then(Doc::default))
         else {
+            // Pandoc writes the label for nothing, which lists its notes.
+            self.inlines(label)?;
             let link = Inline::Link(attr.clone(), label.to_vec(), target.clone());
             return Ok(text(&html::inline(&link, self.options, self.context)?));
         };
@@ -721,6 +723,7 @@ impl Renderer<'_> {
             .link_attributes(attr)
             .or_else(|| (!self.on("raw_html")).then(Doc::default))
         else {
+            self.image_label(label)?;
             let image = Inline::Image(attr.clone(), label.to_vec(), target.clone());
             return Ok(text(&html::inline(&image, self.options, self.context)?));
         };
