@@ -1467,7 +1467,7 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
             out.push_str(rest);
             return out;
         };
-        if after_control_word && next.starts_with(char::is_alphanumeric) {
+        if after_control_word && next.starts_with(char::is_alphabetic) {
             out.push(' ');
             after_control_word = false;
         }

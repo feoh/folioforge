@@ -474,17 +474,33 @@ impl Source {
         if last.is_some_and(|last| last >= start) {
             return None;
         }
-        let body = self.text[start..]
-            .match_indices("\\begin")
-            .map(|(offset, begin)| (start + offset, start + offset + begin.len()))
-            .find(|(_, name)| {
-                let name = &self.text[*name + scan::spaces(&self.text[*name..])..];
-                name.starts_with("{document}")
-            });
-        Some(match body {
-            Some((at, _)) if !self.has_mark_after("\\end{document}", at) => at,
-            _ => self.text.len(),
-        })
+        let mut depth = 0usize;
+        let mut at = start;
+        while let Some(offset) = self.text[at..].find(['\\', '%', '{', '}']) {
+            at += offset;
+            let rest = &self.text[at..];
+            match rest.as_bytes()[0] {
+                b'{' => depth += 1,
+                b'}' => depth = depth.saturating_sub(1),
+                b'%' => at += rest.find('\n').unwrap_or(rest.len()) - 1,
+                _ => {
+                    let is_body = depth == 0
+                        && rest.strip_prefix("\\begin").is_some_and(|name| {
+                            name[scan::spaces(name)..].starts_with("{document}")
+                        });
+                    if is_body {
+                        let has_end = match self.environment_end(at) {
+                            Some(end) => end == tex::EnvironmentEnd::Balanced,
+                            None => self.has_mark_after("\\end{document}", at),
+                        };
+                        return Some(if has_end { self.text.len() } else { at });
+                    }
+                    at += rest[1..].chars().next().map_or(0, char::len_utf8);
+                }
+            }
+            at += 1;
+        }
+        Some(self.text.len())
     }
 
     /// The HTML tag, comment or declaration at `at`.
