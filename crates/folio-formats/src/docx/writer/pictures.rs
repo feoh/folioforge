@@ -374,6 +374,19 @@ impl DocumentWriter<'_> {
             return Some(index);
         }
         let asset = load_picture(self.document, self.context, source).ok()?;
+        // Pandoc does not know what to do with other types of a `data:` address.
+        let is_data = source
+            .get(..5)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("data:"));
+        if is_data
+            && asset
+                .media_type
+                .as_deref()
+                .and_then(media_types::extension)
+                .is_none()
+        {
+            return None;
+        }
         let id = self.unique_id();
         let media_type = media_type(&asset, source);
         self.pictures.push(Picture {

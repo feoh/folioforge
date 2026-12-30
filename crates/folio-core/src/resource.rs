@@ -6,7 +6,10 @@
 use crate::model::{
     ContentDigest, Diagnostic, DiagnosticCode, Document, MediaAsset, ValidationLimits,
 };
-use base64::{Engine as _, engine::general_purpose::STANDARD};
+use base64::{
+    Engine as _, alphabet,
+    engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
+};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -649,25 +652,25 @@ impl ConversionContext {
 
     fn resolve_data(&mut self, uri: &str) -> Result<ResolvedResource, Diagnostic> {
         let (_, raw) = uri.split_once(':').expect("data scheme checked");
-        let (metadata, encoded_payload) = raw.split_once(',').ok_or_else(|| {
-            diag(
-                DiagnosticCode::DataUriInvalid,
-                "data URI is missing comma separator",
+        let (raw, fragment) = split_fragment(raw);
+        // Pandoc takes this for the name of a file.
+        let has_broken_escape = raw.split('%').skip(1).any(|rest| {
+            !rest
+                .as_bytes()
+                .get(..2)
+                .is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
+        });
+        if has_broken_escape {
+            return Err(diag(
+                DiagnosticCode::ResourceNotFound,
+                "invalid escape in data URI",
                 self.source.as_deref(),
                 None,
-            )
-        })?;
-        let (encoded_payload, fragment) = split_fragment(encoded_payload);
+            ));
+        }
+        // Without a comma there is a type, but no data.
+        let (metadata, encoded_payload) = raw.split_once(',').unwrap_or((raw, ""));
         let (mime, base64) = parse_data_metadata(metadata);
-        let encoded_payload = if base64
-            && let Some((payload, _)) =
-                encoded_payload.split_once(|ch: char| ch.is_ascii_whitespace())
-            && payload.ends_with('=')
-        {
-            payload
-        } else {
-            encoded_payload
-        };
         let maximum_encoded = if base64 {
             (self.quotas.max_resource_bytes.saturating_add(2) / 3).saturating_mul(4)
         } else {
@@ -681,24 +684,18 @@ impl ConversionContext {
                 None,
             ));
         }
+        let decoded = percent_decode_bytes(encoded_payload).map_err(|e| {
+            diag(
+                DiagnosticCode::DataUriInvalid,
+                "invalid data URI escape",
+                self.source.as_deref(),
+                Some(e),
+            )
+        })?;
         let bytes = if base64 {
-            STANDARD.decode(encoded_payload).map_err(|e| {
-                diag(
-                    DiagnosticCode::DataUriInvalid,
-                    "invalid base64 data URI payload",
-                    self.source.as_deref(),
-                    Some(e.to_string()),
-                )
-            })?
+            decode_base64_leniently(&decoded)
         } else {
-            percent_decode_bytes(encoded_payload).map_err(|e| {
-                diag(
-                    DiagnosticCode::DataUriInvalid,
-                    "invalid data URI escape",
-                    self.source.as_deref(),
-                    Some(e),
-                )
-            })?
+            decoded
         };
         self.check_resource_size(bytes.len() as u64)?;
         let digest = digest(&bytes);
@@ -792,7 +789,9 @@ impl ConversionContext {
             }
             self.check_time()?;
             let mime = crate::media_types::of_path(&canonical.to_string_lossy());
-            let asset = self.register_asset(relative, mime, bytes)?;
+            let mut asset = self.register_asset(relative, mime.clone(), bytes)?;
+            // The name decides, not another file with the same bytes.
+            asset.media_type = mime;
             self.cache.insert(canonical, asset.clone());
             return Ok(ResolvedResource::Embedded { asset, fragment });
         }
@@ -1080,17 +1079,39 @@ fn hex(c: u8) -> Option<u8> {
         _ => None,
     }
 }
+/// The type of a data URI and whether its data are in base64, which only the
+/// last field can say.
 fn parse_data_metadata(metadata: &str) -> (Option<String>, bool) {
-    let mut fields = metadata.split(';');
-    let first = fields.next().unwrap_or_default();
-    let mime = if first.is_empty() {
-        None
-    } else {
-        Some(first.to_owned())
-    };
-    let base64 = fields.any(|part| part.eq_ignore_ascii_case("base64"));
-    (mime, base64)
+    let metadata: String = metadata.split_whitespace().collect();
+    let mime = metadata.split(';').next().unwrap_or_default();
+    let base64 = metadata.ends_with(";base64");
+    ((!mime.is_empty()).then(|| mime.to_owned()), base64)
 }
+
+/// Decode base64 as Pandoc does: other characters are skipped, padding that
+/// completes a group ends the data, and a last group may lack its padding.
+fn decode_base64_leniently(encoded: &[u8]) -> Vec<u8> {
+    let mut digits = Vec::with_capacity(encoded.len());
+    for &byte in encoded {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/') {
+            digits.push(byte);
+        } else if byte == b'=' && digits.len() % 4 >= 2 {
+            break;
+        }
+    }
+    // One digit is less than a byte.
+    if digits.len() % 4 == 1 {
+        digits.pop();
+    }
+    let engine = GeneralPurpose::new(
+        &alphabet::STANDARD,
+        GeneralPurposeConfig::new()
+            .with_decode_padding_mode(DecodePaddingMode::RequireNone)
+            .with_decode_allow_trailing_bits(true),
+    );
+    engine.decode(digits).unwrap_or_default()
+}
+
 fn digest(bytes: &[u8]) -> ContentDigest {
     ContentDigest(Sha256::digest(bytes).into())
 }

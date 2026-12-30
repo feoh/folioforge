@@ -1,0 +1,7 @@
+a \ang{x} b
+
+a \si{x} b
+
+a \SI{x}{y} b
+
+a \textbf[o]{x} b

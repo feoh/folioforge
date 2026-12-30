@@ -1,0 +1,5 @@
+a \Cref[o]{x} b, \ref{x}{y} b, \vref 1 b, \input b, \label[o]{x} b
+
+a \P{} b, \dq{}b, \dq 1 b, \to{} b
+
+a \href{a%b}{c} d, \nolinkurl{a%b} c

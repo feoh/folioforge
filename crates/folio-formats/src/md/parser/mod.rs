@@ -183,7 +183,7 @@ enum Origin {
     Unknown,
 }
 
-/// The commands in the paragraphs of another format. It remembers what a search
+/// The commands in the paragraphs of an Org document. It remembers what a search
 /// for the end of an environment found, so that many of them take linear time.
 pub(crate) struct InlineCommands(tex::EnvironmentSearches);
 
@@ -200,8 +200,7 @@ impl InlineCommands {
             searches: &self.0,
             from,
         };
-        macros::inline_definition_length(rest)
-            .or_else(|| tex::markdown_inline_command(rest, searches).map(|(raw, _)| raw))
+        macros::inline_definition_length(rest).or_else(|| tex::org_inline_command(rest, searches))
     }
 }
 
@@ -569,6 +568,9 @@ impl Source {
                 .map(|length| at + length),
         };
         let block = |at: usize| {
+            if tex::ends_input(&self.text[at..]) {
+                return Some(self.text.len());
+            }
             let end = block(at)?;
             if tex::starts_document(&self.text[at..]) {
                 return self.document_end(end);

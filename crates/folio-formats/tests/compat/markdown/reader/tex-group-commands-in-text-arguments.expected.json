@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"\\textbf{a"},{"t":"Space"},{"t":"RawInline","c":["tex","\\bgroup b}"]},{"t":"Space"},{"t":"Str","c":"c"}]},{"t":"Para","c":[{"t":"RawInline","c":["tex","\\textbf{a \\endgroup "]},{"t":"Str","c":"b}"},{"t":"Space"},{"t":"Str","c":"c"}]}]}

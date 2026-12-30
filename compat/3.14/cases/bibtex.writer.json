@@ -143,5 +143,33 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/bibtex-writer-sweep-139d4947-3.json",
     "reader": "json",
     "writer": "bibtex"
+  },
+  {
+    "id": "bibtex-writer-book-with-invalid-language",
+    "reader": "json",
+    "writer": "bibtex",
+    "input": "crates/folio-formats/tests/compat/options/book-with-invalid-language.json",
+    "json_document": "crates/folio-formats/tests/compat/options/book-with-invalid-language.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "bibtex-writer-book-with-invalid-language"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "bibtex-writer-book-with-other-language",
+    "reader": "json",
+    "writer": "bibtex",
+    "input": "crates/folio-formats/tests/compat/options/book-with-other-language.json",
+    "json_document": "crates/folio-formats/tests/compat/options/book-with-other-language.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "bibtex-writer-book-with-other-language"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

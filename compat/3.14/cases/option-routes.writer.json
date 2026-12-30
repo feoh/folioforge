@@ -6260,8 +6260,7 @@
     "expected_errors": [
       "CiteprocLocaleNotFound"
     ],
-    "expected_warnings": [],
-    "known_gap": "A language that citeproc has no locale for (`english`, `gu`): Pandoc writes no CSL JSON and exits 24 with `CiteprocLocaleNotFound: english`, Folioforge writes the references and exits 0. Not tried. Task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae"
+    "expected_warnings": []
   },
   {
     "id": "options-man-title-before-three-line-feeds",
