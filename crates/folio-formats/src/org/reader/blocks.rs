@@ -282,6 +282,45 @@ pub(super) struct ItemStart {
 }
 
 impl ItemStart {
+    fn of(line: &str, extensions: Extensions) -> Option<Self> {
+        let text = line.trim_start_matches([' ', '\t']);
+        let margin = line.len() - text.len();
+        // Tabs that are preserved do not count as indentation.
+        let indent = line[..margin].matches(' ').count();
+        let digits = text.len()
+            - text
+                .trim_start_matches(|ch: char| ch.is_ascii_digit())
+                .len();
+        let letter = text
+            .chars()
+            .next()
+            .filter(|ch| extensions.fancy_lists && ch.is_ascii_alphabetic());
+        let label = if letter.is_some() { 1 } else { digits };
+        let delimiter = text[label..].chars().next().filter(|_| label > 0);
+        let (ordered, width) = if matches!(delimiter, Some('.' | ')')) {
+            (true, label + 1)
+        } else if text.starts_with(['-', '+']) || (indent > 0 && text.starts_with('*')) {
+            (false, 1)
+        } else {
+            return None;
+        };
+        let rest = &text[width..];
+        (rest.is_empty() || rest.starts_with([' ', '\t'])).then_some(Self {
+            ordered,
+            style: match letter {
+                Some('a'..='z') => ListNumberStyle::LowerAlpha,
+                Some(_) => ListNumberStyle::UpperAlpha,
+                None => ListNumberStyle::Decimal,
+            },
+            delimiter: match delimiter {
+                Some(')') => ListNumberDelimiter::OneParen,
+                _ => ListNumberDelimiter::Period,
+            },
+            indent,
+            offset: margin + width + usize::from(!rest.is_empty()),
+        })
+    }
+
     fn is_definition(&self, line: &str) -> bool {
         !self.ordered && (line.contains(" :: ") || line.trim_end().ends_with(" ::"))
     }
@@ -1499,60 +1538,13 @@ impl State<'_> {
     }
 
     pub(super) fn item_start(&self, line: &str) -> Option<ItemStart> {
-        let text = line.trim_start_matches([' ', '\t']);
-        let margin = line.len() - text.len();
-        // Tabs that are preserved do not count as indentation.
-        let indent = line[..margin].matches(' ').count();
-        let digits = text.len()
-            - text
-                .trim_start_matches(|ch: char| ch.is_ascii_digit())
-                .len();
-        let letter = text
-            .chars()
-            .next()
-            .filter(|ch| self.extensions.fancy_lists && ch.is_ascii_alphabetic());
-        let label = if letter.is_some() { 1 } else { digits };
-        let delimiter = text[label..].chars().next().filter(|_| label > 0);
-        let (ordered, width) = if matches!(delimiter, Some('.' | ')')) {
-            (true, label + 1)
-        } else if text.starts_with(['-', '+']) || (indent > 0 && text.starts_with('*')) {
-            (false, 1)
-        } else {
-            return None;
-        };
-        let rest = &text[width..];
-        (rest.is_empty() || rest.starts_with([' ', '\t'])).then_some(ItemStart {
-            ordered,
-            style: match letter {
-                Some('a'..='z') => ListNumberStyle::LowerAlpha,
-                Some(_) => ListNumberStyle::UpperAlpha,
-                None => ListNumberStyle::Decimal,
-            },
-            delimiter: match delimiter {
-                Some(')') => ListNumberDelimiter::OneParen,
-                _ => ListNumberDelimiter::Period,
-            },
-            indent,
-            offset: margin + width + usize::from(!rest.is_empty()),
-        })
+        ItemStart::of(line, self.extensions)
     }
 
     /// Whether the line ends a paragraph above it.
     pub(super) fn interrupts(&self, line: &str) -> bool {
-        line.trim().is_empty()
-            || self.apart.contains(&(line.as_ptr() as usize))
-            || heading(line).is_some()
-            || self.item_start(line).is_some()
-            || is_rule(line)
-            || line.trim_start().starts_with('|')
-            || line.trim_start().starts_with(": ")
-            || line.trim() == ":"
-            || line.trim_start().starts_with("#+")
-            || line.trim_start().starts_with("# ")
-            || line.trim() == "#"
-            || drawer_start(line).is_some()
+        self.apart.contains(&(line.as_ptr() as usize)) || starts_element(line, self.extensions)
     }
-
     /// The spaces that a list item took off this line and Pandoc leaves there.
     fn lost_indentation(&self, line: &str) -> usize {
         let lost = self.lost_indentation.get(&(line.as_ptr() as usize));
@@ -2118,6 +2110,21 @@ pub(super) fn item_lines<'a>(
             }
         })
         .collect()
+}
+
+/// Whether the line is empty or starts something else than a paragraph.
+pub(super) fn starts_element(line: &str, extensions: Extensions) -> bool {
+    line.trim().is_empty()
+        || heading(line).is_some()
+        || ItemStart::of(line, extensions).is_some()
+        || is_rule(line)
+        || line.trim_start().starts_with('|')
+        || line.trim_start().starts_with(": ")
+        || line.trim() == ":"
+        || line.trim_start().starts_with("#+")
+        || line.trim_start().starts_with("# ")
+        || line.trim() == "#"
+        || drawer_start(line).is_some()
 }
 
 /// Whether the line starts an environment that is no formula, which ends a
