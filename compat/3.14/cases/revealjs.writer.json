@@ -396,5 +396,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "revealjs-writer-captions-and-image-texts",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "revealjs-writer-captions-and-image-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
