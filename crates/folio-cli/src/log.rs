@@ -3,7 +3,7 @@
 
 use folio_core::model::{Block, Diagnostic, DiagnosticCode, Document};
 use folio_formats::native::quoted;
-use folio_formats::notices::{Notice, shown, shown_table};
+use folio_formats::notices::{Notice, shown, shown_inline, shown_table};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -108,6 +108,7 @@ fn placed_fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>
         return Some(("ReferenceNotFound", fields));
     }
     for (start, kind) in [
+        ("Circular reference '", "CircularReference"),
         ("Duplicate identifier '", "DuplicateIdentifier"),
         ("Duplicate link reference '", "DuplicateLinkReference"),
         ("Duplicate note reference '", "DuplicateNoteReference"),
@@ -313,7 +314,21 @@ impl From<Notice> for Warning {
                     &plain,
                 )
             }
+            Notice::LeftOutImage(image) => {
+                let plain = format!("Not rendering {}", shown_inline(&image));
+                let paragraph = json_of(Block::Plain(vec![*image]));
+                let contents = paragraph.pointer("/c/0").cloned().unwrap_or_default();
+                Self::notice(
+                    "InlineNotRendered",
+                    vec![("contents", contents.into())],
+                    &plain,
+                )
+            }
             Notice::Image(name) | Notice::File(name) => Self::loaded(&name, &name),
+            Notice::Extracted(path) => {
+                let plain = format!("Extracting {path}...");
+                Self::notice("Extracting", vec![("path", path.into())], &plain)
+            }
             Notice::NoLanguage => Self::notice(
                 "NoLangSpecified",
                 Vec::new(),
@@ -342,6 +357,19 @@ impl From<String> for Warning {
 
 impl From<Diagnostic> for Warning {
     fn from(warning: Diagnostic) -> Self {
+        if warning.code == DiagnosticCode::SkippedMarkup {
+            let place = warning
+                .message
+                .strip_prefix("Skipped '")
+                .and_then(|rest| rest.rsplit_once("' at "))
+                .and_then(|(markup, at)| Some((markup, place(at)?)));
+            let mut fields = Vec::new();
+            if let Some((markup, place)) = place {
+                fields.push(("contents", markup.into()));
+                fields.extend(place);
+            }
+            return Self::notice("SkippedContent", fields, &warning.message);
+        }
         let text = warning.to_string();
         let mut plain = warning.message;
         if warning.code == DiagnosticCode::SourceMistake {

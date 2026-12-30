@@ -36,6 +36,7 @@ pub fn embed_resources(
         budget,
         open: Vec::new(),
         unavailable: BTreeSet::new(),
+        known: BTreeSet::new(),
     };
     embedder.page(page)
 }
@@ -49,6 +50,8 @@ struct Embedder<'a> {
     open: Vec<String>,
     /// Files that a warning has named.
     unavailable: BTreeSet<String>,
+    /// Files that were looked for.
+    known: BTreeSet<String>,
 }
 
 struct Resource {
@@ -99,10 +102,24 @@ fn contains_ignoring_case(text: &[u8], pattern: &[u8]) -> bool {
         .any(|window| window.eq_ignore_ascii_case(pattern))
 }
 
+/// Whether `url` means something else in a file in `directory`.
+fn depends_on(directory: &str, url: &str) -> bool {
+    let scheme = url.split(['/', '?', '#']).next().unwrap_or_default();
+    !directory.is_empty() && !url.starts_with('/') && !scheme.contains(':')
+}
+
+/// What Pandoc calls `url` when it is written in a file in `directory`.
+fn named(directory: &str, url: &str) -> String {
+    if depends_on(directory, url) {
+        format!("{directory}/{url}")
+    } else {
+        url.to_owned()
+    }
+}
+
 /// `url` as seen from the page when it is written in a file in `directory`.
 fn from_directory(directory: &str, url: &str) -> String {
-    let scheme = url.split(['/', '?', '#']).next().unwrap_or_default();
-    if directory.is_empty() || url.starts_with('/') || scheme.contains(':') {
+    if !depends_on(directory, url) {
         return url.to_owned();
     }
     let mut parts = directory.split('/').collect::<Vec<_>>();
@@ -138,8 +155,13 @@ impl Embedder<'_> {
     }
 
     /// Read a file, or warn and return `None`. A stylesheet comes with its own
-    /// files embedded.
-    fn fetch(&mut self, url: &str) -> Result<Option<Resource>, String> {
+    /// files embedded. Messages call the file `name`.
+    fn fetch(&mut self, url: &str, name: &str) -> Result<Option<Resource>, String> {
+        // A page can ask for a part of a file.
+        let file = name.split(['?', '#']).next().unwrap_or_default();
+        if self.known.insert(file.to_owned()) {
+            self.context.record_load(file);
+        }
         let included = self
             .document
             .media_references
@@ -167,7 +189,7 @@ impl Embedder<'_> {
             }
         };
         let Some(asset) = resolved else {
-            self.unavailable(url, None);
+            self.unavailable(file, None);
             return Ok(None);
         };
         let mut resource = Resource {
@@ -179,25 +201,32 @@ impl Embedder<'_> {
         if resource.is_stylesheet() {
             let path = url.split(['?', '#']).next().unwrap_or_default();
             if self.open.iter().any(|open| open == path) {
-                self.unavailable(url, Some("the stylesheet refers to itself"));
+                self.unavailable(file, Some("the stylesheet refers to itself"));
                 return Ok(None);
             }
             if self.open.len() >= MAX_STYLESHEET_DEPTH {
-                self.unavailable(url, Some("stylesheets are nested too deeply"));
+                self.unavailable(file, Some("stylesheets are nested too deeply"));
                 return Ok(None);
             }
             let directory = path.rsplit_once('/').map_or("", |(directory, _)| directory);
             self.open.push(path.to_owned());
             let css = String::from_utf8_lossy(&resource.content).into_owned();
-            resource.content = self.stylesheet(&css, directory)?.into_bytes();
+            let name = name.split(['?', '#']).next().unwrap_or_default();
+            let named_directory = name
+                .rsplit_once('/')
+                .map_or(".", |(directory, _)| directory);
+            resource.content = self
+                .stylesheet(&css, (directory, named_directory))?
+                .into_bytes();
             self.open.pop();
         }
         self.charge(resource.content.len())?;
         Ok(Some(resource))
     }
 
-    /// Embed what a stylesheet written in `directory` refers to.
-    fn stylesheet(&mut self, css: &str, directory: &str) -> Result<String, String> {
+    /// Embed what a stylesheet refers to. The directory that it is written in
+    /// comes with the name that messages have for it.
+    fn stylesheet(&mut self, css: &str, directory: (&str, &str)) -> Result<String, String> {
         let mut output = String::with_capacity(css.len());
         let mut rest = css;
         // Without a later `*/`, no comment ends any more.
@@ -223,8 +252,9 @@ impl Embedder<'_> {
                 && let Some((url, after)) = import(tail)
                 && !is_data(url)
             {
-                let url = from_directory(directory, url);
-                if let Some(resource) = self.fetch(&url)? {
+                let resource =
+                    self.fetch(&from_directory(directory.0, url), &named(directory.1, url))?;
+                if let Some(resource) = resource {
                     let imported = String::from_utf8_lossy(&resource.content);
                     let mut after_space = false;
                     output.extend(imported.chars().filter(|character| {
@@ -246,7 +276,7 @@ impl Embedder<'_> {
                 let embedded = if url.is_empty() || url.starts_with('#') || is_data(url) {
                     None
                 } else {
-                    self.fetch(&from_directory(directory, url))?
+                    self.fetch(&from_directory(directory.0, url), &named(directory.1, url))?
                 };
                 match embedded {
                     Some(resource) => {
@@ -306,7 +336,7 @@ impl Embedder<'_> {
         match tag.name {
             "script" if !external => {
                 if let Some(url) = tag.attribute("src").filter(|url| !is_data(url))
-                    && let Some(script) = self.fetch(url)?
+                    && let Some(script) = self.fetch(url, url)?
                 {
                     if is_empty && !contains_ignoring_case(&script.content, b"</script") {
                         tag.attributes.retain(|(name, _)| *name == "type");
@@ -323,7 +353,7 @@ impl Embedder<'_> {
                 if let Some(url) = tag.attribute("href").map(str::to_owned) {
                     if is_data(&url) {
                         tag.move_first("href", url);
-                    } else if let Some(resource) = self.fetch(&url)? {
+                    } else if let Some(resource) = self.fetch(&url, &url)? {
                         let is_style =
                             resource.is_stylesheet() || tag.attribute("rel") == Some("stylesheet");
                         if is_style
@@ -340,12 +370,14 @@ impl Embedder<'_> {
                 }
             }
             _ if !external => {
-                for name in RESOURCE_ATTRIBUTES {
+                let names = tag.attributes.iter().map(|(name, _)| *name);
+                let names = names.filter(|name| RESOURCE_ATTRIBUTES.contains(name));
+                for name in names.collect::<Vec<_>>() {
                     if let Some(url) = tag
                         .attribute(name)
                         .filter(|url| !is_data(url))
                         .map(str::to_owned)
-                        && let Some(resource) = self.fetch(&url)?
+                        && let Some(resource) = self.fetch(&url, &url)?
                     {
                         tag.set(name, resource.data_uri());
                     }
@@ -364,7 +396,7 @@ impl Embedder<'_> {
         }
         let end = find_end_tag(after, tag.name).unwrap_or(after.len());
         if tag.name == "style" {
-            output.push_str(&self.stylesheet(&after[..end], "")?);
+            output.push_str(&self.stylesheet(&after[..end], ("", ""))?);
         } else {
             output.push_str(&after[..end]);
         }

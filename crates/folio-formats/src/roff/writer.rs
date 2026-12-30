@@ -888,6 +888,11 @@ impl<'a> Roff<'a> {
     }
 
     /// Inlines that end their line, with the notes they refer to.
+    /// A line of text with the breaks at its end, which template fields drop.
+    pub(crate) fn unchomped_line(&mut self, inlines: &[Inline]) -> crate::layout::Doc {
+        self.line(inlines).into()
+    }
+
     fn line(&mut self, inlines: &[Inline]) -> Doc {
         self.inlines(inlines).then(self.flush_notes(Doc::empty()))
     }

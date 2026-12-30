@@ -41,8 +41,8 @@ impl<'a> Parser<'a> {
                 true
             }
             Some(tag @ Tag::Comment(_)) => {
-                self.index += 1;
                 self.raw_tag(tag, out);
+                self.index += 1;
                 true
             }
             Some(Tag::Declaration(_)) if self.position.loose => false,
@@ -54,8 +54,8 @@ impl<'a> Parser<'a> {
                 if self.interrupts(name) {
                     return false;
                 }
-                self.index += 1;
                 self.raw_tag(tag, out);
+                self.index += 1;
                 true
             }
             Some(Tag::Open(open)) => match self.inline_element(open) {
@@ -89,16 +89,29 @@ impl<'a> Parser<'a> {
         true
     }
 
-    fn raw_tag(&self, tag: &Tag, out: &mut Inlines) {
+    /// Keep the next tag as it is, or take note that it is passed over.
+    fn raw_tag(&mut self, tag: &Tag, out: &mut Inlines) {
         if self.has_extension("raw_html") {
             for html in render_separately(tag) {
                 out.push(Inline::RawInline("html".into(), html));
             }
+        } else {
+            self.skip_tag();
         }
     }
 
     pub fn text(&self, text: &str, out: &mut Inlines) {
-        if self.position.in_code {
+        if self.position.in_code && self.position.preformatted {
+            for (index, line) in text.split('\n').enumerate() {
+                if index > 0 {
+                    out.push(Inline::LineBreak);
+                }
+                if !line.is_empty() {
+                    let line = line.replace(' ', "\u{a0}");
+                    out.push(Inline::Code(self.code.clone(), line));
+                }
+            }
+        } else if self.position.in_code {
             if !text.is_empty() {
                 let text = if self.has_extension("smart") {
                     let content = super::smart::read(self, text).into_vec();
@@ -302,7 +315,9 @@ impl<'a> Parser<'a> {
                 Some(vec![Inline::Math(kind, tex)])
             }
             "style" => {
+                let start = self.index;
                 self.skip_element();
+                self.skip_tags(start..self.index);
                 Some(Vec::new())
             }
             "svg" if !self.has_extension("raw_html") => {
@@ -454,7 +469,7 @@ impl<'a> Parser<'a> {
     }
 
     fn skip_element(&mut self) {
-        self.index = (matching_end(self.tags, self.index) + 1).min(self.tags.len());
+        self.index = (matching_end(self.tags_here(), self.index) + 1).min(self.end);
     }
 
     fn element_text(&mut self) -> String {

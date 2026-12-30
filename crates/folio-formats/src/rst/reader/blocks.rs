@@ -444,9 +444,9 @@ impl<'s, 'c> Parser<'s, 'c> {
         let blanks = self.blank_lines().unwrap_or_default();
         let rest = self.indented_block().unwrap_or_default();
         let raw = format!("{first}\n{blanks}{rest}\n");
-        let outer = std::mem::take(&mut self.st.sources.warnings);
+        let outer = std::mem::take(&mut self.st.sources.findings);
         let body = self.parse_blocks_text(&raw, false);
-        let warnings = std::mem::replace(&mut self.st.sources.warnings, outer);
+        let findings = std::mem::replace(&mut self.st.sources.findings, outer);
         if citation {
             self.st.keys.insert(
                 to_key(&label),
@@ -459,13 +459,13 @@ impl<'s, 'c> Parser<'s, 'c> {
                     },
                 },
             );
-            self.st.sources.warnings.extend(warnings);
+            self.st.sources.findings.extend(findings);
             self.st.citations.insert(label, body);
         } else {
             self.st.notes.push(Note {
                 label,
                 body,
-                warnings,
+                findings,
             });
         }
         Some(Vec::new())

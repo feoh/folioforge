@@ -38,10 +38,9 @@ enum ColumnWidth {
 }
 
 impl<'a> Parser<'a> {
-    /// The table after its start tag. The inner value is empty when the table
-    /// has no rows; there is none at all when something else stands between
-    /// its parts.
-    pub fn table(&mut self, open: &Open) -> Option<Option<Block>> {
+    /// The table after its start tag. There is none if it has no cells or if
+    /// something else stands between its parts.
+    pub fn table(&mut self, open: &Open) -> Option<Block> {
         self.position.in_list = false;
         let mut caption = Vec::new();
         self.skip_between_parts();
@@ -96,16 +95,16 @@ impl<'a> Parser<'a> {
             && head.rows.iter().all(|row| row.cells.is_empty());
         if is_empty {
             // A caption alone is only text.
-            return caption.is_empty().then_some(None);
+            return None;
         }
-        Some(Some(Block::Table(Box::new(assemble(
+        Some(Block::Table(Box::new(assemble(
             attributes(open, &[]),
             caption,
             &widths,
             head,
             bodies,
             foot,
-        )))))
+        ))))
     }
 
     fn starts(&self, name: &str) -> bool {

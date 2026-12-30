@@ -101,6 +101,10 @@ struct Output<'a> {
     /// Numbers of the slides in the output.
     numbers: HashMap<SlideId, usize>,
     parts: BTreeMap<String, Vec<u8>>,
+    /// The images of this slide.
+    slide_images: Vec<String>,
+    /// The images of the slides before, which are read again for the package.
+    package_images: Vec<String>,
 }
 
 fn encode(
@@ -131,10 +135,17 @@ fn encode(
         reference,
         media: Vec::new(),
         parts: BTreeMap::new(),
+        slide_images: Vec::new(),
+        package_images: Vec::new(),
     };
     let mut notes = 0;
     for (index, slide) in slides.into_iter().enumerate() {
         output.slide(&slide, index + 1, &mut notes)?;
+        let images = output.slide_images.drain(..).rev();
+        output.package_images.extend(images);
+    }
+    for address in std::mem::take(&mut output.package_images) {
+        output.context.record_load(&address);
     }
     output.package(count, notes)?;
     write_deterministic(&output.parts).map_err(|error| error.to_string())
@@ -206,6 +217,12 @@ impl Output<'_> {
     /// Number of an image in the package. An image that the document may not
     /// use is left out with a warning; one that is missing is an error.
     fn image(&mut self, source: &str) -> Result<Option<usize>, String> {
+        // Pandoc reads an image for its place and again for its size.
+        self.context.record_load(source);
+        self.context.record_load(source);
+        if !source.starts_with("data:") {
+            self.slide_images.push(source.to_owned());
+        }
         if let Some(index) = self.media.iter().position(|media| media.source == source) {
             return Ok(Some(index));
         }

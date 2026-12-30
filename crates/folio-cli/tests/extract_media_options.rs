@@ -133,3 +133,64 @@ fn extraction_refuses_an_existing_fifo_without_waiting_for_a_reader() {
     assert!(fs::symlink_metadata(&fifo).unwrap().file_type().is_fifo());
     fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn verbose_names_each_image_as_often_as_it_is_read() {
+    let directory = image_directory("verbose-images");
+    let source = "`t`{=foo} ![Gate `x`{=foo}](gate.png)\n\n![Gate](./gate.png)\n";
+    fs::write(directory.join("source.md"), source).unwrap();
+    let source = "`t`{=foo}\n\n![Gate](gate.png)\n\n![Gate](absent.png)\n";
+    fs::write(directory.join("absent.md"), source).unwrap();
+    let messages = |args: &[&str]| {
+        let output = isolated_command(&directory)
+            .current_dir(&directory)
+            .args(["--verbose", "-o", "out"])
+            .args(args)
+            .output()
+            .unwrap();
+        let errors = String::from_utf8(output.stderr).unwrap();
+        errors
+            .replace("folioforge: info: ", "")
+            .replace("Not rendering RawInline (Format \"foo\") ", "raw ")
+    };
+    let gate = "Loaded gate.png from gate.png\n";
+    let same_gate = "Loaded ./gate.png from ./gate.png\n";
+    // Both addresses are the same file for docx, and odt reads it twice.
+    assert_eq!(
+        messages(&["-t", "docx", "source.md"]),
+        format!("{gate}raw \"t\"\n")
+    );
+    assert_eq!(
+        messages(&["-t", "odt", "source.md"]),
+        format!("{gate}{same_gate}raw \"t\"\n")
+    );
+    assert_eq!(
+        messages(&["-t", "fb2", "source.md"]),
+        format!("raw \"t\"\n{same_gate}{gate}")
+    );
+    // An image in a line of text is not shown on a slide.
+    assert_eq!(
+        messages(&["-t", "pptx", "source.md"]),
+        format!("raw \"t\"\nraw \"x\"\n{}", same_gate.repeat(3))
+    );
+    assert_eq!(
+        messages(&["-t", "docx", "--extract-media=media", "source.md"]),
+        format!(
+            "{gate}Extracting media/gate.png...\nraw \"t\"\n\
+             Loaded media/gate.png from media/gate.png\n"
+        )
+    );
+    assert_eq!(
+        messages(&["-t", "html", "--extract-media=media.zip", "source.md"]),
+        format!("{gate}Extracting media.zip...\nraw \"t\"\n")
+    );
+    // What was done before an error is named, too.
+    assert_eq!(
+        messages(&["-t", "pptx", "absent.md"]),
+        format!(
+            "raw \"t\"\n{}folioforge: pptx: file 'absent.png' not found in resource path\n",
+            gate.repeat(2)
+        )
+    );
+    fs::remove_dir_all(directory).unwrap();
+}
