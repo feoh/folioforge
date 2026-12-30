@@ -258,6 +258,11 @@ pub(super) fn inline_definition_length(text: &str) -> Option<usize> {
     definition_length(text).filter(|_| !is_long)
 }
 
+/// Whether a macro stands for the command of a definition that does not follow.
+pub(super) fn is_unfinished_definition(text: &str) -> bool {
+    command(text).is_some_and(|(name, _)| is_definition(name)) && definition_length(text).is_none()
+}
+
 /// The name of the control sequence at the start of `text`, and its length.
 fn control(text: &str) -> Option<(&str, usize)> {
     command(text).or_else(|| {
@@ -487,8 +492,8 @@ fn definition(text: &str) -> Option<Definition> {
             let (end, length) = argument(text, at)?;
             // Only here the end can use the arguments, so it is kept with them.
             let (begin, end) = if is_document {
-                let begin = format!("\\def\\pandocxparseenvende {{{end}}}{begin}");
-                (begin, "\\pandocxparseenvende ".to_owned())
+                let end_macro = format!("\\pandocxparseenvend{name} ");
+                (format!("\\def{end_macro}{{{end}}}{begin}"), end_macro)
             } else {
                 (begin.to_owned(), end.to_owned())
             };
@@ -582,6 +587,8 @@ enum Unread {
     /// Options of an unknown command.
     Options,
     Math,
+    /// What comes after the end of the document.
+    Epilogue,
     /// A formula from the begin to the end of this environment.
     MathEnvironment(String),
 }
@@ -801,6 +808,9 @@ impl Expander {
                         } else if let (Known::Code(macros), None) = (&mut *known, &unread) {
                             macros.close_group();
                         }
+                        if environment == "document" && unread.is_none() {
+                            unread = Some(Unread::Epilogue);
+                        }
                         self.copy(end);
                         after_control_word = false;
                         continue;
@@ -893,13 +903,7 @@ fn arguments(parameters: &Parameters, text: &str) -> Option<(Vec<String>, usize)
                     let delimiter = pattern[from..piece(pattern, from)].trim_end();
                     let end = delimiter_at(text, at, delimiter)?;
                     let value = &text[at..end];
-                    let is_group = group(value, '{', '}') == Some(value.len());
-                    let value = if is_group {
-                        &value[1..value.len() - 1]
-                    } else {
-                        value
-                    };
-                    values.push(value.to_owned());
+                    values.push(without_braces(value));
                     at = end;
                 }
             }
@@ -948,6 +952,32 @@ fn arguments(parameters: &Parameters, text: &str) -> Option<(Vec<String>, usize)
 fn piece(pattern: &str, at: usize) -> usize {
     after_control(pattern, at)
         .unwrap_or_else(|| at + pattern[at..].chars().next().map_or(0, char::len_utf8))
+}
+
+/// The text without the braces of its groups, but with those inside them.
+fn without_braces(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut braces = 0_usize;
+    let mut at = 0;
+    while let Some(ch) = text[at..].chars().next() {
+        let length = control(&text[at..]).map_or(ch.len_utf8(), |(_, length)| length);
+        let is_outer = match ch {
+            '{' => {
+                braces += 1;
+                braces == 1
+            }
+            '}' => {
+                braces = braces.saturating_sub(1);
+                braces == 0
+            }
+            _ => false,
+        };
+        if !is_outer {
+            out.push_str(&text[at..at + length]);
+        }
+        at += length;
+    }
+    out
 }
 
 /// The first place of `delimiter` from `at` on that is outside braces.

@@ -210,6 +210,7 @@ struct Source {
     next_marks: RefCell<HashMap<&'static str, (usize, Option<usize>)>>,
     /// Where TeX environments begin, and how each of them ends.
     environments: OnceCell<HashMap<usize, tex::EnvironmentEnd>>,
+    environment_searches: OnceCell<tex::EnvironmentSearches>,
     /// The last brace that no other closes.
     open_brace: OnceCell<Option<usize>>,
     /// Where the last search for the end of a paragraph began, and that end.
@@ -376,6 +377,7 @@ impl Source {
             last_marks: RefCell::default(),
             next_marks: RefCell::default(),
             environments: OnceCell::new(),
+            environment_searches: OnceCell::new(),
             open_brace: OnceCell::new(),
             paragraph_end: Cell::new(None),
             line_ends: OnceCell::new(),
@@ -510,6 +512,13 @@ impl Source {
         found
     }
 
+    fn searches_from(&self, from: usize) -> tex::SearchesFrom<'_> {
+        let searches = self
+            .environment_searches
+            .get_or_init(|| tex::EnvironmentSearches::new(&self.text));
+        tex::SearchesFrom { searches, from }
+    }
+
     /// How the TeX environment that begins at `at` ends.
     fn environment_end(&self, at: usize) -> Option<tex::EnvironmentEnd> {
         if !self.text[at..].starts_with("\\begin{") {
@@ -531,7 +540,8 @@ impl Source {
             Some(tex::EnvironmentEnd::First(end)) => {
                 (!tex::is_math_environment(&self.text[at..])).then_some(end)
             }
-            _ => tex::markdown_block(&self.text[at..]).map(|length| at + length),
+            _ => tex::markdown_block(&self.text[at..], self.searches_from(at))
+                .map(|length| at + length),
         };
         let block = |at: usize| {
             let end = block(at)?;

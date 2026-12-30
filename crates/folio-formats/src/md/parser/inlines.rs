@@ -872,7 +872,7 @@ impl Parser<'_> {
             }
             _ => macros::inline_definition_length(rest)
                 .map(|length| (length, length))
-                .or_else(|| tex::markdown_inline_command(rest)),
+                .or_else(|| tex::markdown_inline_command(rest, self.source.searches_from(at))),
         }?;
         Some((at + raw, at + consumed))
     }
@@ -883,13 +883,7 @@ impl Parser<'_> {
         if !self.ext.raw_tex || !rest[1..].starts_with(char::is_alphabetic) {
             return None;
         }
-        match self.source.environment_end(at) {
-            Some(tex::EnvironmentEnd::Missing) => None,
-            Some(tex::EnvironmentEnd::First(end)) => {
-                tex::is_math_environment(rest).then_some(end - at)
-            }
-            _ => macros::inline_definition_length(rest).or_else(|| tex::inline_command(rest)),
-        }
+        self.inline_tex(at).map(|(end, _)| end - at)
     }
 
     /// Length of an inline tag or autolink at `at`.
@@ -1419,6 +1413,8 @@ impl Parser<'_> {
                 });
                 match more {
                     Some(more) => {
+                        // Notes in the locator do not count for what follows.
+                        self.note_number = number;
                         citations.extend(more);
                         sequence::push(&mut fallback, gap);
                         let shown = self.citation_text(&text[open..=close]);
@@ -1733,6 +1729,11 @@ impl Parser<'_> {
                     // Only the reading of macros drops the line feed after options.
                     text[start..end].to_owned()
                 };
+                if macros::is_unfinished_definition(&raw) {
+                    self.source.pos = start + 1;
+                    sequence::text(out, "\\");
+                    return true;
+                }
                 self.source.pos = end;
                 sequence::push(out, Inline::RawInline("tex".into(), raw));
                 return true;
