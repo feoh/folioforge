@@ -358,12 +358,15 @@ impl Disambiguator<'_, '_> {
     /// Where the names already differ, although the citations look the same,
     /// remember how many names it takes. The bibliography shows as many.
     fn count_distinct_names(&mut self, group: &[Use]) -> Result<(), String> {
-        let adds_given_names = self.processor.style.citation_options.add_given_name;
+        let options = &self.processor.style.citation_options;
+        let by_cite = options.add_given_name && options.given_name_rule == GivenNameRule::ByCite;
         let mut lists = Vec::with_capacity(group.len());
         for used in group {
-            let people = &self.rendering(*used)?.people;
-            let people = people.iter().map(|person| {
-                if adds_given_names {
+            let rendering = self.rendering(*used)?;
+            let state = self.state(used.0);
+            let people = rendering.people.iter().enumerate().map(|(index, person)| {
+                let covered = !state.only_first || rendering.lists.binary_search(&index).is_ok();
+                if by_cite || (covered && state.given.contains_key(&person.id)) {
                     person.id
                 } else {
                     person.without_given
