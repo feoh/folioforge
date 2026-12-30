@@ -37,8 +37,23 @@ pub(super) struct Notes<'a> {
     pub(super) steps: &'a Cell<usize>,
 }
 
-pub(super) fn parse(source: &str, extensions: Extensions, notes: &Notes<'_>) -> Vec<Inline> {
-    parse_nested(source, extensions, notes, 0).trimmed().0
+/// Where markup may open in a text before a space or a mark in it tells.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Opening {
+    AtStart,
+    /// Also after a word. Pandoc forgets the last space or mark where it starts
+    /// to read a part of the text by itself, and where it ends that.
+    Anywhere,
+}
+
+pub(super) fn parse(
+    source: &str,
+    opening: Opening,
+    extensions: Extensions,
+    notes: &Notes<'_>,
+) -> Vec<Inline> {
+    let (inlines, _) = parse_nested(source, opening, extensions, notes, 0);
+    inlines.trimmed().0
 }
 
 /// The text after a paragraph, a heading or a table row, in which its objects
@@ -63,16 +78,17 @@ pub(super) fn end_of_text(
     beyond: &Beyond<'_>,
     own: Range<usize>,
     is_row: bool,
+    opening: Opening,
     extensions: Extensions,
     notes: &Notes<'_>,
 ) -> usize {
-    let mut parser = Parser::new(&beyond.chars[own.clone()], extensions, notes, 0);
+    let mut parser = Parser::new(&beyond.chars[own.clone()], opening, extensions, notes, 0);
     parser.beyond = Some((beyond, own.start));
     let mut out = Inlines::default();
     while parser.place.at < parser.chars.len() {
         if is_row && parser.peek(0) == Some('|') {
             parser.place.at += 1;
-            parser.place.after_opening = parser.place.at;
+            parser.place.after_opening = Some(parser.place.at);
             continue;
         }
         parser.advance(&mut out);
@@ -92,15 +108,15 @@ pub(super) fn cells(source: &str, extensions: Extensions, notes: &Notes<'_>) -> 
         // The line end is a part of the line break.
         chars.push('\n');
     }
-    let mut parser = Parser::new(&chars, extensions, notes, 0);
+    let mut parser = Parser::new(&chars, Opening::AtStart, extensions, notes, 0);
     let mut cells = Vec::new();
     let mut cell = Inlines::default();
     parser.place.at = usize::from(chars.first() == Some(&'|'));
-    parser.place.after_opening = parser.place.at;
+    parser.place.after_opening = Some(parser.place.at);
     while parser.place.at < chars.len() {
         if chars[parser.place.at] == '|' {
             parser.place.at += 1;
-            parser.place.after_opening = parser.place.at;
+            parser.place.after_opening = Some(parser.place.at);
             cells.push(std::mem::take(&mut cell).trimmed().0);
             continue;
         }
@@ -113,21 +129,32 @@ pub(super) fn cells(source: &str, extensions: Extensions, notes: &Notes<'_>) -> 
     cells
 }
 
-fn parse_nested(source: &str, extensions: Extensions, notes: &Notes<'_>, depth: usize) -> Inlines {
+/// The objects of a text, and where markup may open right after it.
+fn parse_nested(
+    source: &str,
+    opening: Opening,
+    extensions: Extensions,
+    notes: &Notes<'_>,
+    depth: usize,
+) -> (Inlines, Opening) {
     let chars: Vec<char> = source.chars().collect();
-    let mut parser = Parser::new(&chars, extensions, notes, depth);
+    let mut parser = Parser::new(&chars, opening, extensions, notes, depth);
     let mut out = Inlines::default();
     while parser.place.at < chars.len() {
         parser.advance(&mut out);
     }
-    out
+    let opening = match parser.place.after_opening {
+        Some(_) => Opening::AtStart,
+        None => Opening::Anywhere,
+    };
+    (out, opening)
 }
 
 /// Text before or after the key of a citation. Pandoc reads it like a paragraph
 /// and leaves out what comes after the end of that.
 fn parse_affix(source: &str, extensions: Extensions, notes: &Notes<'_>, depth: usize) -> Inlines {
     let chars: Vec<char> = source.chars().collect();
-    let mut parser = Parser::new(&chars, extensions, notes, depth);
+    let mut parser = Parser::new(&chars, Opening::Anywhere, extensions, notes, depth);
     parser.is_affix = true;
     let mut out = Inlines::default();
     while let Some(object) = parser.object() {
@@ -140,8 +167,8 @@ fn parse_affix(source: &str, extensions: Extensions, notes: &Notes<'_>, depth: u
 #[derive(Clone, Debug, Default)]
 struct Place {
     at: usize,
-    /// Markup may open here.
-    after_opening: usize,
+    /// Markup may open here, or anywhere as long as this is not known.
+    after_opening: Option<usize>,
     /// White space came last, so markup cannot close here.
     after_space: Option<usize>,
     /// A word ended here, so scripts may follow but markup may not open.
@@ -165,6 +192,8 @@ struct Parser<'a> {
     /// Up to where code opened with this mark is known not to close, by the
     /// markup around it.
     unended_code: HashMap<(char, Vec<char>), usize>,
+    /// By the mark, a place and the next one after it where that could close.
+    closings: HashMap<char, (usize, usize)>,
     note_depth: usize,
     source: OnceCell<Source>,
     /// The text that may be taken in, with the place in it where this one starts.
@@ -204,16 +233,26 @@ fn is_blank(ch: Option<char>) -> bool {
 }
 
 impl<'a> Parser<'a> {
-    fn new(chars: &'a [char], extensions: Extensions, notes: &'a Notes<'a>, depth: usize) -> Self {
+    fn new(
+        chars: &'a [char],
+        opening: Opening,
+        extensions: Extensions,
+        notes: &'a Notes<'a>,
+        depth: usize,
+    ) -> Self {
         Self {
             chars,
-            place: Place::default(),
+            place: Place {
+                after_opening: (opening == Opening::AtStart).then_some(0),
+                ..Place::default()
+            },
             extensions,
             notes,
             depth,
             unended: HashSet::new(),
             absent: HashMap::new(),
             unended_code: HashMap::new(),
+            closings: HashMap::new(),
             note_depth: 0,
             source: OnceCell::new(),
             beyond: None,
@@ -227,6 +266,7 @@ impl<'a> Parser<'a> {
         if self.chars.len() != chars.len() {
             self.chars = chars;
             self.source = OnceCell::new();
+            self.closings.clear();
         }
     }
 
@@ -241,6 +281,7 @@ impl<'a> Parser<'a> {
         self.source = OnceCell::new();
         self.absent.clear();
         self.unended_code.clear();
+        self.closings.clear();
     }
 
     /// Take in the line below a text of one line: any line after a line break,
@@ -387,17 +428,25 @@ impl<'a> Parser<'a> {
     fn is_exhausted(&self) -> bool {
         self.notes.steps.get() == 0
     }
-    fn nested(&self, source: &str) -> Inlines {
+
+    /// Read a part of the text that Pandoc reads by itself.
+    fn nested(&mut self, source: &str) -> Inlines {
+        self.place.after_opening = None;
+        self.nested_with(source, Opening::Anywhere).0
+    }
+
+    fn nested_with(&self, source: &str, opening: Opening) -> (Inlines, Opening) {
         if self.depth >= MAX_DEPTH {
-            return Inlines::str(source);
+            return (Inlines::str(source), opening);
         }
-        parse_nested(source, self.extensions, self.notes, self.depth + 1)
+        let depth = self.depth + 1;
+        parse_nested(source, opening, self.extensions, self.notes, depth)
     }
 
     /// A character that stands for itself can still make room for markup.
     fn note_character(&mut self, ch: char) {
         if "-\t ('\"{\u{200b}".contains(ch) {
-            self.place.after_opening = self.place.at;
+            self.place.after_opening = Some(self.place.at);
         }
         if is_space(ch) {
             self.place.after_space = Some(self.place.at);
@@ -427,13 +476,13 @@ impl<'a> Parser<'a> {
                     self.place.at += 1;
                 }
             }
-            self.place.after_opening = self.place.at;
+            self.place.after_opening = Some(self.place.at);
             self.place.after_space = Some(self.place.at);
             return Some(Inlines::one(Inline::SoftBreak));
         }
         if ch == '\t' && self.extensions.preserve_tabs {
             self.place.at += 1;
-            self.place.after_opening = self.place.at;
+            self.place.after_opening = Some(self.place.at);
             self.place.after_space = Some(self.place.at);
             return Some(Inlines::str("\t"));
         }
@@ -441,7 +490,7 @@ impl<'a> Parser<'a> {
             while self.peek(0).is_some_and(|ch| is_space(ch) && ch != '\n') {
                 self.place.at += 1;
             }
-            self.place.after_opening = self.place.at;
+            self.place.after_opening = Some(self.place.at);
             self.place.after_space = Some(self.place.at);
             return Some(Inlines::one(Inline::Space));
         }
@@ -500,13 +549,11 @@ impl<'a> Parser<'a> {
             '_' => {
                 let start = self.place.clone();
                 let chars = self.chars;
-                if self.extensions.emphasis
-                    && let Some(object) = self.emphasis(ch)
-                {
+                if let Some(object) = self.script(ch) {
                     return Some(object);
                 }
                 self.go_back(start, chars);
-                self.script(ch)
+                self.extensions.emphasis.then(|| self.emphasis(ch))?
             }
             '^' => self.script(ch),
             '[' => self
@@ -529,9 +576,9 @@ impl<'a> Parser<'a> {
 
     /// Whether markup may open here with the next character.
     fn opens(&self) -> bool {
-        self.place.after_opening == self.place.at
-            && self.place.after_word != Some(self.place.at)
-            && !is_blank(self.peek(1))
+        self.place.after_opening.is_none_or(|place| {
+            place == self.place.at && self.place.after_word != Some(self.place.at)
+        }) && !is_blank(self.peek(1))
             // A doubled mark before a space or punctuation, as in `a == b`, is
             // text: the second one would close at once.
             && !(self.peek(1) == self.peek(0)
@@ -555,7 +602,32 @@ impl<'a> Parser<'a> {
         }
         self.place.open.push(mark);
         self.place.at += 1;
-        self.place.after_opening = self.place.at;
+        self.place.after_opening = Some(self.place.at);
+    }
+
+    /// Whether something after the mark here could close it. Where markup may
+    /// open anywhere, a line can have many marks that nothing closes.
+    fn may_close(&mut self, mark: char) -> bool {
+        let takes_more = self.beyond.is_some_and(|(beyond, _)| beyond.is_line);
+        if self.place.after_opening.is_some() || !self.place.open.is_empty() || takes_more {
+            return true;
+        }
+        let at = self.place.at;
+        let end = self.chars.len();
+        if let Some((from, closing)) = self.closings.get(&mark)
+            && (*from..*closing).contains(&at)
+        {
+            return *closing < end;
+        }
+        let closing = (at + 1..end)
+            .find(|index| {
+                let next = self.chars.get(index + 1);
+                self.chars[*index] == mark && next.is_none_or(|next| AFTER_MARKUP.contains(*next))
+            })
+            .unwrap_or(end);
+        self.spend((closing - at) / SCAN);
+        self.closings.insert(mark, (at, closing));
+        closing < end
     }
 
     fn close(&mut self) {
@@ -582,6 +654,9 @@ impl<'a> Parser<'a> {
             self.place.after_word = Some(self.place.at);
             let inner = vec![Inline::Str(mark.to_string().repeat(run - 2))];
             return Some(marked_up(mark, inner));
+        }
+        if !self.may_close(mark) {
+            return None;
         }
         self.open(mark);
         let mut content = Inlines::default();
@@ -735,7 +810,6 @@ impl<'a> Parser<'a> {
                     return None;
                 }
                 self.place.at = after + 1;
-                self.place.after_opening = self.place.at;
                 self.note_depth += 1;
                 let contents = self.note_text();
                 self.note_depth -= 1;
@@ -795,7 +869,7 @@ impl<'a> Parser<'a> {
         let citations = citations(&source, self.extensions, self.notes, self.depth + 1)?;
         let cite = Inline::Cite(citations, text(&source).0);
         self.place.at = close + 1;
-        self.place.after_opening = self.place.at;
+        self.place.after_opening = None;
         Some(Inlines::one(cite))
     }
 
@@ -920,6 +994,7 @@ impl<'a> Parser<'a> {
                 let label = self.slice(after + 1, end).replace('\n', " ");
                 let target = self.expanded_target(&target);
                 self.place.at = end + 2;
+                self.place.after_opening = None;
                 let image = label
                     .strip_prefix("file:")
                     .or_else(|| label.contains("://").then_some(label.as_str()))
@@ -973,8 +1048,8 @@ impl<'a> Parser<'a> {
         self.place.at = end + 2;
         while self.peek(0) == Some(' ') {
             self.place.at += 1;
+            self.place.after_opening = Some(self.place.at);
         }
-        self.place.after_opening = self.place.at;
         Some(Inlines::one(Inline::Span(
             Attr {
                 identifier,
@@ -1072,7 +1147,7 @@ impl<'a> Parser<'a> {
             }
             if self.chars.get(end) == Some(&'\n') {
                 self.place.at = end + 1;
-                self.place.after_opening = self.place.at;
+                self.place.after_opening = Some(self.place.at);
                 self.place.after_space = Some(self.place.at);
                 return Some(Inlines::one(Inline::LineBreak));
             }
@@ -1091,6 +1166,7 @@ impl<'a> Parser<'a> {
         }
         if self.starts("\\-") && self.extensions.special_strings() {
             self.place.at += 2;
+            self.place.after_opening = Some(self.place.at);
             let found = Inline::Str("\u{ad}".to_owned());
             return Some(Inlines::one(found));
         }
@@ -1242,7 +1318,14 @@ impl<'a> Parser<'a> {
             QuoteType::SingleQuote
         };
         let content = self.slice(self.place.at + 1, end);
-        let quoted = Inline::Quoted(kind, self.nested(&content).trimmed().0);
+        let (content, opening) = self.nested_with(&content, Opening::AtStart);
+        let quoted = Inline::Quoted(kind, content.trimmed().0);
+        // The opening mark counts, and the closing one if it is an apostrophe.
+        self.place.after_opening = match opening {
+            _ if mark == '\'' => Some(end + 1),
+            Opening::AtStart => Some(self.place.at + 1),
+            Opening::Anywhere => None,
+        };
         self.place.at = end + 1;
         Some(Inlines::one(quoted))
     }
@@ -1553,7 +1636,7 @@ mod tests {
                     entities: true,
                     ..Extensions::default()
                 };
-                let inlines = parse(&unit.repeat(size), extensions, &notes);
+                let inlines = parse(&unit.repeat(size), Opening::AtStart, extensions, &notes);
                 assert!(!inlines.is_empty());
             });
         }
