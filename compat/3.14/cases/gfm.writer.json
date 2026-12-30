@@ -660,5 +660,39 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "gfm-writer-empty-text-after-formula-in-emphasis",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/empty-text-after-formula-in-emphasis.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/empty-text-after-formula-in-emphasis.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-empty-text-after-formula-in-emphasis"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "An empty text after a displayed formula inside emphasis keeps the line end of the formula inside the marks in Pandoc, which writes the closing mark on a line of its own. In Folioforge an empty text leaves nothing in the layout, so the line end moves outside the marks. Seen while closing the last sweep rows; measured, no fix tried. Task: tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c"
+  },
+  {
+    "id": "gfm-writer-raw-title-before-line-feeds",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/markdown/writer/raw-title-before-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/writer/raw-title-before-line-feeds.json",
+    "writer_options": [
+      "--template",
+      "title-in-brackets.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "gfm-writer-raw-title-before-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A title given as raw HTML that ends with two line feeds: Pandoc puts two more line ends after it in a template of the user than Folioforge does. Seen while closing the last sweep rows; measured, no fix tried. Task: tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c"
   }
 ]
