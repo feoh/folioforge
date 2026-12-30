@@ -66,6 +66,8 @@ pub struct MarkdownOptions {
     pub reading: crate::registry::ReadingOptions,
     /// Directory to put before relative link targets.
     pub link_base: Option<String>,
+    /// The first line, from 0, and the name of each input, for warnings.
+    pub inputs: Vec<(usize, String)>,
 }
 
 impl Default for MarkdownOptions {
@@ -113,6 +115,7 @@ impl MarkdownOptions {
             tab_stop: 4,
             reading: crate::registry::ReadingOptions::default(),
             link_base: None,
+            inputs: Vec::new(),
         })
     }
 

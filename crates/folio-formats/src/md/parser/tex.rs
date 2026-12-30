@@ -1,9 +1,6 @@
 //! Raw TeX recognition and expansion of macros defined in the document.
+use super::macros::{definition_length, is_definition};
 use std::collections::HashMap;
-
-/// Total macro replacements allowed for one expansion.
-const MAX_REPLACEMENTS: usize = 2000;
-const MAX_EXPANDED_BYTES: usize = 1024 * 1024;
 
 /// Commands that end a paragraph wherever they appear.
 const BLOCK_COMMANDS: &[&str] = &[
@@ -343,6 +340,21 @@ fn required_arguments(name: &str) -> usize {
         )
 }
 
+/// Whether the braces after a command hold text, which TeX goes on reading.
+pub(super) fn reads_argument(name: &str) -> bool {
+    GroupText::of(name).is_read()
+        || SWITCHES.contains(&name)
+        || FONT_SWITCHES.contains(&name)
+        || ACCENTS.contains(&name)
+        || crate::latex::is_symbol(name)
+}
+
+/// The end of a command such as `\\verb` at the start of `text`.
+pub(super) fn verbatim_command(text: &str) -> Option<usize> {
+    let (name, length) = command(text).filter(|(name, _)| VERBATIM_COMMANDS.contains(name))?;
+    Groups::new(text).verbatim(name, length)
+}
+
 /// Whether the last argument of a command can be a single character or command.
 fn takes_token(name: &str) -> bool {
     name == "textcolor" || (PROSE_COMMANDS.contains(&name) && !BRACED_COMMANDS.contains(&name))
@@ -395,24 +407,7 @@ fn skip_blank_lines(text: &str, at: usize) -> usize {
     at + (text[at..].len() - text[at..].trim_start_matches([' ', '\t', '\n']).len())
 }
 
-/// How many groups can follow a command with spaces between them.
-fn expected_arguments(name: &str) -> usize {
-    match name {
-        "newcommand" | "renewcommand" | "providecommand" => 2,
-        _ => required_arguments(name),
-    }
-}
-
-#[derive(Clone, Debug)]
-pub(super) struct Macro {
-    arguments: usize,
-    default: Option<String>,
-    body: String,
-}
-
-pub(super) type Macros = HashMap<String, Macro>;
-
-fn skip_spaces(text: &str, at: usize) -> usize {
+pub(super) fn skip_spaces(text: &str, at: usize) -> usize {
     at + (text[at..].len() - text[at..].trim_start_matches([' ', '\t']).len())
 }
 
@@ -427,7 +422,7 @@ const MAX_COMMAND_DEPTH: usize = 32;
 
 /// Length of a balanced `open`...`close` group without a blank line at the start
 /// of `text`.
-fn group(text: &str, open: char, close: char) -> Option<usize> {
+pub(super) fn group(text: &str, open: char, close: char) -> Option<usize> {
     balanced(text, open, close, GroupText::Lines)
 }
 
@@ -472,7 +467,7 @@ fn balanced(text: &str, open: char, close: char, holds: GroupText) -> Option<usi
 }
 
 /// Finds where groups end, in one pass. Positions are offsets in `text`.
-struct Groups<'a> {
+pub(super) struct Groups<'a> {
     text: &'a str,
     /// Groups open around the current place.
     depth: usize,
@@ -485,7 +480,7 @@ struct Groups<'a> {
 }
 
 impl<'a> Groups<'a> {
-    fn new(text: &'a str) -> Self {
+    pub(super) fn new(text: &'a str) -> Self {
         Self {
             text,
             depth: 0,
@@ -815,19 +810,7 @@ impl<'a> Groups<'a> {
                 return self.environment(at);
             }
             "begin" | "end" => return None,
-            "def" => return macro_definition(name, &rest[length..]).map(|(.., used)| end + used),
-            "newcommand" | "renewcommand" | "providecommand" => {
-                return new_command(&rest[length..]).map(|(.., used)| end + used);
-            }
-            "let" => {
-                let (_, target) = command(&rest[length..])?;
-                let value = skip_spaces(self.text, end + target);
-                let value = value + usize::from(self.text[value..].starts_with('='));
-                return match self.at(value)? {
-                    '$' | '}' => None,
-                    _ => Some(value),
-                };
-            }
+            _ if is_definition(name) => return definition_length(rest).map(|used| at + used),
             // Outside a group, a label needs its argument.
             "label" => return Some(self.optional_group(end)),
             _ => {}
@@ -846,7 +829,7 @@ impl<'a> Groups<'a> {
             return Some(end);
         }
         let argument = GroupText::of(name);
-        if argument.is_read() && argument != GroupText::Keys && expected_arguments(name) <= 1 {
+        if argument.is_read() && argument != GroupText::Keys && required_arguments(name) <= 1 {
             // In text a single character can be the argument, and options are read
             // like the text around them.
             let next = end + self.text[end..].find(|ch: char| !super::scan::is_space(ch))?;
@@ -862,7 +845,7 @@ impl<'a> Groups<'a> {
 
     /// The place after the star of the command whose name ends at `at`, if it has
     /// one. Spaces can come before it.
-    fn after_star(&self, at: usize) -> usize {
+    pub(super) fn after_star(&self, at: usize) -> usize {
         let next = skip_spaces(self.text, at);
         if self.text[next..].starts_with('*') {
             next + 1
@@ -932,12 +915,8 @@ impl<'a> Groups<'a> {
             '\\' => {
                 self.commands += 1;
                 let end = self.attempt(|groups| match command(&groups.text[at..]) {
-                    Some((
-                        "begin" | "end" | "def" | "let" | "newcommand" | "renewcommand"
-                        | "providecommand",
-                        _,
-                    ))
-                    | None => groups.control(at, GroupText::Prose),
+                    Some(("begin" | "end", _)) | None => groups.control(at, GroupText::Prose),
+                    Some((name, _)) if is_definition(name) => groups.control(at, GroupText::Prose),
                     Some(_) => groups.inline_invocation(at).map(|parsed| parsed.end),
                 });
                 self.commands -= 1;
@@ -959,7 +938,7 @@ impl<'a> Groups<'a> {
         takes_more: bool,
     ) -> (usize, usize, bool) {
         let start = at;
-        let expected = expected_arguments(name);
+        let expected = required_arguments(name);
         let mut groups = 0;
         let mut has_options = false;
         let options = match last {
@@ -1092,7 +1071,8 @@ impl<'a> Groups<'a> {
             });
         }
         let (name, length) = command(text)?;
-        if matches!(name, "begin" | "end" | "def" | "let") || BLOCK_COMMANDS.contains(&name) {
+        if matches!(name, "begin" | "end") || is_definition(name) || BLOCK_COMMANDS.contains(&name)
+        {
             return None;
         }
         let mut parsed = self.command(name, at + length)?;
@@ -1107,7 +1087,7 @@ impl<'a> Groups<'a> {
 }
 
 /// Name of the control sequence at the start of `text`, and its length.
-fn command(text: &str) -> Option<(&str, usize)> {
+pub(super) fn command(text: &str) -> Option<(&str, usize)> {
     let rest = text.strip_prefix('\\')?;
     let length = rest
         .find(|ch: char| !ch.is_alphabetic())
@@ -1246,14 +1226,6 @@ fn option_continuation(text: &str, end: usize) -> Option<usize> {
     (!text[next..].is_empty() && !text[next..].starts_with('\n')).then_some(next)
 }
 
-/// A definition can occur in an existing Markdown paragraph even though the
-/// same command starts a raw block when it opens a paragraph.
-pub(super) fn macro_definition_length(text: &str) -> Option<usize> {
-    let (name, length) = command(text)?;
-    let (_, _, consumed) = macro_definition(name, &text[length..])?;
-    Some(length + consumed)
-}
-
 /// One environment or stand-alone command.
 pub(crate) fn block(text: &str) -> Option<usize> {
     if is_math_environment(text) {
@@ -1263,15 +1235,15 @@ pub(crate) fn block(text: &str) -> Option<usize> {
         return Some(length);
     }
     let (name, length) = command(text)?;
-    if matches!(name, "begin" | "end" | "let") || INLINE_COMMANDS.contains(&name) {
+    if matches!(name, "begin" | "end") || INLINE_COMMANDS.contains(&name) || ACCENTS.contains(&name)
+    {
         return None;
     }
-    if name == "def" {
-        let open = length + text[length..].find(['{', '\n'])?;
-        return Some(open + group(&text[open..], '{', '}')?);
+    if let Some(length) = definition_length(text) {
+        return Some(length);
     }
-    if matches!(name, "newcommand" | "renewcommand" | "providecommand") {
-        return new_command(&text[length..]).map(|(_, _, end)| length + end);
+    if is_definition(name) {
+        return None;
     }
     if !BLOCK_COMMANDS.contains(&name) && required_arguments(name) > 0 {
         return None;
@@ -1307,10 +1279,7 @@ pub(crate) fn block(text: &str) -> Option<usize> {
     let (following, _) = command(rest)?;
     let is_block = BLOCK_COMMANDS.contains(&following) && following != "documentclass"
         || LEADING_COMMANDS.contains(&following)
-        || matches!(
-            following,
-            "def" | "newcommand" | "renewcommand" | "providecommand"
-        );
+        || is_definition(following) && !matches!(following, "global" | "let");
     // Look at the next command only then: there can be any number of others.
     is_block
         .then(|| block(rest))
@@ -1379,280 +1348,9 @@ pub(super) fn markdown_block(text: &str) -> Option<usize> {
     Some(end)
 }
 
-/// Record the macros defined by raw TeX source.
-pub(super) fn collect_macros(text: &str, macros: &mut Macros) {
-    let mut at = 0;
-    while let Some(offset) = text[at..].find('\\') {
-        at += offset;
-        let Some((name, length)) = command(&text[at..]) else {
-            at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8);
-            continue;
-        };
-        at += length;
-        if let Some((target, definition, end)) = macro_definition(name, &text[at..]) {
-            if name != "providecommand" || !macros.contains_key(&target) {
-                macros.insert(target, definition);
-            }
-            at += end;
-        }
-    }
-}
-
-fn macro_definition(name: &str, text: &str) -> Option<(String, Macro, usize)> {
-    match name {
-        "newcommand" | "renewcommand" | "providecommand" => new_command(text),
-        "def" => {
-            let target_start = skip_spaces(text, 0);
-            let (target, length) = command(&text[target_start..])?;
-            let parameters = target_start + length;
-            let opening = parameters + text[parameters..].find(['{', '\n'])?;
-            let body = group(&text[opening..], '{', '}')?;
-            let definition = Macro {
-                arguments: text[parameters..opening].matches('#').count(),
-                default: None,
-                body: text[opening + 1..opening + body - 1].to_owned(),
-            };
-            Some((target.to_owned(), definition, opening + body))
-        }
-        _ => None,
-    }
-}
-
-fn new_command(text: &str) -> Option<(String, Macro, usize)> {
-    let mut at = skip_spaces(text, Groups::new(text).after_star(0));
-    let target = if text[at..].starts_with('{') {
-        let length = group(&text[at..], '{', '}')?;
-        let name = text[at + 1..at + length - 1].trim().strip_prefix('\\')?;
-        at += length;
-        name
-    } else {
-        let (name, length) = command(&text[at..])?;
-        at += length;
-        name
-    };
-    let mut arguments = 0;
-    let mut default = None;
-    at = skip_spaces(text, at);
-    if let Some(length) = group(&text[at..], '[', ']') {
-        arguments = text[at + 1..at + length - 1].trim().parse().ok()?;
-        at = skip_spaces(text, at + length);
-        if let Some(length) = group(&text[at..], '[', ']') {
-            default = Some(text[at + 1..at + length - 1].to_owned());
-            at = skip_spaces(text, at + length);
-        }
-    }
-    let length = group(&text[at..], '{', '}')?;
-    let definition = Macro {
-        arguments: arguments.min(9),
-        default,
-        body: text[at + 1..at + length - 1].to_owned(),
-    };
-    Some((target.to_owned(), definition, at + length))
-}
-
-/// Expand document-defined macros in TeX source.
-pub(super) fn expand(text: &str, macros: &Macros) -> String {
-    if macros.is_empty() || !text.contains('\\') {
-        return text.to_owned();
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut pending = text.to_owned();
-    let mut at = 0;
-    let mut replacements = 0;
-    let mut after_control_word = false;
-    while let Some(offset) = pending[at..].find('\\') {
-        after_control_word &= offset == 0;
-        out.push_str(&pending[at..at + offset]);
-        at += offset;
-        let rest = &pending[at..];
-        let (name, length) = command(rest).unwrap_or_else(|| {
-            let escaped = rest[1..].chars().next().map_or(0, char::len_utf8);
-            ("", 1 + escaped)
-        });
-        let Some(definition) = macros
-            .get(name)
-            .filter(|_| replacements < MAX_REPLACEMENTS && out.len() < MAX_EXPANDED_BYTES)
-        else {
-            out.push_str(&rest[..length]);
-            at += length;
-            after_control_word = !name.is_empty();
-            continue;
-        };
-        replacements += 1;
-        let Some(next) = substitute(definition, &rest[length..]) else {
-            out.push_str(rest);
-            return out;
-        };
-        if after_control_word && next.starts_with(char::is_alphabetic) {
-            out.push(' ');
-            after_control_word = false;
-        }
-        pending = next;
-        at = 0;
-    }
-    out.push_str(&pending[at..]);
-    out
-}
-
-/// Expand macros in a raw block, leaving definitions as written.
-pub(super) fn expand_uses(text: &str, macros: &Macros) -> String {
-    if macros.is_empty() {
-        return text.to_owned();
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut from = 0;
-    let mut at = 0;
-    while let Some(offset) = text[at..].find('\\') {
-        at += offset;
-        let Some((name, length)) = command(&text[at..]) else {
-            at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8);
-            continue;
-        };
-        if let Some((.., end)) = macro_definition(name, &text[at + length..]) {
-            out.push_str(&expand(&text[from..at], macros));
-            from = at + length + end;
-            out.push_str(&text[at..from]);
-            at = from;
-        } else {
-            at += length;
-        }
-    }
-    out.push_str(&expand(&text[from..], macros));
-    out
-}
-
-/// What a place in TeX source comes after.
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Place {
-    Text,
-    Backslash,
-    ControlWord,
-}
-
-impl Place {
-    fn after(self, ch: char) -> Self {
-        match (self, ch) {
-            (Self::Backslash | Self::ControlWord, ch) if ch.is_alphabetic() => Self::ControlWord,
-            (Self::Text | Self::ControlWord, '\\') => Self::Backslash,
-            _ => Self::Text,
-        }
-    }
-}
-
-fn substitute(definition: &Macro, text: &str) -> Option<String> {
-    // Only single-digit argument references are substituted, but all declared
-    // arguments are still consumed.
-    let mut values = [""; 9];
-    let mut count = 0;
-    let mut at = 0;
-    if let Some(default) = &definition.default {
-        values[0] = match group(text, '[', ']') {
-            Some(length) => {
-                at = length;
-                &text[1..length - 1]
-            }
-            None => default,
-        };
-        count = 1;
-    }
-    for index in count..definition.arguments {
-        let next = skip_spaces(text, at);
-        let value = if let Some(length) = group(&text[next..], '{', '}') {
-            at = next + length;
-            &text[next + 1..at - 1]
-        } else if let Some((_, length)) = command(&text[next..]) {
-            at = next + length;
-            &text[next..at]
-        } else if let Some(ch) = text[next..].chars().next() {
-            at = next + ch.len_utf8();
-            &text[next..at]
-        } else {
-            break;
-        };
-        if let Some(slot) = values.get_mut(index) {
-            *slot = value;
-        }
-    }
-    let mut tail = &text[at..];
-    // The spaces after its name belong to a macro without arguments, unless
-    // nothing follows them.
-    let next = tail.trim_start_matches([' ', '\t']);
-    if at == 0 && !next.is_empty() {
-        tail = next;
-    }
-    let pieces = || substitution_pieces(&definition.body, &values);
-    let limit = MAX_EXPANDED_BYTES.checked_sub(tail.len())?;
-    let mut bytes = 0_usize;
-    let mut place = Place::Text;
-    for piece in pieces() {
-        if piece.len() > limit - bytes {
-            return None;
-        }
-        place = piece.chars().fold(place, Place::after);
-        bytes += piece.len();
-    }
-    // Keep what follows from joining a control word at the end of the body.
-    let separate = place == Place::ControlWord && tail.starts_with(char::is_alphanumeric);
-    let bytes = bytes + usize::from(separate);
-    if bytes > limit || !crate::repetition::may_copy(bytes) {
-        return None;
-    }
-    let mut out = String::with_capacity(bytes + tail.len());
-    out.extend(pieces());
-    if separate {
-        out.push(' ');
-    }
-    out.push_str(tail);
-    Some(out)
-}
-
-/// The body with its parameters replaced. A backslash or another number sign
-/// before the number sign of a parameter makes it text, and a space keeps an
-/// argument from joining a control word before it.
-fn substitution_pieces<'a>(body: &'a str, values: &'a [&str; 9]) -> impl Iterator<Item = &'a str> {
-    let mut at = 0;
-    let mut place = Place::Text;
-    let mut held = None;
-    std::iter::from_fn(move || {
-        if let Some(value) = held.take() {
-            return Some(value);
-        }
-        let rest = &body[at..];
-        let ch = rest.chars().next()?;
-        let next = rest[ch.len_utf8()..].chars().next();
-        let index = next
-            .filter(|_| ch == '#')
-            .and_then(|next| next.to_digit(10));
-        let piece = if let Some(index) = index {
-            at += 2;
-            index
-                .checked_sub(1)
-                .map_or("", |index| values[index as usize])
-        } else {
-            let is_pair = ch == '\\' || (ch == '#' && next == Some('#'));
-            let pair = next.filter(|_| is_pair).map_or(0, char::len_utf8);
-            let length = ch.len_utf8() + pair;
-            at += length;
-            &rest[..length]
-        };
-        let joins = index.is_some()
-            && place == Place::ControlWord
-            && piece.starts_with(char::is_alphanumeric);
-        place = piece
-            .chars()
-            .fold(if joins { Place::Text } else { place }, Place::after);
-        if joins {
-            held = Some(piece);
-            return Some(" ");
-        }
-        Some(piece)
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repetition::CopyBudget;
 
     #[test]
     fn open_groups_take_linear_time() {
@@ -1701,27 +1399,5 @@ mod tests {
         let nested = |depth: usize| format!("{}{}", "{".repeat(depth), "}".repeat(depth));
         assert_eq!(group(&nested(256), '{', '}'), Some(512));
         assert_eq!(group(&nested(257), '{', '}'), None);
-    }
-
-    #[test]
-    fn macro_expansion_checks_substituted_bytes_and_separator_before_copying() {
-        let macros = Macros::from([(
-            "loc".into(),
-            Macro {
-                arguments: 1,
-                default: None,
-                body: r"\relax#1\x".into(),
-            },
-        )]);
-        let source = r"\loc{west}quay";
-        let refused = CopyBudget::new(13);
-        assert_eq!(refused.clone().within(|| expand(source, &macros)), source);
-        assert!(refused.is_exceeded(), "both separators also use a byte");
-        let accepted = CopyBudget::new(14);
-        assert_eq!(
-            accepted.clone().within(|| expand(source, &macros)),
-            r"\relax west\x quay"
-        );
-        assert!(!accepted.is_exceeded());
     }
 }

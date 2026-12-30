@@ -1,6 +1,6 @@
 //! YAML metadata blocks and the Pandoc and MultiMarkdown title blocks.
 use super::super::yaml;
-use super::{Parser, scan, sequence};
+use super::{Origin, Parser, scan, sequence};
 use folio_core::model::{Block, Inline, MetaValue};
 use std::collections::BTreeMap;
 
@@ -160,10 +160,10 @@ impl Parser<'_> {
             yaml::Value::Number(number) => MetaValue::Inlines(vec![Inline::Str(number)]),
             yaml::Value::Text(text) => {
                 if text.trim_end_matches([' ', '\t']).ends_with('\n') {
-                    return MetaValue::Blocks(self.nested_blocks(text));
+                    return MetaValue::Blocks(self.nested_blocks(text, Origin::Unknown));
                 }
                 let text = text.trim_start_matches(scan::BLANK).to_owned();
-                let blocks = self.nested(text, |parser| parser.blocks());
+                let blocks = self.nested(text, Origin::Unknown, |parser| parser.blocks());
                 MetaValue::Inlines(crate::xml_doc::blocks_to_inlines(&blocks))
             }
         }

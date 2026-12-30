@@ -124,8 +124,12 @@ impl Reader for MarkdownReader {
                 .map(|(directory, _)| directory.to_owned())
                 .filter(|directory| directory != ".");
         }
+        markdown_options.inputs = context.named_inputs();
         let parsed = parse(&source, &markdown_options)
             .map_err(|error| FormatError::new(self.format, error.to_string()))?;
+        for warning in parsed.warnings {
+            context.warn_of_mistake(warning.message);
+        }
         let mut document = parsed.document;
         crate::walk::add_image_extension(
             &mut document.blocks,
