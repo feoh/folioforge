@@ -2680,5 +2680,25 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-affixes-of-a-quoted-bibliography-layout",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/affixes-of-a-quoted-bibliography-layout.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/affixes-of-a-quoted-bibliography-layout.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=affixes-of-a-quoted-bibliography-layout.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-affixes-of-a-quoted-bibliography-layout"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "`quotes=\"true\"` on the `<layout>` of a bibliography, which CSL does not allow: Pandoc puts the prefix and the suffix of the layout inside the quotation marks (“(T;”), Folioforge outside: (“T”; with a full stop and a semicolon, in en-US and en-GB. From there Pandoc moves a comma or full stop into a quotation inside as usual (“‘T.’”). Found by hand beside the commas in nested quotes; the build from before that fix does the same. No fix tried."
   }
 ]
