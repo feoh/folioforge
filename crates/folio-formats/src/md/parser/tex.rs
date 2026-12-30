@@ -1,5 +1,6 @@
 //! Raw TeX recognition and expansion of macros defined in the document.
 use super::macros::{definition_length, is_definition};
+use std::cell::Cell;
 use std::collections::HashMap;
 
 /// Commands that end a paragraph wherever they appear.
@@ -466,9 +467,63 @@ fn balanced(text: &str, open: char, close: char, holds: GroupText) -> Option<usi
     Groups::new(text).balanced(0, open, close, holds)
 }
 
+/// How many searches for the end of an environment can go in vain through the
+/// same text. Each of them can take all of it.
+const MAX_REPEATED_SEARCHES: usize = 256;
+
+/// What the searches for the ends of environments found in one text.
+#[derive(Default)]
+pub(super) struct EnvironmentSearches {
+    /// Where the last end with each name in braces is.
+    last_ends: HashMap<String, usize>,
+    searched_to: Cell<usize>,
+    repeated: Cell<usize>,
+}
+
+impl EnvironmentSearches {
+    pub(super) fn new(text: &str) -> Self {
+        let last_ends = text
+            .match_indices("\\end{")
+            .filter_map(|(at, mark)| {
+                let name = at + mark.len() - 1;
+                let bytes = text.as_bytes()[name..].iter().take(MAX_NAME_LENGTH);
+                let length = bytes.clone().position(|byte| *byte == b'}')? + 1;
+                Some((text[name..name + length].to_owned(), at))
+            })
+            .collect();
+        Self {
+            last_ends,
+            ..Self::default()
+        }
+    }
+
+    fn can_start(&self, name: &str, at: usize) -> bool {
+        self.last_ends.get(name).is_some_and(|end| *end > at)
+            && (at >= self.searched_to.get() || self.repeated.get() < MAX_REPEATED_SEARCHES)
+    }
+
+    fn fail(&self, start: usize, end: usize) {
+        let is_repeated = start < self.searched_to.get();
+        let repeated = if is_repeated { self.repeated.get() } else { 0 };
+        self.repeated.set(repeated + 1);
+        self.searched_to.set(self.searched_to.get().max(end));
+    }
+}
+
+/// Bytes of the name of an environment with its braces.
+const MAX_NAME_LENGTH: usize = 256;
+
+/// The searches in a text that goes on at `from`.
+#[derive(Clone, Copy)]
+pub(super) struct SearchesFrom<'a> {
+    pub searches: &'a EnvironmentSearches,
+    pub from: usize,
+}
+
 /// Finds where groups end, in one pass. Positions are offsets in `text`.
 pub(super) struct Groups<'a> {
     text: &'a str,
+    searches: Option<SearchesFrom<'a>>,
     /// Groups open around the current place.
     depth: usize,
     /// Commands without braces around the current place.
@@ -483,9 +538,17 @@ impl<'a> Groups<'a> {
     pub(super) fn new(text: &'a str) -> Self {
         Self {
             text,
+            searches: None,
             depth: 0,
             commands: 0,
             skipped: 0,
+        }
+    }
+
+    fn within(text: &'a str, searches: Option<SearchesFrom<'a>>) -> Self {
+        Self {
+            searches,
+            ..Self::new(text)
         }
     }
 
@@ -719,11 +782,26 @@ impl<'a> Groups<'a> {
         let name_start = at + "\\begin".len();
         let name_end = self.balanced(name_start, '{', '}', GroupText::Lines)?;
         let name = &self.text[name_start..name_end];
+        let Some(SearchesFrom { searches, from }) = self.searches else {
+            return self.environment_end(name, name_end).0;
+        };
+        if !searches.can_start(name, from + at) {
+            return None;
+        }
+        let (end, searched_to) = self.environment_end(name, name_end);
+        if end.is_none() {
+            searches.fail(from + at, from + searched_to);
+        }
+        end
+    }
+
+    /// The end of the environment `name` with the text from `at` on, and how far
+    /// the search for it went.
+    fn environment_end(&mut self, name: &str, mut at: usize) -> (Option<usize>, usize) {
         let around = self.depth;
         let mut open = 1usize;
         // Where it ends if too few ends follow for those inside it.
         let mut first = None;
-        let mut at = name_end;
         while let Some(ch) = self.at(at) {
             let rest = &self.text[at..];
             at = match ch {
@@ -734,10 +812,10 @@ impl<'a> Groups<'a> {
                     open -= 1;
                     let end = at + "\\end".len() + name.len();
                     if self.depth != around {
-                        return None;
+                        return (None, end);
                     }
                     if open == 0 {
-                        return Some(end);
+                        return (Some(end), end);
                     }
                     first = first.or(Some(end));
                     end
@@ -751,10 +829,12 @@ impl<'a> Groups<'a> {
                 }
                 '\\' => self.after_escape(at),
                 '{' => {
-                    self.enter()?;
+                    if self.enter().is_none() {
+                        return (None, at);
+                    }
                     at + 1
                 }
-                '}' if self.depth == around => return first,
+                '}' if self.depth == around => return (first, at),
                 '}' => {
                     self.depth -= 1;
                     at + 1
@@ -762,7 +842,7 @@ impl<'a> Groups<'a> {
                 _ => at + ch.len_utf8(),
             };
         }
-        first.filter(|_| self.depth == around)
+        (first.filter(|_| self.depth == around), at)
     }
 
     /// The end of the text between two of the same character on one line, which
@@ -1195,18 +1275,19 @@ struct Invocation {
 
 /// A command usable inside a paragraph, with its arguments.
 pub(crate) fn inline_command(text: &str) -> Option<usize> {
-    inline_invocation(text).map(|parsed| parsed.end)
-}
-
-fn inline_invocation(text: &str) -> Option<Invocation> {
-    Groups::new(text).inline_invocation(0)
+    Groups::new(text)
+        .inline_invocation(0)
+        .map(|parsed| parsed.end)
 }
 
 /// Return the raw span and consumed length. After options or a star, a single newline
 /// joins the command to the next line. Keep it in the raw span if indentation
 /// follows it.
-pub(super) fn markdown_inline_command(text: &str) -> Option<(usize, usize)> {
-    let parsed = inline_invocation(text)?;
+pub(super) fn markdown_inline_command(
+    text: &str,
+    searches: SearchesFrom<'_>,
+) -> Option<(usize, usize)> {
+    let parsed = Groups::within(text, Some(searches)).inline_invocation(0)?;
     if parsed.joins_next_line
         && let Some(next) = option_continuation(text, parsed.end)
     {
@@ -1228,6 +1309,10 @@ fn option_continuation(text: &str, end: usize) -> Option<usize> {
 
 /// One environment or stand-alone command.
 pub(crate) fn block(text: &str) -> Option<usize> {
+    block_within(text, None)
+}
+
+fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize> {
     if is_math_environment(text) {
         return None;
     }
@@ -1254,12 +1339,12 @@ pub(crate) fn block(text: &str) -> Option<usize> {
     {
         at += target;
     }
-    let end = Groups::new(text).command(name, at)?.end;
+    let end = Groups::within(text, searches).command(name, at)?.end;
     // A label belongs to the heading or caption it follows.
     let tail = skip_spaces(text, end);
     let end = match command(&text[tail..]) {
         Some(("label", length)) if BLOCK_COMMANDS.contains(&name) => {
-            let label = Groups::new(text).command("label", tail + length);
+            let label = Groups::within(text, searches).command("label", tail + length);
             label
                 .map(|parsed| parsed.end)
                 .filter(|label| text[..*label].ends_with('}'))
@@ -1282,7 +1367,13 @@ pub(crate) fn block(text: &str) -> Option<usize> {
         || is_definition(following) && !matches!(following, "global" | "let");
     // Look at the next command only then: there can be any number of others.
     is_block
-        .then(|| block(rest))
+        .then(|| {
+            let searches = searches.map(|searches| SearchesFrom {
+                from: searches.from + next,
+                ..searches
+            });
+            block_within(rest, searches)
+        })
         .flatten()
         .map(|length| next + length)
 }
@@ -1337,11 +1428,13 @@ pub(super) fn after_block(text: &str, end: usize) -> usize {
     }
 }
 
-pub(super) fn markdown_block(text: &str) -> Option<usize> {
-    let end = block(text)?;
+pub(super) fn markdown_block(text: &str, searches: SearchesFrom<'_>) -> Option<usize> {
+    let end = block_within(text, Some(searches))?;
     if option_continuation(text, end).is_some()
         && command(text).is_some_and(|(name, _)| !LEADING_COMMANDS.contains(&name))
-        && inline_invocation(text).is_some_and(|parsed| parsed.joins_next_line && parsed.end == end)
+        && Groups::within(text, Some(searches))
+            .inline_invocation(0)
+            .is_some_and(|parsed| parsed.joins_next_line && parsed.end == end)
     {
         return None;
     }
@@ -1370,6 +1463,14 @@ mod tests {
             "\\footnote{\\begin{q}} ",
             "\\foo[{x ",
             "\\emph\\emph",
+            "\\emph\\begin{equation} ",
+            "\\emph\\begin{equation} {",
+            "\\emph\\begin{equation} {\\end{equation} ",
+            "\\footnote{\\begin{q} {\\end{q} ",
+            "\\emph\\begin{equation}{\\end{equation}} ",
+            "\\it\\begin{equation} ",
+            "\\title\\begin{equation}{\\end{equation}}\n\n",
+            "\\emph\\end{",
             "\\it {",
             "\\it \\foo[",
             "\\it $x",
