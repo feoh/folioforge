@@ -1250,7 +1250,10 @@ impl State<'_> {
         let mut at = 0;
         while at < lines.len() {
             // A heading ends the text around it, and what follows is lost.
-            if heading(lines[at]).is_some() && !self.run_ons.contains(lines[at]) {
+            if heading(lines[at]).is_some()
+                && !self.starts_item
+                && !self.run_ons.contains(lines[at])
+            {
                 break;
             }
             at += self.element(&lines[at..], &mut blocks)?;
@@ -1792,7 +1795,9 @@ impl State<'_> {
                 text = rest.trim_start();
             } else if self.extensions.task_lists {
                 for (mark, sign) in [("[ ]", "☐ "), ("[X]", "☒ "), ("[-]", "☐ ")] {
-                    if let Some(rest) = text.strip_prefix(mark).filter(|rest| rest.starts_with(' '))
+                    if let Some(rest) = text
+                        .strip_prefix(mark)
+                        .filter(|rest| rest.is_empty() || rest.starts_with(' '))
                     {
                         term.push(Inline::Str(sign.trim_end().to_owned()));
                         term.push(Inline::Space);
@@ -1823,9 +1828,11 @@ impl State<'_> {
             loose |= trailing > 0 && more && !text.is_empty();
             self.items += usize::from(!definitions);
             self.lists += 1;
-            self.starts_item = !definitions && self.is_item_text(text);
-            // A check box is a part of the text.
-            self.starts_part = definitions || term.is_empty();
+            // A check box is a part of the text, so that is no other element.
+            let has_box = !definitions && !term.is_empty();
+            self.starts_item =
+                !definitions && (has_box && !text.is_empty() || self.is_item_text(text));
+            self.starts_part = !has_box;
             let contents = self.chunk(&body[..kept]);
             self.lists -= 1;
             self.items -= usize::from(!definitions);
@@ -1863,6 +1870,9 @@ impl State<'_> {
                     Some(Block::Para(inlines) | Block::Plain(inlines)) => {
                         term.append(inlines);
                         *inlines = std::mem::take(&mut term);
+                    }
+                    Some(block) if is_list(block) => {
+                        contents.insert(0, Block::Plain(std::mem::take(&mut term)));
                     }
                     _ => contents.insert(0, Block::Para(std::mem::take(&mut term))),
                 }
