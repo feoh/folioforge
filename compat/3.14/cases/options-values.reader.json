@@ -1313,5 +1313,61 @@
       "line 2 column 23",
       "line 2 column 30"
     ]
+  },
+  {
+    "id": "latex-reader-numbers-before-full-stops",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/numbers-before-full-stops.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/numbers-before-full-stops.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "lengths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-numbers-before-full-stops-raw-tex",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/numbers-before-full-stops.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/numbers-before-full-stops.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "lengths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-lengths-with-points",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/lengths-with-points.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/lengths-with-points.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "lengths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-lengths-with-points-raw-tex",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/lengths-with-points.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/lengths-with-points.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "lengths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
