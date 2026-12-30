@@ -490,5 +490,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "docbook4-writer-control-characters-in-filled-lines",
+    "reader": "json",
+    "writer": "docbook4",
+    "input": "crates/folio-formats/tests/compat/xml/writer/control-characters-in-filled-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/control-characters-in-filled-lines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook4-writer-control-characters-in-filled-lines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
