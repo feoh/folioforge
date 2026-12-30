@@ -6,6 +6,8 @@ use crate::citations::CitationOptions;
 use crate::defaults;
 use crate::failure::{self, Failure};
 use crate::read_local_file;
+use folio_core::named_file;
+use folio_core::resource::MAX_INPUT_BYTES;
 use folio_formats::MetaValue;
 use folio_formats::highlight;
 use folio_formats::registry::{
@@ -1407,12 +1409,13 @@ impl Cli {
             "pptx" => "reference.pptx",
             _ => return Ok(None),
         };
-        let installed;
         let path = match &self.reference_doc {
-            Some(path) if !path.exists() || path.is_dir() => {
-                return Err(failure::not_found(&path.to_string_lossy()));
+            Some(name) => {
+                let directories = self.resource_paths.as_deref().unwrap_or_default();
+                return named_file::fetch(name, directories, MAX_INPUT_BYTES)
+                    .map(Some)
+                    .map_err(|error| failure::fetch(name, "reference document", error));
             }
-            Some(path) => path,
             None if self.sandbox => return Ok(None),
             None => {
                 let shared = std::env::var_os("PANDOC_DATA_DIRS").unwrap_or_default();
@@ -1425,11 +1428,10 @@ impl Cli {
                 let Some(path) = found else {
                     return Ok(None);
                 };
-                installed = path;
-                &installed
+                path
             }
         };
-        Ok(Some(read_local_file(path, "reference document")?))
+        Ok(Some(read_local_file(&path, "reference document")?))
     }
 }
 

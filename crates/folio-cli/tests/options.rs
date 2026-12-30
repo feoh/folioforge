@@ -1053,6 +1053,10 @@ fn file_address(path: &Path) -> String {
     format!("file:///{}", path.trim_start_matches('/'))
 }
 
+/// A bibliography in JSON with one book, as a `data:` address holds it.
+const QUAY: &str = "%5B%7B%22id%22:%22a%22,%22type%22:%22book%22,%22title%22:%22Quay%22%7D%5D";
+const STYLE: &str = r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><info><title>A</title><id>x</id></info><citation><layout prefix="{" suffix="}"><text variable="title"/></layout></citation></style>"#;
+
 #[test]
 fn templates_and_included_files_can_be_named_by_address() {
     let files = Workspace::new(
@@ -1119,4 +1123,46 @@ fn a_name_without_an_extension_is_tried_as_it_is_first() {
     );
     assert_eq!(files.text(&["--template", "page", "in.md"]), "own");
     assert_eq!(files.text(&["--template", "broken", "in.md"]), "extended");
+}
+
+#[test]
+fn styles_and_bibliographies_can_be_named_by_address() {
+    let files = Workspace::new(
+        "citation-addresses",
+        &[
+            ("in.md", "[@a]\n"),
+            ("sub/style.csl", STYLE),
+            ("sub/a.bib", "@book{a, title={Knots}}\n"),
+        ],
+    );
+    let address = |name: &str| file_address(&files.path(name));
+    let run = |options: &[&str]| files.run(&[&["-C", "-t", "plain"], options, &["in.md"]].concat());
+    let data = format!("data:application/json,{QUAY}");
+    let style = address("sub/style.csl");
+    for (bibliography, expected) in [
+        (data.as_str(), "{Quay}"),
+        (&address("sub/a.bib"), "{Knots}"),
+    ] {
+        // Without its extension the style is found too.
+        for style in [style.as_str(), style.trim_end_matches(".csl")] {
+            let output = run(&["--csl", style, "--bibliography", bibliography]);
+            let text = String::from_utf8(output.stdout).unwrap();
+            assert!(text.starts_with(expected), "{style} {bibliography}: {text}");
+        }
+    }
+    for (option, name, expected) in [
+        ("--csl", address("sub/none.csl"), 1),
+        ("--csl", "file:none.csl".to_owned(), 99),
+        ("--csl", "data:,x".to_owned(), 4),
+        ("--csl", "data:,%E9".to_owned(), 92),
+        ("--bibliography", address("sub/none.bib"), 1),
+        ("--bibliography", "file:none.bib".to_owned(), 99),
+        ("--bibliography", "data:application/json,x".to_owned(), 25),
+        ("--bibliography", format!("data:text/plain,{QUAY}"), 4),
+        ("--bibliography", "data:,%zz".to_owned(), 99),
+        ("--citation-abbreviations", "data:,x".to_owned(), 24),
+    ] {
+        let status = run(&[option, &name]).status.code();
+        assert_eq!(status, Some(expected), "{option} {name}");
+    }
 }
