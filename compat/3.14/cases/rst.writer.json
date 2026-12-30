@@ -1184,7 +1184,20 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A link to `mailto:` whose text is the same address with a backslash in it: Pandoc writes a full link with the text escaped, Folioforge the bare address. The web address with a backslash in the same document gets the full link from both. Older than this case: `sweep --check` found it. Not tried."
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-address-bare-only-when-valid",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/rst/writer/address-bare-only-when-valid.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/address-bare-only-when-valid.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-address-bare-only-when-valid"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
