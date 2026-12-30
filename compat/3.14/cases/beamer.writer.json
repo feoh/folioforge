@@ -1353,5 +1353,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "beamer-writer-citation-spans-side-by-side", "reader": "json", "writer": "beamer", "input": "crates/folio-formats/tests/compat/latex/writer/citation-spans-side-by-side.json", "json_document": "crates/folio-formats/tests/compat/latex/writer/citation-spans-side-by-side.json", "compare_as": "text", "feature_ids": ["citation-spans-side-by-side"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "beamer-writer-task-boxes-without-text", "reader": "json", "writer": "beamer", "input": "crates/folio-formats/tests/compat/latex/writer/task-boxes-without-text.json", "json_document": "crates/folio-formats/tests/compat/latex/writer/task-boxes-without-text.json", "compare_as": "text", "feature_ids": ["task-boxes-without-text"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]
