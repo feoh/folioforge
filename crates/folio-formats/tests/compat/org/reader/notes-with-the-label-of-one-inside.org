@@ -1,0 +1,25 @@
+[fn:1] outer word
+#+title: First[fn:1]
+#+begin_quote
+[fn:1] inner word
+#+end_quote
+
+
+[fn:2] earlier
+#+begin_quote
+[fn:2] inside
+#+begin_center
+[fn:3] deepest
+#+end_center
+
+[fn:3] below
+#+end_quote
+
+
+#+begin_quote
+[fn:4] in a block
+
+[fn:4] again
+#+end_quote
+
+One[fn:2] and two[fn:3] and three[fn:4].

@@ -812,5 +812,6 @@
       "Ignoring unknown Org export option: neap:nil"
     ]
   },
-  {"id": "org-reader-latex-text-commands-before-marks", "reader": "org", "writer": "json", "input": "crates/folio-formats/tests/compat/org/reader/latex-text-commands-before-marks.org", "json_document": "crates/folio-formats/tests/compat/org/reader/latex-text-commands-before-marks.expected.json", "compare_as": "json", "feature_ids": ["latex-text-commands-before-marks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "org-reader-latex-text-commands-before-marks", "reader": "org", "writer": "json", "input": "crates/folio-formats/tests/compat/org/reader/latex-text-commands-before-marks.org", "json_document": "crates/folio-formats/tests/compat/org/reader/latex-text-commands-before-marks.expected.json", "compare_as": "json", "feature_ids": ["latex-text-commands-before-marks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "org-reader-notes-with-the-label-of-one-inside", "reader": "org", "writer": "json", "input": "crates/folio-formats/tests/compat/org/reader/notes-with-the-label-of-one-inside.org", "json_document": "crates/folio-formats/tests/compat/org/reader/notes-with-the-label-of-one-inside.expected.json", "compare_as": "json", "feature_ids": ["notes-with-the-label-of-one-inside"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

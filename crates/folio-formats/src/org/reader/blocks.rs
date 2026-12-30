@@ -523,11 +523,15 @@ impl State<'_> {
                 // The included file ends inside this note.
                 tighten(std::slice::from_mut(last));
             }
-            read.push((label, blocks));
+            read.push((address(contents.last()), label, blocks));
         }
         for line in before_note {
             self.settings(line);
         }
+        // Of notes with one label the last to end counts, so not one in a block
+        // inside of another.
+        read.sort_by_key(|(end, ..)| *end);
+        let read = read.into_iter().map(|(_, label, blocks)| (label, blocks));
         self.notes.extend(read);
         for (name, source) in inline_notes(&elements) {
             let contents = vec![Block::Para(self.inlines(&source))];
