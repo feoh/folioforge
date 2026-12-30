@@ -17,7 +17,7 @@ use crate::{
             package::{
                 authors, description, formatted_text, keywords, metadata_text, utc_timestamp,
             },
-            pictures::{file_extension, load_picture, media_type},
+            pictures::{load_picture, media_type},
         },
         xml::escape,
     },
@@ -25,6 +25,7 @@ use crate::{
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, Writer},
 };
 use folio_core::{
+    media_types,
     model::{DiagnosticCode, Document, MetaValue},
     resource::ConversionContext,
 };
@@ -228,10 +229,18 @@ impl Output<'_> {
             }
             Err(_) => return Err(format!("file '{source}{NOT_FOUND}")),
         };
+        let known_type = media_types::of_path(source)
+            .filter(|_| !source.starts_with("data:"))
+            .or_else(|| asset.media_type.clone());
+        // An image of unknown type is named after its content.
+        let extension = match known_type.as_deref().and_then(media_types::extension) {
+            Some(extension) => format!(".{extension}"),
+            None => content_extension(&asset.bytes).to_owned(),
+        };
         let media_type = media_type(&asset, source);
         self.media.push(Media {
             source: source.to_owned(),
-            file: format!("image{number}{}", file_extension(&media_type)),
+            file: format!("image{number}{extension}"),
             media_type,
             bytes: asset.bytes,
         });
@@ -775,4 +784,38 @@ fn renumbered(
     }
     output.push_str(rest);
     Ok(output)
+}
+
+/// The end of a file name for the kind of image that the data are.
+fn content_extension(bytes: &[u8]) -> &'static str {
+    let is_svg = || {
+        let start = String::from_utf8_lossy(&bytes[..bytes.len().min(1024)]).into_owned();
+        start.trim_start().starts_with('<') && start.contains("<svg")
+    };
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => ".png",
+        [b'G', b'I', b'F', b'8', ..] => ".gif",
+        [0xff, 0xd8, 0xff, ..] => ".jpeg",
+        [b'%', b'P', b'D', b'F', ..] => ".pdf",
+        [b'%', b'!', b'P', b'S', ..] => ".eps",
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => ".webp",
+        [b'I', b'I', b'*', 0, ..] | [b'M', b'M', 0, b'*', ..] => ".tiff",
+        _ if bytes.get(40..44) == Some(b" EMF") => ".emf",
+        _ if is_svg() => ".svg",
+        _ => "",
+    }
 }

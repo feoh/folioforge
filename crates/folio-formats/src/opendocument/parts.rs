@@ -183,7 +183,8 @@ impl Objects for PackagedObjects<'_> {
         };
         let (attributes, sized) = frame_size(
             attr,
-            ImageSize::read_at(&asset.bytes, self.dpi),
+            ImageSize::read_at(&asset.bytes, self.dpi)
+                .or_else(|| crate::rtf::writer::mislabelled_size(&asset.bytes)),
             self.text_width,
         );
         if !sized {
@@ -205,7 +206,8 @@ impl Objects for PackagedObjects<'_> {
         let extension = extension(&target.url, media_type.as_deref());
         // The name of the file decides, as `data:` addresses can use other names
         // for a type.
-        let media_type = media_types::of_path(&format!("0{extension}")).or(media_type);
+        let media_type = media_types::of_path(&format!("0{extension}"))
+            .or(media_type.filter(|_| !is_data(&target.url)));
         let content = if self.link {
             // Paths in a package start at the package itself.
             let is_relative = !target.url.starts_with('/') && !has_scheme(&target.url);

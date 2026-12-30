@@ -645,8 +645,9 @@ fn embeds(url: &str, asset: &MediaAsset) -> bool {
     if !url.starts_with("data:") || !is_uri(url) {
         return true;
     }
-    url.split_once(',')
-        .is_some_and(|(header, _)| header.ends_with(";base64"))
+    url.split(',')
+        .next()
+        .is_some_and(|header| header.ends_with(";base64"))
         && matches!(
             asset.media_type.as_deref(),
             Some("image/jpeg" | "image/png")
