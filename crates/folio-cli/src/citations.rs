@@ -1,7 +1,7 @@
 //! Styles, bibliographies and abbreviations for the `--citeproc` pass.
 
 use crate::failure::{self, Failure};
-use crate::read_local_file;
+use crate::{option_file, read_local_file};
 use folio_core::media_types;
 use folio_core::model::{DiagnosticCode, Document, MetaValue};
 use folio_core::named_file::{FetchError, NamedFile};
@@ -9,9 +9,11 @@ use folio_core::resource::{ConversionContext, DataUri, MAX_INPUT_BYTES, decode_d
 use folio_formats::csl::Abbreviations;
 use folio_formats::csl::citeproc::{self, CitationStyle, StyleError};
 use folio_formats::markdown::parse_metadata_file;
+use folio_formats::notices::Notice;
 use folio_formats::registry::{CiteMethod, FormatOptions, FormatRegistry};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub struct CitationOptions {
@@ -21,6 +23,37 @@ pub struct CitationOptions {
     pub bibliographies: Vec<PathBuf>,
     pub abbreviations: Option<PathBuf>,
     pub method: Option<CiteMethod>,
+}
+
+/// What the user is told while the citations are processed.
+pub enum Message {
+    Started,
+    Read(Notice),
+    Warning(String),
+    Completed(Duration),
+}
+
+/// The directories of the user, as they were given.
+#[derive(Clone, Copy)]
+pub struct Directories<'a> {
+    /// Where installed styles are.
+    pub data: Option<&'a Path>,
+    pub resources: &'a Option<Vec<PathBuf>>,
+}
+
+/// Where the files are looked for, and what is said of them.
+struct Files<'a> {
+    context: &'a mut ConversionContext,
+    resource_paths: &'a Option<Vec<PathBuf>>,
+    tell: &'a mut dyn FnMut(Message),
+    read: Vec<Notice>,
+}
+
+impl Files<'_> {
+    fn tell_read(&mut self, notice: Notice) {
+        (self.tell)(Message::Read(notice.clone()));
+        self.read.push(notice);
+    }
 }
 
 /// A file named on the command line may be anywhere. One that the document
@@ -33,15 +66,16 @@ struct Source {
 impl CitationOptions {
     /// Record the options as metadata, as Pandoc does, and process the
     /// citations when that is asked for. `user_metadata` names the fields that
-    /// were set on the command line. Returns warnings.
+    /// were set on the command line.
     pub fn apply(
         &self,
         document: &mut Document,
         user_metadata: &[String],
         registry: &FormatRegistry,
-        data_dir: Option<&Path>,
+        directories: Directories,
         context: &mut ConversionContext,
-    ) -> Result<Vec<String>, Failure> {
+        tell: &mut dyn FnMut(Message),
+    ) -> Result<(), Failure> {
         let text = |path: &Path| MetaValue::String(path.to_string_lossy().into_owned());
         for (name, path) in [
             ("csl", &self.csl),
@@ -58,8 +92,16 @@ impl CitationOptions {
                 .insert("bibliography".into(), MetaValue::List(paths));
         }
         if self.citeproc == 0 {
-            return Ok(Vec::new());
+            return Ok(());
         }
+        let mut start = Instant::now();
+        tell(Message::Started);
+        let mut files = Files {
+            context,
+            resource_paths: directories.resources,
+            tell,
+            read: Vec::new(),
+        };
         let sources = |name: &str, set: bool| {
             let trusted = set || user_metadata.iter().any(|field| field == name);
             document
@@ -83,7 +125,7 @@ impl CitationOptions {
         let style = match style {
             Some(style) => {
                 let style = style.with_default_extension("csl");
-                let bytes = read(&style, data_dir, context, "CSL style")?.bytes;
+                let bytes = read(&style, directories.data, &mut files, "CSL style")?.bytes;
                 let text = String::from_utf8(bytes).map_err(|_| {
                     let name = style.path.display();
                     Failure::new(92, format!("CSL style {name} is not valid UTF-8"))
@@ -102,7 +144,7 @@ impl CitationOptions {
         let abbreviations = match abbreviations {
             Some(source) => {
                 let source = source.with_default_extension("json");
-                let bytes = read(&source, None, context, "abbreviations file")?.bytes;
+                let bytes = read(&source, None, &mut files, "abbreviations file")?.bytes;
                 Abbreviations::parse(&bytes).map_err(|error| {
                     Failure::new(
                         24,
@@ -116,27 +158,34 @@ impl CitationOptions {
         let language = style
             .language(document)
             .map_err(|error| format!("citeproc: {error}"))?;
-        let listed = load_bibliographies(&bibliographies, &language, registry, document, context)?;
-        let mut result = citeproc::process(document, &style, abbreviations.clone(), &listed);
-        for _ in 1..self.citeproc {
-            let Ok(first) = result else { break };
-            result = citeproc::process(document, &style, abbreviations.clone(), &listed).map(
-                |mut report| {
-                    report.warnings.splice(..0, first.warnings);
-                    report
-                },
-            );
+        let listed =
+            load_bibliographies(&bibliographies, &language, registry, document, &mut files)?;
+        let Files { read, .. } = files;
+        let mut result = Ok(());
+        for pass in 0..self.citeproc {
+            if pass > 0 {
+                // Pandoc reads the files each time.
+                start = Instant::now();
+                tell(Message::Started);
+                read.iter()
+                    .for_each(|notice| tell(Message::Read(notice.clone())));
+            }
+            result =
+                citeproc::process(document, &style, abbreviations.clone(), &listed).map(|report| {
+                    for warning in &report.warnings {
+                        tell(Message::Warning(format!("Citeproc: {warning}")));
+                    }
+                    tell(Message::Completed(start.elapsed()));
+                });
+            if result.is_err() {
+                break;
+            }
         }
         match own {
             Some(own) => document.metadata.insert("references".into(), own),
             None => document.metadata.remove("references"),
         };
-        let report = result.map_err(|error| format!("citeproc: {error}"))?;
-        Ok(report
-            .warnings
-            .iter()
-            .map(|warning| format!("Citeproc: {warning}"))
-            .collect())
+        result.map_err(|error| format!("citeproc: {error}").into())
     }
 }
 
@@ -175,7 +224,7 @@ struct Content {
 fn read(
     source: &Source,
     data_dir: Option<&Path>,
-    context: &mut ConversionContext,
+    files: &mut Files,
     kind: &str,
 ) -> Result<Content, Failure> {
     let path = match NamedFile::of_option(&source.path) {
@@ -184,7 +233,7 @@ fn read(
             let limit = if source.trusted {
                 MAX_INPUT_BYTES
             } else {
-                context.resource_quotas().max_resource_bytes
+                files.context.resource_quotas().max_resource_bytes
             };
             let DataUri { media_type, bytes } = decode_data_uri(&address, limit)
                 .map_err(|_| failure::fetch(&source.path, kind, FetchError::TooLarge))?;
@@ -196,21 +245,34 @@ fn read(
         bytes,
         media_type: media_types::of_path(&source.path.to_string_lossy()),
     };
-    let error = match context.find_source_file(&path) {
-        Ok((_, bytes)) => return Ok(local(bytes)),
+    let found = match files.context.find_source_file(&path) {
+        Err(_) if source.trusted && path.exists() && !path.is_dir() => {
+            Ok(read_local_file(&path, kind)?)
+        }
+        found => found.map(|(_, bytes)| bytes),
+    };
+    let error = match found {
+        Ok(bytes) => {
+            if let Some(notice) = option_file(&source.path, files.resource_paths) {
+                files.tell_read(notice);
+            }
+            return Ok(local(bytes));
+        }
         Err(error) => error,
     };
-    if source.trusted && path.exists() && !path.is_dir() {
-        return Ok(local(read_local_file(&path, kind)?));
-    }
     let installed = data_dir
         .filter(|_| !path.is_absolute())
         .zip(path.file_name())
         .map(|(directory, name)| directory.join("csl").join(name))
         .filter(|path| path.is_file());
-    let place = context.resource_base().join(&path);
+    let place = files.context.resource_base().join(&path);
     match installed {
-        Some(path) => Ok(local(read_local_file(&path, kind)?)),
+        Some(installed) => {
+            let bytes = read_local_file(&installed, kind)?;
+            let text = |path: &Path| path.to_string_lossy().into_owned();
+            files.tell_read(Notice::File(text(&path), text(&installed)));
+            Ok(local(bytes))
+        }
         None if error.code == DiagnosticCode::ResourceNotFound
             && (place.is_dir() || !place.exists()) =>
         {
@@ -276,13 +338,13 @@ fn load_bibliographies(
     language: &str,
     registry: &FormatRegistry,
     document: &mut Document,
-    context: &mut ConversionContext,
+    files: &mut Files,
 ) -> Result<HashSet<usize>, Failure> {
     let mut references = Vec::new();
     let mut listed = HashSet::new();
     for source in sources {
         let path = &source.path;
-        let Content { bytes, media_type } = read(source, None, context, "bibliography")?;
+        let Content { bytes, media_type } = read(source, None, files, "bibliography")?;
         let format = bibliography_format(path, media_type.as_deref())?;
         if format == "yaml" {
             references.extend(yaml_references(&bytes, path)?);
@@ -293,15 +355,17 @@ fn load_bibliographies(
             bibliography_language: Some(language.to_owned()),
             ..FormatOptions::default()
         };
-        let parsed = reader.read(&bytes, &options, context).map_err(|error| {
-            let status = match format {
-                "csljson" => 25,
-                _ if std::str::from_utf8(&bytes).is_err() => 92,
-                "ris" => 64,
-                _ => 25,
-            };
-            Failure::new(status, format!("bibliography {}: {error}", path.display()))
-        })?;
+        let parsed = reader
+            .read(&bytes, &options, files.context)
+            .map_err(|error| {
+                let status = match format {
+                    "csljson" => 25,
+                    _ if std::str::from_utf8(&bytes).is_err() => 92,
+                    "ris" => 64,
+                    _ => 25,
+                };
+                Failure::new(status, format!("bibliography {}: {error}", path.display()))
+            })?;
         let first = references.len();
         if let Some(MetaValue::List(own)) = parsed.metadata.get("references") {
             references.extend(own.iter().cloned());

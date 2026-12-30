@@ -1421,5 +1421,31 @@
       "line 2 column 23",
       "line 2 column 30"
     ]
+  },
+  {
+    "id": "options-verbose-citeproc-files",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/citations-in-verbose-run.md",
+    "json_document": "crates/folio-formats/tests/compat/options/citations-in-verbose-run.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=harbour-short",
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity",
+      "citeproc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Running filter citeproc",
+      "Loaded harbour-short.csl from harbour-short.csl",
+      "Loaded harbour.bib from harbour.bib",
+      "Citeproc: citation reef not found",
+      "Completed filter citeproc in "
+    ]
   }
 ]
