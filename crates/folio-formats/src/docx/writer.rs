@@ -63,6 +63,9 @@ struct RunFormat {
     bold: bool,
     italic: bool,
     small_caps: bool,
+    not_bold: bool,
+    not_italic: bool,
+    not_small_caps: bool,
     strike: bool,
     highlight: bool,
     underline: bool,
@@ -82,13 +85,28 @@ impl RunFormat {
             xml.push_str("<w:rFonts w:hint=\"eastAsia\" />");
         }
         if self.bold {
-            xml.push_str("<w:b /><w:bCs />");
+            xml.push_str("<w:b />");
+        }
+        if self.not_bold {
+            xml.push_str("<w:b w:val=\"0\" />");
+        }
+        if self.bold {
+            xml.push_str("<w:bCs />");
         }
         if self.italic {
-            xml.push_str("<w:i /><w:iCs />");
+            xml.push_str("<w:i />");
+        }
+        if self.not_italic {
+            xml.push_str("<w:i w:val=\"0\" />");
+        }
+        if self.italic {
+            xml.push_str("<w:iCs />");
         }
         if self.small_caps {
             xml.push_str("<w:smallCaps />");
+        }
+        if self.not_small_caps {
+            xml.push_str("<w:smallCaps w:val=\"0\" />");
         }
         if self.strike {
             xml.push_str("<w:strike />");

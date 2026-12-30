@@ -228,6 +228,10 @@ impl DocumentWriter<'_> {
         if is_only("mark") {
             format.highlight = true;
         }
+        // Citation styles take formatting back with these classes.
+        format.not_bold |= has_class("csl-no-strong");
+        format.not_italic |= has_class("csl-no-emph");
+        format.not_small_caps |= has_class("csl-no-smallcaps");
         if is_only("csl-right-inline") {
             // The tab has none of the formatting around it.
             output.push_str(&self.text("\t", &RunFormat::default()));
