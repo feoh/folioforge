@@ -2231,5 +2231,25 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "id": "docx-writer-formulas-inside-other-inlines",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-formulas-inside-other-inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
   }
 ]
