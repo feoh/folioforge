@@ -2211,5 +2211,25 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "id": "docx-writer-tables-beside-left-out-markup",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/tables-beside-left-out-markup.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/tables-beside-left-out-markup.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-tables-beside-left-out-markup"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
   }
 ]

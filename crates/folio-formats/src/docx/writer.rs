@@ -490,7 +490,9 @@ impl DocumentWriter<'_> {
             if is_table && follows_table {
                 output.push("<w:p />".to_owned());
             }
-            follows_table = is_table;
+            // Raw markup that is left out does not stand between two tables.
+            let is_left_out = matches!(block, Block::RawBlock(format, _) if !format.eq_ignore_ascii_case("openxml"));
+            follows_table = is_table || follows_table && is_left_out;
             // Headings count as sections only outside lists, quotations, tables
             // and notes.
             let holds_sections = matches!(block, Block::Div(..) | Block::Header(..));
