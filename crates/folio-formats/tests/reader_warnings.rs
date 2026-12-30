@@ -26,14 +26,15 @@ fn warnings(format: &str, source: &[u8]) -> Vec<String> {
 }
 
 #[test]
-fn a_reference_to_a_missing_note_is_reported_once() {
+fn each_reference_to_a_missing_note_is_reported_at_the_first_place() {
     let link = r##"<a role="doc-noteref" href="#gone">1</a>"##;
     let found = warnings(
         "html",
         format!("<p>Ebb{link} and flood{link}</p>").as_bytes(),
     );
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(found[0].contains("Reference not found for 'gone'"));
+    // Pandoc 3.14 gives the place of the first one twice as well.
+    let warning = "Reference not found for 'gone' at input line 1 column 7";
+    assert_eq!(found, [warning, warning]);
 }
 
 #[test]
