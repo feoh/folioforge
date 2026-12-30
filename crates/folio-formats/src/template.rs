@@ -7,7 +7,7 @@ mod parser;
 mod render;
 mod value;
 
-use crate::layout::Doc;
+use crate::layout::{Doc, Node, styles};
 use crate::passes::SectionEntry;
 use crate::registry::{FormatError, FormatOptions};
 use folio_core::model::{Attr, Block, Document, Inline, MetaValue, Target};
@@ -263,7 +263,11 @@ impl TemplateOptions {
                 None => return Err(not_found(&requested)),
             },
         };
-        let template = Template::parse(&source, &|name| {
+        let own_text = |source: String| match format {
+            "ansi" => styles::neutral(&source),
+            _ => source,
+        };
+        let template = Template::parse(&own_text(source), &|name| {
             let mut path = requested.with_file_name(name);
             if path.extension().is_none()
                 && let Some(extension) = requested.extension()
@@ -271,6 +275,7 @@ impl TemplateOptions {
                 path.set_extension(extension);
             }
             self.read(&path, self.template.is_some())?
+                .map(own_text)
                 .ok_or_else(|| not_found(&path))
         });
         // Pandoc takes a file without the extension of the format for missing
@@ -321,6 +326,26 @@ impl TemplateOptions {
             }
         }
         Ok(name.to_str().and_then(bundled).map(str::to_owned))
+    }
+
+    /// The options for a writer that puts marks of styles into the text: those
+    /// of the user hold none. Included files become variables.
+    pub(crate) fn without_marks(&self) -> Result<Self, TemplateError> {
+        let neutral = |mut doc: Doc| {
+            for node in doc.nodes_mut() {
+                if let Node::Text(text) = node {
+                    *text = styles::neutral(text);
+                }
+            }
+            doc
+        };
+        Ok(Self {
+            variables: self.user_variables()?.map_text(&neutral),
+            in_header: Vec::new(),
+            before_body: Vec::new(),
+            after_body: Vec::new(),
+            ..self.clone()
+        })
     }
 
     fn user_variables(&self) -> Result<TemplateContext, TemplateError> {
@@ -671,7 +696,29 @@ pub fn fill(
 
 #[cfg(test)]
 mod tests {
-    use super::{TemplateFault, read_text};
+    use super::{TemplateFault, TemplateOptions, TemplateValue, read_text};
+
+    #[test]
+    fn variables_and_templates_cannot_mark_styles() {
+        let mut options = TemplateOptions {
+            template: Some("x.ansi".into()),
+            piped_template: Some("\u{1}$x$\u{6}".to_owned()),
+            ..TemplateOptions::default()
+        };
+        options
+            .variables
+            .insert("x", vec!["A\u{1}B\n\n", "\u{3}\u{7}"]);
+        let options = options.without_marks().unwrap();
+        let expected = vec!["A\u{2401}B\n\n", "\u{2403}\u{7}"];
+        assert_eq!(options.variables.value("x"), Some(&expected.into()));
+        let template = options.load("ansi").unwrap();
+        let mut variables = options.variables.clone();
+        variables.insert("x", TemplateValue::from("y"));
+        assert_eq!(
+            template.render(variables).unwrap().render(None),
+            "\u{2401}y\u{2406}"
+        );
+    }
 
     #[test]
     fn the_byte_that_breaks_a_character_is_named() {

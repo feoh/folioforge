@@ -192,16 +192,18 @@ impl Layout {
         let mut start = 0;
         for place in self.spaces {
             doc.push(text(&self.output[start..place]));
-            doc.push(Node::Space);
+            // A break would go after text that does not count as the start of
+            // the line.
+            let line = self.output[..place].rsplit('\n').next();
+            if line.is_some_and(holds_line) {
+                doc.push(Node::Space);
+            } else {
+                doc.push(" ");
+            }
             start = place + 1;
         }
         doc.push(text(&self.output[start..]));
         doc
-    }
-
-    pub(crate) fn finish(mut self) -> String {
-        self.chomp(Mark::default());
-        self.output
     }
 
     /// The output with the line ends that the last text wrote.
@@ -246,7 +248,7 @@ mod tests {
         layout.space();
         layout.text("d");
         layout.blank();
-        assert_eq!(layout.finish(), "a\n\nb c\nd");
+        assert_eq!(layout.finish_doc().render(None), "a\n\nb c\nd");
     }
 
     #[test]
@@ -259,7 +261,10 @@ mod tests {
         layout.text("\u{301}");
         layout.space();
         layout.text("c");
-        assert_eq!(layout.finish(), "\u{ad}b\n\u{200b}\u{301} c");
+        assert_eq!(
+            layout.finish_doc().render(None),
+            "\u{ad}b\n\u{200b}\u{301} c"
+        );
     }
 
     #[test]
@@ -284,7 +289,7 @@ mod tests {
         layout.text("\n\n");
         layout.blank();
         layout.text("y>");
-        assert_eq!(layout.finish(), "x<\ny>");
+        assert_eq!(layout.finish_doc().render(None), "x<\ny>");
     }
 
     #[test]
@@ -301,6 +306,6 @@ mod tests {
         layout.blank();
         layout.chomp(empty);
         layout.text("w");
-        assert_eq!(layout.finish(), "x\nyz w");
+        assert_eq!(layout.finish_doc().render(None), "x\nyz w");
     }
 }

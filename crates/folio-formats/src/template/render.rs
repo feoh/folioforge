@@ -426,17 +426,17 @@ fn apply(value: TemplateValue, pipe: &Pipe) -> TemplateValue {
             values.reverse();
             List(values)
         }
-        (Pipe::Uppercase, value) => each_text(value, &|doc| map_text(doc, &str::to_uppercase)),
-        (Pipe::Lowercase, value) => each_text(value, &|doc| map_text(doc, &str::to_lowercase)),
+        (Pipe::Uppercase, value) => value.map_text(&|doc| map_text(doc, &str::to_uppercase)),
+        (Pipe::Lowercase, value) => value.map_text(&|doc| map_text(doc, &str::to_lowercase)),
         // The lines change places too, so the text is laid out first.
         (Pipe::Reverse, Text(doc)) => {
             let reversed: String = doc.plain_text().chars().rev().collect();
             Text(layout::text(&reversed))
         }
-        (Pipe::Chomp, value) => each_text(value, &Doc::chomp),
-        (Pipe::Nowrap, value) => each_text(value, &Doc::nowrap_nested),
-        (Pipe::Alpha, value) => each_text(value, &|doc| numeral(doc, alphabetic)),
-        (Pipe::Roman, value) => each_text(value, &|doc| numeral(doc, roman)),
+        (Pipe::Chomp, value) => value.map_text(&Doc::chomp),
+        (Pipe::Nowrap, value) => value.map_text(&Doc::nowrap_nested),
+        (Pipe::Alpha, value) => value.map_text(&|doc| numeral(doc, alphabetic)),
+        (Pipe::Roman, value) => value.map_text(&|doc| numeral(doc, roman)),
         (Pipe::Block(justify, width, left, right), Text(doc)) => {
             let mut block = Doc::default();
             if !left.is_empty() {
@@ -457,25 +457,6 @@ fn pair(key: String, value: TemplateValue) -> TemplateValue {
         ("key".to_owned(), key.into()),
         ("value".to_owned(), value),
     ]))
-}
-
-fn each_text(value: TemplateValue, edit: &dyn Fn(Doc) -> Doc) -> TemplateValue {
-    match value {
-        TemplateValue::Text(doc) => TemplateValue::Text(edit(doc)),
-        TemplateValue::List(values) => TemplateValue::List(
-            values
-                .into_iter()
-                .map(|value| each_text(value, edit))
-                .collect(),
-        ),
-        TemplateValue::Map(fields) => TemplateValue::Map(
-            fields
-                .into_iter()
-                .map(|(name, value)| (name, each_text(value, edit)))
-                .collect(),
-        ),
-        value => value,
-    }
 }
 
 fn map_text(mut doc: Doc, edit: &dyn Fn(&str) -> String) -> Doc {

@@ -70,6 +70,18 @@ pub(crate) fn render(
     options: &FormatOptions,
     context: &mut ConversionContext,
 ) -> Result<String, FormatError> {
+    let own_text;
+    let options = if template::is_wanted(options) {
+        let template = options.template.without_marks();
+        own_text = FormatOptions {
+            standalone: true,
+            template: template.map_err(|error| FormatError::new("ansi", error.to_string()))?,
+            ..options.clone()
+        };
+        &own_text
+    } else {
+        options
+    };
     let numbered;
     let document = if options.number_sections {
         numbered = crate::passes::annotate_section_numbers(document, &[]);

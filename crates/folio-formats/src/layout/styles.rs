@@ -8,7 +8,8 @@
 use super::Node;
 use std::str::Chars;
 
-// Marks are control characters, which document text cannot contain.
+// Marks are control characters, which writers of styled text replace in that of
+// the document and, with `neutral`, in variables and templates.
 const ON: char = '\u{1}';
 const OFF: char = '\u{2}';
 pub(crate) const RAW_START: char = '\u{3}';
@@ -34,6 +35,15 @@ pub(crate) fn start(number: usize) -> String {
     std::iter::once(ON)
         .chain((0..DIGITS).rev().map(digit))
         .collect()
+}
+
+/// Text of the user that cannot be read as marks.
+pub(crate) fn neutral(text: &str) -> String {
+    let visible = |ch| match ch {
+        ON..=PREFIX_END => char::from_u32(0x2400 + ch as u32).unwrap_or(ch),
+        ch => ch,
+    };
+    text.chars().map(visible).collect()
 }
 
 /// A part of marked text.
