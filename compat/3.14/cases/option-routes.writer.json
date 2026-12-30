@@ -6382,5 +6382,43 @@
     "expected_warnings": [
       "Loaded gate.png from gate.png"
     ]
+  },
+  {
+    "id": "options-epub-external-media",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/options/external-pictures.json",
+    "json_document": "crates/folio-formats/tests/compat/options/external-pictures.json",
+    "writer_options": [],
+    "compare_as": "zip",
+    "feature_ids": [
+      "resource-path",
+      "external-media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "options-epub2-external-media",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/options/external-pictures.json",
+    "json_document": "crates/folio-formats/tests/compat/options/external-pictures.json",
+    "writer_options": [],
+    "compare_as": "zip",
+    "feature_ids": [
+      "resource-path",
+      "external-media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
   }
 ]

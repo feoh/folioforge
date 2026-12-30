@@ -1,0 +1,86 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "RawBlock",
+   "c": [
+    "html",
+    "<img src=\"gate.png\" data-external=\"1\"/><img data-external=\"0\" src=\"gate.png\"/><img src=\"gate.png\"/>"
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Image",
+     "c": [
+      [
+       "",
+       [],
+       [
+        [
+         "external",
+         "1"
+        ]
+       ]
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "kept"
+       }
+      ],
+      [
+       "gate.png",
+       ""
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Image",
+     "c": [
+      [
+       "",
+       [],
+       [
+        [
+         "data-external",
+         "1"
+        ]
+       ]
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "taken"
+       }
+      ],
+      [
+       "gate.png",
+       ""
+      ]
+     ]
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "RawInline",
+     "c": [
+      "html",
+      "<img src=\"gate.png\" data-external=\"1\"/>"
+     ]
+    }
+   ]
+  }
+ ]
+}
