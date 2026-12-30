@@ -600,7 +600,7 @@ impl DocumentWriter<'_> {
                 self.first_paragraph = true;
             }
             Block::RawBlock(raw_format, content) => {
-                if raw_format == "openxml" {
+                if raw_format.eq_ignore_ascii_case("openxml") {
                     output.push(content.clone());
                 }
             }

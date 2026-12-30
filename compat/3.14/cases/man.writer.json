@@ -1172,6 +1172,34 @@
     ]
   },
   {
+    "id": "man-writer-addresses-and-their-texts",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer-addresses-and-their-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "man-writer-raw-format-names-in-any-case",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "man-writer-raw-format-names-in-any-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "man-writer-title-string-with-line-feeds",
     "reader": "json",
     "writer": "man",

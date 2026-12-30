@@ -8,7 +8,7 @@ use super::reader::escape_uri;
 use crate::extensions::Extensions;
 use crate::layout::blocks::{
     Dimension, all_rows, children, children_mut, edit_inline_lists, ends_with_plain, full_rows,
-    is_punctuation, list_markers, soft_break, trim_inlines,
+    is_punctuation, is_uri, list_markers, soft_break, trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
@@ -20,7 +20,6 @@ use crate::template::{self, FragmentWriter};
 use crate::tiki::identifiers::{
     IdentifierOptions, haskell_is_space, inline_list_to_identifier, is_alpha_num,
 };
-use crate::vimwiki::uri::is_uri;
 use crate::writer::WrapMode;
 use folio_core::model::{
     Attr, Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MathType, QuoteType,
@@ -272,13 +271,13 @@ impl State<'_> {
             }
             Block::Para(inlines) => cat![self.inlines(inlines), blankline()],
             Block::LineBlock(lines) => self.line_block(lines),
-            Block::RawBlock(format, source) => match format.as_str() {
+            Block::RawBlock(format, source) => match format.to_ascii_lowercase().as_str() {
                 "rst" => text(source),
-                _ => {
+                format => {
                     let format = if format == "tex" { "latex" } else { format };
                     cat![
                         blankline(),
-                        format!(".. raw:: {}", format.to_lowercase()),
+                        format!(".. raw:: {format}"),
                         blankline(),
                         nest(3, text(source)),
                         blankline(),
@@ -544,7 +543,8 @@ impl State<'_> {
     }
 
     fn table(&mut self, table: &Table) -> Doc {
-        let caption = self.table_caption(&table.caption.long);
+        let caption_inlines = crate::wiki::blocks_to_inlines(&table.caption.long);
+        let caption = self.inlines(&caption_inlines);
         if self.options.markup.list_tables {
             return self.list_table(table, caption);
         }
@@ -576,7 +576,7 @@ impl State<'_> {
                 };
                 grid_table(table, &options, &mut |blocks| self.blocks(blocks, false))
             });
-        if caption.is_empty() {
+        if caption_inlines.is_empty() {
             return cat![blankline(), contents, blankline()];
         }
         cat![
@@ -587,10 +587,6 @@ impl State<'_> {
             nest(3, contents),
             blankline()
         ]
-    }
-
-    fn table_caption(&mut self, blocks: &[Block]) -> Doc {
-        self.inlines(&crate::wiki::blocks_to_inlines(blocks))
     }
 
     fn list_table(&mut self, table: &Table, caption: Doc) -> Doc {
@@ -803,7 +799,7 @@ impl State<'_> {
             Inline::Math(MathType::DisplayMath, source) => {
                 cat![blankline(), format!(".. math:: {source}"), blankline()]
             }
-            Inline::RawInline(format, source) => match format.as_str() {
+            Inline::RawInline(format, source) => match format.to_ascii_lowercase().as_str() {
                 "rst" => text(source),
                 "latex" | "tex" => {
                     self.raw_tex = true;
@@ -1106,8 +1102,9 @@ fn separate_markup(inlines: &mut Vec<Inline>) {
 fn has_contents(inline: &Inline) -> bool {
     match inline {
         Inline::Str(text) => !text.is_empty(),
-        Inline::Link(_, inner, target) => !inner.is_empty() || !target.url.is_empty(),
-        Inline::Image(_, inner, target) => !inner.is_empty() || !target.url.is_empty(),
+        Inline::Link(_, inner, target) | Inline::Image(_, inner, target) => {
+            !inner.is_empty() || !target.url.is_empty() || !target.title.is_empty()
+        }
         other => children(other).is_none_or(|inner| !inner.is_empty()),
     }
 }

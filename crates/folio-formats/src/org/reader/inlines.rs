@@ -26,6 +26,8 @@ const MAX_MACRO_DEPTH: usize = 16;
 /// What the rest of the document says about its objects.
 pub(super) struct Notes<'a> {
     pub(super) definitions: &'a HashMap<String, Vec<Block>>,
+    /// The labels of notes that are put in later instead.
+    pub(super) later: Option<&'a HashSet<String>>,
     /// `#+LINK` abbreviations.
     pub(super) links: &'a HashMap<String, String>,
     /// `#+MACRO` definitions.
@@ -47,6 +49,10 @@ pub(super) struct Beyond<'a> {
     pub(super) ends: &'a HashMap<String, Vec<usize>>,
     /// Where the text ends if an object in it ends at this place.
     pub(super) end_of: &'a dyn Fn(usize) -> usize,
+    /// The text is one line unless something takes in more.
+    pub(super) is_line: bool,
+    /// Whether the line after the one at this place is plain text.
+    pub(super) goes_on: &'a dyn Fn(usize) -> bool,
 }
 
 /// Where the text in `own` ends with all of its objects.
@@ -76,7 +82,13 @@ pub(super) fn end_of_text(
 
 /// The cells of a table row. A bar inside other markup is part of the cell.
 pub(super) fn cells(source: &str, extensions: Extensions, notes: &Notes<'_>) -> Vec<Vec<Inline>> {
-    let chars: Vec<char> = source.trim().chars().collect();
+    let mut chars: Vec<char> = source.trim_start().chars().collect();
+    // Spaces after the last bar are one more cell, which is empty.
+    let ends_with_bar = chars.last() == Some(&'|');
+    if source.trim_end().ends_with("\\\\") {
+        // The line end is a part of the line break.
+        chars.push('\n');
+    }
     let mut parser = Parser::new(&chars, extensions, notes, 0);
     let mut cells = Vec::new();
     let mut cell = Inlines::default();
@@ -92,7 +104,7 @@ pub(super) fn cells(source: &str, extensions: Extensions, notes: &Notes<'_>) -> 
         parser.advance(&mut cell);
     }
     let cell = cell.trimmed().0;
-    if !cell.is_empty() || chars.last() != Some(&'|') {
+    if !cell.is_empty() || !ends_with_bar {
         cells.push(cell);
     }
     cells
@@ -212,6 +224,19 @@ impl<'a> Parser<'a> {
         self.unended_code.clear();
     }
 
+    /// Take in the line below a text of one line: any line after a line break,
+    /// and plain text inside of markup.
+    fn take_line_below(&mut self, after_break: bool) {
+        if let Some((beyond, start)) = self.beyond
+            && beyond.is_line
+            && start + self.chars.len() < beyond.chars.len()
+            && (after_break || (beyond.goes_on)(start + self.chars.len()))
+            && !self.is_exhausted()
+        {
+            self.go_on_to(start + self.chars.len() + 1);
+        }
+    }
+
     /// Find the end of an object, also below this text.
     fn find_end(&mut self, from: usize, mark: &str) -> Option<usize> {
         if let Some(found) = self.find(from, mark) {
@@ -228,7 +253,7 @@ impl<'a> Parser<'a> {
         self.find(from, mark)
     }
 
-    /// Take in the next line if it can end code that this mark opened.
+    /// Take in the next line if it has this mark, which ends code or a label.
     fn take_line_with(&mut self, mark: char) {
         let Some((beyond, start)) = self.beyond else {
             return;
@@ -361,10 +386,13 @@ impl<'a> Parser<'a> {
     }
 
     fn object(&mut self) -> Option<Inlines> {
-        let ch = self.peek(0)?;
-        self.spend(1);
         let start = self.place.clone();
         let chars = self.chars;
+        if self.peek(0).is_none() && (!self.place.open.is_empty() || self.note_depth > 0) {
+            self.take_line_below(false);
+        }
+        let ch = self.peek(0)?;
+        self.spend(1);
         if ch == '\n' {
             self.place.lines += 1;
             if !self.place.open.is_empty() && self.place.lines > 1 {
@@ -646,9 +674,9 @@ impl<'a> Parser<'a> {
                 return None;
             }
             let label = self.slice(self.place.at + 1, end);
-            let contents = repetition::copy(self.notes.definitions.get(&label)?)?;
+            let note = self.defined_note(label);
             self.place.at = end + 1;
-            return Some(Inlines::one(Inline::Note(contents)));
+            return Some(Inlines::one(note));
         }
         let start = self.place.at + 4;
         let label = self.chars[start..]
@@ -659,9 +687,12 @@ impl<'a> Parser<'a> {
         let contents = match self.chars.get(after)? {
             ']' if label > 0 => {
                 let label = format!("fn:{}", self.slice(start, after));
-                let contents = repetition::copy(self.notes.definitions.get(&label)?)?;
                 self.place.at = after + 1;
-                contents
+                let note = self.defined_note(label);
+                if matches!(note, Inline::Str(_)) {
+                    return Some(Inlines::one(note));
+                }
+                note
             }
             ':' => {
                 if self.note_depth >= MAX_DEPTH {
@@ -674,20 +705,39 @@ impl<'a> Parser<'a> {
                 self.note_depth -= 1;
                 let contents = contents?;
                 self.place.at += 1;
-                vec![Block::Para(contents.trimmed().0)]
+                Inline::Note(vec![Block::Para(contents.trimmed().0)])
             }
             _ => return None,
         };
         Some(if self.extensions.notes {
-            Inlines::one(Inline::Note(contents))
+            Inlines::one(contents)
         } else {
             Inlines::default()
         })
     }
 
+    /// The note with this label, or its place if it is put in later. Without
+    /// a note the reference is text.
+    fn defined_note(&self, label: String) -> Inline {
+        if let Some(labels) = self.notes.later {
+            if labels.contains(&label) {
+                let place = Attr {
+                    identifier: label,
+                    ..attr(&[super::blocks::NAMED_NOTE])
+                };
+                return Inline::Span(place, Vec::new());
+            }
+        } else if let Some(contents) = self.notes.definitions.get(&label)
+            && let Some(contents) = repetition::copy(contents)
+        {
+            return Inline::Note(contents);
+        }
+        Inline::Str(format!("[{label}]"))
+    }
+
     fn note_text(&mut self) -> Option<Inlines> {
         let mut contents = Inlines::default();
-        while self.peek(0)? != ']' {
+        while self.peek(0) != Some(']') {
             contents.append(self.object()?);
             if self.is_exhausted() {
                 return None;
@@ -796,6 +846,11 @@ impl<'a> Parser<'a> {
                 plain_target(&target)
             }
             '[' => {
+                if !self.chars[after + 1..].contains(&'\n')
+                    && !self.chars[after + 1..].contains(&']')
+                {
+                    self.take_line_with(']');
+                }
                 let end = self.bracketed(after + 1, true)?;
                 if end == after + 1 || self.chars.get(end + 1) != Some(&']') {
                     return None;
@@ -950,6 +1005,9 @@ impl<'a> Parser<'a> {
                 .take_while(|ch| is_space(**ch) && **ch != '\n')
                 .count();
             let end = self.place.at + 2 + spaces;
+            if end == self.chars.len() {
+                self.take_line_below(true);
+            }
             if self.chars.get(end) == Some(&'\n') {
                 self.place.at = end + 1;
                 self.place.after_opening = self.place.at;
@@ -1406,6 +1464,7 @@ mod tests {
                 let steps = Cell::new(usize::MAX);
                 let notes = Notes {
                     definitions: &HashMap::new(),
+                    later: None,
                     links: &HashMap::new(),
                     macros: &HashMap::new(),
                     steps: &steps,

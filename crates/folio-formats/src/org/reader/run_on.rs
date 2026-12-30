@@ -7,7 +7,7 @@
 
 use super::blocks::{
     State, address, block_start, dedent, drawer_start, heading, inline_metadata, is_unread,
-    item_lines, note_start,
+    item_lines, note_start, starts_raw_environment,
 };
 use super::inlines::{self, Beyond, Notes};
 use super::{MAX_NESTING, steps_for};
@@ -123,33 +123,37 @@ enum Kind {
     Row,
 }
 
+/// What the elements are in, which tells whether they can be notes.
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    /// The document or a delimited block.
+    Block,
+    Item,
+    /// An item that starts with a paragraph whatever its text looks like.
+    ItemText,
+}
+
 impl State<'_> {
     /// Find the texts of a file that go on over other elements.
     pub(super) fn find_run_ons(&mut self, lines: &[&str]) {
-        if !lines.iter().any(|line| may_open(line)) {
+        if !lines.iter().any(|line| may_open(line, Kind::Heading)) {
             return;
         }
         let source = Source::new(lines);
         let lists = std::mem::take(&mut self.lists);
         // Which ends are missing is only known for the elements from there on.
         let unclosed = std::mem::take(&mut self.unclosed);
-        self.look_through(lines, &source, false, 0);
+        self.look_through(lines, &source, Place::Block, 0);
         self.unclosed = unclosed;
         self.lists = lists;
     }
 
     /// Go over the elements as `State::element` does.
-    fn look_through(
-        &mut self,
-        lines: &[&str],
-        source: &Source<'_>,
-        starts_text: bool,
-        depth: usize,
-    ) {
+    fn look_through(&mut self, lines: &[&str], source: &Source<'_>, place: Place, depth: usize) {
         if depth == MAX_NESTING {
             return;
         }
-        let mut starts_text = starts_text;
+        let mut starts_text = place == Place::ItemText;
         let mut at = 0;
         while at < lines.len() {
             let mut line = lines[at];
@@ -164,7 +168,7 @@ impl State<'_> {
                 at += self.text_length(title, &lines[at..], source, Kind::Heading);
                 continue;
             }
-            if depth == 0
+            if place == Place::Block
                 && let Some((_, first)) = self.defined_note(lines, at)
             {
                 line = first;
@@ -177,7 +181,7 @@ impl State<'_> {
                 at += self.list_length(&note, source, depth);
                 continue;
             }
-            at += self.element_length(line, &lines[at..], source, depth);
+            at += self.element_length(line, &lines[at..], source, place, depth);
         }
     }
 
@@ -186,6 +190,7 @@ impl State<'_> {
         line: &str,
         rest: &[&str],
         source: &Source<'_>,
+        place: Place,
         depth: usize,
     ) -> usize {
         if line.trim().is_empty() {
@@ -198,7 +203,7 @@ impl State<'_> {
                 return 1;
             };
             if !is_unread(&name) {
-                self.look_through(&dedent(&rest[1..end]), source, false, depth + 1);
+                self.look_through(&dedent(&rest[1..end]), source, Place::Block, depth + 1);
             }
             return end + 1;
         }
@@ -212,7 +217,7 @@ impl State<'_> {
             && let Some(end) = self.closing_line(rest, ":end:")
         {
             if !matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES") {
-                self.look_through(&rest[1..end], source, false, depth + 1);
+                self.look_through(&rest[1..end], source, place, depth + 1);
             }
             return end + 1;
         }
@@ -244,7 +249,12 @@ impl State<'_> {
             body.extend(item_lines(&lines[at..at + length], &item, &blocks));
             self.lists += 1;
             let starts_text = !definitions && self.is_item_text(text);
-            self.look_through(&body, source, starts_text, depth + 1);
+            let place = if starts_text {
+                Place::ItemText
+            } else {
+                Place::Item
+            };
+            self.look_through(&body, source, place, depth + 1);
             self.lists -= 1;
             at += length;
         }
@@ -271,7 +281,7 @@ impl State<'_> {
         let count = count_from(0);
         if source.steps.get() == 0
             || count == lines.len()
-            || !may_open(first) && !lines[1..count].iter().any(|line| may_open(line))
+            || !may_open(first, kind) && !lines[1..count].iter().any(|line| may_open(line, kind))
         {
             return count;
         }
@@ -283,6 +293,7 @@ impl State<'_> {
         let no_words = HashMap::new();
         let notes = Notes {
             definitions: &no_notes,
+            later: None,
             links: &no_words,
             macros: &no_words,
             steps: &source.steps,
@@ -291,12 +302,16 @@ impl State<'_> {
             chars: &source.chars[..source.line_end(lines[lines.len() - 1])],
             ends: &source.ends,
             end_of: &end_of,
+            is_line: kind != Kind::Paragraph,
+            goes_on: &|place| {
+                lines.get(line_at(place) + 1).is_some_and(|line| {
+                    !self.interrupts(line)
+                        && !starts_raw_environment(line)
+                        && note_start(line).is_none()
+                })
+            },
         };
-        let own_end = if count == 1 {
-            start + first.chars().count()
-        } else {
-            source.line_end(lines[count - 1])
-        };
+        let own_end = source.line_end(lines[count - 1]);
         let end = inlines::end_of_text(
             &beyond,
             start..own_end,
@@ -318,8 +333,13 @@ impl State<'_> {
 }
 
 /// Whether the line has a character that starts an object without an end.
-fn may_open(line: &str) -> bool {
-    line.contains(['$', '\\', '=', '~']) || line.contains("@@")
+fn may_open(line: &str, kind: Kind) -> bool {
+    // A text of one line can go on with any markup.
+    let has_markup = || line.contains(['*', '/', '_', '+', '[']);
+    line.contains(['$', '\\', '=', '~'])
+        || line.contains("@@")
+        || line.contains("][")
+        || kind != Kind::Paragraph && has_markup()
 }
 
 #[cfg(test)]
@@ -347,6 +367,12 @@ mod tests {
             "| \\(x\n",
             "=a\n- b\n",
             "=a\n- b= ",
+            "#+title: *a /b _c\nd\n",
+            "* [fn:: a\nb\n",
+            "* [[a][b\nc\n",
+            "* a\\\\\n",
+            "[fn:1] a\n- b\n#+title: c[fn:1]\n",
+            "#+begin_quote\n[fn:1] a\n",
         ] {
             assert_linear(unit, 8_000, Duration::from_secs(10), |size| {
                 let mut context = ConversionContext::new(ResourceOptions {

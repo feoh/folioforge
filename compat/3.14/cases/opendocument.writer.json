@@ -1020,6 +1020,20 @@
     "writer": "opendocument"
   },
   {
+    "id": "opendocument-writer-raw-format-names-in-any-case",
+    "reader": "json",
+    "writer": "opendocument",
+    "input": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "opendocument-writer-raw-format-names-in-any-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "opendocument-writer-title-before-three-line-feeds",
     "reader": "json",
     "writer": "opendocument",

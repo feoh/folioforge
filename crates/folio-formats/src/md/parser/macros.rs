@@ -1,6 +1,7 @@
 //! Macros and environments that raw TeX defines, and their expansion.
 use super::tex::{
-    Groups, command, group, is_math_environment, reads_argument, skip_spaces, verbatim_command,
+    EVALUATIONS, Groups, body_group, command, group, inline_command, is_math_environment,
+    reads_argument, skip_spaces, verbatim_command,
 };
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -225,6 +226,12 @@ pub(super) fn is_definition(name: &str) -> bool {
     ) || on_existing(name).is_some()
 }
 
+/// Whether it is text without a complete definition. Those of `xparse` are commands
+/// like any unknown one then.
+pub(super) fn needs_definition(name: &str) -> bool {
+    is_definition(name) && !name.contains("Document")
+}
+
 /// What a command with the grammar of `\newcommand` does with a known name.
 fn on_existing(name: &str) -> Option<Existing> {
     Some(match name {
@@ -260,7 +267,8 @@ pub(super) fn inline_definition_length(text: &str) -> Option<usize> {
 
 /// Whether a macro stands for the command of a definition that does not follow.
 pub(super) fn is_unfinished_definition(text: &str) -> bool {
-    command(text).is_some_and(|(name, _)| is_definition(name)) && definition_length(text).is_none()
+    command(text).is_some_and(|(name, _)| needs_definition(name))
+        && definition_length(text).is_none()
 }
 
 /// The name of the control sequence at the start of `text`, and its length.
@@ -293,14 +301,18 @@ fn skip_ignored(text: &str, mut at: usize) -> usize {
     }
 }
 
+/// The group at `at` without its braces, and its end. Empty lines can be in it.
+fn braced(text: &str, at: usize) -> Option<(&str, usize)> {
+    let at = skip_ignored(text, at);
+    let end = at + body_group(&text[at..])?;
+    Some((&text[at + 1..end - 1], end))
+}
+
 /// The end of the group at `at` with its text, or of the character or control
 /// sequence there.
 fn argument(text: &str, at: usize) -> Option<(&str, usize)> {
     let at = skip_ignored(text, at);
-    if let Some(length) = group(&text[at..], '{', '}') {
-        return Some((&text[at + 1..at + length - 1], at + length));
-    }
-    token(text, at).map(|end| (&text[at..end], end))
+    braced(text, at).or_else(|| token(text, at).map(|end| (&text[at..end], end)))
 }
 
 fn token(text: &str, at: usize) -> Option<usize> {
@@ -337,7 +349,7 @@ fn numbered(text: &str, at: usize) -> (Parameters, usize) {
         return (Parameters::Numbered(0, None), at);
     };
     let count = count.trim().parse().unwrap_or(0);
-    match option(text, at).filter(|_| count > 0) {
+    match option(text, at) {
         Some((default, at)) => (Parameters::Numbered(count, Some(default.to_owned())), at),
         None => (Parameters::Numbered(count, None), at),
     }
@@ -425,6 +437,20 @@ fn definition(text: &str) -> Option<Definition> {
             let (name, _) = control(&text[at..])?;
             let start = after_control(text, at)?;
             let mut opening = start;
+            // Without parameters a character or a command can be the body.
+            if matches!(kind, "edef" | "xdef")
+                && !text[start..].starts_with('{')
+                && let Some(end) = token(text, start)
+            {
+                return Some(Definition {
+                    name: name.to_owned(),
+                    meaning: Meaning::Expanded(text[start..end].to_owned()),
+                    existing: Existing::Replace,
+                    is_global: kind == "xdef",
+                    is_placed: true,
+                    length: end,
+                });
+            }
             loop {
                 opening = match text[opening..].chars().next()? {
                     '{' => break,
@@ -433,7 +459,7 @@ fn definition(text: &str) -> Option<Definition> {
                     ch => opening + ch.len_utf8(),
                 };
             }
-            let end = opening + group(&text[opening..], '{', '}')?;
+            let end = opening + body_group(&text[opening..])?;
             let pattern = &text[start..opening];
             let body = text[opening + 1..end - 1].to_owned();
             let meaning = if matches!(kind, "edef" | "xdef") {
@@ -483,13 +509,14 @@ fn definition(text: &str) -> Option<Definition> {
             let name = text[at + 1..name_end - 1].trim();
             let is_document = kind.ends_with("DocumentEnvironment");
             let (parameters, at) = if is_document {
-                let (specification, at) = argument(text, name_end)?;
+                let (specification, at) = braced(text, name_end)?;
                 (Parameters::Document(document_parameters(specification)), at)
             } else {
                 numbered(text, name_end)
             };
-            let (begin, at) = argument(text, at)?;
-            let (end, length) = argument(text, at)?;
+            let body = if is_document { braced } else { argument };
+            let (begin, at) = body(text, at)?;
+            let (end, length) = body(text, at)?;
             // Only here the end can use the arguments, so it is kept with them.
             let (begin, end) = if is_document {
                 let end_macro = format!("\\pandocxparseenvend{name} ");
@@ -518,7 +545,7 @@ fn definition(text: &str) -> Option<Definition> {
             let at = Groups::new(text).after_star(length);
             let (name, at) = defined_name(text, at)?;
             let (parameters, at) = if kind.ends_with("DocumentCommand") {
-                let (specification, at) = argument(text, at)?;
+                let (specification, at) = braced(text, at)?;
                 (Parameters::Document(document_parameters(specification)), at)
             } else {
                 numbered(text, at)
@@ -541,9 +568,104 @@ fn definition(text: &str) -> Option<Definition> {
     }
 }
 
+fn is_built_in(name: &str) -> bool {
+    matches!(name, "UseName" | "expandafter" | "xspace") || EVALUATIONS.contains(&name)
+}
+
+/// What TeX puts in the place of the command `name`, which is `length` bytes long at
+/// the start of `text`, and how much of the text that takes the place of.
+fn built_in(name: &str, text: &str, length: usize) -> Option<(String, usize)> {
+    let next = skip_spaces(text, length);
+    let rest = &text[next..];
+    match name {
+        "expandafter" => Some((String::new(), next)),
+        "xspace" if rest.is_empty() => Some((String::new(), length)),
+        "xspace" => {
+            let space = if rest.starts_with(char::is_alphanumeric) {
+                " "
+            } else {
+                ""
+            };
+            Some((space.into(), next))
+        }
+        _ => {
+            let end = group(rest, '{', '}')?;
+            let argument = &rest[1..end - 1];
+            let value = if name == "UseName" {
+                format!("\\{argument} ")
+            } else {
+                evaluated(argument)?
+            };
+            Some((value, next + end))
+        }
+    }
+}
+
+/// The value of a sum of whole numbers, or the word that `text` is. Pandoc drops what
+/// follows anything else, so that has none.
+fn evaluated(text: &str) -> Option<String> {
+    let is_word = !text.is_empty() && text.chars().all(char::is_alphanumeric);
+    if is_word || inline_command(text) == Some(text.len()) {
+        return Some(text.to_owned());
+    }
+    let sum: String = text.split_whitespace().collect();
+    let (value, rest) = sum_value(&sum, 0)?;
+    (rest.is_empty() && value >= 0).then(|| value.to_string())
+}
+
+/// Parentheses in a sum nested deeper than this are not read.
+const MAX_SUM_DEPTH: usize = 32;
+
+fn sum_value(text: &str, depth: usize) -> Option<(i64, &str)> {
+    let (mut value, mut rest) = product_value(text, depth)?;
+    while let Some(sign) = rest.chars().next().filter(|ch| matches!(ch, '+' | '-')) {
+        let (next, after) = product_value(&rest[1..], depth)?;
+        value = if sign == '+' {
+            value.checked_add(next)?
+        } else {
+            value.checked_sub(next)?
+        };
+        rest = after;
+    }
+    Some((value, rest))
+}
+
+fn product_value(text: &str, depth: usize) -> Option<(i64, &str)> {
+    let factor = |text| -> Option<(i64, &str)> {
+        if let Some(inner) = str::strip_prefix(text, '(') {
+            let (value, rest) = (depth < MAX_SUM_DEPTH)
+                .then(|| sum_value(inner, depth + 1))
+                .flatten()?;
+            return Some((value, rest.strip_prefix(')')?));
+        }
+        let digits = text.len()
+            - text
+                .trim_start_matches(|ch: char| ch.is_ascii_digit())
+                .len();
+        Some((text[..digits].parse().ok()?, &text[digits..]))
+    };
+    let (mut value, mut rest) = factor(text)?;
+    while let Some(sign) = rest.chars().next().filter(|ch| matches!(ch, '*' | '/')) {
+        let (next, after) = factor(&rest[1..])?;
+        value = if sign == '*' {
+            value.checked_mul(next)?
+        } else {
+            // TeX rounds a half away from zero.
+            let twice = value.checked_mul(2)?.checked_add(next)?;
+            twice.checked_div(next.checked_mul(2)?)?
+        };
+        rest = after;
+    }
+    Some((value, rest))
+}
+
 /// Expand macros in a formula, where definitions have no effect.
 pub(super) fn expand(text: &str, macros: &Macros) -> String {
-    if macros.defined.is_empty() || !text.contains('\\') {
+    let has_built_in = || {
+        text.match_indices('\\')
+            .any(|(at, _)| command(&text[at..]).is_some_and(|(name, _)| is_built_in(name)))
+    };
+    if !text.contains('\\') || macros.defined.is_empty() && !has_built_in() {
         return text.to_owned();
     }
     Expander::new(text).run(&mut Known::Formula(macros))
@@ -776,6 +898,25 @@ impl Expander {
                     break;
                 }
                 after_control_word &= self.pending.starts_with('\\');
+                continue;
+            }
+            if can_replace
+                && is_built_in(name)
+                && let Some((value, end)) = built_in(name, rest, length)
+            {
+                if value.trim().is_empty() {
+                    let joins = after_control_word
+                        && value.is_empty()
+                        && rest[end..].starts_with(char::is_alphabetic);
+                    self.out.push_str(if joins { " " } else { &value });
+                    self.at += end;
+                    after_control_word &= value.is_empty() && !joins;
+                } else {
+                    if !self.replace(&Macro::constant(value), end, after_control_word) {
+                        break;
+                    }
+                    after_control_word &= self.pending.starts_with('\\');
+                }
                 continue;
             }
             let is_word = name.starts_with(char::is_alphabetic);

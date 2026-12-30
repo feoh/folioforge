@@ -68,9 +68,9 @@ impl<'c> Files<'c> {
         }
     }
 
-    pub(super) fn warn_of_missing(mut self) {
+    pub(super) fn warn_of_missing(&mut self) {
         self.missing.sort_by_key(|(line, _)| *line);
-        for (_, warning) in self.missing {
+        for (_, warning) in std::mem::take(&mut self.missing) {
             self.context.warn_of_mistake(warning);
         }
     }
@@ -334,12 +334,16 @@ impl State<'_> {
         self.files.open.push(path);
         let outer = std::mem::replace(&mut self.files.text, Text::new(name, &lines));
         let missing = std::mem::take(&mut self.files.missing);
+        let note_settings = std::mem::take(&mut self.note_settings);
+        self.include_places.push(at);
         let body = self.read_notes(&lines, true)?;
         // Something always follows a line of an included file.
         let last_line = std::mem::take(&mut self.last_line);
         let text_depth = std::mem::replace(&mut self.text_depth, self.depth);
         let mut blocks = self.sections(&body)?;
         self.text_depth = text_depth;
+        self.include_places.pop();
+        self.note_settings = note_settings;
         self.last_line = last_line;
         self.files.open.pop();
         self.files.text = outer;

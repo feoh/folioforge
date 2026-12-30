@@ -1,6 +1,7 @@
 //! Inline rendering.
 use super::blocks::{is_empty_attr, is_html, is_markdown, is_tex};
 use super::{MAX_DEPTH, Renderer, Variant, escape, html};
+use crate::creole::uri::is_haskell_space;
 use crate::layout::references::continues_reference;
 use crate::layout::{Doc, Node, blocks as shape, cat, cr, space, text};
 use crate::plain::{shifted, subscript, superscript};
@@ -606,7 +607,7 @@ impl Renderer<'_> {
             && matches!(attr.classes.as_slice(), [class] if class == "uri" || class == "email");
         let is_automatic = (is_empty_attr(attr) || marked_uri)
             && shape::is_uri(&target.url)
-            && shown.is_some_and(|shown| shown == address || shape::escape_uri(shown) == address);
+            && shown.is_some_and(|shown| shape::escape_uri(shown) == address);
         if self.variant == Variant::Plain {
             if is_automatic {
                 return Ok(text(address));
@@ -903,7 +904,7 @@ fn semicolons(parts: Vec<Doc>) -> Doc {
 }
 
 fn destination(target: &Target) -> String {
-    let url = if target.url.contains([' ', '\n', '\t']) {
+    let url = if target.url.contains(is_haskell_space) {
         let url = target.url.replace('<', "\\<").replace('>', "\\>");
         format!("<{url}>")
     } else {

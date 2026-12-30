@@ -1,0 +1,23 @@
+#+title: title\\
+# not a comment
+#+author: author\\
+
+* heading\\
+[fn:1] not a note
+text\\
+- not a list
+
+break\\
+
+- list
+- item\\
+
+  more
+
+| cell\\
+* no heading | b |
+
+* TODO last\\
+* no heading :tag:
+end [fn:: with [fn:7] inside] \\
+

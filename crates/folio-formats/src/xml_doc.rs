@@ -3,6 +3,7 @@
 //! [`XmlDoc`] collects markup as layout tokens and fills lines when rendered,
 //! so markup itself never breaks and only spaces of the source text do.
 
+use crate::layout::blocks::escape_uri;
 use crate::layout::{Doc, Node};
 use crate::registry::{FormatOptions, MathMethod, TopLevelDivision};
 use crate::writer::WrapMode;
@@ -559,10 +560,11 @@ fn with_mathml_prefix(mathml: &str, prefix_attributes: bool) -> Option<String> {
     Some(output)
 }
 
-/// The address of a `mailto:` link, and whether the label is that address.
+/// The address of a `mailto:` link, and whether the label is that address
+/// before percent-encoding.
 pub(crate) fn email_link<'a>(label: &[Inline], url: &'a str) -> Option<(&'a str, bool)> {
     let address = url.strip_prefix("mailto:")?;
-    let labelled = matches!(label, [Inline::Str(text)] if text == address);
+    let labelled = matches!(label, [Inline::Str(text)] if escape_uri(text) == address);
     Some((address, labelled))
 }
 

@@ -1,9 +1,9 @@
 //! The files that a manual page names with `.so`.
 
 use crate::repetition;
-use folio_core::model::{ContentDigest, DiagnosticCode};
+use folio_core::model::{ContentDigest, DiagnosticCode, MediaAsset};
 use folio_core::resource::{ConversionContext, ResolvedResource};
-use std::path::Path;
+use std::{collections::HashMap, path::Path, rc::Rc};
 
 const MAX_INCLUDE_DEPTH: usize = 16;
 const MAX_INCLUDED_BYTES: usize = 16 * 1024 * 1024;
@@ -13,6 +13,9 @@ const MAX_MOVED: usize = 1 << 31;
 /// Reads files through the grants and quotas of the conversion.
 pub(super) struct Includes<'c> {
     context: &'c mut ConversionContext,
+    /// What each target named so far led to, so that a file is opened once
+    /// however often a page names it. `None` stands for one without a file.
+    known: HashMap<String, Option<Rc<MediaAsset>>>,
     remaining_bytes: usize,
     remaining_moves: usize,
 }
@@ -41,9 +44,30 @@ impl<'c> Includes<'c> {
     pub(super) fn new(context: &'c mut ConversionContext) -> Self {
         Self {
             context,
+            known: HashMap::new(),
             remaining_bytes: MAX_INCLUDED_BYTES,
             remaining_moves: MAX_MOVED,
         }
+    }
+
+    /// The file that a target names, if it can be read.
+    fn find(&mut self, target: &str) -> Result<Option<Rc<MediaAsset>>, String> {
+        if let Some(known) = self.known.get(target) {
+            self.context
+                .check_time()
+                .map_err(|error| error.to_string())?;
+            return Ok(known.clone());
+        }
+        let found = match self.context.resolve(target) {
+            Ok(ResolvedResource::Embedded { asset, .. }) => Some(Rc::new(asset)),
+            Ok(ResolvedResource::Remote(_)) => None,
+            Err(error) if error.code.is_limit() || error.code == DiagnosticCode::ResourceCycle => {
+                return Err(error.to_string());
+            }
+            Err(_) => None,
+        };
+        self.known.insert(target.to_owned(), found.clone());
+        Ok(found)
     }
 
     /// Put the text of a file at `at`. Returns whether it can be read; loops
@@ -56,13 +80,8 @@ impl<'c> Includes<'c> {
         at: usize,
         open: &mut OpenFiles,
     ) -> Result<bool, String> {
-        let asset = match self.context.resolve(target) {
-            Ok(ResolvedResource::Embedded { asset, .. }) => asset,
-            Ok(ResolvedResource::Remote(_)) => return Ok(false),
-            Err(error) if error.code.is_limit() || error.code == DiagnosticCode::ResourceCycle => {
-                return Err(error.to_string());
-            }
-            Err(_) => return Ok(false),
+        let Some(asset) = self.find(target)? else {
+            return Ok(false);
         };
         let Ok(text) = std::str::from_utf8(&asset.bytes) else {
             return Ok(false);

@@ -360,6 +360,23 @@ impl Parser<'_, '_> {
         {
             role.classes.push(language);
         }
+        for (field, _) in &directive.fields {
+            let parent = match field.as_str() {
+                "language" if role.base == "code" => continue,
+                "format" if role.base == "raw" => continue,
+                "language" => " [because parent of role is not :code:]",
+                "format" => " [because parent of role is not :raw:]",
+                // Also `class`, though it counts.
+                _ => "",
+            };
+            self.skip(format!(":{field}:{parent}"));
+        }
+        for name in ["language", "format"] {
+            let fields = directive.fields.iter().filter(|(field, _)| field == name);
+            if fields.count() > 1 {
+                self.skip(format!(":{name}: [after first in definition of role]"));
+            }
+        }
         self.st.roles.insert(name.to_owned(), role);
     }
 
@@ -516,7 +533,10 @@ impl Parser<'_, '_> {
                 vec![Block::Para(vec![inline])]
             }
             "figure" => {
+                let line = self.lines.lines_before(&self.c, self.pos);
+                let name = self.st.sources.name.of_chunk(line);
                 let (caption, legend) = self.nested(|parser| {
+                    let outer = std::mem::replace(&mut parser.st.sources.name, name);
                     let mut inner = Parser::new(&body, parser.st, false);
                     let mut caption = inlines::Builder::default();
                     while let Some(piece) = inner.inline() {
@@ -527,6 +547,7 @@ impl Parser<'_, '_> {
                     while let Some(blocks) = inner.block() {
                         legend.extend(blocks);
                     }
+                    parser.st.sources.name = outer;
                     (caption.trimmed(), legend)
                 });
                 let mut long = Vec::new();
@@ -575,6 +596,7 @@ impl Parser<'_, '_> {
                 });
                 let mut contents = self.parse_blocks_text(&body, false);
                 let [Block::Table(table)] = contents.as_mut_slice() else {
+                    self.skip(body);
                     return Vec::new();
                 };
                 if !title.is_empty() {
@@ -671,6 +693,10 @@ impl Parser<'_, '_> {
                 )]
             }
             _ => {
+                // Pandoc knows these, though it does nothing special with them.
+                if !matches!(label, "aafig" | "bibliography" | "highlight") {
+                    self.skip(format!(".. {label}"));
+                }
                 let contents =
                     self.parse_blocks_text(&format!("{}\n\n{body}", directive.top), false);
                 let mut all = vec![label.to_owned()];

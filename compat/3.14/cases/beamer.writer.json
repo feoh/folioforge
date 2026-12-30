@@ -1307,6 +1307,20 @@
     "expected_warnings": []
   },
   {
+    "id": "beamer-writer-addresses-and-their-texts",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-addresses-and-their-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "beamer-writer-figure-alone-in-figure-standalone",
     "reader": "json",
     "writer": "beamer",

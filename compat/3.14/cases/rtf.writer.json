@@ -405,6 +405,20 @@
     "known_gap": "deliberate: An image of zero by zero pixels with one side given. Pandoc divides zero by zero and writes \\pichgoal with a negative number of more than 300 digits. Folioforge takes such an image for one of unknown size. A decoder that accepts zero pixels makes the size zero without a side given, which shows nothing, and gives the broken numbers with one."
   },
   {
+    "id": "rtf-writer-raw-format-names-in-any-case",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rtf-writer-raw-format-names-in-any-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "rtf-writer-title-string-with-line-feeds",
     "reader": "json",
     "writer": "rtf",

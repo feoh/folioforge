@@ -341,11 +341,7 @@ pub fn stringify(inlines: &[Inline]) -> String {
 
 pub(crate) use crate::rst::escape_uri;
 
-/// Whether the text is an absolute URI of a registered scheme as it stands.
-pub fn is_uri(source: &str) -> bool {
-    crate::rst::is_uri(source)
-        && !source.contains(|ch: char| ch.is_whitespace() || "<>|\"{}[]^`\\".contains(ch))
-}
+pub(crate) use crate::vimwiki::uri::is_uri;
 
 /// The path without its extension.
 pub fn stem(path: &str) -> &str {
