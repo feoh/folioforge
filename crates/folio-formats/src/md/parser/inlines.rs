@@ -2,11 +2,13 @@
 use super::attributes::{attributes, raw_attribute};
 use super::blocks::{html_attr, note_label};
 use super::scan::{self, TagKind};
-use super::{CodeMarks, Construct, DollarMarks, NOTE_MARKER, Parser, QuoteContext, sequence, tex};
+use super::{
+    CodeMarks, Construct, DollarMarks, MAX_REPEATED_SEARCHES, NOTE_MARKER, Parser, QuoteContext,
+    sequence, tex,
+};
 use crate::common::emoji::EMOJI;
 use folio_core::model::{Attr, Block, Citation, CitationMode, Inline, MathType, QuoteType, Target};
 use std::collections::HashMap;
-use std::rc::Rc;
 
 /// Words that keep the following space from breaking the line.
 const ABBREVIATIONS: &[&str] = &[
@@ -768,35 +770,62 @@ impl Parser<'_> {
 
     /// Position of the `]` that closes the `[` at `at`.
     pub(super) fn matching_bracket(&mut self, at: usize) -> Option<usize> {
-        let kind = usize::from(self.in_heading);
-        if self.source.brackets[kind].is_none() {
-            let pairs = self.bracket_pairs();
-            self.source.brackets[kind] = Some(Rc::new(pairs));
+        if !self.source.text[at..].starts_with('[') {
+            return None;
         }
-        self.source.brackets[kind].as_ref()?.get(&at).copied()
+        let kind = usize::from(self.in_heading);
+        let brackets = &mut self.source.brackets[kind];
+        if let Some(close) = brackets.pairs.get(&at) {
+            return *close;
+        }
+        if at >= brackets.searched_to {
+            brackets.repeated = 0;
+        } else if brackets.repeated == MAX_REPEATED_SEARCHES {
+            return None;
+        } else {
+            brackets.repeated += 1;
+        }
+        let (pairs, end) = self.bracket_pairs(at);
+        let brackets = &mut self.source.brackets[kind];
+        brackets.searched_to = brackets.searched_to.max(end);
+        brackets.pairs.extend(pairs);
+        brackets.pairs[&at]
     }
 
-    /// Pair brackets, ignoring those inside code, math, tags and escapes.
-    fn bracket_pairs(&self) -> HashMap<usize, usize> {
+    /// Pair the brackets from the one at `start` to where it closes or its
+    /// paragraph ends, which is the second value. Ignore those inside code, math,
+    /// tags, escapes and raw TeX.
+    fn bracket_pairs(&self, start: usize) -> (HashMap<usize, Option<usize>>, usize) {
         let text = &self.source.text;
         let mut pairs = HashMap::new();
         let mut open = Vec::new();
-        let mut at = 0;
+        let mut at = start;
         while let Some(offset) = text[at..].find(['[', ']', '\\', '`', '$', '<', '\n']) {
             at += offset;
             match text.as_bytes()[at] {
-                b'[' => open.push(at),
+                b'[' => {
+                    pairs.insert(at, None);
+                    open.push(at);
+                }
                 b']' => {
                     if let Some(start) = open.pop() {
-                        pairs.insert(start, at);
+                        pairs.insert(start, Some(at));
+                    }
+                    if open.is_empty() {
+                        return (pairs, at + 1);
                     }
                 }
                 b'\n' => {
                     if !self.line_continues(at) {
-                        open.clear();
+                        return (pairs, at);
                     }
                 }
                 b'\\' => {
+                    // Pandoc reads commands also in the address of a link.
+                    if let Some(length) = self.tex_length(at) {
+                        at += length;
+                        continue;
+                    }
                     at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8);
                     continue;
                 }
@@ -823,7 +852,22 @@ impl Parser<'_> {
             }
             at += 1;
         }
-        pairs
+        (pairs, text.len())
+    }
+
+    /// Length of the raw TeX command at `at` in a paragraph.
+    fn tex_length(&self, at: usize) -> Option<usize> {
+        let rest = &self.source.text[at..];
+        if !self.ext.raw_tex || !rest[1..].starts_with(char::is_alphabetic) {
+            return None;
+        }
+        match self.source.environment_end(at) {
+            Some(tex::EnvironmentEnd::Missing) => None,
+            Some(tex::EnvironmentEnd::First(end)) => {
+                tex::is_math_environment(rest).then_some(end - at)
+            }
+            _ => tex::macro_definition_length(rest).or_else(|| tex::inline_command(rest)),
+        }
     }
 
     /// Length of an inline tag or autolink at `at`.
@@ -850,13 +894,7 @@ impl Parser<'_> {
             '\\' => {
                 let escaped = rest[1..].chars().next()?;
                 if escaped.is_alphanumeric() {
-                    return self
-                        .ext
-                        .raw_tex
-                        .then(|| {
-                            tex::macro_definition_length(rest).or_else(|| tex::inline_command(rest))
-                        })
-                        .flatten();
+                    return self.tex_length(at);
                 }
                 self.is_escapable(escaped).then(|| 1 + escaped.len_utf8())
             }

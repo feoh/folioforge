@@ -421,6 +421,10 @@ fn skip_spaces(text: &str, at: usize) -> usize {
 /// with the square of their number.
 const MAX_GROUP_DEPTH: usize = 256;
 
+/// Commands that are the argument of each other without braces, for the same
+/// reason.
+const MAX_COMMAND_DEPTH: usize = 32;
+
 /// Length of a balanced `open`...`close` group without a blank line at the start
 /// of `text`.
 fn group(text: &str, open: char, close: char) -> Option<usize> {
@@ -472,6 +476,8 @@ struct Groups<'a> {
     text: &'a str,
     /// Groups open around the current place.
     depth: usize,
+    /// Commands without braces around the current place.
+    commands: usize,
     /// Braces that open no group, as in a comment, and those of groups that were
     /// tried in vain. They count against [`MAX_GROUP_DEPTH`] too, since the
     /// search can start again at each of them.
@@ -483,6 +489,7 @@ impl<'a> Groups<'a> {
         Self {
             text,
             depth: 0,
+            commands: 0,
             skipped: 0,
         }
     }
@@ -921,20 +928,21 @@ impl<'a> Groups<'a> {
     /// arguments and spaces that belong to it.
     fn token(&mut self, at: usize) -> Option<usize> {
         match self.at(at)? {
-            '\\' => self.attempt(|groups| {
-                groups.enter()?;
-                let end = match command(&groups.text[at..]) {
+            '\\' if self.commands == MAX_COMMAND_DEPTH => None,
+            '\\' => {
+                self.commands += 1;
+                let end = self.attempt(|groups| match command(&groups.text[at..]) {
                     Some((
                         "begin" | "end" | "def" | "let" | "newcommand" | "renewcommand"
                         | "providecommand",
                         _,
                     ))
-                    | None => groups.control(at, GroupText::Prose)?,
-                    Some(_) => groups.inline_invocation(at)?.end,
-                };
-                groups.depth -= 1;
-                Some(end)
-            }),
+                    | None => groups.control(at, GroupText::Prose),
+                    Some(_) => groups.inline_invocation(at).map(|parsed| parsed.end),
+                });
+                self.commands -= 1;
+                end
+            }
             '\n' | '#' | '$' | '%' | '&' | '^' | '_' | '{' | '}' | '~' => None,
             ch => Some(at + ch.len_utf8()),
         }
@@ -1561,6 +1569,10 @@ mod tests {
             "\\it \\foo[",
             "\\it $x",
             "\\it } ",
+            "\\emph\n\n",
+            "[\\foo{",
+            "[![a](\\it.png) ",
+            "| \\foo{ |\n\n",
         ] {
             let limit = std::time::Duration::from_secs(10);
             crate::linear_time::assert_linear(unit, 20_000, limit, |size| {
