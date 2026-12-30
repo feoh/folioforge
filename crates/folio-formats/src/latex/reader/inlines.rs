@@ -454,6 +454,15 @@ impl Parser<'_> {
             }
             return Ok(true);
         }
+        // A declaration goes on past `\egroup`, so the group has no end. To say so
+        // here keeps the text after it from being read once for each group. Deep
+        // inside others it ends there instead, so that the text can be read.
+        if self.scope.marked
+            && self.depth < super::MAX_NESTING / 2
+            && (font_declaration(name).is_some() || matches!(name, "tt" | "ttfamily"))
+        {
+            return self.unexpected();
+        }
         if let Some(wrap) = font_declaration(name) {
             self.next_raw()?;
             let inlines = self.rest_of_group()?;
@@ -586,9 +595,7 @@ impl Parser<'_> {
             }
             "textcolor" | "colorbox" => {
                 let attr = self.color(name)?;
-                let start = self.input.peek().map_or(usize::MAX, Token::start);
-                // A macro reads the same source again with other arguments.
-                let place = (start, self.last_expansion);
+                let place = self.reading_place();
                 if self.colored_blocks.contains(&place) {
                     return self.unexpected();
                 }
@@ -774,8 +781,8 @@ impl Parser<'_> {
             }
             "bgroup" => {
                 let mark = self.last_token;
-                let start = self.input.peek().map_or(usize::MAX, Token::start);
-                let inlines = if self.hopeless_groups.contains(&start) {
+                let place = self.reading_place();
+                let inlines = if self.hopeless_groups.contains(&place) {
                     None
                 } else {
                     let noted = self.mistakes.len();
@@ -792,12 +799,12 @@ impl Parser<'_> {
                     group
                 };
                 if inlines.is_none() {
-                    self.hopeless_groups.insert(start);
+                    self.hopeless_groups.insert(place);
                 }
                 match inlines {
                     Some(inlines) => out.push(Inline::Span(Attr::empty(), inlines)),
                     None if self.extensions.raw_tex => {
-                        let source = "\\bgroup ".to_owned();
+                        let source = mark.map_or("", |mark| mark.text(&self.text)).to_owned();
                         out.push(Inline::RawInline("latex".to_owned(), source));
                     }
                     None => {
