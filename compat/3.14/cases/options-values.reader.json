@@ -895,8 +895,10 @@
     "feature_ids": [
       "groups"
     ],
-    "expected_exit": 0,
-    "expected_errors": [],
+    "expected_exit": 64,
+    "expected_errors": [
+      "unexpected Tok"
+    ],
     "expected_warnings": [],
     "known_gap": "deliberate: `\\egroup` closes `{` in Pandoc, so that the `}` in `{low \\egroup tide} quay` has no partner and Pandoc refuses the whole document (exit 64). Folioforge reads such a document again with each mark for itself and keeps all of its text: `low tide quay` and the item `sand bank pier`."
   },
