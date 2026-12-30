@@ -5,7 +5,7 @@ use crate::read_local_file;
 use folio_core::model::{DiagnosticCode, Document, MetaValue};
 use folio_core::resource::ConversionContext;
 use folio_formats::csl::Abbreviations;
-use folio_formats::csl::citeproc::{self, CitationStyle};
+use folio_formats::csl::citeproc::{self, CitationStyle, StyleError};
 use folio_formats::markdown::parse_metadata_file;
 use folio_formats::registry::{CiteMethod, FormatOptions, FormatRegistry};
 use std::collections::HashSet;
@@ -81,18 +81,24 @@ impl CitationOptions {
         let style = match style {
             Some(mut style) => {
                 if style.path.extension().is_none() {
-                    style.path.set_extension("csl");
+                    style.path.as_mut_os_string().push(".csl");
                 }
                 let bytes = read(&style, data_dir, context, "CSL style")?;
                 let text = String::from_utf8(bytes).map_err(|_| {
-                    format!("CSL style {} is not valid UTF-8", style.path.display())
+                    let name = style.path.display();
+                    Failure::new(92, format!("CSL style {name} is not valid UTF-8"))
                 })?;
                 Some(text)
             }
             None => None,
         };
-        let style =
-            CitationStyle::parse(style.as_deref()).map_err(|error| format!("citeproc: {error}"))?;
+        let style = CitationStyle::parse(style.as_deref()).map_err(|error| {
+            let status = match error {
+                StyleError::Invalid(_) => 4,
+                StyleError::Dependent(_) => 1,
+            };
+            Failure::new(status, format!("citeproc: {error}"))
+        })?;
         let abbreviations = match abbreviations {
             Some(source) => {
                 let bytes = read(&source, None, context, "abbreviations file")?;
@@ -165,10 +171,11 @@ fn read(
         .zip(name)
         .map(|(directory, name)| directory.join("csl").join(name))
         .filter(|path| path.is_file());
+    let place = context.resource_base().join(&source.path);
     match installed {
         Some(path) => Ok(read_local_file(&path, kind)?),
         None if error.code == DiagnosticCode::ResourceNotFound
-            && !context.resource_base().join(&source.path).exists() =>
+            && (place.is_dir() || !place.exists()) =>
         {
             Err(failure::not_found(&source.path.to_string_lossy()))
         }
@@ -176,11 +183,13 @@ fn read(
     }
 }
 
+/// Pandoc takes only `.bib` and `.json` in capitals too.
 fn bibliography_format(path: &Path) -> Result<&'static str, Failure> {
     match path.extension().and_then(|extension| extension.to_str()) {
-        Some("bib" | "biblatex") => Ok("biblatex"),
+        Some("biblatex") => Ok("biblatex"),
+        Some(extension) if extension.eq_ignore_ascii_case("bib") => Ok("biblatex"),
         Some("bibtex") => Ok("bibtex"),
-        Some("json") => Ok("csljson"),
+        Some(extension) if extension.eq_ignore_ascii_case("json") => Ok("csljson"),
         Some("ris") => Ok("ris"),
         _ => Err(Failure::new(
             4,
@@ -242,9 +251,15 @@ fn load_bibliographies(
             bibliography_language: Some(language.to_owned()),
             ..FormatOptions::default()
         };
-        let parsed = reader
-            .read(&bytes, &options, context)
-            .map_err(|error| format!("bibliography {}: {error}", path.display()))?;
+        let parsed = reader.read(&bytes, &options, context).map_err(|error| {
+            let status = match format {
+                "csljson" => 25,
+                _ if std::str::from_utf8(&bytes).is_err() => 92,
+                "ris" => 64,
+                _ => 25,
+            };
+            Failure::new(status, format!("bibliography {}: {error}", path.display()))
+        })?;
         let first = references.len();
         if let Some(MetaValue::List(own)) = parsed.metadata.get("references") {
             references.extend(own.iter().cloned());
