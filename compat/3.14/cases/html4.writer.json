@@ -506,5 +506,6 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<span data-pos=\"f@1:3-1:7\" data-pos=\"f@1:1-2:1\">`. The same attribute twice is a parse error in HTML. Folioforge keeps the first value, as HTML parsers do."
-  }
+  },
+  {"id": "html4-writer-classes-without-a-name", "reader": "json", "writer": "html4", "input": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "compare_as": "text", "feature_ids": ["classes-without-a-name"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

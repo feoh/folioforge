@@ -299,6 +299,9 @@ impl CellReader<'_> {
         let digest = asset.digest;
         self.document
             .media
+            .set_type(path.to_owned(), mime.to_owned());
+        self.document
+            .media
             .insert(asset)
             .map_err(|error| invalid(error.to_string()))?;
         self.document.media_references.push(MediaReference {

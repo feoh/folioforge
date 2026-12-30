@@ -157,7 +157,13 @@ const UNITS: &[(&str, &str)] = &[
     ("weber", "Wb"),
 ];
 
-fn prefix(name: &str) -> Option<&'static str> {
+/// What a unit macro prints.
+pub(super) fn unit_symbol(name: &str) -> Option<&'static str> {
+    let index = UNITS.binary_search_by(|(unit, _)| (*unit).cmp(name)).ok()?;
+    Some(UNITS[index].1)
+}
+
+pub(super) fn prefix(name: &str) -> Option<&'static str> {
     Some(match name {
         "yocto" => "y",
         "zepto" => "z",
@@ -184,7 +190,7 @@ fn prefix(name: &str) -> Option<&'static str> {
 }
 
 /// Natural units, which print as symbols of physical constants.
-fn constant(name: &str) -> Option<(&'static str, &'static str)> {
+pub(super) fn constant(name: &str) -> Option<(&'static str, &'static str)> {
     Some(match name {
         "bohr" => ("a", "0"),
         "clight" => ("c", "0"),
@@ -353,10 +359,8 @@ impl Parser<'_> {
                         }
                         first = false;
                         out.text(&std::mem::take(&mut prefixes));
-                        if let Ok(index) =
-                            UNITS.binary_search_by(|(unit, _)| (*unit).cmp(name.as_str()))
-                        {
-                            out.text(UNITS[index].1);
+                        if let Some(symbol) = unit_symbol(&name) {
+                            out.text(symbol);
                         } else if let Some((base, subscript)) = constant(&name) {
                             out.push(Inline::Emph(vec![string(base)]));
                             if !subscript.is_empty() {

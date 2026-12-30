@@ -1323,5 +1323,6 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc puts three backticks around code with a line ` ```  ` of its own that is indented. That line ends the block, so `b` is read as text and the last fence opens an empty block. Folioforge puts four around it."
-  }
+  },
+  {"id": "djot-writer-classes-without-a-name", "reader": "json", "writer": "djot", "input": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "compare_as": "text", "feature_ids": ["classes-without-a-name"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

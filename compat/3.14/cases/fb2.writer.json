@@ -413,5 +413,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "fb2-writer-control-characters-in-code", "reader": "json", "writer": "fb2", "input": "crates/folio-formats/tests/compat/known-gaps/control-characters-in-code.json", "json_document": "crates/folio-formats/tests/compat/known-gaps/control-characters-in-code.json", "compare_as": "text", "feature_ids": ["control-characters-in-code"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: Pandoc writes the control characters U+001B and U+0001 raw into the file. XML 1.0 forbids them, so the file is not well-formed (an XML parser stops with `invalid Char value 27`). Folioforge leaves them out and keeps the rest of the text."}
 ]

@@ -2092,24 +2092,11 @@ pub(super) fn environment(text: &str) -> Option<usize> {
     }
 }
 
-/// Display-math environments are part of the paragraph around them.
+/// Math environments are part of the paragraph around them.
 pub(super) fn is_math_environment(text: &str) -> bool {
     text.strip_prefix("\\begin{")
         .and_then(|rest| rest.split_once('}'))
-        .is_some_and(|(name, _)| {
-            matches!(
-                name.trim_end_matches('*'),
-                "align"
-                    | "alignat"
-                    | "displaymath"
-                    | "eqnarray"
-                    | "equation"
-                    | "flalign"
-                    | "gather"
-                    | "math"
-                    | "multline"
-            )
-        })
+        .is_some_and(|(name, _)| crate::texmath::is_math_environment(name))
 }
 
 struct Invocation {

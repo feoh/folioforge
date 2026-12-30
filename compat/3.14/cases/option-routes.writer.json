@@ -6978,7 +6978,42 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. The number of an item without text keeps the space after it in a line that has no room for it, where Pandoc drops it. muse and djot do the same for some empty items. Only lines of up to three columns show it. Looked at again: org differs for one-digit numbers at two columns only. The space is part of the marker, which the layout never breaks; it would have to be a space that a break takes the place of, also at the end of a line that nothing follows. Not tried, as every format shares that code."
+    "expected_warnings": []
+  },
+  {
+    "id": "options-org-empty-numbered-items-at-5-columns",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/empty-items-in-numbered-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/empty-items-in-numbered-lists.json",
+    "writer_options": [
+      "--columns=5"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-org-empty-numbered-items-at-9-columns",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/empty-items-in-numbered-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/empty-items-in-numbered-lists.json",
+    "writer_options": [
+      "--columns=9"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

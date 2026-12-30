@@ -28,6 +28,10 @@ use folio_core::model::{Inline, MathType};
 const MAX_DEPTH: usize = 128;
 const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 
+/// The sign of a product or a power of ten in a `siunitx` number. It carries
+/// its own space.
+const TIMES: &str = "\u{a0}×\u{a0}";
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Class {
     Ordinary,
@@ -205,22 +209,21 @@ pub fn tex_to_formula_object(source: &str, kind: MathType) -> Result<String, Str
 
 /// Whether Pandoc recognizes an environment as math inside a paragraph.
 pub(crate) fn is_math_environment(name: &str) -> bool {
-    matches!(
-        name.strip_suffix('*').unwrap_or(name),
-        "align"
-            | "alignat"
-            | "darray"
-            | "dgroup"
-            | "displaymath"
-            | "dmath"
-            | "eqnarray"
-            | "equation"
-            | "flalign"
-            | "gather"
-            | "math"
-            | "multline"
-            | "subequations"
-    )
+    // These have no form with a star.
+    matches!(name, "displaymath" | "math" | "subequations")
+        || matches!(
+            name.strip_suffix('*').unwrap_or(name),
+            "align"
+                | "alignat"
+                | "darray"
+                | "dgroup"
+                | "dmath"
+                | "eqnarray"
+                | "equation"
+                | "flalign"
+                | "gather"
+                | "multline"
+        )
 }
 
 #[cfg(test)]
@@ -245,6 +248,100 @@ mod tests {
         let output = tex_to_mathml(source, kind).unwrap();
         let start = output.find('>').unwrap() + 1;
         output[start..output.len() - "</math>".len()].to_owned()
+    }
+
+    #[test]
+    fn siunitx_quantities_are_numbers_and_upright_units() {
+        let read = |source| text(&tex_to_inlines(source).unwrap());
+        assert_eq!(read(r"\num{-1.23(4)}"), "−1.23\u{a0}±\u{a0}0.04");
+        assert_eq!(read(r"\num{1.234(100)}"), "1.234\u{a0}±\u{a0}.1");
+        assert_eq!(read(r"\num{2e-3}"), "2\u{2004}\u{a0}×\u{a0}\u{2004}10^{−3}");
+        assert_eq!(read(r"\ang[a=b]{1;;3}"), "1°3″");
+        assert_eq!(read(r"\numlist{1;2;3}"), "1, 2, & 3");
+        assert_eq!(read(r"\si{\square\kilo\m\cubed\per s}"), "k^{2}m^{3}/*s*");
+        assert_eq!(read(r"\si{\square\square a}"), "▫▫*a*");
+        // Pandoc raises the index of a constant.
+        assert_eq!(read(r"\si{\clight}"), "*c*^{0}");
+        assert_eq!(read(r"\SIrange{1}{2}\m"), "1\u{a0}m–2\u{a0}m");
+        for source in [
+            r"\m",
+            r"\num{a}",
+            r"\num{- 1}",
+            r"\num 3",
+            r"\si{{\m}}",
+            r"\si{\mathrm{\m}}",
+            r"\si{\cubic}",
+            r"\numrange{1}[]{2}",
+        ] {
+            assert!(tex_to_inlines(source).is_err(), "{source}");
+        }
+    }
+
+    #[test]
+    fn siunitx_commands_take_linear_time() {
+        let limit = std::time::Duration::from_secs(10);
+        for (unit, is_formula) in [
+            (r"\SIrange{1}{2}{", false),
+            (r"\num[", false),
+            (r"\sqrt[", false),
+            (r"\si{", false),
+            (r"\si{\square", false),
+            (r"\SI{1}\square", true),
+            (r"\num{1e3x2}", true),
+        ] {
+            crate::linear_time::assert_linear(unit, 10_000, limit, |size| {
+                assert_eq!(tex_to_inlines(&unit.repeat(size)).is_ok(), is_formula);
+            });
+        }
+        crate::linear_time::assert_linear(r"\square", 10_000, limit, |size| {
+            let squares = r"\square".repeat(size);
+            let symbols = tex_to_inlines(&format!(r"\si{{{squares}}}"));
+            assert_eq!(symbols.unwrap().len(), size);
+            // That many powers would nest too deep.
+            assert!(tex_to_inlines(&format!(r"\si{{{squares}\m}}")).is_err());
+        });
+        // A range writes its unit twice, so one in another would double it.
+        let ranges = r"\SIrange{1}{2}{".repeat(100) + &"}".repeat(100);
+        assert!(tex_to_inlines(&ranges).is_err());
+    }
+
+    #[test]
+    fn nested_optional_arguments_stop_at_the_nesting_limit() {
+        let nested = |depth| r"\sqrt[".repeat(depth) + &"]{x}".repeat(depth);
+        assert!(tex_to_mathml(&nested(40), MathType::InlineMath).is_ok());
+        assert!(tex_to_mathml(&nested(2_000), MathType::InlineMath).is_err());
+    }
+
+    #[test]
+    fn a_product_sign_with_its_own_space_is_one_operator() {
+        let office = tex_to_omml(r"\num{1x2}", MathType::InlineMath).unwrap();
+        let sign = "<m:r><m:rPr><m:sty m:val=\"p\" /></m:rPr><m:t>\u{a0}×\u{a0}</m:t></m:r>";
+        assert!(
+            office.contains(&format!(
+                "<m:box><m:boxPr><m:opEmu m:val=\"on\" /></m:boxPr><m:e>{sign}</m:e></m:box>"
+            )),
+            "{office}"
+        );
+        let starmath = |source| {
+            let object = tex_to_formula_object(source, MathType::InlineMath).unwrap();
+            let start = object.find("5.0\">").unwrap() + 5;
+            object[start..object.find("\n%%").unwrap()].to_owned()
+        };
+        assert_eq!(starmath(r"\num{1x2}"), "1\u{a0}×\u{a0}2");
+        assert_eq!(starmath(r"\num{x}"), "{} × {}");
+        assert_eq!(starmath(r"\num{x}^2"), "×^2");
+        assert_eq!(
+            starmath(r"\frac{\num{x}}{2}"),
+            "size*0.7 {{{} × {}} over 2}"
+        );
+    }
+
+    #[test]
+    fn a_quantity_without_a_unit_is_no_row_of_its_own() {
+        assert_eq!(
+            mathml(r"\SI{3}m", MathType::InlineMath),
+            "<mrow><mn>3</mn><mi>m</mi></mrow>"
+        );
     }
 
     /// Pandoc takes exponential time on this input, so it is no reference here.

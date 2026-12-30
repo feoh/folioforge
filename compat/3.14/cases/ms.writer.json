@@ -1495,5 +1495,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-math-siunitx",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-siunitx.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-siunitx.json",
+    "feature_ids": [
+      "ms-writer-math-siunitx"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "compare_as": "text",
+    "known_gap": "deliberate: Pandoc loses the multiplication sign of \\num{1e3} here. It writes roman{\" \\[u00A0 u00D7 u00A0] \"}, which groff reads as one composite glyph that no font has: groff -e -ms warns that special character 'u00A0_00D7_00A0' is not defined and prints 1 10 without the sign. Folioforge writes \\[u00A0]times\\[u00A0], which prints it. Task: tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac."
   }
 ]

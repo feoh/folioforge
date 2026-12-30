@@ -1,6 +1,6 @@
 //! Office math markup output.
 use super::{
-    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, Strike, Style,
+    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, Strike, Style, TIMES,
     mathml::escape,
 };
 use folio_core::model::MathType;
@@ -306,7 +306,9 @@ impl Writer {
             }
             Expr::Identifier(text) if is_upright_capital(text) => run(&upright(), text, output),
             Expr::Identifier(text) => run(&properties(true), text, output),
-            Expr::Function(text) | Expr::Symbol(_, text) if text == ":=" => {
+            Expr::Function(text) | Expr::Symbol(_, text)
+                if matches!(text.as_str(), ":=" | TIMES) =>
+            {
                 output.push_str(&format!(
                     "<m:box><m:boxPr>{}</m:boxPr><m:e>",
                     property("opEmu", "on")

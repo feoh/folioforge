@@ -780,7 +780,7 @@ impl<'a> Engine<'a> {
         let mut content = item.to_vec();
         if is_bullet
             && let Some(Block::Plain(inlines) | Block::Para(inlines)) = content.first_mut()
-            && let [Inline::Str(mark), Inline::Space, ..] = inlines.as_slice()
+            && let [Inline::Str(mark)] | [Inline::Str(mark), Inline::Space, ..] = inlines.as_slice()
         {
             task = match mark.as_str() {
                 "\u{2610}" => Some("$\\square$"),
@@ -788,7 +788,7 @@ impl<'a> Engine<'a> {
                 _ => None,
             };
             if task.is_some() {
-                inlines.drain(..2);
+                inlines.drain(..inlines.len().min(2));
             }
         }
         let mut start = Doc::from("\\item");
@@ -1440,21 +1440,26 @@ impl<'a> Engine<'a> {
 
     fn span(&mut self, attr: &Attr, children: &[Inline]) -> Doc {
         let mut commands: Vec<String> = Vec::new();
-        for (class, name) in [
-            ("csl-block", "CSLBlock"),
-            ("csl-left-margin", "CSLLeftMargin"),
-            ("csl-right-inline", "CSLRightInline"),
-            ("csl-indent", "CSLIndent"),
-        ] {
-            if has_class(attr, class) {
-                let content = self.inlines(children);
-                let mut result = Doc::cr().then(command(name, content));
-                if class == "csl-left-margin" {
-                    result.push("%");
-                    result.push(Doc::cr());
-                }
-                return result;
+        let mut line_end = Doc::default();
+        for class in &attr.classes {
+            let name = match class.as_str() {
+                "csl-block" => "CSLBlock",
+                "csl-left-margin" => "CSLLeftMargin",
+                "csl-right-inline" => "CSLRightInline",
+                "csl-indent" => "CSLIndent",
+                "csl-no-emph" => "textup",
+                "csl-no-strong" => "textnormal",
+                "csl-no-smallcaps" => "textnormal",
+                _ => continue,
+            };
+            commands.push(name.into());
+            if name.starts_with("CSL") && line_end.is_empty() {
+                line_end = Doc::cr();
             }
+        }
+        // The text goes on beside what is before it, so its line end is no space.
+        if has_class(attr, "csl-right-inline") {
+            line_end = Doc::text("%").then(Doc::cr());
         }
         match attribute(attr, "dir") {
             Some("rtl") => commands.push("RL".into()),
@@ -1486,7 +1491,7 @@ impl<'a> Engine<'a> {
                 .rev()
                 .fold(content, |content, name| command(name, content))
         };
-        phantom_label(&attr.identifier).then(content)
+        line_end.then(phantom_label(&attr.identifier)).then(content)
     }
 }
 

@@ -279,6 +279,8 @@ impl Writer {
                 "<mspace width=\"{}\"></mspace>",
                 width(*thousandths)
             )),
+            // A quantity without a unit is a group too.
+            Expr::Group(children) if children.len() == 1 => self.children(children, style, out),
             Expr::Group(children) => self.row(children, style, out),
             Expr::Delimited(open, content, close) => {
                 let style_attribute = style.map_or_else(String::new, |style| {

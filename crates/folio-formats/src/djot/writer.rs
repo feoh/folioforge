@@ -1077,6 +1077,12 @@ fn attributes(attr: &Attr, title: Option<&str>) -> Doc {
     indented_attributes(attr, title, 0)
 }
 
+/// The classes with their marks. A class without a name is left out.
+fn printed_classes(attr: &Attr) -> impl Iterator<Item = String> + '_ {
+    let named = attr.classes.iter().filter(|class| !class.is_empty());
+    named.map(|class| format!(".{class}"))
+}
+
 fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
     let quote = |value: &str| escape(value, Surroundings::default(), false);
     let mut parts = Vec::new();
@@ -1087,7 +1093,7 @@ fn indented_attributes(attr: &Attr, title: Option<&str>, indent: usize) -> Doc {
     if !attr.identifier.is_empty() {
         parts.push(format!("#{}", attr.identifier));
     }
-    parts.extend(attr.classes.iter().map(|class| format!(".{class}")));
+    parts.extend(printed_classes(attr));
     for (key, value) in &attr.key_values {
         match key.as_str() {
             "class" => parts.extend(value.split_whitespace().map(|class| format!(".{class}"))),
@@ -1133,8 +1139,8 @@ fn heading_attributes<'a>(
 fn attribute_entries(attr: &Attr) -> Vec<(&str, Vec<String>)> {
     let quote = |value: &str| escape(value, Surroundings::default(), false);
     let id = (!attr.identifier.is_empty()).then(|| ("#", vec![format!("#{}", attr.identifier)]));
-    let classes = attr.classes.iter().map(|class| format!(".{class}"));
-    let classes = (!attr.classes.is_empty()).then(|| (".", classes.collect::<Vec<_>>()));
+    let classes = printed_classes(attr).collect::<Vec<_>>();
+    let classes = (!classes.is_empty()).then_some((".", classes));
     let pairs = attr
         .key_values
         .iter()
