@@ -271,7 +271,14 @@ impl FragmentWriter for Renderer<'_> {
         if content.is_empty() {
             return Ok(content);
         }
-        if matches!(blocks.last(), Some(Block::RawBlock(..))) {
+        // Raw HTML in CommonMark is a block like others.
+        let ends_in_raw = match blocks.last() {
+            Some(Block::RawBlock(format, _)) => {
+                self.variant != Variant::CommonMark || !blocks::is_html(format)
+            }
+            _ => false,
+        };
+        if ends_in_raw {
             return Ok(cat![content.chomp(), cr()]);
         }
         Ok(cat![content, blankline()])
