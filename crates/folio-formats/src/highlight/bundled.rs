@@ -11,6 +11,46 @@ static ARCHIVE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/syntax_definit
 /// The name of each language with the name of its file.
 static LANGUAGES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/syntax_definitions.rs"));
 
+/// How the names of files in a language end, with the name of the language.
+static EXTENSIONS: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/syntax_extensions.rs"));
+
+/// The same for languages whose definitions are not here, as Pandoc 3.14 names
+/// them for files with these extensions.
+const NOT_BUNDLED_EXTENSIONS: &[(&str, &str)] = &[
+    (".C", "C"),
+    (".R", "R Script"),
+    (".a", "Ada"),
+    (".ada", "Ada"),
+    (".adb", "Ada"),
+    (".ads", "Ada"),
+    (".ai", "PostScript"),
+    (".c", "C"),
+    (".cfc", "ColdFusion"),
+    (".cfm", "ColdFusion"),
+    (".cfml", "ColdFusion"),
+    (".cs", "C#"),
+    (".dbm", "ColdFusion"),
+    (".desktop", ".desktop"),
+    (".diff", "Diff"),
+    (".eps", "PostScript"),
+    (".h", "C"),
+    (".idl", "IDL"),
+    (".jira", "Jira"),
+    (".kdelnk", ".desktop"),
+    (".lua", "Lua"),
+    (".mediawiki", "MediaWiki"),
+    (".ps", "PostScript"),
+    (".q", "R Script"),
+    (".r", "R Script"),
+    (".rej", "Diff"),
+    (".rockspec", "Lua"),
+    (".rst", "reStructuredText"),
+    (".sce", "scilab"),
+    (".sci", "scilab"),
+    (".sgml", "SGML"),
+    ("patch", "Diff"),
+];
+
 /// Languages of Pandoc 3.14 whose definitions are not here, because of their
 /// license or for want of one. Rules of these count as absent.
 const NOT_BUNDLED: [&str; 19] = [
@@ -38,6 +78,19 @@ const NOT_BUNDLED: [&str; 19] = [
 /// Whether Pandoc has a language of this name whose definition is not here.
 pub(super) fn is_left_out(name: &str) -> bool {
     NOT_BUNDLED.contains(&name)
+}
+
+/// The class that code from a file of this name gets: the first language in the
+/// order of their names whose files end so.
+pub(crate) fn class_of_file(path: &str) -> Option<String> {
+    let name = path.rsplit('/').next()?;
+    let extension = &name[name.rfind('.')?..];
+    let known = EXTENSIONS.iter().chain(NOT_BUNDLED_EXTENSIONS);
+    let languages = known.filter(|(end, _)| extension.ends_with(end));
+    languages
+        .map(|(_, name)| *name)
+        .min()
+        .map(str::to_lowercase)
 }
 
 /// The definition of the language with exactly this name.
@@ -83,9 +136,30 @@ fn source(file: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LANGUAGES, NOT_BUNDLED, language_for_reference, read_language, source};
+    use super::{
+        LANGUAGES, NOT_BUNDLED, class_of_file, language_for_reference, read_language, source,
+    };
 
     use sha2::{Digest, Sha256};
+
+    #[test]
+    fn the_last_extension_of_a_file_tells_its_class() {
+        for (path, class) in [
+            ("src.d/main.c", Some("c")),
+            ("a.hpp", Some("c++")),
+            ("a.tar.rst", Some("restructuredtext")),
+            ("page.md.html", Some("django html template")),
+            ("a.q", Some("r script")),
+            ("a.dispatch", Some("diff")),
+            (".c", Some("c")),
+            ("Makefile", None),
+            ("a.PY", None),
+            ("a.c/b", None),
+            ("a.", None),
+        ] {
+            assert_eq!(class_of_file(path).as_deref(), class, "{path}");
+        }
+    }
 
     #[test]
     fn every_definition_can_be_read() {

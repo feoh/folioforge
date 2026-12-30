@@ -1157,5 +1157,47 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-underscore-before-letters-of-unicode-16",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/rst/writer/underscore-before-letters-of-unicode-16.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/underscore-before-letters-of-unicode-16.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-underscore-before-letters-of-unicode-16"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-mail-address-with-backslash",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/tex-address-in-link-text.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/tex-address-in-link-text.expected.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-mail-address-with-backslash"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-address-bare-only-when-valid",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/rst/writer/address-bare-only-when-valid.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/writer/address-bare-only-when-valid.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-address-bare-only-when-valid"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

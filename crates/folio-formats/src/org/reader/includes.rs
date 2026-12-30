@@ -1,19 +1,48 @@
 //! `#+include:` keywords: files read as Org text or as a verbatim block.
 
-use super::blocks::{State, heading, literal, outside_literal_blocks};
+use super::blocks::{State, address, heading, literal, outside_literal_blocks};
 use super::{MAX_INPUT_BYTES, steps_for};
 use crate::registry::FormatError;
-use folio_core::model::{Attr, Block, DiagnosticCode};
+use crate::source_place::{SourceName, missing_include};
+use folio_core::model::{Attr, Block};
 use folio_core::resource::ConversionContext;
 use std::path::{Path, PathBuf};
 
 const MAX_INCLUDE_DEPTH: usize = 16;
+
+/// A text whose lines warnings can name.
+struct Text {
+    /// The addresses of its lines, in order.
+    lines: Vec<usize>,
+    /// The name of the text and of the parts of it that are being read, each
+    /// with its first line.
+    names: Vec<(SourceName, usize)>,
+}
+
+impl Text {
+    fn new(name: SourceName, lines: &[&str]) -> Self {
+        Self {
+            lines: lines.iter().map(|line| address(Some(line))).collect(),
+            names: vec![(name, 0)],
+        }
+    }
+
+    /// The number of the line that holds this address, from 0.
+    fn line(&self, address: usize) -> usize {
+        let after = self.lines.partition_point(|line| *line <= address);
+        after.saturating_sub(1)
+    }
+}
 
 /// The files around the text that is read.
 pub(super) struct Files<'c> {
     context: &'c mut ConversionContext,
     /// Where relative paths of the current file start.
     directory: PathBuf,
+    text: Text,
+    /// Warnings of files that cannot be read, each with its line in the
+    /// current text. Notes are read before the text around them.
+    missing: Vec<(usize, String)>,
     /// The files that are being read, the current one last.
     open: Vec<PathBuf>,
     /// Bytes that included files hold so far.
@@ -26,14 +55,32 @@ pub(super) struct Files<'c> {
 }
 
 impl<'c> Files<'c> {
-    pub(super) fn new(context: &'c mut ConversionContext) -> Self {
+    pub(super) fn new(context: &'c mut ConversionContext, lines: &[&str]) -> Self {
         Self {
+            text: Text::new(SourceName::of_input(context), lines),
+            missing: Vec::new(),
             directory: context.input_base().to_owned(),
             open: context.source_path().into_iter().collect(),
             context,
             included: 0,
             looked_at: 0,
             texts: Vec::new(),
+        }
+    }
+
+    pub(super) fn warn_of_missing(mut self) {
+        self.missing.sort_by_key(|(line, _)| *line);
+        for (_, warning) in self.missing {
+            self.context.warn_of_mistake(warning);
+        }
+    }
+
+    fn report_missing(&mut self, target: &str, at: usize) {
+        let line = self.text.line(at);
+        if let Some((name, first)) = self.text.names.last() {
+            // Pandoc has read on to the next line.
+            let place = name.place((line + 1).saturating_sub(*first), 0);
+            self.missing.push((line, missing_include(target, &place)));
         }
     }
 }
@@ -129,11 +176,12 @@ impl State<'_> {
         value: &str,
         out: &mut Vec<Block>,
     ) -> Result<bool, FormatError> {
+        let at = value.as_ptr() as usize;
         let Some(include) = parse(value) else {
             return Ok(false);
         };
         self.flush(out);
-        let (path, text) = self.included_text(include.path)?;
+        let (path, text) = self.included_text(include.path, at)?;
         let text = match include.lines {
             Some(range) => select_lines(&text, range),
             None => text,
@@ -153,7 +201,8 @@ impl State<'_> {
                 let Some(path) = path else {
                     return Ok(true);
                 };
-                let mut blocks = self.included_blocks(path, text)?;
+                let name = SourceName::of_file(include.path);
+                let mut blocks = self.included_blocks(name, path, text, at)?;
                 if let Some(level) = include.min_level {
                     raise_headings(&mut blocks, level);
                 }
@@ -210,8 +259,28 @@ impl State<'_> {
         result
     }
 
-    /// The text of a file, without its path when it cannot be read.
-    fn included_text(&mut self, target: &str) -> Result<(Option<PathBuf>, String), FormatError> {
+    /// The blocks of a part of the text that Pandoc reads by itself.
+    pub(super) fn chunk(&mut self, lines: &[&str]) -> Result<Vec<Block>, FormatError> {
+        let text = &mut self.files.text;
+        let line = text.line(address(lines.first()));
+        let name = text.names.last().map(|(name, first)| {
+            let line_in_part = line.saturating_sub(*first);
+            name.of_chunk(line_in_part)
+        });
+        let depth = text.names.len();
+        text.names.extend(name.map(|name| (name, line)));
+        let blocks = self.blocks(lines);
+        self.files.text.names.truncate(depth);
+        blocks
+    }
+
+    /// The text of a file, without its path when it cannot be read. `at` is
+    /// the address of the keyword that names it.
+    fn included_text(
+        &mut self,
+        target: &str,
+        at: usize,
+    ) -> Result<(Option<PathBuf>, String), FormatError> {
         let failure = |message: String| FormatError::new("org", message);
         let files = &mut self.files;
         if files.open.len() > MAX_INCLUDE_DEPTH {
@@ -222,11 +291,7 @@ impl State<'_> {
             .context
             .read_source_file(&directory, Path::new(target));
         let Ok((path, bytes)) = read else {
-            files.context.warn(
-                DiagnosticCode::ResourceNotFound,
-                format!("Could not load include file {target}"),
-                None,
-            );
+            files.report_missing(target, at);
             return Ok((None, String::new()));
         };
         if files.open.contains(&path) {
@@ -251,7 +316,13 @@ impl State<'_> {
 
     /// Read an included file as Org text that shares the document's settings,
     /// notes and identifiers. Pandoc does not expand its tabs.
-    fn included_blocks(&mut self, path: PathBuf, text: String) -> Result<Vec<Block>, FormatError> {
+    fn included_blocks(
+        &mut self,
+        name: SourceName,
+        path: PathBuf,
+        text: String,
+        at: usize,
+    ) -> Result<Vec<Block>, FormatError> {
         let text: std::rc::Rc<str> = text.into();
         self.files.texts.push(text.clone());
         let lines: Vec<&str> = text.lines().collect();
@@ -261,6 +332,8 @@ impl State<'_> {
         let directory = std::mem::replace(&mut self.files.directory, directory);
         let preserve_tabs = std::mem::replace(&mut self.extensions.preserve_tabs, true);
         self.files.open.push(path);
+        let outer = std::mem::replace(&mut self.files.text, Text::new(name, &lines));
+        let missing = std::mem::take(&mut self.files.missing);
         let body = self.read_notes(&lines, true)?;
         // Something always follows a line of an included file.
         let last_line = std::mem::take(&mut self.last_line);
@@ -269,6 +342,12 @@ impl State<'_> {
         self.text_depth = text_depth;
         self.last_line = last_line;
         self.files.open.pop();
+        self.files.text = outer;
+        let mut inner = std::mem::replace(&mut self.files.missing, missing);
+        inner.sort_by_key(|(line, _)| *line);
+        let line = self.files.text.line(at);
+        let inner = inner.into_iter().map(|(_, warning)| (line, warning));
+        self.files.missing.extend(inner);
         self.extensions.preserve_tabs = preserve_tabs;
         self.files.directory = directory;
         let ends_open = body.last().is_some_and(|line| {

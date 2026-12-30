@@ -5,6 +5,7 @@ use super::macros::{Environment, Macro};
 use super::tokens::{Kind, Token, lex};
 use super::{Extensions, MAX_NESTING, error};
 use crate::registry::FormatError;
+use crate::source_place::{SourceName, missing_include};
 use folio_core::model::{Block, Inline, MetaValue};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -20,9 +21,17 @@ pub(super) enum Miss {
 
 pub(super) type Parsed<T> = Result<T, Miss>;
 
-/// Reads the text of an included file; the flag asks for a warning when it
-/// cannot be read.
-pub(super) type Include<'a> = dyn FnMut(&str, bool) -> Option<String> + 'a;
+/// What the user is told about when the document has been read.
+#[derive(Clone)]
+pub(super) enum Mistake {
+    /// The name of a macro that exists already.
+    RepeatedDefinition(String),
+    /// The path of a file that cannot be read.
+    MissingInclude(String),
+}
+
+/// Reads the text of an included file, if it can be read.
+pub(super) type Include<'a> = dyn FnMut(&str) -> Option<String> + 'a;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Quote {
@@ -48,7 +57,7 @@ pub(super) struct Position {
     metadata: usize,
     labels: usize,
     shadowed: usize,
-    repeated_definitions: usize,
+    mistakes: usize,
     last_expansion: usize,
     counters: Counters,
 }
@@ -168,6 +177,8 @@ pub(super) struct Parser<'a> {
     pub(super) expanded_tokens: usize,
     /// Where in the document's own source the last macro was used.
     pub(super) last_expansion: usize,
+    /// The end of the last token.
+    last_end: usize,
     pub(super) enquote_depth: usize,
     pub(super) depth: usize,
     steps: usize,
@@ -193,7 +204,7 @@ pub(super) struct Parser<'a> {
     /// Start and end in `text` of each included file, with its path.
     pub(super) included_files: Vec<(usize, usize, String)>,
     /// Definitions without effect: where they are and what they are for.
-    pub(super) repeated_definitions: Vec<(usize, String)>,
+    pub(super) mistakes: Vec<(usize, Mistake)>,
 }
 
 impl<'a> Parser<'a> {
@@ -229,6 +240,7 @@ impl<'a> Parser<'a> {
             expansion_chain: 0,
             expanded_tokens: 0,
             last_expansion: 0,
+            last_end: 0,
             enquote_depth: 0,
             depth: 0,
             steps,
@@ -247,7 +259,7 @@ impl<'a> Parser<'a> {
             include,
             include_depth: 0,
             included_files: Vec::new(),
-            repeated_definitions: Vec::new(),
+            mistakes: Vec::new(),
         }
     }
 
@@ -291,7 +303,7 @@ impl<'a> Parser<'a> {
             metadata: self.metadata.len(),
             labels: self.labels.len(),
             shadowed: self.shadowed.len(),
-            repeated_definitions: self.repeated_definitions.len(),
+            mistakes: self.mistakes.len(),
             last_expansion: self.last_expansion,
             counters: self.counters,
         }
@@ -304,8 +316,7 @@ impl<'a> Parser<'a> {
         self.labels.truncate(position.labels);
         self.undo_definitions(position.shadowed);
         self.last_expansion = position.last_expansion;
-        self.repeated_definitions
-            .truncate(position.repeated_definitions);
+        self.mistakes.truncate(position.mistakes);
         self.counters = position.counters;
     }
 
@@ -408,12 +419,23 @@ impl<'a> Parser<'a> {
         token.start() < self.source_len
     }
 
-    /// Warnings about definitions without effect.
-    pub(super) fn warnings(&self, inputs: &[(usize, String)]) -> Vec<String> {
+    /// Where the next token is, or the use of the macro that it comes from.
+    pub(super) fn next_place(&mut self) -> usize {
+        if let Some(used_at) = self.input.expansion() {
+            return used_at;
+        }
+        match self.input.peek() {
+            Some(token) => self.place(token),
+            None => self.last_end,
+        }
+    }
+
+    /// What the user is told about the mistakes.
+    pub(super) fn warnings(&self, input: &SourceName) -> Vec<String> {
         let mut warnings = Vec::new();
         // The place, line and column of the last one, to count on from there.
         let mut last = (0, 0, 0);
-        for (at, name) in &self.repeated_definitions {
+        for (at, mistake) in &self.mistakes {
             let at = *at;
             let included = self
                 .included_files
@@ -436,18 +458,16 @@ impl<'a> Parser<'a> {
                 if lines > 0 { column } else { last.2 + column },
             );
             let (_, line, column) = last;
-            let input = inputs
-                .iter()
-                .rev()
-                .find(|(first, _)| *first <= line)
-                .map_or((0, ""), |(first, name)| (*first, name.as_str()));
-            let (first, source) = included.map_or(input, |(_, _, path)| (0, path.as_str()));
-            let space = if source.is_empty() { "" } else { " " };
-            warnings.push(format!(
-                "Macro '{name}' already defined, ignoring at {source}{space}line {} column {}",
-                line - first + 1,
-                column + 1
-            ));
+            let place = match included {
+                Some((_, _, path)) => SourceName::of_file(path.as_str()).place(line, column),
+                None => input.place(line, column),
+            };
+            warnings.push(match mistake {
+                Mistake::RepeatedDefinition(name) => {
+                    format!("Macro '{name}' already defined, ignoring at {place}")
+                }
+                Mistake::MissingInclude(path) => missing_include(path, &place),
+            });
         }
         warnings
     }
@@ -466,6 +486,7 @@ impl<'a> Parser<'a> {
         if let Some(token) = token {
             self.expansion_chain = 0;
             self.after_brace = token.is(&self.text, '}');
+            self.last_end = token.end();
             if self.recording > 0 {
                 self.log.push(token);
             }

@@ -278,42 +278,93 @@ pub(super) fn html_tag(text: &str) -> Option<Tag> {
     })
 }
 
-/// Balanced `<name>...</name>` starting at an opening tag; returns its length.
-pub(super) fn html_balanced(text: &str) -> Option<usize> {
-    let open = html_tag(text)?;
-    if open.kind != TagKind::Open || open.self_closing {
+/// Bytes of a tag that is read only for its end.
+const MAX_LOOSE_TAG: usize = 4096;
+
+/// An opening tag of a block element whose attributes are not valid. Pandoc
+/// reads such a tag where a block can start.
+pub(super) fn loose_block_tag(text: &str) -> Option<Tag> {
+    let start = text.strip_prefix('<')?;
+    if !start.starts_with(|ch: char| ch.is_ascii_alphabetic()) {
         return None;
     }
-    if matches!(open.name.as_str(), "script" | "style" | "textarea") {
-        let mut at = open.length;
-        loop {
-            at += text[at..].find("</")?;
-            if let Some(close) = html_tag(&text[at..])
-                && close.is_close(&open.name)
-            {
-                return Some(at + close.length);
-            }
-            at += 2;
-        }
+    let source_name = &start[..tag_name_length(start)];
+    let mut at = 1 + source_name.len();
+    if !text[at..].starts_with(is_space) {
+        return None;
     }
-    let mut depth = 1usize;
+    // Quotes hide the end of the tag only where a value or a name can start.
+    let mut can_quote = false;
+    while at < MAX_LOOSE_TAG {
+        let ch = text[at..].chars().next()?;
+        let quoted = Some(ch).filter(|ch| can_quote && matches!(ch, '"' | '\''));
+        let within = &text.as_bytes()[at + 1..text.len().min(MAX_LOOSE_TAG)];
+        if let Some(quote) = quoted
+            && let Some(length) = within.iter().position(|byte| *byte == quote as u8)
+        {
+            at += length + 2;
+            continue;
+        }
+        at += ch.len_utf8();
+        if ch == '>' {
+            let tag = Tag {
+                kind: TagKind::Open,
+                name: source_name.to_ascii_lowercase(),
+                source_name: source_name.to_owned(),
+                attributes: Vec::new(),
+                self_closing: text[..at].ends_with("/>"),
+                length: at,
+            };
+            return (!tag.is_inline()).then_some(tag);
+        }
+        can_quote = is_space(ch) || ch == '=';
+    }
+    None
+}
+
+/// The end of the text of a `<script>`, `<style>` or `<textarea>` element.
+pub(super) fn verbatim_element(text: &str, open: &Tag) -> Option<usize> {
     let mut at = open.length;
     loop {
-        at += text[at..].find('<')?;
-        let Some(tag) = html_tag(&text[at..]) else {
+        at += text[at..].find("</")?;
+        if let Some(close) = html_tag(&text[at..])
+            && close.is_close(&open.name)
+        {
+            return Some(at + close.length);
+        }
+        at += 2;
+    }
+}
+
+/// Where the element that `open` starts at `start` ends, and the same for all
+/// elements with its name inside it. Those that stay open have no end.
+pub(super) fn element_ends(text: &str, start: usize, open: &Tag) -> Vec<(usize, Option<usize>)> {
+    let mut ends = Vec::new();
+    let mut unclosed = vec![start];
+    let mut at = start + open.length;
+    while let Some(offset) = text[at..].find('<') {
+        at += offset;
+        let rest = &text[at..];
+        let is_same = |tag: &Tag| tag.name == open.name;
+        let tag = html_tag(rest).or_else(|| loose_block_tag(rest).filter(is_same));
+        let Some(tag) = tag else {
             at += 1;
             continue;
         };
-        at += tag.length;
         if tag.is_close(&open.name) {
-            depth -= 1;
-            if depth == 0 {
-                return Some(at);
+            if let Some(start) = unclosed.pop() {
+                ends.push((start, Some(at + tag.length)));
+            }
+            if unclosed.is_empty() {
+                return ends;
             }
         } else if tag.is_open(&open.name) && !tag.self_closing {
-            depth += 1;
+            unclosed.push(at);
         }
+        at += tag.length;
     }
+    ends.extend(unclosed.into_iter().map(|start| (start, None)));
+    ends
 }
 
 /// Decode one character reference at `&`; returns the bytes consumed.
@@ -412,6 +463,21 @@ mod tests {
         }
         for text in ["<b a.b>", "<b _a>", "<b 1a>", "<b a@b>"] {
             assert!(html_tag(text).is_none(), "{text}");
+        }
+    }
+
+    #[test]
+    fn unclosed_elements_take_linear_time() {
+        let mut options = crate::markdown::MarkdownOptions::default();
+        options
+            .set_extension("markdown_in_html_blocks", false)
+            .unwrap();
+        for unit in ["<pre>\n\n", "<table>\n\n", "<pre a\">\n\n", "<pre \"\n\n"] {
+            let limit = std::time::Duration::from_secs(10);
+            crate::linear_time::assert_linear(unit, 20_000, limit, |size| {
+                let source = format!("{}</pre></table>\n", unit.repeat(size));
+                assert!(crate::md::parser::parse(&source, &options).is_ok());
+            });
         }
     }
 }

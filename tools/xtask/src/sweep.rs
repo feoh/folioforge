@@ -1597,7 +1597,8 @@ mod tests {
         assert!(error.starts_with(super::super::CANNOT_START), "{error}");
     }
 
-    /// Needs a program that stands in for Pandoc: "true" starts and writes nothing.
+    /// The shell stands in for Pandoc: it starts and refuses the options. Linux
+    /// and macOS both have it at this path, which is not so for "true".
     #[cfg(unix)]
     #[test]
     fn a_program_that_cannot_be_started_is_no_difference() {
@@ -1605,8 +1606,8 @@ mod tests {
         let input = scratch.0.join("input.json");
         std::fs::write(&input, "{}").unwrap();
         let config = super::Config {
-            pandoc: "/bin/true".into(),
-            archive: "/bin/true".into(),
+            pandoc: "/bin/sh".into(),
+            archive: "/bin/sh".into(),
             folioforge: scratch.0.join("no-such-program"),
             pdf_engine: None,
             pdf_tools_dir: None,

@@ -1624,7 +1624,8 @@ impl Parser<'_> {
             return false;
         }
         if (self.ext.markdown_in_html_blocks || self.ext.markdown_attribute)
-            && (!tag.is_inline() || self.closes_html_block(start))
+            // The end of a script can be part of a paragraph.
+            && (!tag.is_inline() && !tag.is_close("script") || self.closes_html_block(start))
         {
             return false;
         }

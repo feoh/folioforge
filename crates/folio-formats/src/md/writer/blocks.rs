@@ -1928,7 +1928,7 @@ impl Renderer<'_> {
             ""
         };
         self.context.warn(
-            DiagnosticCode::HeadingFallback,
+            DiagnosticCode::HeadingFallback(level),
             format!(
                 "Rendering heading '{}' as a paragraph.\n  ATX headings cannot be used in \
                  literate Haskell, because '#' is not\n  allowed in column 1.{advice}",

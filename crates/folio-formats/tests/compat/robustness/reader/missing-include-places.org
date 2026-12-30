@@ -1,0 +1,24 @@
+Text before.
+
+#+INCLUDE: "missing-first.org"
+
+- An item
+
+  #+INCLUDE: "missing-second.org"
+
+  1. deeper
+     #+INCLUDE: "missing-third.org" src c
+
+#+begin_quote
+  A quotation
+  #+INCLUDE: "missing-fourth.org"
+#+end_quote
+
+A note [fn:1].
+
+[fn:1] The note
+
+#+INCLUDE: "missing-fifth.org"
+
+* A heading
+#+INCLUDE: "missing-last.org"

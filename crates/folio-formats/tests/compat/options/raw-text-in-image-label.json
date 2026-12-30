@@ -1,0 +1,1 @@
+{"pandoc-api-version": [1, 23, 1], "meta": {}, "blocks": [{"t": "Para", "c": [{"t": "Image", "c": [["", [], []], [{"t": "Str", "c": "l"}, {"t": "RawInline", "c": ["foo", "x"]}], ["gate.png", ""]]}, {"t": "Str", "c": "a"}]}]}

@@ -288,7 +288,7 @@ fn known_scheme(scheme: &str) -> bool {
 
 /// Pandoc's `isURI`: a strict RFC 3986 URI with a known scheme. Non-ASCII
 /// characters are accepted as if percent-encoded; ASCII spaces are not.
-pub(super) fn is_uri(text: &str) -> bool {
+pub(crate) fn is_uri(text: &str) -> bool {
     let encoded: String = text
         .chars()
         .map(|ch| {

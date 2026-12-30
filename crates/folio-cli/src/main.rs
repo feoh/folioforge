@@ -11,6 +11,7 @@ mod repeated_keys;
 
 use failure::Failure;
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
+use folio_formats::notices::Notice;
 use folio_formats::registry::{
     ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError, FormatOptions,
     FormatRegistry, MarkupOptions, MathMethod, OutputKind, ReadingOptions,
@@ -409,11 +410,25 @@ fn report(verbosity: Verbosity, warning: &str) {
     }
 }
 
+/// Print what Pandoc says at the level INFO if `--verbose` was given.
+fn report_notice(verbosity: Verbosity, notice: &str) {
+    if verbosity >= Verbosity::Info {
+        eprintln!("folioforge: info: {notice}");
+    }
+}
+
 /// What to do with the warnings of a conversion.
 struct MessageOptions {
     verbosity: Verbosity,
     fail_if_warnings: bool,
     log: Option<PathBuf>,
+}
+
+impl MessageOptions {
+    /// Whether anything shows what is of the level INFO.
+    fn wants_notices(&self) -> bool {
+        self.log.is_some() || self.verbosity >= Verbosity::Info
+    }
 }
 
 /// Convert as the arguments ask.
@@ -512,6 +527,19 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         fail_if_warnings: cli.fail_if_warnings,
         log: cli.log.take(),
     };
+    if messages.wants_notices() {
+        let files = cli
+            .template
+            .iter()
+            .chain(&cli.include_before_body)
+            .chain(&cli.include_after_body)
+            .chain(&cli.include_in_header)
+            .filter(|path| path.is_file());
+        for path in files {
+            let file = Notice::File(path.to_string_lossy().into_owned());
+            notice(file.into(), &mut warnings, &messages);
+        }
+    }
     let mut metadata = BTreeMap::new();
     for path in &cli.metadata_files {
         metadata.extend(defaults::load_metadata_file(&cli, path, &from.0, &from.1)?);
@@ -651,6 +679,10 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     let source_base = input::directory(cli.inputs.first().map(PathBuf::as_path))?;
     let current_directory = env::current_dir()
         .map_err(|error| format!("cannot determine current directory: {error}"))?;
+    let notice_paths = cli
+        .resource_paths
+        .clone()
+        .unwrap_or_else(|| vec![PathBuf::from(".")]);
     let search_paths = cli
         .resource_paths
         .unwrap_or_default()
@@ -756,6 +788,26 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         || embed_resources
         || (cli.line_ending == LineEnding::CrLf && output_kind == OutputKind::Text);
     let unpack = destination.filter(|path| to.0 == "chunkedhtml" && !is_archive_name(path));
+    let notices = if messages.wants_notices() {
+        // What the reader found comes before what the writer says.
+        take_warnings(&mut context, &mut warnings, &messages);
+        let mut notices =
+            folio_formats::notices::of_writer(&document, &to.0, &writer_adapter_options, &context);
+        if let Some(path) = &cli.reference_doc
+            && writer_adapter_options.reference_doc.is_some()
+        {
+            let is_image = |notice: &&Notice| matches!(notice, Notice::Image(_));
+            let images = notices.iter().take_while(is_image).count();
+            notices.insert(images, Notice::File(path.to_string_lossy().into_owned()));
+        }
+        notices
+    } else {
+        Vec::new()
+    };
+    let finish = |context: &mut ConversionContext| {
+        add_notices(context, notices, &notice_paths, &mut warnings, &messages);
+        finish_warnings(context, &mut warnings, &messages)
+    };
     if rewrite_text || unpack.is_some() || messages.fail_if_warnings {
         let mut buffer = BufferedOutput::default();
         writer
@@ -780,7 +832,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             }
             buffer.main = text.into_bytes();
         }
-        finish_warnings(&mut context, &mut warnings, &messages)?;
+        finish(&mut context)?;
         if let Some(path) = unpack {
             install_archive(&buffer.main, path)?;
         } else {
@@ -798,7 +850,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
                 .write_owned(document, &writer_adapter_options, &mut context, sink)
                 .map_err(io::Error::other)
         })?;
-        finish_warnings(&mut context, &mut warnings, &messages)?;
+        finish(&mut context)?;
     }
     if let Some(extracted) = extracted {
         extracted
@@ -924,6 +976,71 @@ fn is_stream(path: &Path) -> bool {
         || fs::metadata(path).is_ok_and(|metadata| !metadata.is_file() && !metadata.is_dir())
 }
 
+fn take_warnings(
+    context: &mut ConversionContext,
+    warnings: &mut Vec<Warning>,
+    options: &MessageOptions,
+) {
+    for warning in context.take_warnings() {
+        let warning = Warning::from(warning);
+        report(options.verbosity, &warning.text);
+        warnings.push(warning);
+    }
+}
+
+fn notice(notice: Warning, warnings: &mut Vec<Warning>, options: &MessageOptions) {
+    report_notice(options.verbosity, &notice.text);
+    warnings.push(notice);
+}
+
+/// Put the notices of the writer and its warnings in Pandoc's order.
+fn add_notices(
+    context: &mut ConversionContext,
+    notices: Vec<Notice>,
+    directories: &[PathBuf],
+    warnings: &mut Vec<Warning>,
+    options: &MessageOptions,
+) {
+    let mut waiting: Vec<Warning> = context
+        .take_warnings()
+        .into_iter()
+        .map(Warning::from)
+        .collect();
+    let mut last = Vec::new();
+    for entry in notices {
+        match entry {
+            Notice::Image(address) => {
+                let paths = directories.iter().map(|directory| directory.join(&address));
+                if let Some(path) = paths.into_iter().find(|path| path.is_file()) {
+                    let path = path.strip_prefix(".").unwrap_or(&path).to_string_lossy();
+                    notice(Warning::loaded(&address, &path), warnings, options);
+                    continue;
+                }
+                let failure = format!("ould not fetch resource {address}: ");
+                let place = waiting
+                    .iter()
+                    .position(|warning| warning.text.contains(&failure));
+                if let Some(place) = place {
+                    let warning = waiting.remove(place);
+                    report(options.verbosity, &warning.text);
+                    warnings.push(warning);
+                }
+            }
+            Notice::NoLanguage | Notice::NoTitle(_) => last.push(entry),
+            Notice::File(_) | Notice::RawBlock(..) | Notice::RawInline(..) => {
+                notice(entry.into(), warnings, options);
+            }
+        }
+    }
+    for warning in waiting {
+        report(options.verbosity, &warning.text);
+        warnings.push(warning);
+    }
+    for entry in last {
+        notice(entry.into(), warnings, options);
+    }
+}
+
 /// Print the warnings of the conversion, log them, and stop if they are to
 /// count as failures.
 fn finish_warnings(
@@ -931,18 +1048,14 @@ fn finish_warnings(
     warnings: &mut Vec<Warning>,
     options: &MessageOptions,
 ) -> Result<(), Failure> {
-    for warning in context.take_warnings() {
-        let warning = Warning::from(warning);
-        report(options.verbosity, &warning.text);
-        warnings.push(warning);
-    }
+    take_warnings(context, warnings, options);
     if let Some(path) = &options.log {
         log::render(warnings)
             .map_err(io::Error::other)
             .and_then(|text| fs::write(path, text))
             .map_err(|error| format!("cannot write log {}: {error}", path.display()))?;
     }
-    if options.fail_if_warnings && !warnings.is_empty() {
+    if options.fail_if_warnings && warnings.iter().any(|warning| !warning.is_notice) {
         return Err(Failure::new(3, "Failing because there were warnings."));
     }
     Ok(())

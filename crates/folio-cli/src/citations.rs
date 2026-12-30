@@ -146,14 +146,13 @@ fn read(
     context: &mut ConversionContext,
     kind: &str,
 ) -> Result<Vec<u8>, Failure> {
-    if source.trusted && source.path.exists() && !source.path.is_dir() {
-        return Ok(read_local_file(&source.path, kind)?);
-    }
-    let base = context.input_base().to_path_buf();
-    let error = match context.read_source_file(&base, &source.path) {
+    let error = match context.find_source_file(&source.path) {
         Ok((_, bytes)) => return Ok(bytes),
         Err(error) => error,
     };
+    if source.trusted && source.path.exists() && !source.path.is_dir() {
+        return Ok(read_local_file(&source.path, kind)?);
+    }
     let name = source.path.file_name();
     let installed = data_dir
         .zip(name)
@@ -162,7 +161,7 @@ fn read(
     match installed {
         Some(path) => Ok(read_local_file(&path, kind)?),
         None if error.code == DiagnosticCode::ResourceNotFound
-            && !base.join(&source.path).exists() =>
+            && !context.resource_base().join(&source.path).exists() =>
         {
             Err(failure::not_found(&source.path.to_string_lossy()))
         }

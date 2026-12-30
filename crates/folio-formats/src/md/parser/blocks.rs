@@ -840,10 +840,13 @@ impl Parser<'_> {
         if !self.ext.raw_html {
             return false;
         }
-        let Some(tag) = self.source.html_tag(self.source.pos).filter(Tag::is_block) else {
-            return false;
-        };
         let start = self.source.pos;
+        let Some(tag) = self.source.html_tag(start) else {
+            return self.loose_html_block(out);
+        };
+        if !tag.is_block() {
+            return false;
+        }
         if tag.kind == TagKind::Comment && self.options.reading.strip_comments {
             self.source.pos += tag.length;
             self.source.pos += scan::spaces(self.rest());
@@ -854,9 +857,9 @@ impl Parser<'_> {
             let closes = self.source.closes_element(&tag.name, start);
             if verbatim
                 && closes
-                && let Some(length) = scan::html_balanced(self.rest())
+                && let Some(end) = self.source.element_end(start, &tag)
             {
-                self.raw_html(start + length, out);
+                self.raw_html(end, out);
                 return true;
             }
             if self.ext.markdown_attribute {
@@ -877,14 +880,33 @@ impl Parser<'_> {
             }
             if !tag.is_inline()
                 && closes
-                && let Some(length) = scan::html_balanced(self.rest())
+                && let Some(end) = self.source.element_end(start, &tag)
             {
-                self.raw_html_block(start + length, out);
+                self.raw_html_block(end, out);
                 return true;
             }
         }
         self.raw_html_block(start + tag.length, out);
         true
+    }
+
+    /// An element whose tag has attributes that are not valid: it stays as it is.
+    fn loose_html_block(&mut self, out: &mut Vec<Block>) -> bool {
+        let start = self.source.pos;
+        let Some(tag) = scan::loose_block_tag(self.rest()) else {
+            return false;
+        };
+        let end = if tag.self_closing {
+            Some(start + tag.length)
+        } else if self.source.closes_element(&tag.name, start) {
+            self.source.element_end(start, &tag)
+        } else {
+            None
+        };
+        if let Some(end) = end {
+            self.raw_html_block(end, out);
+        }
+        end.is_some()
     }
 
     fn raw_html_block(&mut self, end: usize, out: &mut Vec<Block>) {

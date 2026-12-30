@@ -1,0 +1,14 @@
+.TH places 1
+.SH NAME
+.so missing-first.man
+text
+.if n \{ text
+.so missing-second.man \}
+.TS
+l l.
+T{
+.so missing-third.man
+more
+T}	b
+.so missing-fourth.man	c
+.TE

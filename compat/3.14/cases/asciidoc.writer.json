@@ -918,5 +918,47 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-writer-image-label-that-writes-nothing",
+    "reader": "json",
+    "writer": "asciidoc",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-label-that-writes-nothing.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-label-that-writes-nothing.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "asciidoc-writer-image-label-that-writes-nothing"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-writer-emphasis-that-writes-nothing",
+    "reader": "json",
+    "writer": "asciidoc",
+    "input": "crates/folio-formats/tests/compat/xml/writer/emphasis-that-writes-nothing.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/emphasis-that-writes-nothing.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "asciidoc-writer-emphasis-that-writes-nothing"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-writer-figure-of-left-out-raw-text",
+    "reader": "json",
+    "writer": "asciidoc",
+    "input": "crates/folio-formats/tests/compat/mediawiki/writer/raw-text-left-out-of-label.json",
+    "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/raw-text-left-out-of-label.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "asciidoc-writer-figure-of-left-out-raw-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

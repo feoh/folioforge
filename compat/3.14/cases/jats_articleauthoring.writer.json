@@ -231,5 +231,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "jats_articleauthoring-writer-figure-image-in-paragraph",
+    "reader": "json",
+    "writer": "jats_articleauthoring",
+    "input": "crates/folio-formats/tests/compat/xml/writer/figure-image-in-paragraph.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/figure-image-in-paragraph.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats_articleauthoring-writer-figure-image-in-paragraph"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

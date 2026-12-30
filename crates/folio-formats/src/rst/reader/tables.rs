@@ -91,6 +91,8 @@ impl Parser<'_, '_> {
         };
         cells.sort_by_key(|cell| (cell.top, cell.left));
         let mut contents = Vec::new();
+        let line = self.lines.lines_before(&self.c, self.pos);
+        let name = self.st.sources.name.of_part(line);
         for cell in &cells {
             let mut text_lines: Vec<String> = (cell.top + 1..cell.bottom)
                 .map(|row| {
@@ -114,7 +116,7 @@ impl Parser<'_, '_> {
                 }
             }
             let text = text_lines.join("\n") + "\n\n";
-            contents.push(self.parse_blocks_text(&text, false));
+            contents.push(self.parse_named_text(name.clone(), &text, false));
         }
         simplify_cells(&mut contents);
         let mut head_rows = Vec::new();

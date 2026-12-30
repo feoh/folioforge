@@ -4,7 +4,7 @@
 //! the surrounding text, so inlines are flattened and separated before they
 //! are printed. Notes and images are collected and defined after the body.
 
-use super::reader::{escape_uri, is_uri};
+use super::reader::escape_uri;
 use crate::extensions::Extensions;
 use crate::layout::blocks::{
     Dimension, all_rows, children, children_mut, edit_inline_lists, ends_with_plain, full_rows,
@@ -20,6 +20,7 @@ use crate::template::{self, FragmentWriter};
 use crate::tiki::identifiers::{
     IdentifierOptions, haskell_is_space, inline_list_to_identifier, is_alpha_num,
 };
+use crate::vimwiki::uri::is_uri;
 use crate::writer::WrapMode;
 use folio_core::model::{
     Attr, Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MathType, QuoteType,
@@ -817,15 +818,14 @@ impl State<'_> {
     fn link(&mut self, inner: &[Inline], target: &Target) -> Doc {
         if let [Inline::Str(label)] = inner
             && is_uri(&target.url)
-            && target.url == escape_uri(label)
-            && !target.url.starts_with("mailto:")
         {
-            return text(&target.url);
-        }
-        if let [Inline::Str(label)] = inner
-            && target.url == escape_uri(&format!("mailto:{label}"))
-        {
-            return text(label);
+            // An address stands for itself only where all of it is valid, and
+            // then as the target spells it.
+            match target.url.strip_prefix("mailto:") {
+                Some(address) if address == escape_uri(label) => return text(address),
+                None if target.url == escape_uri(label) => return text(&target.url),
+                _ => {}
+            }
         }
         if let [Inline::Image(attr, alt, image)] = inner {
             return self.image(attr, alt, image, Some(&target.url));

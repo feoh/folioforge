@@ -563,7 +563,7 @@ pub struct FormatError {
     /// The reader refused to open a file that the input names. Pandoc exits 1,
     /// not with the reader's status, when it cannot open such a file.
     pub file_access_denied: bool,
-    /// The writer needs a file that the document names and that is not there.
+    /// The conversion needs a file that the document names and that is not there.
     /// Pandoc exits 99.
     pub resource_missing: bool,
     /// The writer needs a file behind a URL, which is never fetched. Pandoc

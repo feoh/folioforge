@@ -19,7 +19,7 @@ use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
 use crate::repetition;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Inline, MetaValue, Target};
-use scan::Tag;
+use scan::{Tag, TagKind};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
@@ -223,6 +223,8 @@ struct Source {
     last_parenthesis: OnceCell<Option<usize>>,
     /// The last end tag of each element, by its name.
     last_end_tags: RefCell<HashMap<String, Option<usize>>>,
+    /// Where elements start and end, if they were looked at.
+    element_ends: RefCell<HashMap<usize, Option<usize>>>,
     /// For the length of a fence, the end of the text already searched.
     unclosed_code: HashMap<(char, usize), usize>,
     /// The last place of each mark that ends a comment or declaration.
@@ -395,6 +397,7 @@ impl Source {
             last_quote: OnceCell::new(),
             last_parenthesis: OnceCell::new(),
             last_end_tags: RefCell::default(),
+            element_ends: RefCell::default(),
             unclosed_code: HashMap::new(),
             last_marks: RefCell::default(),
             next_marks: RefCell::default(),
@@ -657,6 +660,22 @@ impl Source {
             }
         }
         scan::html_tag(text)
+    }
+
+    /// The end of the element that `open` starts at `at`.
+    fn element_end(&self, at: usize, open: &Tag) -> Option<usize> {
+        if open.kind != TagKind::Open || open.self_closing {
+            return None;
+        }
+        if matches!(open.name.as_str(), "script" | "style" | "textarea") {
+            return scan::verbatim_element(&self.text[at..], open).map(|length| at + length);
+        }
+        let mut ends = self.element_ends.borrow_mut();
+        if let Some(end) = ends.get(&at) {
+            return *end;
+        }
+        ends.extend(scan::element_ends(&self.text, at, open));
+        ends.get(&at).copied().flatten()
     }
 
     /// Whether a `'` that can close a quotation comes after `at`.

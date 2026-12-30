@@ -547,7 +547,7 @@ impl Icml<'_> {
             short_decimal(shown_width / width),
             short_decimal(shown_height / height)
         );
-        let source = if has_scheme(&target.url) {
+        let source = if crate::html::render::is_registered_uri(&target.url) {
             target.url.clone()
         } else {
             format!("file:{}", image_address(&target.url))
@@ -651,7 +651,9 @@ impl Icml<'_> {
         if !self.image_sizes.contains_key(url) {
             let is_data = url.starts_with("data:");
             let name = if is_data { "data" } else { url };
-            let unknown = || format!("Could not determine image size for {name}");
+            let unknown = || {
+                format!("Could not determine image size for {name}: could not determine image type")
+            };
             let measured = |bytes: &[u8]| {
                 image_metrics(bytes, self.dpi)
                     .filter(|(width, height, ratio)| *width > 0.0 && *height > 0.0 && *ratio > 0.0)
@@ -928,16 +930,6 @@ fn merged(inlines: &[Inline], soft_break: &str) -> Vec<Inline> {
         }
     }
     output
-}
-
-fn has_scheme(url: &str) -> bool {
-    url.split_once(':').is_some_and(|(scheme, _)| {
-        scheme.len() > 1
-            && scheme.starts_with(|first: char| first.is_ascii_alphabetic())
-            && scheme
-                .chars()
-                .all(|character| character.is_ascii_alphanumeric() || "+-.".contains(character))
-    })
 }
 
 /// A dimension in points; percentages have no fixed size.

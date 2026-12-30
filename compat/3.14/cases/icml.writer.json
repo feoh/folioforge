@@ -810,5 +810,19 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: An image of zero by zero pixels with one side given. Pandoc divides zero by zero and writes ItemTransform=\"Infinity ...\". Folioforge takes such an image for one of unknown size. A decoder that accepts zero pixels makes the size zero without a side given, which shows nothing, and gives the broken numbers with one."
+  },
+  {
+    "id": "icml-writer-image-addresses-that-are-no-uris",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-addresses-that-are-no-uris.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-addresses-that-are-no-uris.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "icml-writer-image-addresses-that-are-no-uris"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -170,11 +170,126 @@ fn hostile_inputs_never_panic() {
     }
 }
 
+/// Read `page.1` of a directory that alone may be read.
+fn read_page(root: &Path) -> (Result<Document, String>, Vec<String>) {
+    let mut context = ConversionContext::new(ResourceOptions {
+        input_base: root.to_owned(),
+        allowed_roots: vec![root.to_owned()],
+        search_paths: vec![],
+        quotas: Default::default(),
+        source: Some(root.join("page.1").display().to_string()),
+    })
+    .unwrap();
+    let source = std::fs::read(root.join("page.1")).unwrap();
+    let document = FormatRegistry::builtins()
+        .reader("man")
+        .unwrap()
+        .read(&source, &FormatOptions::default(), &mut context)
+        .map_err(|error| error.to_string());
+    let warnings = context.take_warnings();
+    (document, warnings.iter().map(ToString::to_string).collect())
+}
+
+fn pages(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let root = std::env::temp_dir().join(format!("folioforge-man-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("man")).unwrap();
+    for (path, text) in files {
+        std::fs::write(root.join("man").join(path), text).unwrap();
+    }
+    root
+}
+
 #[test]
-fn reader_never_opens_included_files() {
-    let document = read(b".so tidewatch.1\nafter\n").unwrap();
-    assert_eq!(
-        document.blocks,
-        vec![Block::Para(vec![Inline::Str("after".into())])]
-    );
+fn includes_read_only_the_allowed_directories() {
+    let root = pages("denied", &[("inside.1", "inside")]);
+    let secret = root.join("secret.1");
+    std::fs::write(&secret, "secret").unwrap();
+    let mut targets = vec!["../secret.1".to_owned(), secret.display().to_string()];
+    #[cfg(unix)]
+    {
+        let link = root.join("man/link.1");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&secret, link).unwrap();
+        targets.push("link.1".into());
+    }
+    for target in targets {
+        let page = format!(".so {target}\n.so inside.1\n");
+        std::fs::write(root.join("man/page.1"), page).unwrap();
+        let (document, warnings) = read_page(&root.join("man"));
+        assert_eq!(
+            document.unwrap().blocks,
+            vec![Block::Para(vec![Inline::Str("inside".into())])],
+            "{target}"
+        );
+        assert_eq!(warnings.len(), 1, "{target}");
+        assert!(
+            warnings[0].starts_with(&format!("Could not load include file {target} at ")),
+            "{warnings:?}"
+        );
+    }
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn includes_that_never_end_are_errors() {
+    for (name, page, other, message) in [
+        ("self", "a\n.so page.1\n", "", "includes itself"),
+        ("last", ".so other.1", ".so other.1", "includes itself"),
+        (
+            "pair",
+            ".so other.1\n",
+            "b\n.so page.1\n",
+            "includes itself",
+        ),
+        (
+            "macro",
+            ".de A\n.so other.1\n..\n",
+            ".so page.1\n",
+            "includes itself",
+        ),
+        (
+            "cell",
+            ".TS\nl l.\nT{\n.so page.1\nT}\tb\n.TE\n",
+            "",
+            "includes itself",
+        ),
+    ] {
+        let root = pages(name, &[("page.1", page), ("other.1", other)]);
+        let error = read_page(&root.join("man")).0.unwrap_err();
+        assert!(error.contains(message), "{name}: {error}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
+fn includes_have_limits_for_depth_and_repetition() {
+    let names: Vec<String> = (0..20).map(|level| format!("{level}.1")).collect();
+    let texts: Vec<String> = (1..21).map(|level| format!(".so {level}.1\nx\n")).collect();
+    let mut files: Vec<(&str, &str)> = names
+        .iter()
+        .map(String::as_str)
+        .zip(texts.iter().map(String::as_str))
+        .collect();
+    files.push(("page.1", ".so 0.1\n"));
+    let root = pages("deep", &files);
+    let error = read_page(&root.join("man")).0.unwrap_err();
+    assert!(error.contains("nested too deeply"), "{error}");
+    std::fs::remove_dir_all(root).unwrap();
+
+    // Each level has eight times the text.
+    let texts: Vec<String> = (1..13)
+        .map(|level| format!(".so {level}.1\n").repeat(8))
+        .collect();
+    let mut files: Vec<(&str, &str)> = names
+        .iter()
+        .map(String::as_str)
+        .zip(texts.iter().map(String::as_str))
+        .collect();
+    files.push(("12.1", "some text\n"));
+    files.push(("page.1", ".so 0.1\n"));
+    let root = pages("wide", &files);
+    let started = std::time::Instant::now();
+    assert!(read_page(&root.join("man")).0.is_err());
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+    std::fs::remove_dir_all(root).unwrap();
 }

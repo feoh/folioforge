@@ -25,15 +25,27 @@ fn main() -> Result<(), Box<dyn Error>> {
         .compression_method(CompressionMethod::Deflated)
         .compression_level(Some(9));
     let mut languages = String::from("&[\n");
+    let mut extensions = String::from("&[\n");
     for path in &paths {
         let source = fs::read_to_string(path)?;
         let stem = file_stem(path)?;
-        let name = language_name(&source).ok_or_else(|| format!("{stem}: no language name"))?;
+        let element = language_element(&source).ok_or_else(|| format!("{stem}: no language"))?;
+        let name =
+            attribute(&element, "name").ok_or_else(|| format!("{stem}: no language name"))?;
+        for pattern in attribute(&element, "extensions").unwrap_or("").split(';') {
+            // Pandoc compares only the last extension of a file name.
+            if let Some(end) = pattern.trim().strip_prefix('*')
+                && !end.contains(['*', '?'])
+            {
+                writeln!(extensions, "    ({end:?}, {name:?}),")?;
+            }
+        }
         writeln!(languages, "    ({name:?}, {stem:?}),")?;
         archive.start_file(format!("{stem}.xml"), options)?;
         archive.write_all(source.as_bytes())?;
     }
     languages.push(']');
+    extensions.push(']');
 
     let output = PathBuf::from(std::env::var("OUT_DIR")?);
     fs::write(
@@ -41,6 +53,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         archive.finish()?.into_inner(),
     )?;
     fs::write(output.join("syntax_definitions.rs"), languages)?;
+    fs::write(output.join("syntax_extensions.rs"), extensions)?;
     Ok(())
 }
 
@@ -50,8 +63,8 @@ fn file_stem(path: &Path) -> Result<&str, String> {
         .ok_or_else(|| format!("{}: the file name is not text", path.display()))
 }
 
-/// The `name` of the `language` element, which comments mention as well.
-fn language_name(source: &str) -> Option<String> {
+/// The start of the `language` element, which comments mention as well.
+fn language_element(source: &str) -> Option<String> {
     let mut rest = source;
     let mut markup = String::new();
     while let Some((before, comment)) = rest.split_once("<!--") {
@@ -60,6 +73,10 @@ fn language_name(source: &str) -> Option<String> {
     }
     markup.push_str(rest);
     let element = markup.split_once("<language")?.1;
-    let (_, value) = element.split_once("name=\"")?;
-    value.split_once('"').map(|(name, _)| name.to_owned())
+    element.split_once('>').map(|(start, _)| start.to_owned())
+}
+
+fn attribute<'a>(element: &'a str, name: &str) -> Option<&'a str> {
+    let (_, value) = element.split_once(&format!("{name}=\""))?;
+    value.split_once('"').map(|(value, _)| value)
 }

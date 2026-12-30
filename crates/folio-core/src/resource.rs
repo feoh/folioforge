@@ -280,6 +280,10 @@ impl ConversionContext {
     pub fn input_base(&self) -> &Path {
         &self.input_base
     }
+    /// Directory where relative paths of images start.
+    pub fn resource_base(&self) -> &Path {
+        &self.resource_base
+    }
     /// Canonical input file, when `source` names an existing local file.
     pub fn source_path(&self) -> Option<PathBuf> {
         let source = Path::new(self.source.as_deref()?);
@@ -403,12 +407,32 @@ impl ConversionContext {
     }
 
     /// Read a source file beneath an explicitly granted root without adding it
-    /// to the document's media bundle. `base` is the directory of the source
-    /// that named `requested`; relative paths are resolved there first.
+    /// to the document's media bundle. A relative path starts from `base` and
+    /// from nowhere else, as for the includes of most formats in Pandoc.
     pub fn read_source_file(
         &mut self,
         base: &Path,
         requested: &Path,
+    ) -> Result<(PathBuf, Vec<u8>), Diagnostic> {
+        self.read_first_source_file(vec![base.join(requested)])
+    }
+
+    /// The same for a file that Pandoc looks for as it does for an image: in
+    /// the search paths, then in the resource base.
+    pub fn find_source_file(&mut self, requested: &Path) -> Result<(PathBuf, Vec<u8>), Diagnostic> {
+        let candidates = self.resource_candidates(requested);
+        self.read_first_source_file(candidates)
+    }
+
+    /// Where a resource can be; an absolute path replaces the directories.
+    fn resource_candidates(&self, requested: &Path) -> Vec<PathBuf> {
+        let bases = self.search_paths.iter().chain([&self.resource_base]);
+        bases.map(|base| base.join(requested)).collect()
+    }
+
+    fn read_first_source_file(
+        &mut self,
+        candidates: Vec<PathBuf>,
     ) -> Result<(PathBuf, Vec<u8>), Diagnostic> {
         self.check_time()?;
         if self.sandbox {
@@ -418,13 +442,6 @@ impl ConversionContext {
                 self.source.as_deref(),
                 None,
             ));
-        }
-        let mut candidates = Vec::new();
-        if requested.is_absolute() {
-            candidates.push(requested.to_owned());
-        } else {
-            candidates.push(base.join(requested));
-            candidates.extend(self.search_paths.iter().map(|root| root.join(requested)));
         }
         let mut last_error = None;
         let mut denied = false;
@@ -581,7 +598,7 @@ impl ConversionContext {
         let mut is_file_uri = false;
         if let Some((scheme, _)) = uri.split_once(':') {
             is_file_uri = scheme.eq_ignore_ascii_case("file");
-            if !looks_like_path_prefix(uri, scheme) && !is_file_uri {
+            if is_scheme(scheme) && !is_file_uri {
                 let (_, fragment) = split_fragment(uri);
                 return Ok(ResolvedResource::Remote(RemoteReference {
                     uri: uri.to_owned(),
@@ -602,14 +619,19 @@ impl ConversionContext {
                 fragment,
             }));
         }
-        let decoded = percent_decode(path_part).map_err(|e| {
-            diag(
-                DiagnosticCode::InvalidResourceUri,
-                "invalid percent escape or non-UTF-8 path",
-                self.source.as_deref(),
-                Some(e),
-            )
-        })?;
+        let decoded = match percent_decode(path_part) {
+            Ok(decoded) => decoded,
+            // In the name of a file, a percent sign may also be just that.
+            Err(_) if !is_file_uri => path_part.to_owned(),
+            Err(e) => {
+                return Err(diag(
+                    DiagnosticCode::InvalidResourceUri,
+                    "invalid percent escape or non-UTF-8 path",
+                    self.source.as_deref(),
+                    Some(e),
+                ));
+            }
+        };
         let path = if is_file_uri {
             file_uri_path(&decoded).map_err(|e| {
                 diag(
@@ -699,13 +721,7 @@ impl ConversionContext {
                 None,
             ));
         }
-        let mut candidates = Vec::new();
-        if requested.is_absolute() {
-            candidates.push(requested.clone());
-        } else {
-            candidates.push(self.resource_base.join(&requested));
-            candidates.extend(self.search_paths.iter().map(|base| base.join(&requested)));
-        }
+        let candidates = self.resource_candidates(&requested);
         let mut last_error = None;
         let mut denied = false;
         for candidate in candidates {
@@ -818,7 +834,9 @@ impl ConversionContext {
                     None,
                 )
             })?
-            .replace('\\', "/");
+            .replace('\\', "/")
+            // Other systems do not allow a colon in the name of a file.
+            .replace(':', "_");
         validate_media_name(&text).map_err(|e| {
             diag(
                 DiagnosticCode::InvalidMediaPath,
@@ -1001,14 +1019,16 @@ fn split_fragment(uri: &str) -> (&str, Option<String>) {
         None => (uri, None),
     }
 }
-fn looks_like_path_prefix(uri: &str, scheme: &str) -> bool {
-    scheme.len() == 1
-        && scheme.as_bytes()[0].is_ascii_alphabetic()
-        && uri
-            .as_bytes()
-            .get(2)
-            .is_some_and(|b| *b == b'/' || *b == b'\\')
+/// Whether the text before a colon is a URI scheme. One letter is a Windows
+/// drive, and text with other characters is part of a file name.
+fn is_scheme(text: &str) -> bool {
+    text.len() > 1
+        && text.starts_with(|first: char| first.is_ascii_alphabetic())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
 }
+
 fn file_uri_path(value: &str) -> Result<PathBuf, String> {
     let remainder = if value
         .get(..5)

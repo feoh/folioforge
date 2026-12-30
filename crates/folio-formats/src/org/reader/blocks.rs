@@ -30,7 +30,7 @@ pub(super) fn read_document(
     context: &mut ConversionContext,
 ) -> Result<Document, FormatError> {
     let mut state = State {
-        files: Files::new(context),
+        files: Files::new(context, lines),
         extensions,
         metadata: BTreeMap::new(),
         notes: HashMap::new(),
@@ -59,8 +59,10 @@ pub(super) fn read_document(
     };
     // An empty title would be named "section", which Pandoc never gives out.
     state.identifiers.reserve("section");
-    let body = state.read_notes(lines, false)?;
-    let mut blocks = state.sections(&body)?;
+    let body = state.read_notes(lines, false);
+    let blocks = body.and_then(|body| state.sections(&body));
+    state.files.warn_of_missing();
+    let mut blocks = blocks?;
     let mut anchors = HashSet::new();
     collect_anchors(&blocks, &mut anchors);
     resolve_names(&mut blocks, &anchors);
@@ -574,26 +576,31 @@ impl State<'_> {
         let mut at = first;
         while let Some((level, title)) = lines.get(at).and_then(|line| self.section_heading(line)) {
             let end = self.section_end(lines, at, level);
-            blocks.extend(self.section(level, title, &lines[at + 1..end])?);
+            let section = self.section(level, title, &lines[at + 1..end])?;
+            blocks.extend(section.unwrap_or_default());
             at = end;
         }
         Ok(blocks)
     }
 
+    /// A heading with the text below it, or nothing if it is not exported.
     fn section(
         &mut self,
         level: usize,
         title: &str,
         lines: &[&str],
-    ) -> Result<Vec<Block>, FormatError> {
+    ) -> Result<Option<Vec<Block>>, FormatError> {
         let (properties, skipped) = properties(lines);
         let lines = &lines[skipped..];
         let head = self.heading(title, properties);
-        let hidden = title.starts_with("COMMENT ") || head.tags.iter().any(|tag| tag == "noexport");
-        if hidden {
-            return Ok(Vec::new());
+        let has_tag = |name: &str| head.tags.iter().any(|tag| tag == name);
+        let is_exported = !has_tag("noexport");
+        let is_archived = has_tag("ARCHIVE");
+        if !is_exported || title.starts_with("COMMENT ") && !is_archived {
+            self.warn_of_hidden_text(lines)?;
+            return Ok(is_exported.then(Vec::new));
         }
-        let head_block = if level <= self.heading_levels {
+        let head_block = if level <= self.heading_levels || is_archived {
             let mut attr = head.attr;
             let options = self.extensions.identifiers;
             if options.auto {
@@ -608,15 +615,16 @@ impl State<'_> {
             Block::Para(head.title)
         };
         let mut blocks = vec![head_block];
-        if head.tags.iter().any(|tag| tag == "ARCHIVE") {
+        if is_archived {
+            self.warn_of_hidden_text(lines)?;
             for line in lines {
                 self.settings(line);
             }
-            return Ok(blocks);
+            return Ok(Some(blocks));
         }
         if level < self.heading_levels {
             blocks.extend(self.sections(lines)?);
-            return Ok(blocks);
+            return Ok(Some(blocks));
         }
         // Headings below the deepest level become the items of one list.
         let first = lines
@@ -628,13 +636,40 @@ impl State<'_> {
         let mut at = first;
         while let Some((level, title)) = lines.get(at).and_then(|line| self.section_heading(line)) {
             let end = self.section_end(lines, at, level);
-            items.push(self.section(level, title, &lines[at + 1..end])?);
+            items.extend(self.section(level, title, &lines[at + 1..end])?);
             at = end;
         }
         if !items.is_empty() {
             blocks.push(Block::OrderedList(plain_list(), items));
         }
-        Ok(blocks)
+        Ok(Some(blocks))
+    }
+
+    /// Read text that is not shown, only for its missing includes, as Pandoc
+    /// does. Nothing else in it may reach the document.
+    fn warn_of_hidden_text(&mut self, lines: &[&str]) -> Result<(), FormatError> {
+        let includes = |line: &&str| keyword(line).is_some_and(|(name, _)| name == "include");
+        if !lines.iter().any(includes) {
+            return Ok(());
+        }
+        let extensions = self.extensions;
+        let words = (self.todo.clone(), self.done.clone());
+        let metadata = std::mem::take(&mut self.metadata);
+        let notes = std::mem::take(&mut self.notes);
+        let links = std::mem::take(&mut self.links);
+        let macros = std::mem::take(&mut self.macros);
+        let identifiers = std::mem::take(&mut self.identifiers);
+        self.sections(lines)?;
+        self.affiliated = Affiliated::default();
+        self.results = None;
+        self.follows_list = false;
+        self.starts_item = false;
+        self.identifiers = identifiers;
+        (self.metadata, self.notes) = (metadata, notes);
+        (self.links, self.macros) = (links, macros);
+        (self.todo, self.done) = words;
+        self.extensions = extensions;
+        Ok(())
     }
 
     fn heading(&mut self, title: &str, properties: Vec<(String, String)>) -> Heading {
@@ -705,7 +740,7 @@ impl State<'_> {
         }
     }
 
-    fn blocks(&mut self, lines: &[&str]) -> Result<Vec<Block>, FormatError> {
+    pub(super) fn blocks(&mut self, lines: &[&str]) -> Result<Vec<Block>, FormatError> {
         if self.depth == MAX_NESTING {
             return Err(FormatError::new("org", "block nesting exceeds 64 levels"));
         }
@@ -809,7 +844,7 @@ impl State<'_> {
         if let Some(name) = drawer_start(line)
             && let Some(end) = self.closing_line(lines, ":end:")
         {
-            let contents = self.blocks(&lines[1..end])?;
+            let contents = self.chunk(&lines[1..end])?;
             if !matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES") {
                 out.push(Block::Div(
                     class_attr(&[&name.to_uppercase(), "drawer"]),
@@ -1016,7 +1051,7 @@ impl State<'_> {
                 out.push(raw(&format.to_lowercase()));
             }
             "html" | "latex" | "ascii" | "beamer" => out.push(raw(name)),
-            "quote" => out.push(Block::BlockQuote(self.blocks(contents)?)),
+            "quote" => out.push(Block::BlockQuote(self.chunk(contents)?)),
             "verse" => {
                 let count = contents.len();
                 let verses = contents.iter().enumerate().map(|(index, line)| {
@@ -1034,12 +1069,12 @@ impl State<'_> {
                 out.push(Block::LineBlock(verses.collect()));
             }
             "abstract" if spelled == name => {
-                let contents = self.blocks(contents)?;
+                let contents = self.chunk(contents)?;
                 self.metadata
                     .insert("abstract".into(), MetaValue::Blocks(contents));
             }
             _ => {
-                let mut inner = self.blocks(contents)?;
+                let mut inner = self.chunk(contents)?;
                 let mut class = spelled;
                 if matches!(name, "note" | "warning" | "tip" | "caution" | "important") {
                     let title = name[..1].to_uppercase() + &name[1..];
@@ -1203,7 +1238,9 @@ impl State<'_> {
             let Some(item) = same else { break };
             let (length, blocks) = self.item_length(&lines[at..], item.indent);
             let end = at + length;
-            let mut text = lines[at].get(item.offset..).unwrap_or("").trim_start();
+            let marker_line = lines[at];
+            let text = &marker_line[item.offset.min(marker_line.len())..];
+            let mut text = text.trim_start();
             if let Some((number, rest)) = text
                 .strip_prefix("[@")
                 .filter(|_| first.ordered)
@@ -1310,7 +1347,7 @@ impl State<'_> {
                 && self.interrupts(text)
                 && heading(text).is_none()
                 && self.item_start(text).is_none();
-            let contents = self.blocks(&body[..kept]);
+            let contents = self.chunk(&body[..kept]);
             self.lists -= 1;
             self.items -= usize::from(!definitions);
             let mut contents = contents?;
@@ -1666,7 +1703,7 @@ fn dedent<'a>(lines: &[&'a str]) -> Vec<&'a str> {
         .unwrap_or(0);
     lines
         .iter()
-        .map(|line| line.get(indent..).unwrap_or(""))
+        .map(|line| &line[indent.min(line.len())..])
         .collect()
 }
 

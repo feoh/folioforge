@@ -64,15 +64,6 @@ impl Rendering {
 /// What is known about references at some point, to return to it.
 type States = Vec<(usize, Disambiguation)>;
 
-/// When to stop expanding given names.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Extent {
-    /// After the first position that tells some uses apart.
-    FirstSplit,
-    /// When nothing is left to tell apart.
-    Full,
-}
-
 /// A change that made at least one use unique.
 struct Progress {
     states: States,
@@ -157,7 +148,7 @@ impl Disambiguator<'_, '_> {
                 }
                 if by_cite {
                     self.whole_lists = true;
-                    group = self.add_given_names(group, Extent::FirstSplit)?;
+                    group = self.add_given_names(group)?;
                     self.whole_lists = false;
                     for (entry, _) in &before {
                         self.change(*entry).given_at = None;
@@ -165,11 +156,13 @@ impl Disambiguator<'_, '_> {
                 }
                 if options.add_names && !group.is_empty() {
                     self.compared = Compared::Names;
-                    self.add_names(group.clone(), by_cite)?;
+                    self.add_names(group.clone())?;
                     self.compared = Compared::Text;
+                    // The names that are shown may be enough, so given names
+                    // come after all of them.
                     if by_cite {
                         for class in self.ambiguous(&group)? {
-                            self.add_given_names(class, Extent::FirstSplit)?;
+                            self.add_given_names(class)?;
                         }
                     }
                 }
@@ -318,7 +311,7 @@ impl Disambiguator<'_, '_> {
 
     /// Show one more name at a time until the references can be told apart, as
     /// far as more names help at all.
-    fn add_names(&mut self, group: Vec<Use>, given_names: bool) -> Result<(), String> {
+    fn add_names(&mut self, group: Vec<Use>) -> Result<(), String> {
         let mut group = self.ambiguous(&group)?.concat();
         let most = group
             .iter()
@@ -341,14 +334,6 @@ impl Disambiguator<'_, '_> {
                 break;
             };
             self.restore(progress.states);
-            if given_names {
-                // References that "et al." tells apart need no given names.
-                self.compared = Compared::Text;
-                for alike in self.ambiguous(&group)? {
-                    self.try_given_names(alike)?;
-                }
-                self.compared = Compared::Names;
-            }
             group = progress.left;
             shown += 1;
         }
@@ -438,69 +423,39 @@ impl Disambiguator<'_, '_> {
         Ok(count)
     }
 
-    /// Expand given names, but keep them only when that settles every use or
-    /// when they are the first.
-    fn try_given_names(&mut self, class: Vec<Use>) -> Result<(), String> {
-        let before = self.states(&class);
-        let first = before.iter().all(|(_, state)| state.given.is_empty());
-        let left = self.add_given_names(class, Extent::Full)?;
-        if !left.is_empty() && !first {
-            self.restore(before);
-        }
-        Ok(())
-    }
-
     fn most_names(&self, entry: usize) -> usize {
         let lists = self.processor.entries[entry].item.all_names();
         lists.map(<[_]>::len).max().unwrap_or(0)
     }
 
-    /// Expand the names that the uses show, one position at a time. Returns the
-    /// uses that still cannot be told apart.
-    fn add_given_names(&mut self, class: Vec<Use>, extent: Extent) -> Result<Vec<Use>, String> {
-        let mut left = Vec::new();
-        let mut pending = vec![(class, 0)];
-        while let Some((class, position)) = pending.pop() {
-            // These hold as long as the class stays together.
-            let expansions = self.expansions(&class, position)?;
-            let Some(last) = expansions.len().checked_sub(1) else {
-                left.extend(class);
-                continue;
-            };
-            // Names behind "et al." end the search as well, once all of them
-            // at one position get a given name.
-            let mut visible = 0;
-            for used in &class {
-                visible = visible.max(self.rendering(*used)?.people.len());
-            }
-            let ends = |step: &Expansion| step.position >= visible && step.covers_all;
-            let hidden = expansions.iter().position(ends);
-            let last = hidden.unwrap_or(last);
-            let before = self.states(&class);
-            let splits = |count: usize, disambiguator: &mut Self| {
-                disambiguator.restore(before.clone());
-                disambiguator.expand(&expansions[..=count]);
-                Ok::<_, String>(disambiguator.classes(&class)?.len() != 1)
-            };
-            let mut end = 0;
-            if !splits(0, self)? {
-                end = earliest(1, last, |end| splits(end, self))?.unwrap_or(last);
-                splits(end, self)?;
-            }
-            let ambiguous = self.ambiguous(&class)?;
-            if ambiguous.len() == 1 && ambiguous[0].len() == class.len() {
-                left.extend(class);
-                continue;
-            }
-            if extent == Extent::FirstSplit {
-                left.extend(ambiguous.concat());
-                left.extend(pending.into_iter().flat_map(|(class, _)| class));
-                return Ok(left);
-            }
-            let position = expansions[end].position + 1;
-            pending.extend(ambiguous.into_iter().rev().map(|class| (class, position)));
+    /// Expand the names that the uses show, one position at a time, until some
+    /// uses can be told apart. Returns those that still cannot.
+    fn add_given_names(&mut self, class: Vec<Use>) -> Result<Vec<Use>, String> {
+        // These hold as long as the class stays together.
+        let expansions = self.expansions(&class)?;
+        let Some(last) = expansions.len().checked_sub(1) else {
+            return Ok(class);
+        };
+        // Names behind "et al." end the search as well, once all of them at
+        // one position get a given name.
+        let mut visible = 0;
+        for used in &class {
+            visible = visible.max(self.rendering(*used)?.people.len());
         }
-        Ok(left)
+        let ends = |step: &Expansion| step.position >= visible && step.covers_all;
+        let hidden = expansions.iter().position(ends);
+        let last = hidden.unwrap_or(last);
+        let before = self.states(&class);
+        let splits = |count: usize, disambiguator: &mut Self| {
+            disambiguator.restore(before.clone());
+            disambiguator.expand(&expansions[..=count]);
+            Ok::<_, String>(disambiguator.classes(&class)?.len() != 1)
+        };
+        if !splits(0, self)? {
+            let end = earliest(1, last, |end| splits(end, self))?.unwrap_or(last);
+            splits(end, self)?;
+        }
+        Ok(self.ambiguous(&class)?.concat())
     }
 
     fn expand(&mut self, expansions: &[Expansion]) {
@@ -517,9 +472,9 @@ impl Disambiguator<'_, '_> {
         }
     }
 
-    /// The given names to show from a position on, without the positions where
+    /// The given names to show at each position, without the positions where
     /// that changes nothing.
-    fn expansions(&mut self, group: &[Use], start: usize) -> Result<Vec<Expansion>, String> {
+    fn expansions(&mut self, group: &[Use]) -> Result<Vec<Expansion>, String> {
         let mut shown: Vec<(usize, Rc<Rendering>)> = Vec::with_capacity(group.len());
         if !self.whole_lists {
             for used in group {
@@ -543,7 +498,7 @@ impl Disambiguator<'_, '_> {
         let most = shown.iter().map(|(_, rendering)| rendering.people.len());
         let most = most.max().unwrap_or(0);
         let mut expansions = Vec::new();
-        for position in start..most {
+        for position in 0..most {
             if !budget.spend_each(shown.len(), NAME_UNITS) {
                 budget.check()?;
             }
