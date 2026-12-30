@@ -274,6 +274,10 @@ fn is_evaluated(name: &str, text: &str) -> bool {
     EVALUATIONS.contains(&name) && text[skip_spaces(text, 0)..].starts_with('{')
 }
 
+/// Commands that stand for an opening or a closing brace in text.
+const OPENING_COMMANDS: &[&str] = &["begingroup", "bgroup"];
+const CLOSING_COMMANDS: &[&str] = &["egroup", "endgroup"];
+
 /// Commands that change how the text after them is read, which belongs to them.
 const PREFIXES: &[&str] = &["expandafter", "xspace"];
 
@@ -416,7 +420,7 @@ fn only_token(name: &str) -> Option<GroupText> {
     let mut needed = parts.iter().filter(|part| part.is_needed());
     match (needed.next(), needed.next()) {
         (Some(Part::Token(holds)), None) => Some(*holds),
-        (Some(Part::Quantity), None) => Some(GroupText::Paragraphs),
+        (Some(Part::Quantity), None) => Some(GroupText::Unit),
         _ => None,
     }
 }
@@ -887,7 +891,13 @@ impl<'a> Groups<'a> {
                 '{' => self.group(at, holds)?,
                 '%' => self.comment(at)?,
                 '$' => self.dollar_math(at)?,
-                '\\' => self.control(at, holds)?,
+                '\\' => match command(&self.text[at..]) {
+                    Some((name, length)) if CLOSING_COMMANDS.contains(&name) => {
+                        let end = skip_spaces(self.text, at + length);
+                        return (close == '}').then_some(end);
+                    }
+                    _ => self.control(at, holds)?,
+                },
                 // A parameter exists only in a definition.
                 '#' if self.text[at + 1..].starts_with(|ch: char| ch.is_ascii_digit()) => {
                     return None;
@@ -1093,6 +1103,12 @@ impl<'a> Groups<'a> {
         if PREFIXES.contains(&name) {
             return Some(end);
         }
+        if OPENING_COMMANDS.contains(&name) {
+            return self.opened_group(end, holds);
+        }
+        if CLOSING_COMMANDS.contains(&name) {
+            return None;
+        }
         if VERBATIM_COMMANDS.contains(&name) {
             return self.verbatim(name, end);
         }
@@ -1159,7 +1175,11 @@ impl<'a> Groups<'a> {
                 '}' => None,
                 '#' if self.text[at + 1..].starts_with(|ch: char| ch.is_ascii_digit()) => None,
                 '{' => self.attempt(|groups| groups.group(at, GroupText::Prose)),
-                '\\' => self.attempt(|groups| groups.control(at, GroupText::Prose)),
+                '\\' => match command(&self.text[at..]) {
+                    // No group is open here that this could close.
+                    Some((name, length)) if CLOSING_COMMANDS.contains(&name) => Some(at + length),
+                    _ => self.attempt(|groups| groups.control(at, GroupText::Prose)),
+                },
                 '$' => Some(self.dollar_math(at)?),
                 '%' => self.comment(at).or(Some(self.text.len())),
                 '\n' => {
@@ -1225,7 +1245,7 @@ impl<'a> Groups<'a> {
             let end = match ch {
                 '}' | '$' | '&' | '#' => None,
                 '{' => self.attempt(|groups| groups.group(at, GroupText::Unit)),
-                '\\' => self.attempt(|groups| groups.control(at, GroupText::Paragraphs)),
+                '\\' => self.attempt(|groups| groups.control(at, GroupText::Unit)),
                 '%' => self.comment(at),
                 _ => Some(at + ch.len_utf8()),
             };
@@ -1627,6 +1647,14 @@ impl<'a> Groups<'a> {
         })
     }
 
+    /// The end of the group that a command opened, whose text begins at `at`.
+    fn opened_group(&mut self, at: usize, holds: GroupText) -> Option<usize> {
+        self.enter()?;
+        let end = self.inlines(at, '}', holds)?;
+        self.depth -= 1;
+        Some(end)
+    }
+
     /// The end of what comes after the prefix `name`, which ends at `at`: a group, a
     /// formula, a command or a character. Letters and digits after `\xspace` stay
     /// where they are, and so does a line end.
@@ -1670,6 +1698,16 @@ impl<'a> Groups<'a> {
             return Some(Invocation {
                 end,
                 joins_next_line: self.text[end..].starts_with('\n') && end == at + length,
+            });
+        }
+        // Without an end this is a command like any unknown one.
+        if OPENING_COMMANDS.contains(&name)
+            && let Some(end) =
+                self.attempt(|reader| reader.opened_group(at + length, GroupText::Prose))
+        {
+            return Some(Invocation {
+                end,
+                joins_next_line: false,
             });
         }
         let mut parsed = self.command(name, at + length)?;
