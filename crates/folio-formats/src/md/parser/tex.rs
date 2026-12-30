@@ -28,6 +28,7 @@ const BLOCK_COMMANDS: &[&str] = &[
     "newtheorem",
     "par",
     "paragraph",
+    "parbox",
     "part",
     "providecommand",
     "raggedright",
@@ -114,44 +115,57 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("author", 1),
     ("autocite", 1),
     ("bibliography", 1),
+    ("blockquote", 1),
     ("caption", 1),
     ("chapter", 1),
     ("cite", 1),
+    ("citealp", 1),
+    ("citealt", 1),
+    ("citeauthor", 1),
     ("citep", 1),
+    ("cites", 1),
     ("citet", 1),
+    ("citeyear", 1),
+    ("citeyearpar", 1),
     ("colorbox", 2),
     ("date", 1),
     ("documentclass", 1),
     ("emph", 1),
     ("enquote", 1),
     ("ensuremath", 1),
+    ("footcite", 1),
+    ("footcitetext", 1),
     ("footnote", 1),
     ("footnotetext", 1),
     ("gls", 1),
     ("hl", 1),
     ("href", 2),
     ("hyperlink", 2),
-    ("hyperref", 2),
+    ("hyperref", 1),
     ("hypertarget", 2),
     ("includegraphics", 1),
     ("label", 1),
-    ("lstinline", 1),
     ("newtheorem", 1),
     ("nocite", 1),
     ("num", 1),
     ("paragraph", 1),
     ("parbox", 2),
     ("parencite", 1),
+    ("parencites", 1),
     ("part", 1),
     ("section", 1),
     ("si", 1),
+    ("smartcite", 1),
     ("SI", 2),
+    ("Cite", 1),
+    ("Textcite", 1),
     ("sout", 1),
     ("st", 1),
     ("subparagraph", 1),
     ("subsection", 1),
     ("subsubsection", 1),
     ("subtitle", 1),
+    ("supercite", 1),
     ("textbf", 1),
     ("textcite", 1),
     ("textcolor", 2),
@@ -168,29 +182,48 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("url", 1),
 ];
 
-/// Commands whose arguments cannot hold a blank line. Those of any other command
-/// can, as Pandoc was seen to read them.
-const PROSE_COMMANDS: &[&str] = &[
-    "addtocounter",
+/// Commands whose argument is a list of citation keys.
+const CITATION_COMMANDS: &[&str] = &[
+    "Cite",
+    "Textcite",
     "autocite",
+    "cite",
+    "citealp",
+    "citealt",
+    "citeauthor",
+    "citep",
+    "cites",
+    "citet",
+    "citeyear",
+    "citeyearpar",
+    "footcite",
+    "footcitetext",
+    "nocite",
+    "parencite",
+    "parencites",
+    "smartcite",
+    "supercite",
+    "textcite",
+];
+
+/// Commands whose last argument is text without a blank line or a block.
+const PROSE_COMMANDS: &[&str] = &[
+    "MakeUppercase",
+    "SI",
     "caption",
     "chapter",
-    "cite",
-    "citep",
-    "citet",
     "date",
-    "documentclass",
     "emph",
     "enquote",
     "hl",
+    "href",
+    "hyperlink",
     "hyperref",
-    "newtheorem",
-    "nocite",
+    "lowercase",
     "paragraph",
-    "parbox",
-    "parencite",
     "part",
     "section",
+    "si",
     "sout",
     "st",
     "subparagraph",
@@ -198,16 +231,49 @@ const PROSE_COMMANDS: &[&str] = &[
     "subsubsection",
     "subtitle",
     "textbf",
-    "textcite",
+    "textgreek",
     "textit",
+    "textmd",
+    "textnormal",
     "textrm",
     "textsc",
     "textsf",
+    "textsl",
     "textsubscript",
     "textsuperscript",
     "texttt",
+    "textup",
+    "uline",
     "underline",
+    "uppercase",
 ];
+
+/// Commands whose last argument is text that can hold paragraphs and blocks.
+const PARAGRAPH_COMMANDS: &[&str] = &[
+    "author",
+    "blockquote",
+    "colorbox",
+    "footnote",
+    "footnotetext",
+    "hypertarget",
+    "parbox",
+    "textcolor",
+    "thanks",
+    "title",
+];
+
+/// Commands whose arguments are not read, but cannot hold a blank line.
+const LINE_COMMANDS: &[&str] = &["addtocounter", "documentclass", "newtheorem"];
+
+/// Commands that switch the font or set an accent. Within an argument that is
+/// text, a group after one of them is text too.
+const TEXT_SWITCHES: &[&str] = &[
+    "H", "b", "bf", "bfseries", "c", "d", "em", "it", "itshape", "k", "r", "rm", "scshape", "sl",
+    "t", "tt", "ttfamily", "u", "v",
+];
+
+/// Commands that take everything up to the next use of the character after them.
+const VERBATIM_COMMANDS: &[&str] = &["Verb", "lstinline", "verb"];
 
 /// Font-size and fill switches take no argument, so a group after one is text.
 const SWITCHES: &[&str] = &[
@@ -239,7 +305,24 @@ fn required_arguments(name: &str) -> usize {
     REQUIRED_ARGUMENTS
         .iter()
         .find(|(command, _)| *command == name)
-        .map_or(0, |(_, count)| *count)
+        .map_or_else(
+            || usize::from(PROSE_COMMANDS.contains(&name)),
+            |(_, count)| *count,
+        )
+}
+
+/// Whether the last argument of a command can be a single character or command.
+fn takes_token(name: &str) -> bool {
+    name == "textcolor" || (PROSE_COMMANDS.contains(&name) && !BLOCK_COMMANDS.contains(&name))
+}
+
+/// How many groups can follow a command with spaces between them.
+fn expected_arguments(name: &str) -> usize {
+    match name {
+        "newcommand" | "renewcommand" | "providecommand" | "DeclareMathOperator" => 2,
+        "newenvironment" | "renewenvironment" => 3,
+        _ => required_arguments(name),
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -273,45 +356,540 @@ enum GroupText {
     Any,
     /// Anything but a blank line.
     Lines,
-    /// Text that Pandoc reads as inlines: no blank line and no environment.
+    /// Citation keys with commas between them.
+    Keys,
+    /// Text that Pandoc reads as inlines: no blank line and no block.
     Prose,
+    /// Text that Pandoc reads as blocks.
+    Paragraphs,
+}
+
+impl GroupText {
+    /// What the last argument of a command holds.
+    fn of(name: &str) -> Self {
+        if CITATION_COMMANDS.contains(&name) {
+            Self::Keys
+        } else if PROSE_COMMANDS.contains(&name) {
+            Self::Prose
+        } else if PARAGRAPH_COMMANDS.contains(&name) {
+            Self::Paragraphs
+        } else if LINE_COMMANDS.contains(&name) {
+            Self::Lines
+        } else {
+            Self::Any
+        }
+    }
+
+    fn is_read(self) -> bool {
+        matches!(self, Self::Keys | Self::Prose | Self::Paragraphs)
+    }
 }
 
 fn balanced(text: &str, open: char, close: char, holds: GroupText) -> Option<usize> {
-    if !text.starts_with(open) {
-        return None;
+    Groups::new(text).balanced(0, open, close, holds)
+}
+
+/// Finds where groups end, in one pass. Positions are offsets in `text`.
+struct Groups<'a> {
+    text: &'a str,
+    /// Groups open around the current place.
+    depth: usize,
+    /// Braces that open no group, as in a comment, and those of groups that were
+    /// tried in vain. They count against [`MAX_GROUP_DEPTH`] too, since the
+    /// search can start again at each of them.
+    skipped: usize,
+}
+
+impl<'a> Groups<'a> {
+    fn new(text: &'a str) -> Self {
+        Self {
+            text,
+            depth: 0,
+            skipped: 0,
+        }
     }
-    let mut depth = 0usize;
-    let mut chars = text.char_indices();
-    let mut blank = false;
-    while let Some((index, ch)) = chars.next() {
-        match ch {
-            '\\' => {
-                if holds == GroupText::Prose
-                    && depth == 1
-                    && matches!(command(&text[index..]), Some(("begin" | "end", _)))
-                {
+
+    fn at(&self, at: usize) -> Option<char> {
+        self.text[at..].chars().next()
+    }
+
+    /// The place after the backslash at `at` and the character that it escapes.
+    fn after_escape(&self, at: usize) -> usize {
+        at + 1 + self.at(at + 1).map_or(0, char::len_utf8)
+    }
+
+    fn enter(&mut self) -> Option<()> {
+        self.depth += 1;
+        (self.depth <= MAX_GROUP_DEPTH).then_some(())
+    }
+
+    /// Pass over `length` bytes in which braces have no meaning.
+    fn skip(&mut self, at: usize, length: usize) -> Option<usize> {
+        let end = at + length;
+        for byte in self.text[at..end].bytes() {
+            if byte == b'{' {
+                self.skipped += 1;
+                if self.skipped > MAX_GROUP_DEPTH {
                     return None;
                 }
-                chars.next();
             }
-            '\n' if blank && holds != GroupText::Any => return None,
-            '\n' => blank = true,
-            _ if ch == open && depth == MAX_GROUP_DEPTH => return None,
-            _ if ch == open => depth += 1,
-            _ if ch == close => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(index + ch.len_utf8());
-                }
-            }
-            _ => {}
         }
-        if !super::scan::is_space(ch) {
-            blank = false;
+        Some(end)
+    }
+
+    /// The end of the line with the comment at `at`.
+    fn comment(&mut self, at: usize) -> Option<usize> {
+        let length = self.text[at..].find('\n')?;
+        self.skip(at, length)
+    }
+
+    /// The end of what `read` finds. If it finds nothing, the groups that it went
+    /// into count as skipped.
+    fn attempt(&mut self, read: impl FnOnce(&mut Self) -> Option<usize>) -> Option<usize> {
+        let depth = self.depth;
+        let end = read(self);
+        if end.is_none() {
+            self.skipped += self.depth - depth;
+            self.depth = depth;
+        }
+        end
+    }
+
+    /// The end of the group at `at`.
+    fn group(&mut self, at: usize, holds: GroupText) -> Option<usize> {
+        if !self.text[at..].starts_with('{') {
+            return None;
+        }
+        match holds {
+            GroupText::Any | GroupText::Lines => self.balanced(at, '{', '}', holds),
+            GroupText::Keys => self.keys(at + 1),
+            GroupText::Prose | GroupText::Paragraphs => {
+                self.enter()?;
+                let end = self.inlines(at + 1, holds)?;
+                self.depth -= 1;
+                Some(end)
+            }
         }
     }
-    None
+
+    fn balanced(
+        &mut self,
+        mut at: usize,
+        open: char,
+        close: char,
+        holds: GroupText,
+    ) -> Option<usize> {
+        if !self.text[at..].starts_with(open) {
+            return None;
+        }
+        let around = self.depth;
+        let mut blank = false;
+        while let Some(ch) = self.at(at) {
+            match ch {
+                '\\' => {
+                    at = self.after_escape(at);
+                    blank = false;
+                    continue;
+                }
+                '%' => {
+                    at = self.comment(at)?;
+                    blank = false;
+                    continue;
+                }
+                '\n' if blank && holds != GroupText::Any => return None,
+                '\n' => blank = true,
+                // A bracket within braces does not close options.
+                '{' if open == '[' => {
+                    let end = self.attempt(|groups| groups.group(at, GroupText::Any));
+                    if self.skipped > MAX_GROUP_DEPTH {
+                        return None;
+                    }
+                    at = end.unwrap_or(at + 1);
+                    blank = false;
+                    continue;
+                }
+                _ if ch == open => self.enter()?,
+                _ if ch == close => {
+                    self.depth -= 1;
+                    if self.depth == around {
+                        return Some(at + ch.len_utf8());
+                    }
+                }
+                _ => {}
+            }
+            if !super::scan::is_space(ch) {
+                blank = false;
+            }
+            at += ch.len_utf8();
+        }
+        None
+    }
+
+    /// The end of a list of citation keys that starts at `at`. Only its last key
+    /// can be empty.
+    fn keys(&mut self, mut at: usize) -> Option<usize> {
+        if self.text[at..].starts_with('}') {
+            return Some(at + 1);
+        }
+        let mut has_key = false;
+        let mut key_is_empty = true;
+        let mut blank = false;
+        while let Some(ch) = self.at(at) {
+            match ch {
+                '}' => return has_key.then_some(at + 1),
+                '%' => {
+                    at = self.comment(at)?;
+                    blank = false;
+                    continue;
+                }
+                '\n' if blank => return None,
+                '\n' => blank = true,
+                ' ' | '\t' => {}
+                ',' if key_is_empty => return None,
+                ',' => {
+                    key_is_empty = true;
+                    blank = false;
+                }
+                '"' | '#' | '$' | '<' | '>' | '\\' | '^' | '{' | '|' | '~' => return None,
+                _ if ch.is_ascii() || ch.is_alphanumeric() => {
+                    has_key = true;
+                    key_is_empty = false;
+                    blank = false;
+                }
+                _ => return None,
+            }
+            at += ch.len_utf8();
+        }
+        None
+    }
+
+    /// The place after the brace that ends the text from `at` on.
+    fn inlines(&mut self, mut at: usize, holds: GroupText) -> Option<usize> {
+        let mut blank = false;
+        while let Some(ch) = self.at(at) {
+            at = match ch {
+                '}' => return Some(at + 1),
+                '{' => self.group(at, holds)?,
+                '%' => self.comment(at)?,
+                '$' => self.dollar_math(at)?,
+                '\\' => self.control(at, holds)?,
+                // A parameter exists only in a definition.
+                '#' if self.text[at + 1..].starts_with(|ch: char| ch.is_ascii_digit()) => {
+                    return None;
+                }
+                '\n' if blank && holds == GroupText::Prose => return None,
+                _ => at + ch.len_utf8(),
+            };
+            blank = ch == '\n' || (blank && super::scan::is_space(ch));
+        }
+        None
+    }
+
+    fn dollar_math(&mut self, at: usize) -> Option<usize> {
+        if !self.text[at + 1..].starts_with('$') {
+            return self.math(at + 1, "$");
+        }
+        let display = self.attempt(|groups| groups.math(at + 2, "$$"));
+        // Without an end, two dollar signs are an empty formula.
+        display.or_else(|| (self.skipped <= MAX_GROUP_DEPTH).then_some(at + 2))
+    }
+
+    /// The end of a formula up to the dollar signs `mark` outside its groups.
+    fn math(&mut self, mut at: usize, mark: &str) -> Option<usize> {
+        let around = self.depth;
+        while let Some(ch) = self.at(at) {
+            at = match ch {
+                '\\' => self.after_escape(at),
+                '%' => self.comment(at)?,
+                '$' if self.depth == around => {
+                    return self.text[at..].starts_with(mark).then_some(at + mark.len());
+                }
+                '{' => {
+                    self.enter()?;
+                    at + 1
+                }
+                '}' if self.depth == around => return None,
+                '}' => {
+                    self.depth -= 1;
+                    at + 1
+                }
+                _ => at + ch.len_utf8(),
+            };
+        }
+        None
+    }
+
+    /// The end of a formula up to `\)` or `\]`, whatever its braces.
+    fn delimited_math(&mut self, mut at: usize, close: &str) -> Option<usize> {
+        loop {
+            let length = self.text[at..].find(['\\', '%'])?;
+            at = self.skip(at, length)?;
+            if self.text[at..].starts_with('%') {
+                at = self.comment(at)?;
+            } else if self.text[at..].starts_with(close) {
+                return Some(at + close.len());
+            } else {
+                at = self.after_escape(at);
+            }
+        }
+    }
+
+    /// The end of `\begin{name}...\end{name}`, whose text is not read.
+    fn environment(&mut self, at: usize) -> Option<usize> {
+        let name_start = at + "\\begin".len();
+        let name_end = self.balanced(name_start, '{', '}', GroupText::Lines)?;
+        let name = &self.text[name_start..name_end];
+        let around = self.depth;
+        let mut open = 1usize;
+        // Where it ends if too few ends follow for those inside it.
+        let mut first = None;
+        let mut at = name_end;
+        while let Some(ch) = self.at(at) {
+            let rest = &self.text[at..];
+            at = match ch {
+                '\\' if rest[1..]
+                    .strip_prefix("end")
+                    .is_some_and(|rest| rest.starts_with(name)) =>
+                {
+                    open -= 1;
+                    let end = at + "\\end".len() + name.len();
+                    if self.depth != around {
+                        return None;
+                    }
+                    if open == 0 {
+                        return Some(end);
+                    }
+                    first = first.or(Some(end));
+                    end
+                }
+                '\\' if rest[1..]
+                    .strip_prefix("begin")
+                    .is_some_and(|rest| rest.starts_with(name)) =>
+                {
+                    open += 1;
+                    at + "\\begin".len() + name.len()
+                }
+                '\\' => self.after_escape(at),
+                '{' => {
+                    self.enter()?;
+                    at + 1
+                }
+                '}' if self.depth == around => return first,
+                '}' => {
+                    self.depth -= 1;
+                    at + 1
+                }
+                _ => at + ch.len_utf8(),
+            };
+        }
+        first.filter(|_| self.depth == around)
+    }
+
+    /// The end of the text between two of the same character on one line, which
+    /// follows the name of a command.
+    fn verbatim(&mut self, name: &str, at: usize) -> Option<usize> {
+        let at = at + usize::from(self.text[at..].starts_with('*'));
+        let mut start = skip_spaces(self.text, at);
+        if name == "lstinline" {
+            if self.text[start..].starts_with('[') {
+                start = self.balanced(start, '[', ']', GroupText::Lines)?;
+            }
+            if self.text[start..].starts_with('{') {
+                return self.group(start, GroupText::Any);
+            }
+        }
+        let mark = self
+            .at(start)
+            .filter(|ch| !matches!(ch, '\n' | '%' | '\\'))?;
+        let start = start + mark.len_utf8();
+        let length = self.text[start..].find([mark, '\n', '%'])?;
+        let end = self.skip(start, length)?;
+        self.text[end..]
+            .starts_with(mark)
+            .then_some(end + mark.len_utf8())
+    }
+
+    /// The end of the control sequence at `at` in text. If Pandoc cannot read it
+    /// there, the text around it has no end either.
+    fn control(&mut self, at: usize, holds: GroupText) -> Option<usize> {
+        let rest = &self.text[at..];
+        let Some((name, length)) = command(rest) else {
+            return match rest[1..].chars().next() {
+                Some('(') => self.delimited_math(at + 2, "\\)"),
+                Some('[') => self.delimited_math(at + 2, "\\]"),
+                // This line break takes in the empty lines after it.
+                Some('\\') => {
+                    let next = &self.text[at + 2..];
+                    let blanks = next.len() - next.trim_start_matches([' ', '\t', '\n']).len();
+                    Some(at + 2 + blanks)
+                }
+                // The line end counts for an empty line.
+                Some('\n') => Some(at + 1),
+                _ => Some(self.after_escape(at)),
+            };
+        };
+        let end = at + length;
+        match name {
+            "begin" if holds == GroupText::Paragraphs || is_math_environment(rest) => {
+                return self.environment(at);
+            }
+            "begin" | "end" => return None,
+            "def" => return macro_definition(name, &rest[length..]).map(|(.., used)| end + used),
+            "newcommand" | "renewcommand" | "providecommand" => {
+                return new_command(&rest[length..]).map(|(.., used)| end + used);
+            }
+            "let" => {
+                let (_, target) = command(&rest[length..])?;
+                let value = skip_spaces(self.text, end + target);
+                let value = value + usize::from(self.text[value..].starts_with('='));
+                return match self.at(value)? {
+                    '$' | '}' => None,
+                    _ => Some(value),
+                };
+            }
+            // Outside a group, a label needs its argument.
+            "label" => return Some(self.optional_group(end)),
+            _ => {}
+        }
+        if VERBATIM_COMMANDS.contains(&name) {
+            return self.verbatim(name, end);
+        }
+        let is_block = BLOCK_COMMANDS.contains(&name)
+            || matches!(
+                name,
+                "address" | "closing" | "opening" | "signature" | "subfile"
+            );
+        if holds == GroupText::Prose && is_block {
+            return None;
+        }
+        if SWITCHES.contains(&name)
+            || TEXT_SWITCHES.contains(&name)
+            || crate::latex::is_symbol(name)
+        {
+            return Some(end);
+        }
+        let argument = GroupText::of(name);
+        if argument.is_read() && argument != GroupText::Keys && expected_arguments(name) <= 1 {
+            // In text a single character can be the argument, and options are read
+            // like the text around them.
+            let next = end + self.text[end..].find(|ch: char| !super::scan::is_space(ch))?;
+            return match self.at(next)? {
+                '}' => None,
+                '{' => self.group(next, argument),
+                _ => Some(next),
+            };
+        }
+        let starred = end + usize::from(self.text[end..].starts_with('*'));
+        self.invocation(name, starred).map(|parsed| parsed.end)
+    }
+
+    fn optional_group(&mut self, at: usize) -> usize {
+        let next = skip_spaces(self.text, at);
+        self.attempt(|groups| groups.group(next, GroupText::Any))
+            .unwrap_or(at)
+    }
+
+    /// The place after spaces and at most one line end.
+    fn skip_line_end(&self, at: usize) -> usize {
+        let line_end = skip_spaces(self.text, at);
+        if !self.text[line_end..].starts_with('\n') {
+            return line_end;
+        }
+        let next = skip_spaces(self.text, line_end + 1);
+        if matches!(self.at(next), None | Some('\n')) {
+            at
+        } else {
+            next
+        }
+    }
+
+    /// The end of an argument without braces: a character or a command.
+    fn token(&mut self, at: usize) -> Option<usize> {
+        match self.at(at)? {
+            '\\' => self.attempt(|groups| groups.control(at, GroupText::Prose)),
+            '\n' | '#' | '$' | '%' | '&' | '^' | '_' | '{' | '}' | '~' => None,
+            ch => Some(at + ch.len_utf8()),
+        }
+    }
+
+    /// The end of the arguments from `at` on. Once a command has the `expected`
+    /// groups, only more groups can follow, with no space before them. A command
+    /// whose argument is read takes no more than it expects.
+    fn arguments(
+        &mut self,
+        name: &str,
+        mut at: usize,
+        last: GroupText,
+        takes_more: bool,
+    ) -> (usize, usize, bool) {
+        let start = at;
+        let expected = expected_arguments(name);
+        let mut groups = 0;
+        let mut has_options = false;
+        let options = match last {
+            GroupText::Any => GroupText::Any,
+            _ => GroupText::Lines,
+        };
+        loop {
+            let is_open = groups < expected.max(1);
+            if !is_open && !takes_more {
+                return (at, groups, has_options);
+            }
+            let next = match (is_open, last.is_read()) {
+                (false, _) => at,
+                (true, false) => skip_spaces(self.text, at),
+                (true, true) => self.skip_line_end(at),
+            };
+            let holds = if last.is_read() && groups + 1 < expected {
+                GroupText::Any
+            } else {
+                last
+            };
+            if let Some(end) = self.attempt(|reader| reader.group(next, holds)) {
+                groups += 1;
+                at = end;
+            } else if groups + 1 == expected
+                && takes_token(name)
+                && (name != "hyperref" || has_options)
+                && let Some(end) = self.token(next)
+            {
+                groups += 1;
+                at = end;
+            } else if is_open
+                && let Some(end) = self.attempt(|reader| reader.balanced(next, '[', ']', options))
+            {
+                has_options = true;
+                at = end;
+            } else if groups == 0 && at > start {
+                // Options without a group take the space after them.
+                return (next, groups, has_options);
+            } else {
+                return (at, groups, has_options);
+            }
+        }
+    }
+
+    /// The arguments of the command `name`, which start at `at`, if complete.
+    fn invocation(&mut self, name: &str, at: usize) -> Option<Invocation> {
+        let holds = GroupText::of(name);
+        let takes_more = !holds.is_read() || matches!(name, "cites" | "parencites");
+        let (end, groups, has_options) = self.arguments(name, at, holds, takes_more);
+        let rest = &self.text[if groups == 0 {
+            skip_spaces(self.text, end)
+        } else {
+            end
+        }..];
+        let unclosed = rest.starts_with('{') && (takes_more || groups == 0);
+        let is_complete = groups >= required_arguments(name)
+            && !unclosed
+            && self.skipped <= MAX_GROUP_DEPTH
+            // Without the label in brackets, this command is unknown.
+            && (name != "hyperref" || has_options);
+        is_complete.then_some(Invocation {
+            end,
+            options_only: groups == 0 && has_options,
+        })
+    }
 }
 
 /// Name of the control sequence at the start of `text`, and its length.
@@ -321,35 +899,6 @@ fn command(text: &str) -> Option<(&str, usize)> {
         .find(|ch: char| !ch.is_alphabetic())
         .unwrap_or(rest.len());
     (length > 0).then(|| (&rest[..length], 1 + length))
-}
-
-/// The end of the arguments from `at` on. Once a command has the `expected`
-/// groups, only more groups can follow, with no space before them.
-fn arguments(text: &str, mut at: usize, expected: usize, holds: GroupText) -> (usize, usize, bool) {
-    let start = at;
-    let mut groups = 0;
-    let mut has_options = false;
-    let options = match holds {
-        GroupText::Any => GroupText::Any,
-        GroupText::Lines | GroupText::Prose => GroupText::Lines,
-    };
-    loop {
-        let is_open = groups < expected.max(1);
-        let next = if is_open { skip_spaces(text, at) } else { at };
-        let length = if let Some(length) = balanced(&text[next..], '{', '}', holds) {
-            groups += 1;
-            length
-        } else if is_open && let Some(length) = balanced(&text[next..], '[', ']', options) {
-            has_options = true;
-            length
-        } else if groups == 0 && at > start {
-            // Options without a group take the space after them.
-            return (next, groups, has_options);
-        } else {
-            return (at, groups, has_options);
-        };
-        at = next + length;
-    }
 }
 
 /// How an environment ends.
@@ -459,27 +1008,13 @@ fn invocation(text: &str, name: &str, length: usize) -> Option<Invocation> {
             options_only: false,
         });
     }
-    let required = required_arguments(name);
-    let expected = match name {
-        "newcommand" | "renewcommand" | "providecommand" | "DeclareMathOperator" => 2,
-        "newenvironment" | "renewenvironment" => 3,
-        _ => required,
-    };
-    let holds = if PROSE_COMMANDS.contains(&name) {
-        GroupText::Prose
-    } else {
-        GroupText::Any
-    };
-    let (end, groups, has_options) = arguments(text, starred, expected, holds);
-    let unclosed = if groups == 0 {
-        text[skip_spaces(text, end)..].starts_with('{')
-    } else {
-        text[end..].starts_with('{')
-    };
-    (groups >= required && !unclosed).then_some(Invocation {
-        end,
-        options_only: groups == 0 && has_options,
-    })
+    if VERBATIM_COMMANDS.contains(&name) {
+        return Some(Invocation {
+            end: Groups::new(text).verbatim(name, length)?,
+            options_only: false,
+        });
+    }
+    Groups::new(text).invocation(name, starred)
 }
 
 /// A command usable inside a paragraph, with its arguments.
@@ -845,6 +1380,14 @@ mod tests {
             "# a \\foo{b\n\n",
             "# a \\begin{b}\n",
             "a \\begin{equation} ",
+            "\\textbf{\\(x ",
+            "\\textbf{$$x ",
+            "\\textbf{% ",
+            "\\textbf{\\foo[",
+            "%\\foo{\n",
+            "\\footnote{\\begin{q}} ",
+            "\\foo[{x ",
+            "\\emph\\emph",
         ] {
             let limit = std::time::Duration::from_secs(10);
             crate::linear_time::assert_linear(unit, 20_000, limit, |size| {

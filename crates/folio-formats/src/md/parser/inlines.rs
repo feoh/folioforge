@@ -191,14 +191,15 @@ impl Parser<'_> {
         let word = &text[start..start + length];
         sequence::text(out, word);
         if self.ext.smart
-            && word.ends_with('.')
+            && self.rest().starts_with([' ', '\t'])
             && self.is_abbreviation(word)
-            && self.rest().starts_with(' ')
+            && (!text[..start].ends_with('@') || text[..start].ends_with("\\@"))
         {
             let spaces = scan::spaces(self.rest());
             let next = &self.rest()[spaces..];
-            if next.chars().next().is_some_and(|ch| match ch {
-                '\n' => false,
+            if next.chars().next().is_none_or(|ch| match ch {
+                // Two spaces break the line, unless the text ends there.
+                '\n' => spaces == 1 || !self.line_continues(self.source.pos + spaces),
                 '@' => !self.names_source(next),
                 '-' if next.starts_with("-@") => !self.names_source(&next[1..]),
                 '[' => !self.cites(spaces),
@@ -212,7 +213,7 @@ impl Parser<'_> {
 
     fn is_abbreviation(&self, word: &str) -> bool {
         match &self.options.reading.abbreviations {
-            Some(given) => given.iter().any(|abbreviation| abbreviation == word),
+            Some(given) => given.contains(word),
             None => ABBREVIATIONS.binary_search(&word).is_ok(),
         }
     }
@@ -1429,19 +1430,21 @@ impl Parser<'_> {
             } else {
                 CitationMode::NormalCitation
             };
-            let prefix = part[..at - usize::from(suppressed)].to_owned();
+            let mut prefix = &part[..at - usize::from(suppressed)];
+            let word_end = prefix.trim_end_matches([' ', '\t']);
+            let is_spaced = self.ext.smart && word_end.len() < prefix.len();
+            let ends_in = |word: Option<&str>| word.is_some_and(|word| self.is_abbreviation(word));
+            let abbreviated = is_spaced && ends_in(word_end.split_whitespace().next_back());
+            if is_spaced && ends_in(word_end.rsplit(|ch| !is_word(ch) && ch != '.').next()) {
+                prefix = word_end;
+            }
+            let prefix = prefix.to_owned();
             // A space after an abbreviation only stays before the label of an
             // example.
-            let abbreviated = self.ext.smart
-                && !self.names_source(&part[at..])
-                && prefix.trim_end_matches(' ').len() < prefix.len()
-                && prefix
-                    .split_whitespace()
-                    .next_back()
-                    .is_some_and(|word| self.is_abbreviation(word));
+            let keeps_space = abbreviated && !self.names_source(&part[at..]);
             let (id, end) = self.nested(part.to_owned(), |parser| parser.citation_key(at + 1))?;
             let mut prefix = sequence::trim(self.nested_inlines(prefix));
-            if abbreviated {
+            if keeps_space {
                 sequence::text(&mut prefix, "\u{a0}");
             }
             let suffix = part[end..].to_owned();
