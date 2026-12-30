@@ -453,7 +453,7 @@
     "expected_warnings": [
       "unexpected eof"
     ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc's warning quotes the error of its formula parser: the source up to the mistake, a caret below it, what was not expected and a list of everything that its grammar accepts there. Folioforge says in its own words what is wrong (`missing TeX argument`), also in the field `message` of the log file. The list comes from the inner rules of a parser that Folioforge does not have, so the text cannot be derived."
+    "known_gap": "Task tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7. Pandoc's warning quotes the error of its formula parser: the source up to the mistake, a caret below it, what was not expected and a list of everything that its grammar accepts there. Folioforge says in its own words what is wrong (`missing TeX argument`), also in the field `message` of the log file. The list comes from the inner rules of a parser that Folioforge does not have, so the text cannot be derived."
   },
   {
     "id": "options-html-print-default-template",
@@ -546,7 +546,7 @@
     "expected_warnings": [
       "Could not convert image broken-image.svg"
     ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. For an SVG picture Pandoc runs rsvg-convert to store a PNG beside it, and warns `Could not convert image broken-image.svg: ...` when that fails or the program is missing; what follows the colon depends on the machine. Folioforge runs no other program for pictures by design (option-gaps.md), stores the SVG alone and has nothing that could fail."
+    "known_gap": "deliberate: a safety limit, listed in option-gaps.md. For an SVG picture Pandoc runs rsvg-convert to store a PNG beside it, and warns `Could not convert image broken-image.svg: ...` when that fails or the program is missing; what follows the colon depends on the machine. Folioforge runs no other program for pictures by design (option-gaps.md), stores the SVG alone and has nothing that could fail."
   },
   {
     "id": "rst-writer-extension-with-both-signs",
