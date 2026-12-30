@@ -1370,5 +1370,37 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc writes a column only for each letter of the array's column argument, here `rcol{ a }` and `lcol{ b }`, so the third cell `c` is lost from the formula. Folioforge writes it as `ccol{ c }`."
+  },
+  {
+    "id": "ms-writer-math-prime-after-subscript",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-math-prime-after-subscript.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-math-prime-after-subscript.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-math-prime-after-subscript"
+    ],
+    "known_gap": "deliberate: for x_1' Pandoc writes `x sub 1'`, the same as for x_{1'}. eqn takes the apostrophe as a part of the subscript, so the PDF shows x with the subscript 1′, which is another formula. Folioforge writes `x sub 1 sup prime`, which prints the prime above.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-math-omicron",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/sweep/ms-writer-math-omicron.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/ms-writer-math-omicron.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "ms-writer-math-omicron"
+    ],
+    "known_gap": "deliberate: Pandoc writes an omicron as `\\[u03BF]`. The PostScript and PDF fonts of groff have no such glyph (\"special character 'u03BF' not defined\"), so the letter is missing from the formula. Folioforge writes `omicron`, the name that eqn defines, which prints it.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -555,7 +555,7 @@
     "id": "epub-writer-sweep-d97973a4",
     "input": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-d97973a4.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/epub-writer-sweep-d97973a4.json",
-    "known_gap": "deliberate: The author metadata contains U+0001, which both Pandoc and Folioforge emit raw in EPUB/content.opf; the package metadata is not well-formed XML and cannot be a safe parity target.",
+    "known_gap": "deliberate: The metadata contains a control character that XML forbids, which both Pandoc and Folioforge write raw into EPUB/content.opf. The comparison masks the random identifier (`urn:uuid:...`) in well-formed XML only, so it differs in every run. It is the only difference.",
     "normalization_exceptions": [
       "epub-generated-identity"
     ],
