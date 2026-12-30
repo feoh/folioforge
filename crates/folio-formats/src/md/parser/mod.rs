@@ -444,6 +444,9 @@ impl Source {
     /// The end of the consecutive raw TeX blocks at `at`.
     fn tex_blocks(&self, at: usize) -> Option<usize> {
         let block = |at: usize| match self.environment_end(at) {
+            Some(_) if tex::begins_document(&self.text[at..]) => {
+                self.has_document_body(at).then_some(self.text.len())
+            }
             Some(tex::EnvironmentEnd::Missing) => None,
             Some(tex::EnvironmentEnd::First(end)) => {
                 (!tex::is_math_environment(&self.text[at..])).then_some(end)
@@ -476,31 +479,61 @@ impl Source {
         }
         let mut depth = 0usize;
         let mut at = start;
-        while let Some(offset) = self.text[at..].find(['\\', '%', '{', '}']) {
-            at += offset;
-            let rest = &self.text[at..];
+        while let Some(mark) = self.next_tex_mark(at) {
+            let rest = &self.text[mark..];
             match rest.as_bytes()[0] {
                 b'{' => depth += 1,
                 b'}' => depth = depth.saturating_sub(1),
-                b'%' => at += rest.find('\n').unwrap_or(rest.len()) - 1,
-                _ => {
-                    let is_body = depth == 0
-                        && rest.strip_prefix("\\begin").is_some_and(|name| {
-                            name[scan::spaces(name)..].starts_with("{document}")
-                        });
-                    if is_body {
-                        let has_end = match self.environment_end(at) {
-                            Some(end) => end == tex::EnvironmentEnd::Balanced,
-                            None => self.has_mark_after("\\end{document}", at),
-                        };
-                        return Some(if has_end { self.text.len() } else { at });
-                    }
-                    at += rest[1..].chars().next().map_or(0, char::len_utf8);
+                _ if depth == 0 && tex::begins_document(rest) => {
+                    return Some(if self.has_document_body(mark) {
+                        self.text.len()
+                    } else {
+                        mark
+                    });
                 }
+                _ => {}
             }
-            at += 1;
+            at = tex::after_mark(&self.text, mark);
         }
         Some(self.text.len())
+    }
+
+    /// Whether the `\begin{document}` at `start` has an end. Nothing can stay open
+    /// before that, and no other document can begin.
+    fn has_document_body(&self, start: usize) -> bool {
+        if !self.has_mark_after("\\end{document}", start) {
+            return false;
+        }
+        let mut depth = 0usize;
+        let mut at = tex::after_mark(&self.text, start);
+        while let Some(mark) = self.next_tex_mark(at) {
+            let rest = &self.text[mark..];
+            match rest.as_bytes()[0] {
+                b'{' => depth += 1,
+                b'}' if depth == 0 => return false,
+                b'}' => depth -= 1,
+                _ if rest.starts_with("\\end{document}") => return depth == 0,
+                _ if tex::begins_document(rest)
+                    || self.environment_end(mark) == Some(tex::EnvironmentEnd::Missing) =>
+                {
+                    return false;
+                }
+                _ => {}
+            }
+            at = tex::after_mark(&self.text, mark);
+        }
+        false
+    }
+
+    /// The next brace or backslash from `at` on that is not in a comment.
+    fn next_tex_mark(&self, mut at: usize) -> Option<usize> {
+        loop {
+            at += self.text[at..].find(['\\', '%', '{', '}'])?;
+            if !self.text[at..].starts_with('%') {
+                return Some(at);
+            }
+            at += self.text[at..].find('\n')?;
+        }
     }
 
     /// The HTML tag, comment or declaration at `at`.

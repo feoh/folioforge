@@ -1200,7 +1200,7 @@ pub(super) fn build(
     document: &mut Document,
     options: &FormatOptions,
 ) -> Result<Vec<Slide>, String> {
-    let slide_level = i64::from(effective_slide_level(document, options.slide_level));
+    let slide_level = effective_slide_level(document, options.slide_level);
     let mut registry = IdentifierRegistry::default();
     for anchor in anchors(&document.blocks) {
         registry.reserve(anchor);

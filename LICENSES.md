@@ -10,6 +10,7 @@ Pandoc 3.14 may be downloaded by test tooling from its official release for orac
 
 - `crates/folio-formats/src/common/entities.rs`: HTML5 named character references from the WHATWG HTML Living Standard (CC BY 4.0, © WHATWG), generated from Python's `html.entities.html5` copy of that list.
 - `crates/folio-formats/src/common/emoji.rs`: emoji alias to code point pairs from GitHub's gemoji database (MIT License, © GitHub, Inc.), restricted to the aliases the pinned Pandoc 3.14 CommonMark reader recognizes.
+- `crates/folio-formats/src/layout/punctuation.rs`: the code points of the general categories P* from the Unicode Character Database 15.0 (Unicode-3.0, © Unicode, Inc.), generated with Perl's copy of that database. The text of the license stands under `icu_normalizer` below.
 
 ## Embedded citation data
 

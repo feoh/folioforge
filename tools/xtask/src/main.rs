@@ -911,6 +911,10 @@ fn run_reference(
     })
 }
 
+/// How the error starts if there was no process at all, which says nothing
+/// about the document.
+const CANNOT_START: &str = "cannot start Folioforge";
+
 fn run_candidate(
     binary: &Path,
     home: &Path,
@@ -933,8 +937,14 @@ fn run_candidate(
                 .map_err(|error| format!("invalid Pandoc data directories: {error}"))?,
         );
     }
-    let output = output_within(&mut command, process_timeout())
-        .map_err(|error| format!("failed to run Folioforge {}: {error}", binary.display()))?;
+    let output = output_within(&mut command, process_timeout()).map_err(|error| {
+        let problem = if error.kind() == io::ErrorKind::TimedOut {
+            "failed to run Folioforge"
+        } else {
+            CANNOT_START
+        };
+        format!("{problem} {}: {error}", binary.display())
+    })?;
     Ok(output)
 }
 
