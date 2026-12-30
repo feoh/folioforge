@@ -1419,6 +1419,8 @@ impl Parser<'_> {
                 });
                 match more {
                     Some(more) => {
+                        // Notes in the locator do not count for what follows.
+                        self.note_number = number;
                         citations.extend(more);
                         sequence::push(&mut fallback, gap);
                         let shown = self.citation_text(&text[open..=close]);
