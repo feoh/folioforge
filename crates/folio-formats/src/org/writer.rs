@@ -493,16 +493,15 @@ impl State<'_> {
 
     fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut whole = Doc::default();
-        let leading = inlines
-            .iter()
-            .take_while(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
-            .count();
-        if leading > 0 && matches!(inlines.get(leading), Some(Inline::Str(dash)) if dash == "-") {
-            return cat![" ", self.inlines(&inlines[leading..])];
-        }
         for (index, inline) in inlines.iter().enumerate() {
-            let before_note = matches!(inlines.get(index + 1), Some(Inline::Note(_)));
-            if before_note && matches!(inline, Inline::Space | Inline::SoftBreak) {
+            // No line may break before a note, or before text that would start
+            // a list there.
+            let keeps_line = match inlines.get(index + 1) {
+                Some(Inline::Note(_)) => true,
+                Some(Inline::Str(text)) => is_list_marker(text),
+                _ => false,
+            };
+            if keeps_line && matches!(inline, Inline::Space | Inline::SoftBreak) {
                 whole.push(" ");
             } else {
                 whole.push(self.inline(inline));
@@ -711,6 +710,13 @@ fn drawer(attr: &Attr) -> Doc {
     }
     lines.push(text(":END:"));
     vcat(lines)
+}
+
+fn is_list_marker(text: &str) -> bool {
+    text == "-"
+        || text.strip_suffix(['.', ')']).is_some_and(|number| {
+            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+        })
 }
 
 /// The space after a marker without text. A line that has no room for it breaks

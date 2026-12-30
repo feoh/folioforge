@@ -490,7 +490,8 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
         (["-H", "zz"], 99),
         (["-B", "HTTPS://localhost/x"], 61),
         (["-A", "//localhost/x"], 61),
-        (["-A", "c:/x"], 99),
+        // An absolute path on Windows, where its absence is an ordinary failure.
+        (["-A", "c:/x"], if cfg!(windows) { 1 } else { 99 }),
         (["--template", "zz"], 97),
         (["--template", "no-partial.html"], 97),
         (["--template", "unclosed.html"], 5),

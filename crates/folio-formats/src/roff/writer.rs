@@ -994,7 +994,8 @@ impl<'a> Roff<'a> {
                 }
             }
             Inline::SmallCaps(children) => {
-                let is_small = !self.is_man();
+                // Small capitals inside small capitals are ordinary letters.
+                let is_small = !self.is_man() && !self.small_caps;
                 let outer = std::mem::replace(&mut self.small_caps, is_small);
                 let content = self.inlines(children);
                 self.small_caps = outer;
@@ -1149,7 +1150,8 @@ impl<'a> Roff<'a> {
         }
         let content = self.inlines(&crate::layout::blocks::one_line(children));
         if !self.has_pdf_links() {
-            return content;
+            // The notes so far come right after a link, not after the word.
+            return content.then(self.flush_notes(Doc::empty()));
         }
         let (kind, destination) = match target.strip_prefix('#') {
             Some(identifier) => ("L", destination_name(identifier)),

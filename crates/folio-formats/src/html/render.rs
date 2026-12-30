@@ -1208,28 +1208,36 @@ impl<'a> Renderer<'a> {
             return;
         }
         let mut tags = Vec::new();
-        let mut styles = Vec::new();
         let mut classes = Vec::new();
         for class in &attr.classes {
+            let takes_back = NO_FORMATTING.iter().any(|(name, _)| name == class);
             match class.as_str() {
                 "mark" | "kbd" | "dfn" | "abbr" | "underline" | "smallcaps" => {
                     tags.push(match class.as_str() {
                         "underline" => "u",
                         name => name,
                     });
-                    // The reference only keeps the classes after these.
-                    classes.clear();
+                    // The reference only keeps the classes after the first of these.
+                    if tags.len() == 1 {
+                        classes.clear();
+                    }
                 }
-                "csl-no-emph" => styles.push("font-style:normal;"),
-                "csl-no-strong" => styles.push("font-weight:normal;"),
-                "csl-no-smallcaps" => styles.push("font-variant:normal;"),
+                _ if takes_back && tags.is_empty() => {}
                 class => classes.push(class),
             }
+        }
+        // It also turns their order around.
+        if !tags.is_empty() {
+            classes.reverse();
         }
         let mut attributes = Attributes::new();
         push_identifier(&mut attributes, self.naming(), &attr.identifier);
         push_classes(&mut attributes, classes);
-        let style = styles.concat();
+        let style: String = NO_FORMATTING
+            .iter()
+            .filter(|(name, _)| attr.classes.iter().any(|class| class == name))
+            .map(|(_, style)| *style)
+            .collect();
         attributes.extend(key_values(
             (!style.is_empty())
                 .then_some(("style", style.as_str()))
@@ -1623,6 +1631,14 @@ fn task_item(item: &[Block]) -> Option<(bool, &[Inline])> {
         _ => None,
     }
 }
+
+/// The classes with which a citation style takes formatting back, in the order
+/// in which the reference writes their styles.
+const NO_FORMATTING: [(&str, &str); 3] = [
+    ("csl-no-emph", "font-style:normal;"),
+    ("csl-no-strong", "font-weight:normal;"),
+    ("csl-no-smallcaps", "font-variant:normal;"),
+];
 
 /// Whether a figure's only image already says what the caption says.
 fn image_repeats_caption(blocks: &[Block], caption: &[Block]) -> bool {
