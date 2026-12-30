@@ -866,6 +866,12 @@ fn open_container(contents: Doc, blocks: &[Block]) -> Doc {
     }
 }
 
+/// The first line of the alert that a div stands for.
+fn alert_mark(attr: &Attr) -> String {
+    let kind = attr.classes.first().map_or("", String::as_str);
+    format!("[!{}]", kind.to_uppercase())
+}
+
 /// Contents that continue a line after a list marker: a quote mark is printed
 /// beside the marker, while the cells of an indented table start on the next line.
 fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
@@ -877,6 +883,11 @@ fn begin_beside(mut contents: Doc, blocks: &[Block]) -> Doc {
             (Some(Block::BlockQuote(inner)), Some(Node::Prefixed(prefix, quoted))) => {
                 marks.push_str(prefix);
                 (inner.first(), quoted.nodes().first())
+            }
+            (Some(Block::Div(attr, _)), Some(Node::Prefixed(prefix, noted))) if matches!(noted.nodes().first(), Some(Node::Text(mark)) if *mark == alert_mark(attr)) =>
+            {
+                marks.push_str(prefix);
+                (None, None)
             }
             // The mark of an aside is not printed beside another one.
             (Some(Block::Div(_, inner)), Some(Node::Prefixed(prefix, noted)))
@@ -2034,7 +2045,7 @@ impl Renderer<'_> {
         {
             return Ok(None);
         }
-        let mark = format!("[!{}]", kind.to_uppercase());
+        let mark = alert_mark(attr);
         let contents = self.blocks(body)?.chomp();
         Ok(Some(cat![
             prefixed("> ", cat![mark, cr(), contents]),
