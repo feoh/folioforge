@@ -610,13 +610,7 @@ impl Renderer<'_> {
             .zip(markers)
             .map(|(item, marker)| {
                 let content = self.blocks(item).chomp_blank();
-                let start = format!("{marker:>widest$}");
-                let start = if content.is_empty() {
-                    start
-                } else {
-                    format!("{start} ")
-                };
-                content.hang(widest + 1, start)
+                numbered(format!("{marker:>widest$}"), content)
             })
             .collect();
         join(items, &Doc::blank())
@@ -714,20 +708,20 @@ impl Renderer<'_> {
             .enumerate()
             .map(|(index, content)| {
                 let marker = format!("{}.", index + 1);
-                let start = if content.is_empty() {
-                    format!("{marker:>widest$}")
-                } else {
-                    format!("{marker:>widest$} ")
-                };
-                content.hang(widest + 1, start)
+                numbered(format!("{marker:>widest$}"), content)
             })
             .collect();
-        let indent = match self.options.wrap {
-            WrapMode::None | WrapMode::Preserve => 0,
-            WrapMode::Auto => self.options.columns.saturating_sub(RULE_WIDTH) / 2,
+        // The rule is centered, on several lines if they are short.
+        let columns = match self.options.wrap {
+            WrapMode::None | WrapMode::Preserve => RULE_WIDTH,
+            WrapMode::Auto => self.options.columns.max(1),
         };
-        Doc::text(&format!("{}{}", " ".repeat(indent), "─".repeat(RULE_WIDTH)))
-            .above_blank(join(items, &Doc::blank()).nest(2))
+        let rule = (0..RULE_WIDTH).step_by(columns).map(|start| {
+            let length = columns.min(RULE_WIDTH - start);
+            let indent = (columns - length) / 2;
+            Doc::text(&format!("{}{}", " ".repeat(indent), "─".repeat(length)))
+        });
+        stack(rule).above_blank(join(items, &Doc::blank()).nest(2))
     }
 
     fn code_block(&mut self, attr: &Attr, text: &str) -> Doc {
@@ -1015,6 +1009,19 @@ impl Renderer<'_> {
 }
 
 const RULE_WIDTH: usize = 20;
+
+/// An item after its number. A line that has no room for the space between
+/// them breaks there.
+fn numbered(number: String, content: Doc) -> Doc {
+    let columns = text_width(&number) + 1;
+    let start = Doc::from(number);
+    if content.is_empty() {
+        start
+    } else {
+        content.hang(columns, start.then(Doc::space()))
+    }
+}
+
 /// Limit on the width a document can give a column, in lines.
 const MAX_SHARE: f64 = 8.0;
 

@@ -6,8 +6,8 @@ use crate::layout::blocks::{
     stays_in_section, stringify,
 };
 use crate::layout::{
-    Doc, Node, after_break, blankline, cat, cr, hang, nest, prefixed, space, text, vcat, vsep,
-    width,
+    Doc, Node, after_break, blankline, cat, cr, hang_after_space, nest, prefixed, space, text,
+    vcat, vsep, width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
@@ -151,7 +151,7 @@ impl State<'_> {
             if contents.is_empty() {
                 text(&marker)
             } else {
-                hang(4, format!("{marker} "), contents)
+                cat![marker, space(), nest(4, contents)]
             }
         }));
         cat![vcat(references.into_values()), cr(), notes]
@@ -621,7 +621,12 @@ impl State<'_> {
         lines.extend(body.iter().map(line));
         let mut whole = cat![block_attributes(&table.attr), vcat(lines), blankline()];
         if !caption_inlines.is_empty() {
-            whole.push(hang(2, "^ ", caption));
+            // The space stays when nothing follows it.
+            whole.push(if caption.render(None).trim().is_empty() {
+                cat!["^ ", nest(2, caption)]
+            } else {
+                hang_after_space("^", caption)
+            });
             whole.push(blankline());
         }
         whole
@@ -968,7 +973,7 @@ fn item(marker: &str, contents: Doc) -> Doc {
     if contents.is_empty() {
         text(marker)
     } else {
-        hang(marker.len() + 1, format!("{marker} "), contents)
+        hang_after_space(marker, contents)
     }
 }
 

@@ -66,8 +66,8 @@ pub(crate) struct Cli {
     pub link_images: bool,
     pub sandbox: bool,
     pub list: Option<Direction>,
-    /// The format whose template to print, and the output named before it.
-    pub print_template: Option<(String, Option<PathBuf>)>,
+    /// The format whose template to print.
+    pub print_template: Option<String>,
     pub book: BookArguments,
     pub ascii: bool,
     pub reference_links: bool,
@@ -95,7 +95,7 @@ pub(crate) struct Cli {
     pub ignore_args: bool,
     /// The files that `--ignore-args` leaves out. Only their names count.
     pub ignored_inputs: Vec<PathBuf>,
-    /// Warnings about the options themselves.
+    /// Warnings about defaults files.
     pub warnings: Vec<String>,
 }
 
@@ -782,8 +782,39 @@ fn switch(value: Option<&str>, name: &str) -> Result<bool, Failure> {
 
 /// Read the command line. Options take effect in the order they are given, so
 /// a defaults file overrides what precedes it and yields to what follows it.
+/// One that prints a list or a template ends that, and later ones do not count.
 pub(crate) fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli, Failure> {
+    let args: Vec<OsString> = args.into_iter().collect();
+    // The version is printed whatever else the command line has.
+    let mut before_files = args.iter().take_while(|argument| *argument != "--");
+    if before_files.any(|argument| argument == "--version" || argument == "-v") {
+        print_version();
+    }
     let mut cli = Cli::default();
+    let (options, files) = split_args(args)?;
+    for (option, value) in options {
+        cli.apply(option, value.as_deref())?;
+        if cli.list.is_some() || cli.print_template.is_some() {
+            break;
+        }
+    }
+    cli.inputs.extend(files);
+    if cli.ignore_args {
+        cli.ignored_inputs = std::mem::take(&mut cli.inputs);
+    }
+    Ok(cli)
+}
+
+fn print_version() -> ! {
+    println!("folioforge {}", env!("CARGO_PKG_VERSION"));
+    std::process::exit(0);
+}
+
+type GivenOption = (&'static OptionSpec, Option<String>);
+
+/// The options with their values, and the input files.
+fn split_args(args: Vec<OsString>) -> Result<(Vec<GivenOption>, Vec<PathBuf>), Failure> {
+    let mut options = Vec::new();
     let mut files = Vec::new();
     let mut args = args.into_iter();
     while let Some(raw) = args.next() {
@@ -823,7 +854,7 @@ pub(crate) fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli
                 }
                 (_, value) => value,
             };
-            cli.apply(option, value.as_deref())?;
+            options.push((option, value));
             continue;
         }
         let mut rest = &argument[1..];
@@ -834,19 +865,19 @@ pub(crate) fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli
                 .find(|option| option.short.contains(short))
                 .ok_or_else(|| failure::usage(format!("Unknown option -{short}.")))?;
             match option.value {
-                Value::None => cli.apply(option, None)?,
+                Value::None => options.push((option, None)),
                 Value::Switch => {
                     let value = ["true", "false"].into_iter().find(|value| rest == *value);
                     if value.is_none() && rest.starts_with('=') {
                         return Err(switch(Some(rest), option.long[0]).unwrap_err());
                     }
-                    cli.apply(option, value)?;
+                    options.push((option, value.map(str::to_owned)));
                     if value.is_some() {
                         break;
                     }
                 }
                 Value::Optional(_) => {
-                    cli.apply(option, (!rest.is_empty()).then_some(rest))?;
+                    options.push((option, (!rest.is_empty()).then(|| rest.to_owned())));
                     break;
                 }
                 Value::Required(value_name) => {
@@ -855,17 +886,31 @@ pub(crate) fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli
                     } else {
                         rest.to_owned()
                     };
-                    cli.apply(option, Some(&value))?;
+                    options.push((option, Some(value)));
                     break;
                 }
             }
         }
     }
-    cli.inputs.extend(files);
-    if cli.ignore_args {
-        cli.ignored_inputs = std::mem::take(&mut cli.inputs);
-    }
-    Ok(cli)
+    Ok((options, files))
+}
+
+/// What to use instead of an option that Pandoc calls deprecated.
+fn replacement(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "no-highlight" => "--syntax-highlighting=none",
+        "highlight-style" => "--syntax-highlighting",
+        "listings" => "--syntax-highlighting=idiomatic",
+        "self-contained" => "--embed-resources --standalone",
+        "base-header-level" => "--shift-heading-level-by",
+        "epub-chapter-level" => "--split-level",
+        "mathml" => "--math-method=mathml",
+        "webtex" => "--math-method=webtex[:URL]",
+        "mathjax" => "--math-method=mathjax[:URL]",
+        "katex" => "--math-method=katex[:URL]",
+        "gladtex" => "--math-method=gladtex[:URL]",
+        _ => return None,
+    })
 }
 
 fn choice<T: Copy>(name: &str, value: &str, choices: &[(&str, T)]) -> Result<T, Failure> {
@@ -914,13 +959,27 @@ fn integer(text: &str) -> Option<i64> {
     if !digits.starts_with(|digit: char| digit.is_digit(base)) {
         return None;
     }
-    let magnitude = i64::from_str_radix(digits, base).ok()?;
-    Some(sign * magnitude)
+    // A number of more than 64 bits keeps the last 64, as in Haskell.
+    let magnitude = digits.chars().try_fold(0_i64, |number, digit| {
+        let digit = digit.to_digit(base)?;
+        Some(
+            number
+                .wrapping_mul(i64::from(base))
+                .wrapping_add(i64::from(digit)),
+        )
+    })?;
+    Some(magnitude.wrapping_mul(sign))
 }
 
 impl Cli {
+    /// Apply an option of the command line. A deprecated one draws a warning
+    /// here, before its value is read, and `--quiet` does not hide it. The same
+    /// name in a defaults file draws none.
     fn apply(&mut self, option: &OptionSpec, value: Option<&str>) -> Result<(), Failure> {
         let name = option.long[0];
+        if let Some(replacement) = replacement(name) {
+            eprintln!("folioforge: warning: Deprecated: --{name}. Use {replacement} instead.");
+        }
         if option.value == Switch {
             return self.set_switch(name, switch(value, name)?);
         }
@@ -959,7 +1018,6 @@ impl Cli {
                 return Ok(());
             }
             "listings" => {
-                self.deprecated(name, "--syntax-highlighting=idiomatic");
                 if on {
                     self.syntax_highlighting = Some(SyntaxHighlighting::Idiomatic);
                 } else if self.syntax_highlighting == Some(SyntaxHighlighting::Idiomatic) {
@@ -968,7 +1026,6 @@ impl Cli {
                 return Ok(());
             }
             "self-contained" => {
-                self.deprecated(name, "--embed-resources --standalone");
                 self.embed_resources = on;
                 self.standalone |= on;
                 return Ok(());
@@ -979,26 +1036,15 @@ impl Cli {
         Ok(())
     }
 
-    fn deprecated(&mut self, name: &str, replacement: &str) {
-        self.warnings
-            .push(format!("Deprecated: --{name}. Use {replacement} instead."));
-    }
-
     fn set_flag(&mut self, name: &str) -> Result<(), Failure> {
         match name {
             "no-highlight" => {
-                self.deprecated(name, "--syntax-highlighting=none");
                 self.syntax_highlighting = Some(SyntaxHighlighting::None);
             }
             "citeproc" => self.citations.citeproc += 1,
             "natbib" => self.citations.method = Some(CiteMethod::Natbib),
             "biblatex" => self.citations.method = Some(CiteMethod::Biblatex),
-            "mathml" => {
-                self.deprecated(name, "--math-method=mathml");
-                self.math_method = Some(parse_math_method(name)?);
-            }
-            "webtex" | "mathjax" | "katex" | "gladtex" => {
-                self.deprecated(name, &format!("--math-method={name}[:URL]"));
+            "mathml" | "webtex" | "mathjax" | "katex" | "gladtex" => {
                 self.math_method = Some(parse_math_method(name)?);
             }
             "verbose" => self.verbosity = Verbosity::Info,
@@ -1009,10 +1055,7 @@ impl Cli {
                 print!("{}", usage());
                 std::process::exit(0);
             }
-            "version" => {
-                println!("folioforge {}", env!("CARGO_PKG_VERSION"));
-                std::process::exit(0);
-            }
+            "version" => print_version(),
             _ => return Err(failure::usage(format!("Unknown option --{name}."))),
         }
         Ok(())
@@ -1025,12 +1068,7 @@ impl Cli {
             "from" => self.from = Some(value.to_owned()),
             "to" => self.to = Some(value.to_owned()),
             "output" => self.output = Some(path()),
-            // The first one counts, with the output that is known by then.
-            "print-default-template" => {
-                let output = self.output.clone();
-                self.print_template
-                    .get_or_insert_with(|| (value.to_owned(), output));
-            }
+            "print-default-template" => self.print_template = Some(value.to_owned()),
             "data-dir" => self.data_dir = Some(path()),
             "metadata" => {
                 let (key, value) = parse_metadata(value);
@@ -1086,9 +1124,8 @@ impl Cli {
                     ],
                 )?)
             }
-            "extract-media" => {
-                self.extract_media = (!value.is_empty()).then(path);
-            }
+            // An empty name is the working directory.
+            "extract-media" => self.extract_media = Some(path()),
             "resource-path" => {
                 // A later path is searched before an earlier one.
                 let mut paths = std::env::split_paths(value).collect::<Vec<_>>();
@@ -1099,7 +1136,6 @@ impl Cli {
             "include-before-body" => self.include_before_body.push(path()),
             "include-after-body" => self.include_after_body.push(path()),
             "highlight-style" => {
-                self.deprecated(name, "--syntax-highlighting");
                 self.syntax_highlighting = Some(parse_syntax_highlighting(value)?);
             }
             "syntax-highlighting" => {
@@ -1126,7 +1162,11 @@ impl Cli {
                     ],
                 )?
             }
-            "columns" => self.columns = Some(number(name, value, 1.., POSITIVE)?),
+            "columns" => {
+                const WIDEST: usize = i32::MAX as usize;
+                let columns: usize = number(name, value, 1.., POSITIVE)?;
+                self.columns = Some(columns.min(WIDEST));
+            }
             "tab-stop" => {
                 self.tab_stop = Some(number(name, value, 1.., POSITIVE)?);
                 self.drop_tabs = false;
@@ -1151,7 +1191,6 @@ impl Cli {
                 self.shift_heading_level_by = Some(number(name, value, .., "an integer")?);
             }
             "base-header-level" => {
-                self.deprecated(name, "--shift-heading-level-by");
                 let level: i64 = number(name, value, 1..=5, "1-5")?;
                 self.shift_heading_level_by = Some(level - 1);
             }
@@ -1220,9 +1259,6 @@ impl Cli {
             "epub-metadata" => self.book.metadata = Some(path()),
             "epub-embed-font" => self.book.fonts.push(path()),
             "split-level" | "epub-chapter-level" => {
-                if name == "epub-chapter-level" {
-                    self.deprecated(name, "--split-level");
-                }
                 self.book.split_level =
                     Some(number(name, value, 1..=6, "a number between 1 and 6")?);
             }
@@ -1243,7 +1279,6 @@ impl Cli {
             "citation-abbreviations" => self.citations.abbreviations = Some(path()),
             "math-method" => self.math_method = Some(parse_math_method(value)?),
             "webtex" | "mathjax" | "katex" => {
-                self.deprecated(name, &format!("--math-method={name}[:URL]"));
                 self.math_method = Some(parse_math_method(&format!("{name}:{value}"))?);
             }
             "log" => self.log = Some(path()),
@@ -1368,7 +1403,8 @@ fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, Failure>
     Err(failure::option(format!("Unknown highlight-style {value}")))
 }
 
-/// Names of the engines that `--pdf-engine` accepts, bare or as a path.
+/// Names of the engines that `--pdf-engine` accepts, bare or as a path, and
+/// in no other case.
 const PDF_ENGINES: &[&str] = &[
     "weasyprint",
     "wkhtmltopdf",
@@ -1391,9 +1427,8 @@ fn parse_pdf_engine(value: &str) -> Result<String, Failure> {
     let name = Path::new(value)
         .file_stem()
         .and_then(|name| name.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if PDF_ENGINES.contains(&name.as_str()) {
+        .unwrap_or_default();
+    if PDF_ENGINES.contains(&name) {
         return Ok(value.to_owned());
     }
     Err(failure::option(format!(
@@ -1479,6 +1514,8 @@ mod tests {
             "--top-level-division=nonesuch",
             "--syntax-highlighting=nonesuch",
             "--pdf-engine=nonesuch",
+            "--pdf-engine=XELATEX",
+            "--pdf-engine=/bin/Pdflatex.exe",
             "--variable-json=a:[1",
         ] {
             message(&[wrong]);
@@ -1526,7 +1563,6 @@ mod tests {
         .unwrap();
         assert_eq!(cli.to.as_deref(), Some("rst"));
         assert_eq!(cli.math_method, Some(MathMethod::Katex { url: "u".into() }));
-        assert_eq!(cli.warnings.len(), 2);
         assert_eq!(cli.verbosity, Verbosity::Error);
     }
 

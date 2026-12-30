@@ -1,0 +1,43 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Gate:"
+    },
+    {
+     "t": "Space"
+    },
+    {
+     "t": "Image",
+     "c": [
+      [
+       "",
+       [],
+       []
+      ],
+      [
+       {
+        "t": "Str",
+        "c": "gate"
+       }
+      ],
+      [
+       "../options/gate.png",
+       ""
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}
