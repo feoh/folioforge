@@ -75,6 +75,10 @@ pub(super) fn read_document(
     state.files.report_warnings();
     let mut blocks = blocks?;
     let mut metadata = state.joined_metadata();
+    let mut properties = file_properties(lines).unwrap_or_default();
+    // The first property with a name counts, and before any keyword.
+    properties.reverse();
+    metadata.extend(properties);
     state.name_headings(metadata.get("title"), &mut blocks);
     let mut anchors = HashSet::new();
     collect_anchors(&blocks, &mut anchors);
@@ -2131,6 +2135,27 @@ fn set_heading_names(blocks: &mut [Block], names: &[String]) {
 }
 
 /// The property drawer and planning lines right below a heading.
+/// The properties of the file, which only comments may come before. One line
+/// that is no property makes all of them void.
+fn file_properties(lines: &[&str]) -> Option<Vec<(String, MetaValue)>> {
+    let mut lines = lines.iter().map(|line| line.trim_start());
+    let start = lines.find(|line| !line.starts_with("# ") && line.trim() != "#")?;
+    if !start.trim().eq_ignore_ascii_case(":properties:") {
+        return None;
+    }
+    let mut found = Vec::new();
+    for line in lines {
+        if line.trim().eq_ignore_ascii_case(":end:") {
+            return Some(found);
+        }
+        let (name, value) = line.strip_prefix(':')?.split_once(char::is_whitespace)?;
+        let name = name.strip_suffix(':').filter(|name| !name.is_empty())?;
+        let value = MetaValue::String(value.trim().to_owned());
+        found.push((name.to_lowercase(), value));
+    }
+    None
+}
+
 fn properties(lines: &[&str]) -> (Vec<(String, String)>, usize) {
     let mut at = lines
         .iter()
