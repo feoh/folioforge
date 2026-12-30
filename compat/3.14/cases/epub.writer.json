@@ -134,6 +134,33 @@
     "expected_warnings": []
   },
   {
+    "id": "epub-writer-fonts-by-pattern-and-missing",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/two-chapters-cross-link.json",
+    "writer_options": [
+      "--epub-embed-font=gone.ttf",
+      "--epub-embed-font=boo[a-k].c*",
+      "--epub-embed-font=limpet.png",
+      "--epub-embed-font=no*.ttf"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "epub-writer",
+      "epub-fonts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not fetch resource gone.ttf: glob did not match any font files",
+      "Could not fetch resource no*.ttf: glob did not match any font files"
+    ]
+  },
+  {
     "id": "epub-writer-two-chapters-relative-cross-link",
     "reader": "json",
     "writer": "epub",

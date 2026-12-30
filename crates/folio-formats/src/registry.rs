@@ -361,6 +361,8 @@ pub struct BookOptions {
     pub omit_title_page: bool,
     /// File names and contents of fonts to embed.
     pub fonts: Vec<(String, Vec<u8>)>,
+    /// Names of fonts for which there is no file.
+    pub missing_fonts: Vec<String>,
     /// Directory of the package's content, `EPUB` unless set.
     pub directory: Option<String>,
 }

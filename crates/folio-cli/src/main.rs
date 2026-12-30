@@ -2,6 +2,7 @@ mod book;
 mod citations;
 mod defaults;
 mod failure;
+mod fonts;
 mod formats;
 mod input;
 mod log;
@@ -703,7 +704,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     writer_adapter_options.project_section_options(&to.0);
     writer_adapter_options.template = pass_options.template;
     writer_adapter_options.reference_doc = reference_doc;
-    writer_adapter_options.book = cli.book.load(&to.0)?;
+    writer_adapter_options.book = cli.book.load(&to.0, cli.sandbox)?;
     writer_adapter_options.identifier_prefix = cli.identifier_prefix;
     writer_adapter_options.email_obfuscation = cli.email_obfuscation;
     writer_adapter_options.html_q_tags = cli.html_q_tags;
