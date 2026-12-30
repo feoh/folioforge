@@ -8,11 +8,13 @@ const MAX_EXPANDED_BYTES: usize = 1024 * 1024;
 /// Commands that end a paragraph wherever they appear.
 const BLOCK_COMMANDS: &[&str] = &[
     "addcontentsline",
+    "address",
     "author",
     "bibliography",
     "bibliographystyle",
     "caption",
     "chapter",
+    "closing",
     "date",
     "documentclass",
     "hrule",
@@ -26,6 +28,7 @@ const BLOCK_COMMANDS: &[&str] = &[
     "newcommand",
     "newenvironment",
     "newtheorem",
+    "opening",
     "par",
     "paragraph",
     "parbox",
@@ -35,7 +38,9 @@ const BLOCK_COMMANDS: &[&str] = &[
     "renewcommand",
     "renewenvironment",
     "section",
+    "signature",
     "strut",
+    "subfile",
     "subparagraph",
     "subsection",
     "subsubsection",
@@ -46,16 +51,11 @@ const BLOCK_COMMANDS: &[&str] = &[
 
 /// Commands that form a block even when text follows on the same line.
 const LEADING_COMMANDS: &[&str] = &[
-    "address",
     "clearpage",
-    "closing",
     "hspace",
     "input",
     "newpage",
-    "opening",
     "pagebreak",
-    "signature",
-    "subfile",
     "vspace",
 ];
 
@@ -96,6 +96,7 @@ const INLINE_COMMANDS: &[&str] = &[
     "scshape",
     "sl",
     "slash",
+    "slshape",
     "ss",
     "textasciitilde",
     "textbackslash",
@@ -109,6 +110,7 @@ const INLINE_COMMANDS: &[&str] = &[
 
 /// Commands that need this many arguments; they are inline unless listed above.
 const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
+    ("DeclareMathOperator", 2),
     ("ac", 1),
     ("acs", 1),
     ("addtocounter", 2),
@@ -145,6 +147,7 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("hypertarget", 2),
     ("includegraphics", 1),
     ("label", 1),
+    ("newenvironment", 3),
     ("newtheorem", 1),
     ("nocite", 1),
     ("num", 1),
@@ -153,6 +156,7 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("parencite", 1),
     ("parencites", 1),
     ("part", 1),
+    ("renewenvironment", 3),
     ("section", 1),
     ("si", 1),
     ("smartcite", 1),
@@ -210,8 +214,10 @@ const CITATION_COMMANDS: &[&str] = &[
 const PROSE_COMMANDS: &[&str] = &[
     "MakeUppercase",
     "SI",
+    "address",
     "caption",
     "chapter",
+    "closing",
     "date",
     "emph",
     "enquote",
@@ -220,10 +226,12 @@ const PROSE_COMMANDS: &[&str] = &[
     "hyperlink",
     "hyperref",
     "lowercase",
+    "opening",
     "paragraph",
     "part",
     "section",
     "si",
+    "signature",
     "sout",
     "st",
     "subparagraph",
@@ -265,11 +273,25 @@ const PARAGRAPH_COMMANDS: &[&str] = &[
 /// Commands whose arguments are not read, but cannot hold a blank line.
 const LINE_COMMANDS: &[&str] = &["addtocounter", "documentclass", "newtheorem"];
 
-/// Commands that switch the font or set an accent. Within an argument that is
-/// text, a group after one of them is text too.
-const TEXT_SWITCHES: &[&str] = &[
-    "H", "b", "bf", "bfseries", "c", "d", "em", "it", "itshape", "k", "r", "rm", "scshape", "sl",
-    "t", "tt", "ttfamily", "u", "v",
+/// Commands that switch the font for the text after them, which belongs to them.
+const FONT_SWITCHES: &[&str] = &[
+    "bf", "bfseries", "em", "it", "itshape", "rm", "scshape", "sl", "slshape", "tt", "ttfamily",
+];
+
+/// Commands that set an accent on the character after them, if there is one.
+const ACCENTS: &[&str] = &["H", "b", "c", "d", "k", "r", "t", "u", "v"];
+
+/// Commands that stay text unless braces follow, though others like them take a
+/// single character too.
+const BRACED_COMMANDS: &[&str] = &[
+    "chapter",
+    "paragraph",
+    "part",
+    "section",
+    "signature",
+    "subparagraph",
+    "subsection",
+    "subsubsection",
 ];
 
 /// Commands that take everything up to the next use of the character after them.
@@ -287,13 +309,17 @@ const SWITCHES: &[&str] = &[
     "hfil",
     "hfill",
     "hfilneg",
+    "hrule",
     "huge",
     "large",
     "newline",
     "normalsize",
+    "par",
     "ps",
+    "raggedright",
     "scriptsize",
     "small",
+    "strut",
     "tiny",
     "today",
     "vfil",
@@ -313,14 +339,13 @@ fn required_arguments(name: &str) -> usize {
 
 /// Whether the last argument of a command can be a single character or command.
 fn takes_token(name: &str) -> bool {
-    name == "textcolor" || (PROSE_COMMANDS.contains(&name) && !BLOCK_COMMANDS.contains(&name))
+    name == "textcolor" || (PROSE_COMMANDS.contains(&name) && !BRACED_COMMANDS.contains(&name))
 }
 
 /// How many groups can follow a command with spaces between them.
 fn expected_arguments(name: &str) -> usize {
     match name {
-        "newcommand" | "renewcommand" | "providecommand" | "DeclareMathOperator" => 2,
-        "newenvironment" | "renewenvironment" => 3,
+        "newcommand" | "renewcommand" | "providecommand" => 2,
         _ => required_arguments(name),
     }
 }
@@ -754,16 +779,12 @@ impl<'a> Groups<'a> {
         if VERBATIM_COMMANDS.contains(&name) {
             return self.verbatim(name, end);
         }
-        let is_block = BLOCK_COMMANDS.contains(&name)
-            || matches!(
-                name,
-                "address" | "closing" | "opening" | "signature" | "subfile"
-            );
-        if holds == GroupText::Prose && is_block {
+        if holds == GroupText::Prose && BLOCK_COMMANDS.contains(&name) {
             return None;
         }
         if SWITCHES.contains(&name)
-            || TEXT_SWITCHES.contains(&name)
+            || FONT_SWITCHES.contains(&name)
+            || ACCENTS.contains(&name)
             || crate::latex::is_symbol(name)
         {
             return Some(end);
@@ -787,6 +808,39 @@ impl<'a> Groups<'a> {
         let next = skip_spaces(self.text, at);
         self.attempt(|groups| groups.group(next, GroupText::Any))
             .unwrap_or(at)
+    }
+
+    /// The end of the accent whose name ends at `end`.
+    fn accent(&mut self, end: usize) -> usize {
+        let next = self.skip_line_end(end);
+        let argument = self.attempt(|groups| groups.group(next, GroupText::Prose));
+        argument.or_else(|| self.token(next)).unwrap_or(end)
+    }
+
+    /// The end of the text that belongs to a font switch: all up to a blank line,
+    /// a block or something that cannot be read. A formula without an end leaves
+    /// the switch itself unread.
+    fn switched_text(&mut self, mut at: usize) -> Option<usize> {
+        while let Some(ch) = self.at(at) {
+            let end = match ch {
+                '}' => None,
+                '#' if self.text[at + 1..].starts_with(|ch: char| ch.is_ascii_digit()) => None,
+                '{' => self.attempt(|groups| groups.group(at, GroupText::Prose)),
+                '\\' => self.attempt(|groups| groups.control(at, GroupText::Prose)),
+                '$' => Some(self.dollar_math(at)?),
+                '%' => self.comment(at).or(Some(self.text.len())),
+                '\n' => {
+                    let next = skip_spaces(self.text, at + 1);
+                    (!matches!(self.at(next), None | Some('\n'))).then_some(next)
+                }
+                _ => Some(at + ch.len_utf8()),
+            };
+            match end {
+                Some(end) if self.skipped <= MAX_GROUP_DEPTH => at = end,
+                _ => break,
+            }
+        }
+        Some(at)
     }
 
     /// The place after spaces and at most one line end.
@@ -1005,6 +1059,18 @@ fn invocation(text: &str, name: &str, length: usize) -> Option<Invocation> {
         let empty_group = text[starred..].starts_with("{}");
         return Some(Invocation {
             end: starred + if empty_group { 2 } else { 0 },
+            options_only: false,
+        });
+    }
+    if FONT_SWITCHES.contains(&name) || ACCENTS.contains(&name) {
+        let mut groups = Groups::new(text);
+        let end = if ACCENTS.contains(&name) {
+            groups.accent(length)
+        } else {
+            groups.switched_text(length)?
+        };
+        return Some(Invocation {
+            end,
             options_only: false,
         });
     }
@@ -1388,6 +1454,10 @@ mod tests {
             "\\footnote{\\begin{q}} ",
             "\\foo[{x ",
             "\\emph\\emph",
+            "\\it {",
+            "\\it \\foo[",
+            "\\it $x",
+            "\\it } ",
         ] {
             let limit = std::time::Duration::from_secs(10);
             crate::linear_time::assert_linear(unit, 20_000, limit, |size| {
