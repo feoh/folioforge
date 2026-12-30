@@ -290,8 +290,7 @@ fn is_authority(authority: &str) -> bool {
         let Some((address, port)) = literal.split_once(']') else {
             return false;
         };
-        let future = address.starts_with(['v', 'V']) && has_only_uri_characters(address);
-        if !future && address.parse::<std::net::Ipv6Addr>().is_err() {
+        if !crate::vimwiki::uri::is_ip_literal(address) {
             return false;
         }
         port

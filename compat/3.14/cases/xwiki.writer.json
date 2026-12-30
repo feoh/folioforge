@@ -195,5 +195,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "xwiki-writer-addresses-and-their-texts",
+    "reader": "json",
+    "writer": "xwiki",
+    "input": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "xwiki-writer-addresses-and-their-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "xwiki-writer-raw-format-names-in-any-case",
+    "reader": "json",
+    "writer": "xwiki",
+    "input": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "xwiki-writer-raw-format-names-in-any-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

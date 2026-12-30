@@ -539,5 +539,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-addresses-and-their-texts",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer-addresses-and-their-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

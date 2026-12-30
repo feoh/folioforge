@@ -1199,5 +1199,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-table-captions-that-write-nothing",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/md/writer/table-captions-that-write-nothing.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/table-captions-that-write-nothing.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-table-captions-that-write-nothing"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-raw-format-names-in-any-case",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer-raw-format-names-in-any-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

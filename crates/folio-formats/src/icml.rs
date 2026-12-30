@@ -405,7 +405,7 @@ impl Icml<'_> {
                 }
             },
             Inline::RawInline(format, markup) => {
-                if format == "icml" {
+                if format.eq_ignore_ascii_case("icml") {
                     self.doc.raw(markup);
                 }
             }
@@ -898,7 +898,9 @@ fn tabbed(inlines: &[Inline]) -> Vec<Inline> {
 fn is_blank(block: &Block) -> bool {
     match block {
         Block::HorizontalRule => true,
-        Block::RawBlock(format, markup) => format != "icml" || markup.is_empty(),
+        Block::RawBlock(format, markup) => {
+            !format.eq_ignore_ascii_case("icml") || markup.is_empty()
+        }
         Block::BlockQuote(children) | Block::Div(_, children) => children.iter().all(is_blank),
         Block::BulletList(items) | Block::OrderedList(_, items) => {
             items.iter().flatten().all(is_blank)

@@ -7,6 +7,7 @@ use super::attributes::{
 use super::flow::{Flow, Heading, Section};
 use super::markup::{Attributes, Markup};
 use super::output_identifier;
+use crate::docx::writer::tables::stringify_blocks;
 use crate::registry::{BlockPosition, CaptionPosition, FormatOptions, MathMethod};
 use crate::slides::SlideFormat;
 use folio_core::model::{
@@ -1619,15 +1620,8 @@ fn image_repeats_caption(blocks: &[Block], caption: &[Block]) -> bool {
     let [Inline::Image(attr, children, _)] = inlines.as_slice() else {
         return false;
     };
-    let caption = caption
-        .iter()
-        .map(|block| match block {
-            Block::Plain(inlines) | Block::Para(inlines) => Some(plain_text(inlines)),
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>();
     let text = attribute(attr, "alt").map_or_else(|| plain_text(children), str::to_owned);
-    caption.is_some_and(|caption| caption.join("\n\n") == text)
+    stringify_blocks(caption) == text
 }
 
 pub(super) fn plain_text(inlines: &[Inline]) -> String {

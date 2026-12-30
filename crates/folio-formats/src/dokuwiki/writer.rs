@@ -74,7 +74,7 @@ fn joined_raw_blocks(blocks: &[Block]) -> Vec<Cow<'_, Block>> {
     for block in blocks {
         if let Block::RawBlock(format, source) = block
             && let Some(last) = joined.last_mut()
-            && matches!(last.as_ref(), Block::RawBlock(before, _) if before == format)
+            && matches!(last.as_ref(), Block::RawBlock(before, _) if before.eq_ignore_ascii_case(format))
         {
             if let Block::RawBlock(_, before) = last.to_mut() {
                 before.push('\n');
@@ -130,7 +130,9 @@ impl Renderer {
                     self.quote_prefix()
                 )
             }
-            Block::RawBlock(format, text) if format == "dokuwiki" => text.clone(),
+            Block::RawBlock(format, text) if format.eq_ignore_ascii_case("dokuwiki") => {
+                text.clone()
+            }
             Block::RawBlock(format, text)
                 if self.keep_html && format.eq_ignore_ascii_case("html") =>
             {
@@ -328,7 +330,9 @@ impl Renderer {
             Inline::Code(_, code) => format!("''%%{code}%%''"),
             Inline::Math(MathType::InlineMath, formula) => format!("${formula}$"),
             Inline::Math(MathType::DisplayMath, formula) => format!("$${formula}$$"),
-            Inline::RawInline(format, text) if format == "dokuwiki" => text.clone(),
+            Inline::RawInline(format, text) if format.eq_ignore_ascii_case("dokuwiki") => {
+                text.clone()
+            }
             Inline::RawInline(format, text)
                 if self.keep_html && format.eq_ignore_ascii_case("html") =>
             {

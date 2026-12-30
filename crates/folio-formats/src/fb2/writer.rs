@@ -303,7 +303,7 @@ impl Fb2<'_> {
                 lines
             }
             Block::RawBlock(format, markup) => {
-                if format == "fb2" {
+                if format.eq_ignore_ascii_case("fb2") {
                     parse_markup(markup)?
                 } else {
                     Vec::new()

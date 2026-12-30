@@ -1,0 +1,42 @@
+#+begin_quote
+quote
+  [fn:1] a
+
+b
+
+
+c
+#+end_quote
+
+z[fn:1][fn:2][fn:3][fn:4]
+
+#+begin_src c
+[fn:9]
+x
+[fn:2] code
+#+end_src
+
+:FOO:
+[fn:2] in a drawer
+:END:
+
+text
+[fn:8]
+
+[fn:3] note
+#+begin_example
+
+
+x
+#+end_example
+
+not in the note
+
+[fn:4] #+begin_quote
+[fn:5] inner
+#+end_quote
+in the note
+
+
+last[fn:5] \\
+[fn:6] text

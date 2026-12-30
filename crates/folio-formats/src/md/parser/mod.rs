@@ -200,7 +200,12 @@ impl InlineCommands {
             searches: &self.0,
             from,
         };
-        macros::inline_definition_length(rest).or_else(|| tex::org_inline_command(rest, searches))
+        // Some definitions end without a brace in Markdown, but not in Org.
+        let is_expanded = rest.starts_with("\\edef") || rest.starts_with("\\xdef");
+        let is_braced = |length: &usize| !is_expanded || rest[..*length].ends_with('}');
+        macros::inline_definition_length(rest)
+            .filter(is_braced)
+            .or_else(|| tex::org_inline_command(rest, searches))
     }
 }
 

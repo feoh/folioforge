@@ -184,7 +184,7 @@ impl State<'_> {
                 cat!["[verse]", cr(), "--", cr(), contents, "--", blankline()]
             }
             Block::RawBlock(format, source) => {
-                if format == "asciidoc" {
+                if format.eq_ignore_ascii_case("asciidoc") {
                     text(source)
                 } else {
                     Doc::default()
@@ -708,7 +708,7 @@ impl State<'_> {
                 ]
             }
             Inline::RawInline(format, source) => {
-                if format == "asciidoc" {
+                if format.eq_ignore_ascii_case("asciidoc") {
                     text(source)
                 } else {
                     Doc::default()
