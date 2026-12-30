@@ -159,7 +159,13 @@ impl Parser<'_> {
         let ch = token.text(&self.text).chars().next().unwrap_or(' ');
         match ch {
             '{' => {
-                let inlines = self.group()?;
+                let place = self.reading_place();
+                let noted = self.mistakes.len();
+                let inlines = self.group();
+                if inlines.is_err() && self.notes_skipped {
+                    self.failed_group = Some((place, self.take_skipped(noted)));
+                }
+                let inlines = inlines?;
                 if !inlines.is_empty() {
                     out.push(Inline::Span(Attr::empty(), inlines));
                 }
@@ -182,6 +188,7 @@ impl Parser<'_> {
                 }
             }
             '`' | '\'' | '“' | '”' | '‘' | '’' => return self.quote(ch, out),
+            '&' => self.note_ampersand(),
             _ => {}
         }
         self.next_raw()?;
@@ -428,7 +435,7 @@ impl Parser<'_> {
         match name {
             "egroup" if self.scope.marked => return Ok(false),
             // For Pandoc a group after it is its argument, whose text is lost.
-            "egroup" if !self.extensions.raw_tex => {
+            "egroup" if !self.extensions.raw_tex && !self.marks_take_groups => {
                 self.recall_first_reading();
                 if let Some(token) = self.next_raw()? {
                     self.skip(token.text(&self.text).to_owned(), Some(token));
@@ -853,13 +860,14 @@ impl Parser<'_> {
                 match inlines {
                     Some(inlines) if inlines.is_empty() => {}
                     Some(inlines) => out.push(Inline::Span(Attr::empty(), inlines)),
-                    None if self.extensions.raw_tex => {
-                        let source = mark.map_or("", |mark| mark.text(&self.text)).to_owned();
-                        out.push(Inline::RawInline("latex".to_owned(), source));
-                    }
                     None => {
-                        if let Some(mark) = mark {
-                            self.skip(mark.text(&self.text).to_owned(), Some(mark));
+                        let ((), groups) = self.recorded_tokens(Self::groups_of_mark)?;
+                        let tokens: Vec<_> = mark.into_iter().chain(groups).collect();
+                        let source = self.source(&tokens);
+                        if self.extensions.raw_tex {
+                            out.push(Inline::RawInline("latex".to_owned(), source));
+                        } else {
+                            self.skip(source, tokens.last().copied());
                         }
                     }
                 }
@@ -1152,6 +1160,18 @@ impl Parser<'_> {
     /// length assigned to it.
     pub(super) fn skip_command(&mut self, name: &str) -> Parsed<()> {
         self.next_raw()?;
+        self.skip_arguments(name)
+    }
+
+    /// Consume what `\bgroup` without a partner takes with it.
+    pub(super) fn groups_of_mark(&mut self) -> Parsed<()> {
+        if self.marks_take_groups {
+            self.skip_arguments("bgroup")?;
+        }
+        Ok(())
+    }
+
+    fn skip_arguments(&mut self, name: &str) -> Parsed<()> {
         if names::is_switch(name) {
             return Ok(());
         }

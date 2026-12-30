@@ -86,6 +86,40 @@ fn book_options_select_styles_levels_and_directories() {
 }
 
 #[test]
+fn fonts_are_found_by_pattern_and_may_be_missing() {
+    let directory = temp_path("epub-fonts");
+    fs::create_dir_all(directory.join("fonts/inner")).unwrap();
+    for name in ["fonts/a.ttf", "fonts/inner/b.ttf"] {
+        fs::write(directory.join(name), name).unwrap();
+    }
+    let font = |name: &str, more: &[&str]| {
+        let option = format!("--epub-embed-font={name}");
+        let arguments = [&["-t", "epub", option.as_str()], more].concat();
+        run(&arguments, &directory)
+    };
+    let output = font("fonts/**/*.ttf", &["--epub-embed-font=gone.ttf"]);
+    assert!(output.status.success());
+    assert_eq!(member(&output.stdout, "EPUB/fonts/a.ttf"), "fonts/a.ttf");
+    let inner = member(&output.stdout, "EPUB/fonts/b.ttf");
+    assert_eq!(inner, "fonts/inner/b.ttf");
+    let warning = "Could not fetch resource gone.ttf: glob did not match any font files\n";
+    let messages = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(messages, format!("folioforge: warning: {warning}"));
+
+    for (name, more, status) in [
+        ("gone.ttf", &["--fail-if-warnings"][..], 3),
+        ("gone.ttf", &["--sandbox"], 1),
+        ("fonts", &[], 1),
+        ("", &[], 1),
+    ] {
+        assert_eq!(font(name, more).status.code(), Some(status), "{name:?}");
+    }
+    let unused = font("gone.ttf", &["-t", "chunkedhtml"]);
+    assert!(unused.status.success() && unused.stderr.is_empty());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn chunked_html_becomes_a_directory_unless_its_name_has_an_extension() {
     let directory = temp_path("chunked-html");
     fs::create_dir_all(&directory).unwrap();

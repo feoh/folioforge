@@ -1,6 +1,6 @@
 //! Options of the formats that divide a document into several pages.
 
-use super::read_local_file;
+use super::{fonts, read_local_file};
 use folio_formats::registry::BookOptions;
 use std::path::{Path, PathBuf};
 
@@ -17,7 +17,7 @@ pub(super) struct BookArguments {
 }
 
 impl BookArguments {
-    pub(super) fn load(self, writer: &str) -> Result<BookOptions, String> {
+    pub(super) fn load(self, writer: &str, sandbox: bool) -> Result<BookOptions, String> {
         let metadata = self
             .metadata
             .map(|path| {
@@ -28,6 +28,22 @@ impl BookArguments {
         let is_epub = matches!(writer, "epub" | "epub2" | "epub3");
         if !is_epub && writer != "chunkedhtml" {
             return Ok(BookOptions::default());
+        }
+        let mut fonts = Vec::new();
+        let mut missing_fonts = Vec::new();
+        for name in self.fonts.iter().filter(|_| is_epub) {
+            // In a sandbox Pandoc reads the file with just this name.
+            let files = if sandbox {
+                vec![name.clone()]
+            } else {
+                fonts::matching(name)
+            };
+            if files.is_empty() {
+                missing_fonts.push(name.to_string_lossy().into_owned());
+            }
+            for file in files {
+                fonts.push(named_file(&file, "font")?);
+            }
         }
         Ok(BookOptions {
             split_level: self.split_level,
@@ -45,11 +61,8 @@ impl BookArguments {
                 .transpose()?,
             metadata,
             omit_title_page: self.omit_title_page,
-            fonts: self
-                .fonts
-                .iter()
-                .map(|path| named_file(path, "font"))
-                .collect::<Result<_, _>>()?,
+            fonts,
+            missing_fonts,
             directory: self.directory,
         })
     }

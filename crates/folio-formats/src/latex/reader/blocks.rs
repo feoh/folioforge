@@ -36,6 +36,11 @@ fn is_colored(name: &str) -> bool {
     matches!(name, "textcolor" | "colorbox")
 }
 
+/// Commands that define something, also a switch.
+fn may_define(name: &str) -> bool {
+    super::macros::is_definition(name) || name == "newif"
+}
+
 impl Parser<'_> {
     /// Blocks up to something that ends them, which is not consumed.
     pub(super) fn blocks(&mut self) -> Parsed<Vec<Block>> {
@@ -73,6 +78,11 @@ impl Parser<'_> {
                     return Ok(true);
                 }
             }
+            _ if self.is_raw_definition(&name) => {
+                let ((), source) = self.recorded(|parser| parser.skip_definition(&name))?;
+                out.push(Block::RawBlock("latex".to_owned(), source));
+                return Ok(true);
+            }
             _ if super::macros::is_definition(&name) => {
                 let ((), source) = self.recorded(Self::definition)?;
                 if !self.extensions.macros {
@@ -92,12 +102,16 @@ impl Parser<'_> {
                     self.note_commands_before_text()?;
                     self.recall_first_reading();
                 }
-                self.next_raw()?;
-                let source = token.text(&self.text).to_owned();
+                self.met_marks = true;
+                let ((), tokens) = self.recorded_tokens(|parser| {
+                    parser.next_raw()?;
+                    parser.groups_of_mark()
+                })?;
+                let source = self.source(&tokens);
                 if self.extensions.raw_tex {
                     out.push(Block::RawBlock("latex".to_owned(), source));
                 } else {
-                    self.skip(source, Some(token));
+                    self.skip(source, tokens.last().copied());
                 }
                 return Ok(true);
             }
@@ -105,6 +119,9 @@ impl Parser<'_> {
                 if let Some(source) = self.attempt(|parser| parser.raw_block(&name))? {
                     out.push(Block::RawBlock("latex".to_owned(), source));
                     return Ok(true);
+                }
+                if self.notes_skipped && self.is_noted_before_text(&name) {
+                    self.note_commands_before_text()?;
                 }
             }
             _ if self.records_skipped() && self.is_noted_before_text(&name) => {
@@ -130,6 +147,11 @@ impl Parser<'_> {
         }
         if !token.is(&self.text, '{') {
             return self.unexpected();
+        }
+        // Pandoc says what is in it before it finds that it is no text.
+        let place = self.reading_place();
+        if let Some((_, notes)) = self.failed_group.take_if(|(failed, _)| *failed == place) {
+            self.keep_notes(notes);
         }
         self.next_raw()?;
         let scope = Scope {
@@ -310,11 +332,15 @@ impl Parser<'_> {
                 }
                 continue;
             }
-            if name != "bgroup" && !self.may_be_raw_block(&name) {
+            let defines = !starts.is_empty() && self.extensions.raw_tex && may_define(&name);
+            if name != "bgroup" && !defines && !self.may_be_raw_block(&name) {
                 break false;
             }
             starts.push(self.reading_place());
-            if self.attempt(|parser| parser.skip_command(&name))?.is_none() {
+            if self
+                .attempt(|parser| parser.skip_definition(&name))?
+                .is_none()
+            {
                 break false;
             }
         };
@@ -323,6 +349,25 @@ impl Parser<'_> {
             self.raw_blocks.insert(start, verdict);
         }
         Ok(verdict)
+    }
+
+    /// Whether a definition here is one of the commands of a line that starts
+    /// with a raw block. Pandoc then keeps it as a raw block and does not make it.
+    fn is_raw_definition(&mut self, name: &str) -> bool {
+        self.extensions.raw_tex && may_define(name) && {
+            let place = self.reading_place();
+            self.raw_blocks.get(&place).copied().unwrap_or_default()
+        }
+    }
+
+    /// Consume a command, or a definition without making it. Of all definitions
+    /// only `\def` is more than a command with arguments.
+    fn skip_definition(&mut self, name: &str) -> Parsed<()> {
+        if name == "def" {
+            self.with_local_macros(Self::definition)
+        } else {
+            self.skip_command(name)
+        }
     }
 
     /// Consume a block command without reading what its arguments hold.
@@ -337,6 +382,14 @@ impl Parser<'_> {
             self.option_tokens()?;
             self.raw_group_or_token()?;
             self.attempt(Self::heading_label)?;
+            return Ok(());
+        }
+        if name == "newtheorem" {
+            self.accept('*')?;
+            for _ in 0..2 {
+                self.group_tokens()?;
+                self.option_tokens()?;
+            }
             return Ok(());
         }
         let arguments = match name {
@@ -971,7 +1024,16 @@ impl Parser<'_> {
             // Reading the content applies macros and sets metadata; content
             // that cannot be read stays exactly as written.
             let scope = self.group_scope();
-            let read = self.attempt(|parser| parser.recorded(|p| p.body(&name, scope)))?;
+            let noted = self.mistakes.len();
+            let mut notes = Vec::new();
+            let read = self.attempt(|parser| {
+                let read = parser.recorded(|p| p.body(&name, scope));
+                if read.is_err() {
+                    notes = parser.take_skipped(noted);
+                }
+                read
+            })?;
+            self.keep_notes(notes);
             let body = match read {
                 Some((_, body)) => body,
                 None => self.recorded(|parser| parser.verbatim_body(&name))?.1,
@@ -981,6 +1043,8 @@ impl Parser<'_> {
         }
         let name = self.begin()?;
         let begin_end = self.last_place();
+        let noted = self.mistakes.len();
+        let mut notes = Vec::new();
         let division = self.attempt(|parser| {
             let ((), options) = parser.recorded_tokens(|parser| {
                 while parser.option_tokens()?.is_some() {}
@@ -998,18 +1062,24 @@ impl Parser<'_> {
             };
             let options = parser.source(&options);
             let scope = parser.group_scope();
-            let blocks = parser.body(&name, scope)?;
+            let blocks = parser.body(&name, scope);
+            if blocks.is_err() {
+                notes = parser.take_skipped(noted);
+            }
+            let blocks = blocks?;
             parser.skip_at(format!("\\begin{{{name}}}{options}"), options_end);
             parser.skip(format!("\\end{{{name}}}"), None);
             Ok(blocks)
         })?;
+        // Pandoc says what is in it before it finds that it cannot be read.
+        self.keep_notes(notes);
         if division.is_none() {
             // What cannot be read is left out with its environment.
-            self.left_out = true;
             let ((), tokens) = self.recorded_tokens(|parser| {
                 parser.with_local_macros(|parser| parser.tokens_to_end(&name, false).map(drop))
             })?;
             let body = self.source(&tokens);
+            self.left_out.insert(begin_end, body.len());
             self.skip_at(format!("\\begin{{{name}}}{body}"), begin_end);
         }
         Ok(division.map(|blocks| Block::Div(class(&name), blocks)))

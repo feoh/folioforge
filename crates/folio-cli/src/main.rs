@@ -2,6 +2,7 @@ mod book;
 mod citations;
 mod defaults;
 mod failure;
+mod fonts;
 mod formats;
 mod input;
 mod log;
@@ -9,6 +10,7 @@ mod media;
 mod options;
 mod repeated_keys;
 
+use citations::{Directories, Message};
 use failure::Failure;
 use folio_core::named_file::{self, NamedFile, input_path};
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
@@ -703,7 +705,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     writer_adapter_options.project_section_options(&to.0);
     writer_adapter_options.template = pass_options.template;
     writer_adapter_options.reference_doc = reference_doc;
-    writer_adapter_options.book = cli.book.load(&to.0)?;
+    writer_adapter_options.book = cli.book.load(&to.0, cli.sandbox)?;
     writer_adapter_options.identifier_prefix = cli.identifier_prefix;
     writer_adapter_options.email_obfuscation = cli.email_obfuscation;
     writer_adapter_options.html_q_tags = cli.html_q_tags;
@@ -773,16 +775,33 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     }
     let user_metadata = cli.metadata.keys().cloned().collect::<Vec<_>>();
     document.metadata.extend(cli.metadata);
-    for warning in cli.citations.apply(
+    if cli.citations.citeproc > 0 {
+        // What the reader found comes before what is said of the citations.
+        take_warnings(&mut context, &mut warnings, &messages);
+    }
+    let mut tell = |message: Message| match message {
+        Message::Started => report_notice(messages.verbosity, "Running filter citeproc"),
+        Message::Read(file) if messages.wants_notices() => {
+            notice(file.into(), &mut warnings, &messages);
+        }
+        Message::Read(_) => {}
+        Message::Warning(warning) => warn(warning.into(), &mut warnings, &messages),
+        Message::Completed(time) => {
+            let text = format!("Completed filter citeproc in {} ms", time.as_millis());
+            report_notice(messages.verbosity, &text);
+        }
+    };
+    cli.citations.apply(
         &mut document,
         &user_metadata,
         &registry,
-        template_data_dir.as_deref(),
+        Directories {
+            data: template_data_dir.as_deref(),
+            resources: &resource_paths,
+        },
         &mut context,
-    )? {
-        report(messages.verbosity, &warning);
-        warnings.push(warning.into());
-    }
+        &mut tell,
+    )?;
     if pass_options.shift_heading_level_by != 0 {
         document = folio_formats::passes::shift_header_levels(
             &document,

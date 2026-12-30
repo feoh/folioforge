@@ -109,6 +109,7 @@ fn placed_fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>
     }
     for (start, kind) in [
         ("Skipped '", "SkippedContent"),
+        ("Parsing unescaped '", "ParsingUnescaped"),
         ("Circular reference '", "CircularReference"),
         ("Duplicate identifier '", "DuplicateIdentifier"),
         ("Duplicate link reference '", "DuplicateLinkReference"),
@@ -514,6 +515,12 @@ mod tests {
                 "DuplicateLinkReference",
                 "contents",
                 "[a]",
+            ),
+            (
+                "Parsing unescaped '&' at x y.md line 3 column 1",
+                "ParsingUnescaped",
+                "contents",
+                "&",
             ),
         ] {
             let log = render(&[Warning::from(text.to_owned())]).unwrap();

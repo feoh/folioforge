@@ -155,6 +155,11 @@ impl Writer for EpubWriter {
             (None, None) => None,
         };
         let files = media.files;
+        for name in &options.book.missing_fonts {
+            context.warn_of_mistake(format!(
+                "Could not fetch resource {name}: glob did not match any font files"
+            ));
+        }
 
         let mut builder = FlowBuilder::new(i64::MAX);
         // Pandoc ignores number offsets in books.

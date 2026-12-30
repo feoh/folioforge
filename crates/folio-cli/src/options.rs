@@ -1326,7 +1326,8 @@ impl Cli {
             "epub-subdirectory" => self.book.directory = Some(value.to_owned()),
             "epub-cover-image" => self.book.cover_image = Some(path()),
             "epub-metadata" => self.book.metadata = Some(path()),
-            "epub-embed-font" => self.book.fonts.push(path()),
+            // As in Pandoc, the last one comes first.
+            "epub-embed-font" => self.book.fonts.insert(0, path()),
             "split-level" | "epub-chapter-level" => {
                 self.book.split_level =
                     Some(number(name, value, 1..=6, "a number between 1 and 6")?);

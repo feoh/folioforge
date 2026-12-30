@@ -1106,8 +1106,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A table with a `\\begin` or `\\end` without a partner and a `{` or `\\bgroup` that a `&` cuts: Pandoc cannot read it as a table and writes a div with the text up to the group, here only `l`, and loses `quay` and `low`. Folioforge leaves out the table with all of its text, also words before the group, which Pandoc keeps. Two attempts, to pair the environments of a table by their number and by their names, cured the tables whose braces match; 7 of 13,606 random documents still lose words, those seen with unmatched braces as here. Not tried: to pass over the `\\begin` when the table is read as a div."
+    "expected_warnings": []
   },
   {
     "id": "latex-reader-definition-after-command",
@@ -1121,8 +1120,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. With raw_tex, a line of unknown commands and definitions without text is a run of raw blocks in Pandoc, with the definition as one of them. Folioforge makes the definition and writes the command as a paragraph of raw text. No attempt was made."
+    "expected_warnings": []
   },
   {
     "id": "latex-reader-multicolumn-after-column-command",
@@ -1156,8 +1154,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Parsing unescaped '&' at"
-    ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Only a message differs: with --verbose Pandoc says `Parsing unescaped '&'` with the place of a `&` outside a table; Folioforge says nothing. No attempt was made."
+    ]
   },
   {
     "id": "latex-reader-command-before-heading",
@@ -1369,5 +1366,142 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-groups-after-unpaired-mark",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/groups-after-unpaired-mark.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/groups-after-unpaired-mark.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-groups-after-unpaired-mark-raw-tex",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/groups-after-unpaired-mark.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/groups-after-unpaired-mark.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-definitions-in-line-of-commands",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-definitions-in-line-of-commands-as-written",
+    "reader": "latex+raw_tex-latex_macros",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-definition-after-command-text-lost",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/definitions-in-line-of-commands.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc loses text here: it does not make a definition that follows an unknown command on a line of commands, and without raw_tex it does not keep the definition either. The words `tide` and `reef` are lost: `text \\x` becomes `text`, and `\\pier \\cape` becomes `ebb`. Folioforge makes the definitions and writes `text tide` and `reefebb`."
+  },
+  {
+    "id": "options-latex-reader-verbose-unescaped-ampersands",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/unescaped-ampersands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/unescaped-ampersands.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Parsing unescaped '&' at",
+      "Skipped '\\foo{a & b}' at",
+      "Skipped '\\begin{e}cape & bay { \\end{e}' at"
+    ]
+  },
+  {
+    "id": "options-latex-reader-verbose-unescaped-ampersands-raw-tex",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/unescaped-ampersands.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/unescaped-ampersands.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Parsing unescaped '&' at"
+    ]
+  },
+  {
+    "id": "options-verbose-citeproc-files",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/citations-in-verbose-run.md",
+    "json_document": "crates/folio-formats/tests/compat/options/citations-in-verbose-run.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=harbour-short",
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity",
+      "citeproc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Running filter citeproc",
+      "Loaded harbour-short.csl from harbour-short.csl",
+      "Loaded harbour.bib from harbour.bib",
+      "Citeproc: citation reef not found",
+      "Completed filter citeproc in "
+    ]
   }
 ]

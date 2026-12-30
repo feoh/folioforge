@@ -37,6 +37,8 @@ pub(super) enum Mistake {
     MissingPackage(String),
     /// A command or the start or end of an environment.
     Skipped(String),
+    /// A `&` outside a table, which is read as text.
+    UnescapedAmpersand,
 }
 
 /// What the user is told.
@@ -190,8 +192,12 @@ pub(super) struct Parser<'a> {
     pub(super) met_marks: bool,
     /// Where a `\begin` or `\end` in a table has no partner.
     pub(super) unpaired: HashSet<usize>,
-    /// Whether an environment was left out that cannot be read.
-    pub(super) left_out: bool,
+    /// Whether a `\bgroup` or `\egroup` without a partner takes the groups after
+    /// it with it, as in Pandoc, which loses their text.
+    pub(super) marks_take_groups: bool,
+    /// The environments left out because they cannot be read, by their place,
+    /// and how much text each holds.
+    pub(super) left_out: HashMap<usize, usize>,
     pub(super) scope: Scope,
     pub(super) macros: HashMap<String, Rc<Macro>>,
     pub(super) environments: HashMap<String, Rc<Environment>>,
@@ -253,6 +259,9 @@ pub(super) struct Parser<'a> {
     /// The notes of the commands that Pandoc reads as blocks before it finds
     /// that they start a paragraph, by the reading place of the first one.
     pub(super) read_twice: HashMap<ReadingPlace, Vec<(usize, Mistake)>>,
+    /// The reading place of the last group that is no inline text, and the notes
+    /// of what was read of it.
+    pub(super) failed_group: Option<(ReadingPlace, Vec<(usize, Mistake)>)>,
     /// How many more notes may be repeated. Pandoc doubles them at each level of
     /// some commands inside each other; here they stay in proportion to the text.
     repeated_notes: usize,
@@ -283,7 +292,8 @@ impl<'a> Parser<'a> {
             mixes_marks: false,
             met_marks: false,
             unpaired,
-            left_out: false,
+            marks_take_groups: false,
+            left_out: HashMap::new(),
             scope: Scope::default(),
             macros: HashMap::new(),
             environments: HashMap::new(),
@@ -323,6 +333,7 @@ impl<'a> Parser<'a> {
             mistakes: Vec::new(),
             notes_skipped: false,
             read_twice: HashMap::new(),
+            failed_group: None,
             repeated_notes: end.saturating_add(MIN_REPEATED_NOTES),
             last_token: None,
         }
@@ -533,11 +544,21 @@ impl<'a> Parser<'a> {
         self.notes_skipped && !self.extensions.raw_tex
     }
 
+    /// Take note of the next token, a `&` that is read as text.
+    pub(super) fn note_ampersand(&mut self) {
+        if self.notes_skipped {
+            let at = self.next_place();
+            self.mistakes.push((at, Mistake::UnescapedAmpersand));
+        }
+    }
+
     /// Remove what was recorded after the first `count` mistakes and return what
-    /// it says of markup that is passed over.
+    /// it says of markup that is passed over or read as text.
     pub(super) fn take_skipped(&mut self, count: usize) -> Vec<(usize, Mistake)> {
         let mut notes = self.mistakes.split_off(count.min(self.mistakes.len()));
-        notes.retain(|(_, mistake)| matches!(mistake, Mistake::Skipped(_)));
+        notes.retain(|(_, mistake)| {
+            matches!(mistake, Mistake::Skipped(_) | Mistake::UnescapedAmpersand)
+        });
         notes
     }
 
@@ -607,6 +628,9 @@ impl<'a> Parser<'a> {
                     Finding::Information(missing_include(path, &place))
                 }
                 Mistake::Skipped(markup) => Finding::Skipped(markup.clone(), place),
+                Mistake::UnescapedAmpersand => {
+                    Finding::Information(format!("Parsing unescaped '&' at {place}"))
+                }
             });
         }
         warnings

@@ -377,3 +377,42 @@ fn attributes_of_a_style_may_follow_any_white_space() {
         "position-tab.txt",
     );
 }
+
+#[test]
+fn verbose_names_the_filter_and_its_files_each_time() {
+    let directory = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../folio-formats/tests/compat/options"
+    );
+    let run = |options: &[&str]| {
+        let output = isolated_command(&temp_path("verbose-citeproc"))
+            .args(["--csl=harbour-short", "citations-in-verbose-run.md"])
+            .args(options)
+            .current_dir(directory)
+            .output()
+            .unwrap();
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let messages = run(&["--verbose", "--citeproc", "--citeproc"]);
+    let messages: Vec<_> = messages
+        .lines()
+        .map(|line| line.trim_start_matches("folioforge: "))
+        .collect();
+    let expected = [
+        "info: Running filter citeproc",
+        "info: Loaded harbour-short.csl from harbour-short.csl",
+        "info: Loaded harbour.bib from harbour.bib",
+        "warning: Citeproc: citation reef not found",
+        "info: Completed filter citeproc in ",
+    ];
+    assert!(messages.len() >= 2 * expected.len(), "{messages:?}");
+    for pass in messages.chunks(expected.len()).take(2) {
+        for (message, start) in pass.iter().zip(expected) {
+            assert!(message.starts_with(start), "{message} is not {start}");
+        }
+    }
+    assert_eq!(
+        run(&["--citeproc"]),
+        "folioforge: warning: Citeproc: citation reef not found\n"
+    );
+}
