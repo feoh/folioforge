@@ -179,6 +179,7 @@ fn merged(own: &Format, outer: &Format) -> Format {
         vertical: own.vertical.or(outer.vertical),
         text_case: own.text_case.or(outer.text_case),
         strip_periods: own.strip_periods || outer.strip_periods,
+        quotes: own.quotes || outer.quotes,
         ..own.clone()
     }
 }
