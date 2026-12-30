@@ -61,24 +61,6 @@ impl Parser<'_> {
         let name = self.name(token).to_owned();
         match name.as_str() {
             "end" => return Ok(false),
-            "egroup" => {
-                let is_after_text = self.egroup_after_text == Some(token.start());
-                if self.records_skipped() && !is_after_text {
-                    self.note_commands_before_text()?;
-                    self.recall_first_reading();
-                }
-                self.next_raw()?;
-                self.skip(token.text(&self.text).to_owned(), Some(token));
-                if is_after_text && let Some(next) = self.peek_raw() {
-                    // For Pandoc the paragraph goes on.
-                    self.read_twice.entry(next.start()).or_default();
-                }
-                if self.extensions.raw_tex {
-                    let source = token.text(&self.text).to_owned();
-                    out.push(Block::RawBlock("latex".to_owned(), source));
-                }
-                return Ok(true);
-            }
             "item" if self.scope.list => return Ok(false),
             "begin" => {
                 if let Some(blocks) = self.attempt(Self::environment)? {

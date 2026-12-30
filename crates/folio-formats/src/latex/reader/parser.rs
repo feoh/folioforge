@@ -61,6 +61,8 @@ pub(super) struct Scope {
     pub(super) cell: bool,
     /// Typewriter text, which keeps quotes and dashes as written.
     pub(super) typewriter: bool,
+    /// After `\bgroup`, where `\egroup` ends the text.
+    pub(super) marked: bool,
 }
 
 pub(super) struct Position {
@@ -233,8 +235,6 @@ pub(super) struct Parser<'a> {
     repeated_notes: usize,
     /// The last token that was read, also when it is read again.
     pub(super) last_token: Option<Token>,
-    /// Start of the last `\egroup` that text in the same paragraph precedes.
-    pub(super) egroup_after_text: Option<usize>,
 }
 
 impl<'a> Parser<'a> {
@@ -295,7 +295,6 @@ impl<'a> Parser<'a> {
             read_twice: HashMap::new(),
             repeated_notes: end.saturating_add(MIN_REPEATED_NOTES),
             last_token: None,
-            egroup_after_text: None,
         }
     }
 

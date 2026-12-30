@@ -299,7 +299,10 @@ impl Parser<'_> {
 
     /// Inline text up to `\egroup`, after `\bgroup`.
     pub(super) fn marked_group(&mut self) -> Parsed<Vec<Inline>> {
-        let scope = self.group_scope();
+        let scope = Scope {
+            marked: true,
+            ..self.group_scope()
+        };
         self.with_local_macros(|parser| {
             let mut inner = Inlines::default();
             parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
@@ -389,11 +392,14 @@ impl Parser<'_> {
     /// One command inside inline text. Returns false if it ends the text.
     pub(super) fn command(&mut self, name: &str, out: &mut Inlines) -> Parsed<bool> {
         match name {
-            "egroup" => {
-                if !out.0.is_empty() {
-                    self.egroup_after_text = self.peek_raw().map(|token| token.start());
+            "egroup" if self.scope.marked => return Ok(false),
+            // For Pandoc a group after it is its argument, whose text is lost.
+            "egroup" if !self.extensions.raw_tex => {
+                self.recall_first_reading();
+                if let Some(token) = self.next_raw()? {
+                    self.skip(token.text(&self.text).to_owned(), Some(token));
                 }
-                return Ok(false);
+                return Ok(true);
             }
             "end" | "and" => return Ok(false),
             "\\" if self.scope.cell => return Ok(false),

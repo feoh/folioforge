@@ -709,8 +709,36 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-group-ends-in-text",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/group-ends-in-text.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/group-ends-in-text.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-declaration-in-group-marks",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/declaration-in-group-marks.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/declaration-in-group-marks.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Found with --verbose: an `\\egroup` without a partner in the middle of a paragraph means nothing to Pandoc, and the paragraph goes on. Folioforge starts a new one. Changing it changes converted documents, which the task that found it did not allow."
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A font declaration such as `\\bf` directly between `\\bgroup` and `\\egroup` goes on past the `\\egroup` to the end of the paragraph or of the braces in Pandoc, also where a user-defined environment brings the marks; Folioforge ends it at the `\\egroup`, as TeX does. Not tried: every such environment in a paragraph would then read the rest of the paragraph again inside the one before it, up to the nesting limit. With raw_tex Pandoc also keeps a `\\bgroup` without a partner inside the paragraph that it starts, where Folioforge writes a raw block."
   },
   {
     "id": "latex-reader-paragraphs-in-color",
