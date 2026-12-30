@@ -77,6 +77,23 @@ pub(super) fn load(root: &Path) -> Result<Vec<MatrixFixture>, String> {
 
 /// How two outputs of `writer` are compared. Markup is compared as a tree and
 /// packages member by member, as `CONFORMANCE.md` describes; the rest is exact.
+/// Readers whose fixture holds raw TeX. Folioforge refuses to hand that to a
+/// PDF engine, which would execute it (docs/pdf-writer.md).
+const RAW_TEX_READERS: [&str; 4] = ["json", "latex", "native", "xml"];
+const RAW_TEX_REFUSAL: &str =
+    "pdf: raw markup is unsupported because PDF engines execute intermediate source";
+
+/// Whether a row is a difference of a reader fixture that is not on record.
+/// The other rows with a difference are cases with a `known_gap`.
+pub(super) fn is_unexpected_difference(row: &Value) -> bool {
+    let text = |key: &str| row[key].as_str().unwrap_or_default();
+    text("case_id").starts_with("matrix-fixture-")
+        && text("status") == "diff"
+        && !(text("writer") == "pdf"
+            && RAW_TEX_READERS.contains(&text("reader"))
+            && text("detail").ends_with(RAW_TEX_REFUSAL))
+}
+
 pub(super) fn comparison_for(writer: &str) -> &'static str {
     match writer {
         "json" | "csljson" => "json",

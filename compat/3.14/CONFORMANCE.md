@@ -97,6 +97,8 @@ The `Partial compatibility matrix` CI workflow runs four deterministic matrix sh
 
 Pandoc's reference document and EPUB stylesheet may not be shipped, so for the Office formats and the EPUB formats both tools get the same Folioforge-authored file (`shared_style` in the report). Only those rows apply a named exception, for values generated per run: `docx-core-created-modified-timestamps` and `epub-generated-identity`. No row has an expected-difference list. A difference gives the pair status `diff` but does **not** fail the command: the matrix is a partial report, and most pairs differ today. The command fails when a hand-written case breaks, or when pinned Pandoc cannot answer (it times out, for example). A pair where both programs exit with the same error is `observed_both_failed`, never `match`. PDF pairs stay `conditional_unavailable` until an engine and inspection tools are selected.
 
+`compat matrix` and `xtask gate` fail on a failed case, on a pair without an adapter or a fixture, and on any difference of a reader fixture except four on record: the fixtures of `json`, `latex`, `native` and `xml` hold raw TeX, which Folioforge refuses to hand to a PDF engine.
+
 Every converter and comparison process is killed after 120 seconds. Fixtures reference only local media, so no network is needed. Fixture pairs run on `--jobs N` threads (default: up to four). To list the differences for some formats only:
 
 ```sh

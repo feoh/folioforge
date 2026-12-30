@@ -1525,11 +1525,39 @@ fn case_supports_engine(engines: &[String], selected: Option<&Path>) -> bool {
             })
 }
 
-fn ensure_matrix_gate(failed: usize) -> Result<(), String> {
-    if failed == 0 {
-        Ok(())
-    } else {
-        Err(format!("{failed} matrix conformance case(s) failed"))
+/// What a matrix report must not contain: failed cases, differences of the
+/// reader fixtures other than the recorded ones, and pairs without an adapter
+/// or a fixture.
+fn matrix_faults(report: &Value) -> Vec<String> {
+    let rows = |key: &str| report[key].as_array().into_iter().flatten();
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let cases = rows("cases")
+        .filter(|row| {
+            row["status"] == "failed"
+                || row["status"] == "diff" && matrix_fixtures::is_unexpected_difference(row)
+        })
+        .map(|row| format!("{}: {}", text(&row["case_id"]), text(&row["detail"])));
+    let pairs = rows("pairs")
+        .filter(|row| row["status"] == "missing_adapter" || row["status"] == "missing_fixture")
+        .map(|row| {
+            format!(
+                "{}→{}: {}",
+                text(&row["reader"]),
+                text(&row["writer"]),
+                text(&row["detail"])
+            )
+        });
+    cases.chain(pairs).collect()
+}
+
+fn ensure_matrix_gate(report: &Value) -> Result<(), String> {
+    let faults = matrix_faults(report);
+    match faults.first() {
+        None => Ok(()),
+        Some(first) => Err(format!(
+            "{} matrix case(s) or pair(s) failed; the first is {first}",
+            faults.len()
+        )),
     }
 }
 
@@ -2827,7 +2855,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
     if let Some(path) = report_path {
         write_report(&path, &report)?;
     }
-    ensure_matrix_gate(failed)
+    ensure_matrix_gate(&report)
 }
 
 fn run_sbom(args: &[OsString]) -> Result<(), String> {
@@ -3149,11 +3177,44 @@ mod tests {
 
     #[test]
     fn matrix_gate_fails_on_any_conformance_mismatch() {
-        assert!(ensure_matrix_gate(0).is_ok());
-        assert_eq!(
-            ensure_matrix_gate(1).unwrap_err(),
-            "1 matrix conformance case(s) failed"
+        let report = |case: Value, pair: &str| {
+            serde_json::json!({
+                "cases": [case],
+                "pairs": [{"reader": "rst", "writer": "chunkedhtml", "status": pair, "detail": "d"}],
+            })
+        };
+        let case = |id: &str, reader: &str, writer: &str, status: &str, detail: &str| {
+            serde_json::json!({"case_id": id, "reader": reader, "writer": writer,
+                "status": status, "detail": detail})
+        };
+        let passed = case("a", "rst", "html", "passed", "");
+        assert!(ensure_matrix_gate(&report(passed.clone(), "match")).is_ok());
+        // A recorded gap is a difference too, but not one of a fixture.
+        let known = case("html-writer-x", "json", "html", "diff", "line 1");
+        assert!(ensure_matrix_gate(&report(known, "diff")).is_ok());
+        let refused = "exit status: reference 0, Folioforge 1: folioforge: failed writing stdout: pdf: raw markup is unsupported because PDF engines execute intermediate source";
+        let raw = |reader: &str, detail: &str| {
+            let id = format!("matrix-fixture-{reader}-pdf");
+            report(case(&id, reader, "pdf", "diff", detail), "diff")
+        };
+        assert!(ensure_matrix_gate(&raw("json", refused)).is_ok());
+        assert!(ensure_matrix_gate(&raw("json", "page 1 differs")).is_err());
+        assert!(ensure_matrix_gate(&raw("rst", refused)).is_err());
+        let failed = case("a", "rst", "html", "failed", "line 1");
+        assert!(ensure_matrix_gate(&report(failed, "diff")).is_err());
+        let image = case(
+            "matrix-fixture-rst-chunkedhtml",
+            "rst",
+            "chunkedhtml",
+            "diff",
+            "/a.png: missing from Folioforge output",
         );
+        let error = ensure_matrix_gate(&report(image, "diff")).unwrap_err();
+        assert!(error.contains("/a.png"), "{error}");
+        for status in ["missing_adapter", "missing_fixture"] {
+            let error = ensure_matrix_gate(&report(passed.clone(), status)).unwrap_err();
+            assert!(error.contains("rst→chunkedhtml"), "{error}");
+        }
     }
 
     #[test]

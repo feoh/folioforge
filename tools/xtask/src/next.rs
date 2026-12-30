@@ -113,23 +113,13 @@ pub(super) fn gate(args: &[OsString]) -> Result<(), String> {
             &fs::read(matrix_results(&root, &config)?).map_err(|error| error.to_string())?,
         )
         .map_err(|error| format!("invalid matrix report: {error}"))?;
-        let failed = report["cases"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|row| row["status"] == "failed")
-            .collect::<Vec<_>>();
-        for row in failed.iter().take(20) {
-            let detail = row["detail"].as_str().unwrap_or_default();
-            println!(
-                "FAIL {}: {}",
-                row["case_id"].as_str().unwrap_or_default(),
-                detail.chars().take(300).collect::<String>()
-            );
+        let failed = super::matrix_faults(&report);
+        for fault in failed.iter().take(20) {
+            println!("FAIL {}", fault.chars().take(300).collect::<String>());
         }
         if !failed.is_empty() {
             return Err(format!(
-                "gate failed: {} compatibility cases differ from Pandoc",
+                "gate failed: {} compatibility cases or pairs differ from Pandoc",
                 failed.len()
             ));
         }
