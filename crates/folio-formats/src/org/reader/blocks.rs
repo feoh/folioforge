@@ -1655,7 +1655,8 @@ impl State<'_> {
             }
             let rest = &lines[at + 1..end];
             let mut body = vec![text];
-            body.extend(item_lines(&lines[at..end], &item, &blocks));
+            let holds_list = definitions && self.item_start(text).is_some();
+            body.extend(item_lines(&lines[at..end], &item, &blocks, holds_list));
             // Pandoc takes off only one column more than the marker's.
             let marker = item.indent + self.lost_indentation(lines[at]) + 1;
             let mut blocks = blocks.iter().peekable();
@@ -2053,11 +2054,14 @@ pub(super) fn outside_literal_blocks<'a>(lines: &[&'a str]) -> Vec<&'a str> {
     outside
 }
 
-/// The lines of an item below its first one, without their indentation.
+/// The lines of an item below its first one, without their indentation. If a
+/// list starts beside the term of a definition, which `holds_list` tells, they
+/// belong to its item and stay further right than its marker.
 pub(super) fn item_lines<'a>(
     lines: &[&'a str],
     item: &ItemStart,
     blocks: &[Range<usize>],
+    holds_list: bool,
 ) -> Vec<&'a str> {
     let rest = &lines[1..];
     // Of a block only the first line tells, unless it is below the marker.
@@ -2073,6 +2077,15 @@ pub(super) fn item_lines<'a>(
         .filter(|own| *own > item.indent)
         .min()
         .unwrap_or(0);
+    // A star needs a space before it to stay a list marker, and the lines
+    // beside it too, to stay on its level.
+    let is_star =
+        |line: &&str| leading_spaces(line) == indent && heading(&line[indent..]).is_some();
+    let indent = if holds_list || rest.iter().any(is_star) {
+        indent.saturating_sub(1)
+    } else {
+        indent
+    };
     // Blocks with contents further left keep what these are apart.
     let mut is_ragged = vec![false; lines.len()];
     for block in blocks {
@@ -2085,7 +2098,6 @@ pub(super) fn item_lines<'a>(
         }
     }
     let mut in_latex_environment = false;
-    // A star needs a space before it to stay a list marker.
     rest.iter()
         .zip(&is_ragged[1..])
         .map(|(line, is_ragged)| {
@@ -2104,10 +2116,7 @@ pub(super) fn item_lines<'a>(
             } else if trimmed.starts_with("\\begin{") {
                 in_latex_environment = true;
             }
-            match indent.checked_sub(1) {
-                Some(before) if own >= indent && heading(text).is_some() => &line[before..],
-                _ => text,
-            }
+            text
         })
         .collect()
 }

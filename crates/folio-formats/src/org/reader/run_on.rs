@@ -259,7 +259,13 @@ impl State<'_> {
             let (length, blocks) = self.item_length(&lines[at..], item.indent);
             let text = item.text(line, definitions);
             let mut body = vec![text];
-            body.extend(item_lines(&lines[at..at + length], &item, &blocks));
+            let holds_list = definitions && self.item_start(text).is_some();
+            body.extend(item_lines(
+                &lines[at..at + length],
+                &item,
+                &blocks,
+                holds_list,
+            ));
             self.lists += 1;
             let starts_text = !definitions && self.is_item_text(text);
             let place = if starts_text {
