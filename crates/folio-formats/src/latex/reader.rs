@@ -156,6 +156,7 @@ fn parse(
     extensions: Extensions,
     context: &mut ConversionContext,
 ) -> Result<Parsed, FormatError> {
+    let inputs = context.named_inputs();
     let mut parser = Parser::new(
         text,
         extensions,
@@ -166,6 +167,11 @@ fn parse(
     match blocks {
         Ok(mut blocks) if complete => {
             let metadata = parser.finish(&mut blocks, extensions.identifiers);
+            let warnings = parser.warnings(&inputs);
+            drop(parser);
+            for warning in warnings {
+                context.warn_of_mistake(warning);
+            }
             Ok((metadata, blocks))
         }
         Err(Miss::Fatal(failure)) => Err(failure),

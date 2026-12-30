@@ -25,7 +25,6 @@ const DEFINITIONS: &[&str] = &[
     "edef",
     "xdef",
     "let",
-    "long",
     "global",
 ];
 
@@ -39,6 +38,8 @@ pub(super) struct Macro {
 pub(super) struct Environment {
     begin: Macro,
     end: Vec<Token>,
+    /// Where its definition is.
+    start: usize,
 }
 
 #[derive(Debug)]
@@ -94,6 +95,9 @@ impl Parser<'_> {
         let definition = self.macros.get(name).cloned();
         if let Some(definition) = definition {
             let name = name.to_owned();
+            if self.is_source(token) {
+                self.last_expansion = self.place(token);
+            }
             self.count_expansion(&name)?;
             let recording = std::mem::take(&mut self.recording);
             self.input.next();
@@ -282,7 +286,7 @@ impl Parser<'_> {
                             Some(value) => value,
                             None => match default {
                                 Some(default) => default.clone(),
-                                None => self.synthesize("-NoValue-"),
+                                None => self.synthesize("\\NoValue "),
                             },
                         },
                         Argument::Star => {
@@ -520,9 +524,10 @@ impl Parser<'_> {
             return self.unexpected();
         };
         let command = self.name(token).to_owned();
+        let start = self.place(token);
         match command.as_str() {
-            "long" | "global" => {
-                self.global_definition |= command == "global";
+            "global" => {
+                self.global_definition = true;
                 self.skip_raw_spaces()?;
                 let next = self.peek_raw().map(|token| self.name(token).to_owned());
                 let result = match next {
@@ -588,16 +593,13 @@ impl Parser<'_> {
                 let mut body = self.synthesize("\\mathop{\\mathrm{");
                 body.extend(self.raw_argument()?);
                 body.extend(self.synthesize("}}"));
-                self.define(
-                    name,
-                    Macro {
-                        arguments: Arguments::Count(0, None),
-                        body,
-                    },
-                );
+                if !self.reports_known_macro(&name, start) {
+                    let arguments = Arguments::Count(0, None);
+                    self.define(name, Macro { arguments, body });
+                }
                 Ok(())
             }
-            _ if command.ends_with("environment") => self.environment_definition(&command),
+            _ if command.ends_with("environment") => self.environment_definition(&command, start),
             _ => {
                 self.accept_star()?;
                 let name = self.defined_name()?;
@@ -607,11 +609,14 @@ impl Parser<'_> {
                     self.argument_count()?
                 };
                 let body = self.raw_argument()?;
-                let keeps_existing = matches!(
-                    command.as_str(),
-                    "newcommand" | "providecommand" | "ProvideDocumentCommand"
-                );
-                if !keeps_existing || !self.macros.contains_key(&name) {
+                let is_kept = match command.as_str() {
+                    "newcommand" | "DeclareRobustCommand" | "NewDocumentCommand" => {
+                        self.reports_known_macro(&name, start)
+                    }
+                    "providecommand" | "ProvideDocumentCommand" => self.macros.contains_key(&name),
+                    _ => false,
+                };
+                if !is_kept {
                     self.define(name, Macro { arguments, body });
                 }
                 Ok(())
@@ -619,7 +624,17 @@ impl Parser<'_> {
         }
     }
 
-    fn environment_definition(&mut self, command: &str) -> Parsed<()> {
+    /// Whether a macro exists already. The one defined at `start` then has no
+    /// effect, which the user is told.
+    fn reports_known_macro(&mut self, name: &str, start: usize) -> bool {
+        let is_known = self.macros.contains_key(name);
+        if is_known && self.extensions.macros {
+            self.repeated_definitions.push((start, format!("\\{name}")));
+        }
+        is_known
+    }
+
+    fn environment_definition(&mut self, command: &str, start: usize) -> Parsed<()> {
         self.accept_star()?;
         let name = self.raw_argument()?;
         let name = self.source(&name).trim().to_owned();
@@ -627,6 +642,13 @@ impl Parser<'_> {
         let begin = self.raw_argument()?;
         let end = self.raw_argument()?;
         let exists = self.environments.contains_key(&name);
+        if command == "newenvironment"
+            && let Some(known) = self.environments.get(&name)
+            // The same definition can be read again.
+            && known.start != start
+        {
+            self.repeated_definitions.push((start, name.clone()));
+        }
         if self.extensions.macros && (command == "renewenvironment" || !exists) {
             self.environments.insert(
                 name,
@@ -636,6 +658,7 @@ impl Parser<'_> {
                         body: begin,
                     },
                     end,
+                    start,
                 }),
             );
         }

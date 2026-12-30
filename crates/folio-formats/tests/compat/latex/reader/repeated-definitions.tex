@@ -1,0 +1,22 @@
+\newcommand{\a}{slack}
+\newcommand{\a}{tide}
+\DeclareRobustCommand{\a}{ebb}
+\DeclareMathOperator{\a}{ebb}
+\NewDocumentCommand{\a}{}{ebb}
+\providecommand{\a}{ebb}
+
+\a{} $\a$ {\newcommand{\a}{fen}\a}
+
+\newenvironment{e}{B}{E}
+\newenvironment{e}{C}{F}
+
+\begin{e}x\end{e}
+
+\newcommand{\n}{\newcommand{\b}{x}}
+\n\n\b
+
+\renewcommand{\a}{moor}\long\def\b{y} \a\b
+
+\NewDocumentCommand{\c}{o m}{\IfNoValueTF{#1}{n}{#1}#2}
+
+\c{x} \c[y]{x} \long z
