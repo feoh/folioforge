@@ -848,12 +848,25 @@
     "json_document": "crates/folio-formats/tests/compat/options/title-with-paragraphs-in-color.tex",
     "compare_as": "json",
     "feature_ids": [
-      "groups"
+      "metadata"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A title that holds several paragraphs in `\\textcolor` is no inline text. Pandoc passes over the title without a word and reads the rest; Folioforge stops with an error. Not tried: the title would be lost silently."
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-title-with-blocks-in-preamble",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/title-with-blocks-in-preamble.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/title-with-blocks-in-preamble.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   },
   {
     "id": "options-latex-reader-verbose-definition-at-end-of-commands",

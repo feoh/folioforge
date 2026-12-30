@@ -409,8 +409,13 @@ impl Parser<'_> {
             }
             _ => {
                 self.option_tokens()?;
-                let value = self.argument()?;
-                self.add_metadata(name, MetaValue::Inlines(value));
+                let value = match self.attempt(Self::argument)? {
+                    Some(inlines) => MetaValue::Inlines(inlines),
+                    // Of all fields only the title can hold blocks in Pandoc.
+                    None if name == "title" => MetaValue::Blocks(self.block_argument()?),
+                    None => return self.unexpected(),
+                };
+                self.add_metadata(name, value);
             }
         }
         Ok(())
