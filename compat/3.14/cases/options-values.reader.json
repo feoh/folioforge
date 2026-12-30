@@ -98,7 +98,6 @@
     "expected_errors": [],
     "expected_warnings": [
       "Duplicate identifier 'a' at"
-    ],
-    "known_gap": "Pandoc's Markdown reader warns of repeated identifiers and link targets, unused notes and unclosed divisions, with their places in the source. Our readers do not record these."
+    ]
   }
 ]

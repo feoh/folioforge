@@ -1735,6 +1735,11 @@ impl Parser<'_> {
                     // Only the reading of macros drops the line feed after options.
                     text[start..end].to_owned()
                 };
+                if macros::is_unfinished_definition(&raw) {
+                    self.source.pos = start + 1;
+                    sequence::text(out, "\\");
+                    return true;
+                }
                 self.source.pos = end;
                 sequence::push(out, Inline::RawInline("tex".into(), raw));
                 return true;
