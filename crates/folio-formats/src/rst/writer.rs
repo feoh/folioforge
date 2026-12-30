@@ -266,13 +266,13 @@ impl State<'_> {
             }
             Block::Para(inlines) => cat![self.inlines(inlines), blankline()],
             Block::LineBlock(lines) => self.line_block(lines),
-            Block::RawBlock(format, source) => match format.as_str() {
+            Block::RawBlock(format, source) => match format.to_ascii_lowercase().as_str() {
                 "rst" => text(source),
-                _ => {
+                format => {
                     let format = if format == "tex" { "latex" } else { format };
                     cat![
                         blankline(),
-                        format!(".. raw:: {}", format.to_lowercase()),
+                        format!(".. raw:: {format}"),
                         blankline(),
                         nest(3, text(source)),
                         blankline(),
@@ -794,7 +794,7 @@ impl State<'_> {
             Inline::Math(MathType::DisplayMath, source) => {
                 cat![blankline(), format!(".. math:: {source}"), blankline()]
             }
-            Inline::RawInline(format, source) => match format.as_str() {
+            Inline::RawInline(format, source) => match format.to_ascii_lowercase().as_str() {
                 "rst" => text(source),
                 "latex" | "tex" => {
                     self.raw_tex = true;

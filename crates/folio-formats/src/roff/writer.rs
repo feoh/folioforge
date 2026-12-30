@@ -234,7 +234,7 @@ impl<'a> Roff<'a> {
             Block::CodeBlock(attr, text) => self.code_block(attr, text),
             Block::RawBlock(format, text) => {
                 let name = if self.is_man() { "man" } else { "ms" };
-                if format == name {
+                if format.eq_ignore_ascii_case(name) {
                     Doc::text(text)
                 } else {
                     Doc::empty()
@@ -1008,7 +1008,7 @@ impl<'a> Roff<'a> {
             }
             Inline::RawInline(format, text) => {
                 let name = if self.is_man() { "man" } else { "ms" };
-                if format == name {
+                if format.eq_ignore_ascii_case(name) {
                     Doc::text(text)
                 } else {
                     Doc::empty()

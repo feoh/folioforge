@@ -201,7 +201,7 @@ impl Renderer<'_> {
                 },
                 &format!("\\f1 \\fs{} {}", self.font_size, escape_code(code)),
             ),
-            Block::RawBlock(format, text) if format == FORMAT => text.clone(),
+            Block::RawBlock(format, text) if format.eq_ignore_ascii_case(FORMAT) => text.clone(),
             Block::RawBlock(_, _) => String::new(),
             Block::HorizontalRule => {
                 let centered = Place {
@@ -409,7 +409,9 @@ impl Renderer<'_> {
                 );
             }
             Inline::Math(kind, source) => self.math(kind, source, output),
-            Inline::RawInline(format, text) if format == FORMAT => output.push_str(text),
+            Inline::RawInline(format, text) if format.eq_ignore_ascii_case(FORMAT) => {
+                output.push_str(text)
+            }
             Inline::RawInline(_, _) => {}
             Inline::Link(_, label, target) => {
                 let _ = write!(

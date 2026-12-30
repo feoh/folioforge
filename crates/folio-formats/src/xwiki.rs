@@ -71,7 +71,7 @@ impl Renderer {
             Block::CodeBlock(attr, code) => {
                 format!("\n{}\n{code}\n{{{{/code}}}}\n", code_macro(attr))
             }
-            Block::RawBlock(format, text) if format == "xwiki" => text.clone(),
+            Block::RawBlock(format, text) if format.eq_ignore_ascii_case("xwiki") => text.clone(),
             Block::RawBlock(_, _) => String::new(),
             Block::BlockQuote(children) => {
                 let text = self.blocks(children);
@@ -184,7 +184,7 @@ impl Renderer {
             }
             Inline::Code(attr, code) => format!("{}{code}{{{{/code}}}}", code_macro(attr)),
             Inline::Math(_, formula) => format!("{{{{formula}}}}{formula}{{{{/formula}}}}"),
-            Inline::RawInline(format, text) if format == "xwiki" => text.clone(),
+            Inline::RawInline(format, text) if format.eq_ignore_ascii_case("xwiki") => text.clone(),
             Inline::RawInline(_, _) => String::new(),
             Inline::Link(attr, label, target) => {
                 if is_uri(&target.url) && is_autolink(label, &target.url) {

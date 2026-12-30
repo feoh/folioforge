@@ -640,7 +640,7 @@ impl Renderer {
 }
 
 fn passes_through(format: &str) -> bool {
-    format == "mediawiki" || format.eq_ignore_ascii_case("html")
+    format.eq_ignore_ascii_case("mediawiki") || format.eq_ignore_ascii_case("html")
 }
 
 fn ordered_list_attributes(attributes: &ListAttributes) -> String {

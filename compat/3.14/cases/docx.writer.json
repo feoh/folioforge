@@ -2191,5 +2191,25 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "id": "docx-writer-raw-format-names-in-any-case",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-raw-format-names-in-any-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
   }
 ]

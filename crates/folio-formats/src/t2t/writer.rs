@@ -363,7 +363,7 @@ fn merge_raw(blocks: &[Block]) -> Vec<Block> {
     for block in blocks {
         if let (Some(Block::RawBlock(format, first)), Block::RawBlock(other, second)) =
             (result.last_mut(), block)
-            && format == other
+            && format.eq_ignore_ascii_case(other)
         {
             first.push('\n');
             first.push_str(second);

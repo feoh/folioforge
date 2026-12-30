@@ -251,7 +251,9 @@ impl Renderer {
                     .then(Doc::from("<").flush())
                     .then(Doc::cr())
             }
-            Block::RawBlock(format, text) if format == "vimdoc" => Doc::text(text),
+            Block::RawBlock(format, text) if format.eq_ignore_ascii_case("vimdoc") => {
+                Doc::text(text)
+            }
             Block::RawBlock(..) => Doc::empty(),
             Block::HorizontalRule => rule(self.columns),
             Block::BlockQuote(children) => self.blocks(children).nest(2).then(Doc::blank()),
