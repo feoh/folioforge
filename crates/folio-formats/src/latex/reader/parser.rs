@@ -28,6 +28,18 @@ pub(super) enum Mistake {
     RepeatedDefinition(String),
     /// The path of a file that cannot be read.
     MissingInclude(String),
+    /// The path of a package that is not at hand, which is no mistake.
+    MissingPackage(String),
+    /// A command or the start or end of an environment.
+    Skipped(String),
+}
+
+/// What the user is told.
+pub(super) enum Finding {
+    Warning(String),
+    Information(String),
+    /// Markup that is passed over, and its place.
+    Skipped(String, String),
 }
 
 /// Reads the text of an included file, if it can be read.
@@ -205,6 +217,11 @@ pub(super) struct Parser<'a> {
     pub(super) included_files: Vec<(usize, usize, String)>,
     /// Definitions without effect: where they are and what they are for.
     pub(super) mistakes: Vec<(usize, Mistake)>,
+    /// Whether the mistakes include the commands that are passed over.
+    pub(super) notes_skipped: bool,
+    /// The notes of the commands that Pandoc reads as blocks before it finds
+    /// that they start a paragraph, by the start of the first one.
+    pub(super) read_twice: HashMap<usize, Vec<(usize, Mistake)>>,
 }
 
 impl<'a> Parser<'a> {
@@ -260,6 +277,8 @@ impl<'a> Parser<'a> {
             include_depth: 0,
             included_files: Vec::new(),
             mistakes: Vec::new(),
+            notes_skipped: false,
+            read_twice: HashMap::new(),
         }
     }
 
@@ -430,8 +449,33 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Where the last consumed token ends.
+    pub(super) fn last_place(&self) -> usize {
+        self.last_end
+    }
+
+    /// Take note of markup that is passed over. Its place is where it ends, or
+    /// where the text goes on after a macro that it comes from.
+    pub(super) fn skip(&mut self, markup: String, last: Option<Token>) {
+        if !self.notes_skipped || self.extensions.raw_tex {
+            return;
+        }
+        let at = match last {
+            Some(last) if self.is_source(last) && last.start() >= self.last_expansion => last.end(),
+            Some(_) => self.next_place(),
+            None => self.last_end,
+        };
+        self.skip_at(markup, at);
+    }
+
+    pub(super) fn skip_at(&mut self, markup: String, at: usize) {
+        if self.notes_skipped && !self.extensions.raw_tex {
+            self.mistakes.push((at, Mistake::Skipped(markup)));
+        }
+    }
+
     /// What the user is told about the mistakes.
-    pub(super) fn warnings(&self, input: &SourceName) -> Vec<String> {
+    pub(super) fn findings(&self, input: &SourceName) -> Vec<Finding> {
         let mut warnings = Vec::new();
         // The place, line and column of the last one, to count on from there.
         let mut last = (0, 0, 0);
@@ -440,8 +484,8 @@ impl<'a> Parser<'a> {
             let included = self
                 .included_files
                 .iter()
-                .find(|(start, end, _)| (*start..*end).contains(&at));
-            if at >= self.source_len && included.is_none() {
+                .find(|(start, end, _)| (*start..=*end).contains(&at) && at > self.source_len);
+            if at > self.source_len && included.is_none() {
                 continue;
             }
             let start = included.map_or(0, |(start, ..)| *start);
@@ -463,10 +507,14 @@ impl<'a> Parser<'a> {
                 None => input.place(line, column),
             };
             warnings.push(match mistake {
-                Mistake::RepeatedDefinition(name) => {
-                    format!("Macro '{name}' already defined, ignoring at {place}")
+                Mistake::RepeatedDefinition(name) => Finding::Warning(format!(
+                    "Macro '{name}' already defined, ignoring at {place}"
+                )),
+                Mistake::MissingInclude(path) => Finding::Warning(missing_include(path, &place)),
+                Mistake::MissingPackage(path) => {
+                    Finding::Information(missing_include(path, &place))
                 }
-                Mistake::MissingInclude(path) => missing_include(path, &place),
+                Mistake::Skipped(markup) => Finding::Skipped(markup.clone(), place),
             });
         }
         warnings

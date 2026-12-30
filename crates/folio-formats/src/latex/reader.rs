@@ -26,7 +26,7 @@ use crate::source_place::SourceName;
 use crate::tiki::identifiers::IdentifierOptions;
 use folio_core::model::{Block, Document, MediaStore, MetaValue};
 use folio_core::resource::ConversionContext;
-use parser::{Miss, Parser};
+use parser::{Finding, Miss, Parser};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -158,7 +158,9 @@ fn parse(
     context: &mut ConversionContext,
 ) -> Result<Parsed, FormatError> {
     let input = SourceName::of_input(context);
+    let wants_information = context.wants_information();
     let mut parser = Parser::new(text, extensions, Box::new(|path| include(path, context)));
+    parser.notes_skipped = wants_information;
     let blocks = parser.blocks();
     let complete = blocks.is_ok() && matches!(parser.peek(), Ok(None));
     let result = match blocks {
@@ -169,10 +171,14 @@ fn parse(
         Err(Miss::Fatal(failure)) => Err(failure),
         _ => Err(parser.failure()),
     };
-    let warnings = parser.warnings(&input);
+    let findings = parser.findings(&input);
     drop(parser);
-    for warning in warnings {
-        context.warn_of_mistake(warning);
+    for finding in findings {
+        match finding {
+            Finding::Warning(warning) => context.warn_of_mistake(warning),
+            Finding::Information(message) => context.inform(message),
+            Finding::Skipped(markup, place) => context.record_skipped(&markup, &place),
+        }
     }
     result
 }
