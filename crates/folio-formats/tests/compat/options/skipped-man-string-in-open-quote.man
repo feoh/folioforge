@@ -1,0 +1,7 @@
+.SH TIDE
+.ds k hi there
+.B "quay\p\*x low
+.I "mole\-\*k reef\p ebb
+.B bar "shoal\p\*x\-\*y pier
+low\p\*
+bar\p

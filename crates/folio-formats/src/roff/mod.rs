@@ -74,8 +74,9 @@ fn read_man(
                 let place = name.place(line, column);
                 context.warn_of_mistake(missing_include(&path, &place));
             }
-            Finding::Skipped { markup, columns } => {
-                context.record_skipped(&markup, &name.place(line, column + columns));
+            Finding::Skipped { markup, replaced } => {
+                let (line, column) = replaced.after((line, column));
+                context.record_skipped(&markup, &name.place(line, column));
             }
         }
     }

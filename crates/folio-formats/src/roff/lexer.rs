@@ -96,10 +96,45 @@ pub(super) enum Finding {
     /// Markup without a meaning here, recorded only on request.
     Skipped {
         markup: String,
-        /// Columns from the recorded place to the one that Pandoc names, past a
-        /// string that its text has replaced.
-        columns: usize,
+        /// From the recorded place to the one that Pandoc names, past a string
+        /// that its text has replaced.
+        replaced: Extent,
     },
+}
+
+/// The room that a piece of text takes: its line ends, and the columns after the
+/// last one.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) struct Extent {
+    lines: usize,
+    columns: usize,
+}
+
+impl Extent {
+    fn of(text: &[char]) -> Self {
+        let lines = text.iter().filter(|character| **character == '\n').count();
+        let last = text.iter().rposition(|character| *character == '\n');
+        Self {
+            lines,
+            columns: text.len() - last.map_or(0, |end| end + 1),
+        }
+    }
+
+    /// The place after this text if it starts at `line` and `column`.
+    pub fn after(self, (line, column): (usize, usize)) -> (usize, usize) {
+        if self.lines > 0 {
+            (line + self.lines, self.columns)
+        } else {
+            (line, column + self.columns)
+        }
+    }
+}
+
+/// A string that its text has replaced, to put back.
+struct Replaced {
+    at: usize,
+    markup: Vec<char>,
+    len: usize,
 }
 
 pub(super) struct Tokenized {
@@ -111,9 +146,9 @@ pub(super) struct Tokenized {
 /// The text after the files that it includes are put into it.
 pub(super) struct Source {
     chars: Vec<char>,
-    /// Where a string was read again from its text, and the columns that Pandoc
-    /// counts in the rest of that line on top of those of the text.
-    rereads: Vec<(usize, usize)>,
+    /// Where a string was read again from its text, and the room of its markup,
+    /// which Pandoc counts on top of that of the text.
+    rereads: Vec<(usize, Extent)>,
 }
 
 impl Source {
@@ -129,8 +164,8 @@ impl Source {
         for entry in order {
             let end = indexes[entry].min(self.chars.len());
             while at < end {
-                while let Some((_, columns)) = rereads.next_if(|(start, _)| *start <= at) {
-                    column += columns;
+                while let Some((_, markup)) = rereads.next_if(|(start, _)| *start <= at) {
+                    (line, column) = markup.after((line, column));
                 }
                 match self.chars[at] {
                     '\n' => (line, column) = (line + 1, 0),
@@ -177,6 +212,7 @@ pub(super) fn tokenize(
         notes_skipped,
         findings: Vec::new(),
         reread_places: Vec::new(),
+        quoted: None,
     };
     let mut tokens = Vec::new();
     while !lexer.at_end() {
@@ -228,7 +264,9 @@ struct Lexer<'f, 'c> {
     notes_skipped: bool,
     findings: Vec<(Finding, usize)>,
     /// See [`Source::rereads`].
-    reread_places: Vec<(usize, usize)>,
+    reread_places: Vec<(usize, Extent)>,
+    /// What was replaced in the quoted argument that is being read.
+    quoted: Option<Vec<Replaced>>,
     /// Where the last one-character escape ended.
     simple_escape_end: Option<usize>,
     rereads: usize,
@@ -412,9 +450,9 @@ impl Lexer<'_, '_> {
     fn note_skipped(&mut self, at: usize, markup: impl FnOnce(&Self) -> String) {
         if self.notes_skipped {
             let markup = markup(self);
-            let columns = 0;
+            let replaced = Extent::default();
             self.findings
-                .push((Finding::Skipped { markup, columns }, at));
+                .push((Finding::Skipped { markup, replaced }, at));
         }
     }
 
@@ -560,6 +598,7 @@ impl Lexer<'_, '_> {
             notes_skipped: self.notes_skipped && matches!(source, tbl::CellSource::Block(_)),
             findings: Vec::new(),
             reread_places: Vec::new(),
+            quoted: None,
         };
         let mut tokens = Vec::new();
         while !lexer.at_end() {
@@ -595,12 +634,22 @@ impl Lexer<'_, '_> {
                 break;
             }
             if self.peek() == Some('"') {
-                let save = self.pos;
-                if let Some(arg) = self.quoted_arg()? {
+                let save = (self.pos, self.rereads, self.reread_places.len());
+                self.quoted = Some(Vec::new());
+                let arg = self.quoted_arg()?;
+                let replaced = self.quoted.take().unwrap_or_default();
+                if let Some(arg) = arg {
                     args.push(arg);
                     continue;
                 }
-                self.pos = save;
+                // The strings are put in again as the text is read again.
+                for string in replaced.into_iter().rev() {
+                    let text = string.at..string.at + string.len;
+                    self.chars.splice(text, string.markup);
+                }
+                self.pos = save.0;
+                self.rereads = save.1;
+                self.reread_places.truncate(save.2);
             }
             let mut arg = Vec::new();
             while !matches!(self.peek(), None | Some(' ' | '\t' | '\n')) && !self.starts_with("\\}")
@@ -830,10 +879,10 @@ impl Lexer<'_, '_> {
     fn escape(&mut self) -> Result<Vec<Part>, LexError> {
         let start = self.pos;
         let after_simple = self.simple_escape_end == Some(start);
-        let string_columns = self.put_in_string_after_letter(start)?;
+        let string = self.put_in_string_after_letter(start)?;
         let parts = self.escape_inner()?;
         if self.notes_skipped {
-            self.note_skipped_escape(start, after_simple, string_columns, &parts);
+            self.note_skipped_escape(start, after_simple, string, &parts);
         }
         let consumed: String = self.chars[start..self.pos].iter().collect();
         let simple = consumed.chars().count() == 2
@@ -841,13 +890,26 @@ impl Lexer<'_, '_> {
                 consumed.chars().nth(1),
                 Some('f' | '*' | '$' | '"' | '#' | '\n')
             );
-        self.simple_escape_end = (simple && string_columns == 0).then_some(self.pos);
+        self.simple_escape_end = (simple && string == Extent::default()).then_some(self.pos);
         if after_simple && consumed.starts_with("\\*") {
             self.put_in(start, &parts)?;
             self.simple_escape_end = None;
             return Ok(Vec::new());
         }
         Ok(parts)
+    }
+
+    /// Replace the markup of a string from `start` to here by `text`.
+    fn replace(&mut self, start: usize, text: Vec<char>) {
+        let markup = &self.chars[start..self.pos];
+        self.reread_places.push((start, Extent::of(markup)));
+        let len = text.len();
+        let markup = self.chars.splice(start..self.pos, text).collect();
+        if let Some(quoted) = &mut self.quoted {
+            let at = start;
+            quoted.push(Replaced { at, markup, len });
+        }
+        self.pos = start;
     }
 
     /// Replace the string from `start` to here by its text, to read that again.
@@ -860,21 +922,19 @@ impl Lexer<'_, '_> {
             return Err(self.error_at(start, "string reread limit exceeded"));
         }
         self.spend(reread.len().max(1))?;
-        self.reread_places.push((start, self.pos - start));
-        self.chars.splice(start..self.pos, reread);
-        self.pos = start;
+        self.replace(start, reread);
         Ok(())
     }
 
     /// Pandoc puts in a string right after the letter of an escape that does
     /// nothing before it reads what belongs to the escape, so that `\z\*k` takes
-    /// the first character of the string. Returns the length of its markup.
-    fn put_in_string_after_letter(&mut self, start: usize) -> Result<usize, LexError> {
+    /// the first character of the string. Returns the room of its markup.
+    fn put_in_string_after_letter(&mut self, start: usize) -> Result<Extent, LexError> {
         let is_doubled = self.copy_mode && self.chars.get(start + 1) == Some(&'\\');
         let name = start + 1 + usize::from(is_doubled);
         let string = name + 1;
         let Some(&letter) = self.chars.get(name) else {
-            return Ok(0);
+            return Ok(Extent::default());
         };
         let is_comment = matches!(letter, '"' | '#');
         // Past the limit the escape is read as it stands, which loses no text.
@@ -883,14 +943,14 @@ impl Lexer<'_, '_> {
             || self.chars.get(string + 1) != Some(&'*')
             || !is_comment && !DOES_NOTHING.contains(letter)
         {
-            return Ok(0);
+            return Ok(Extent::default());
         }
         self.pos = string + 2;
         if self.string_name().is_none() {
             self.pos = start;
-            return Ok(0);
+            return Ok(Extent::default());
         }
-        let columns = self.pos - string;
+        let markup = Extent::of(&self.chars[string..self.pos]);
         self.note_unknown_string(string + 1, string);
         // Nothing of a comment is read.
         if !is_comment {
@@ -899,16 +959,16 @@ impl Lexer<'_, '_> {
             self.put_in(string, &parts)?;
         }
         self.pos = start;
-        Ok(columns)
+        Ok(markup)
     }
 
     /// Record the escape that ends here if it is one that does nothing.
-    /// `string_columns` counts a string that was put in after its letter.
+    /// `string` is the room of a string that was put in after its letter.
     fn note_skipped_escape(
         &mut self,
         start: usize,
         after_simple: bool,
-        string_columns: usize,
+        string: Extent,
         parts: &[Part],
     ) {
         let is_doubled = self.copy_mode && self.chars.get(start + 1) == Some(&'\\');
@@ -918,7 +978,9 @@ impl Lexer<'_, '_> {
         };
         let at = match character {
             '*' => {
-                let at = if after_simple { start } else { name + 1 };
+                // With `\\*` it is read as it stands.
+                let is_put_in = after_simple && name == start + 1;
+                let at = if is_put_in { start } else { name + 1 };
                 self.note_unknown_string(name, at);
                 return;
             }
@@ -932,8 +994,8 @@ impl Lexer<'_, '_> {
             let rest = lexer.chars[name + 1..lexer.pos].iter();
             ['\\', shown].iter().chain(rest).collect()
         });
-        if let Some((Finding::Skipped { columns, .. }, _)) = self.findings.last_mut() {
-            *columns = string_columns;
+        if let Some((Finding::Skipped { replaced, .. }, _)) = self.findings.last_mut() {
+            *replaced = string;
         }
     }
 
@@ -1183,10 +1245,9 @@ impl Lexer<'_, '_> {
                 .chars()
                 .collect();
             if self.notes_skipped {
-                self.note_skipped_escape(start, true, 0, &[]);
+                self.note_skipped_escape(start, true, Extent::default(), &[]);
             }
-            self.reread_places.push((start, self.pos - start));
-            self.chars.splice(start..self.pos, replacement);
+            self.replace(start, replacement);
             self.pos = opener;
         }
         let name = match self.escape_arg() {

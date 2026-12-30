@@ -648,8 +648,71 @@
       "line 3 column 4",
       "Skipped 'unknown string x' at",
       "line 3 column 7"
+    ]
+  },
+  {
+    "id": "options-man-reader-verbose-string-in-open-quote",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-man-string-in-open-quote.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-man-string-in-open-quote.man",
+    "reader_options": [
+      "--verbose"
     ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Only the messages differ. In the text of a macro, Pandoc gives the end of `\\\\*` as the place of an unknown string after an escape such as `\\p`; Folioforge gives its start, column 4. Two more: a string right after an escape in a quoted argument without an end is named twice by Pandoc and once by Folioforge, which has put the text of the string in when it reads the argument again; and an escape before a string whose name is the line end gets a place on the next line in Pandoc."
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\p' at",
+      "line 3 column 14",
+      "Skipped 'unknown string x' at",
+      "line 3 column 11",
+      "line 7 column 1",
+      "line 7 column 6"
+    ]
+  },
+  {
+    "id": "options-man-reader-verbose-comment-before-string",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-man-comment-before-string.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-man-comment-before-string.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped 'unknown string"
+    ],
+    "known_gap": "deliberate: Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc loses text here: after `low\\\"\\*` at the end of a line it takes the line end for the name of a string and the next line for the rest of the comment, so the word `quay` is lost. Folioforge ends the comment with its line and keeps `quay`."
+  },
+  {
+    "id": "options-man-reader-verbose-string-named-backslash",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-man-string-named-backslash.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-man-string-named-backslash.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped 'unknown string"
+    ],
+    "known_gap": "deliberate: Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc loses text here: of `low\\*\\*xquay` in a macro it reads `\\*x` first and then takes the `q` for the name of the string before it, so that `lowuay` is left and the letter `q` of `quay` is lost. Folioforge writes `low*xquay`."
   },
   {
     "id": "options-docbook-reader-verbose-ignored-elements",

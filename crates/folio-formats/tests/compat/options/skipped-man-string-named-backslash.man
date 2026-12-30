@@ -1,0 +1,5 @@
+.SH TIDE
+.de zz
+low\*\*xquay
+..
+.zz
