@@ -616,7 +616,7 @@ impl State<'_> {
         }
         let ends = nodes
             .iter()
-            .take_while(|node| **node == Node::NewLine)
+            .take_while(|node| matches!(node, Node::NewLine | Node::Cr | Node::Blank(_)))
             .count();
         let mut whole = Doc::default();
         (0..before).for_each(|_| whole.push(space()));
@@ -688,9 +688,7 @@ impl State<'_> {
                 } else {
                     source.clone()
                 };
-                let start = if self.inside_styled {
-                    Doc::default()
-                } else if self.list_level > 0 {
+                let start = if self.list_level > 0 {
                     cat![cr(), "+", cr()]
                 } else {
                     blankline()

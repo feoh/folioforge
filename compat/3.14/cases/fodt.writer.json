@@ -1366,5 +1366,68 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-formulas-inside-other-inlines",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/formulas-inside-other-inlines.json",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "xml",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "fodt-writer-formulas-inside-other-inlines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-formulas-with-options",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/rst/reader/formulas-with-options.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/formulas-with-options.expected.json",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "xml",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "fodt-writer-formulas-with-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fodt-writer-formulas-alone-in-spans",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/odf/writer/formulas-alone-in-spans.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/formulas-alone-in-spans.json",
+    "writer_options": [
+      "--standalone",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "xml",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "fodt-writer-formulas-alone-in-spans"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

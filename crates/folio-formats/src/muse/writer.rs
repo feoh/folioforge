@@ -659,22 +659,22 @@ impl State<'_> {
         let starts_at_edge = |inline: Option<&Inline>| {
             inline.is_none_or(|inline| match inline {
                 Inline::Space | Inline::SoftBreak => true,
-                Inline::Str(text) => {
-                    text.is_empty() || text.chars().next().is_some_and(haskell_is_space)
-                }
+                Inline::Str(text) => text.starts_with(haskell_is_space),
                 _ => false,
             })
         };
         let ends_at_edge = |inline: Option<&Inline>| {
             inline.is_none_or(|inline| match inline {
                 Inline::Space | Inline::SoftBreak => true,
-                Inline::Str(text) => {
-                    text.is_empty() || text.chars().next_back().is_some_and(haskell_is_space)
-                }
+                Inline::Str(text) => text.ends_with(haskell_is_space),
                 _ => false,
             })
         };
-        tags || starts_at_edge(inner.first()) || ends_at_edge(inner.last())
+        // Empty texts are nothing, so contents of nothing else have no edge.
+        let is_empty = |inline: &&Inline| matches!(inline, Inline::Str(text) if text.is_empty());
+        let mut written = inner.iter().filter(|inline| !is_empty(inline));
+        let first = written.next();
+        tags || starts_at_edge(first) || ends_at_edge(written.next_back().or(first))
     }
 
     fn inline(&mut self, inline: &Inline) -> Doc {
