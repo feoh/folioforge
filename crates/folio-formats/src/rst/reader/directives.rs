@@ -290,8 +290,11 @@ impl Parser<'_, '_> {
         while let Some(field) = self.raw_field_item(1) {
             fields.push(field);
         }
+        let label = label.to_lowercase();
+        // Such a directive ends here, and what follows is a block quote.
+        let has_file = label == "raw" && fields.iter().any(|(name, _)| name == "file");
         let save = self.pos;
-        let body = if self.blank_lines().is_some() {
+        let body = if !has_file && self.blank_lines().is_some() {
             match self.indented_block() {
                 Some(body) => body,
                 None => {
@@ -304,7 +307,7 @@ impl Parser<'_, '_> {
         };
         self.blank_lines();
         Some(Directive {
-            label: label.to_lowercase(),
+            label,
             top,
             fields,
             body,
@@ -388,10 +391,10 @@ impl Parser<'_, '_> {
                 };
                 Vec::new()
             }
-            "raw" => vec![Block::RawBlock(
-                top,
-                strip_trailing_newlines(&directive.body),
-            )],
+            "raw" => {
+                let text = self.raw_text(&directive);
+                vec![Block::RawBlock(top, strip_trailing_newlines(&text))]
+            }
             "container" => {
                 let mut all = vec!["container".to_owned()];
                 all.extend(words(&top));
