@@ -190,7 +190,7 @@ impl Objects for PackagedObjects<'_> {
             self.warn(
                 DiagnosticCode::ResourceNotFound,
                 format!(
-                    "could not determine the image size of {}",
+                    "could not determine image size for {}: could not determine image type",
                     asset
                         .logical_paths
                         .first()

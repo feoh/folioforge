@@ -817,7 +817,7 @@ fn attach_notes(inlines: &mut Vec<Inline>, after_punctuation: bool, locales: &Lo
                 && let Some(marks) = leading_marks(inlines.get_mut(index + 2), is_movable)
             {
                 drop_empty(inlines, index + 2);
-                match output::closing_quotation(&mut inlines[index], close) {
+                match output::closing_quotation(&mut inlines[index], &[close]) {
                     Some((quoted, end)) if in_quotes && marks.starts_with(['.', ',']) => {
                         if !ends_with_punctuation(&quoted[..end]) {
                             quoted.insert(end, Inline::Str(marks));

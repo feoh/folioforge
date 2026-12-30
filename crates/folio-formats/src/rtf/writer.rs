@@ -20,7 +20,8 @@ use folio_core::model::{
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::fmt::Write as _;
 
-const TWIPS_PER_INCH: f64 = 1440.0;
+const TWIPS_PER_POINT: f64 = 20.0;
+const POINTS_PER_INCH: f64 = 72.0;
 const LIST_INDENT: usize = 360;
 const QUOTE_INDENT: usize = 720;
 const TABLE_WIDTH: usize = 8640;
@@ -481,6 +482,16 @@ impl Renderer<'_> {
                 return;
             }
         };
+        if size.is_none() {
+            self.context.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!(
+                    "could not determine image size for {}: could not determine image type",
+                    target.url
+                ),
+                None,
+            );
+        }
         let _ = write!(output, "{{\\pict{kind}");
         if let Some(size) = size {
             let pixel_aspect_ratio = crate::docx::writer::pictures::pixel_aspect_ratio(&bytes)
@@ -491,8 +502,14 @@ impl Renderer<'_> {
                 "\\picw{}\\pich{}\\picwgoal{}\\pichgoal{}",
                 size.width as i64,
                 size.height as i64,
-                (width * TWIPS_PER_INCH).floor() as i64,
-                (height * TWIPS_PER_INCH).floor() as i64
+                (width * TWIPS_PER_POINT).floor() as i64,
+                (height * TWIPS_PER_POINT).floor() as i64
+            );
+        } else {
+            self.context.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!("Could not determine image size for {}", target.url),
+                None,
             );
         }
         output.push(' ');
@@ -601,16 +618,16 @@ fn cell_edges(table: &Table) -> Vec<usize> {
         .collect()
 }
 
-/// The size to show an image at, in inches. A percentage has no page width to
+/// The size to show an image at, in points. A percentage has no page width to
 /// refer to here, so it counts as unspecified.
 fn display_size(attributes: &Attr, size: ImageSize, pixel_aspect_ratio: f64) -> (f64, f64) {
-    let (width, height) = size.points();
     let requested = |name: &str| Length::from_attribute(attributes, name).and_then(Length::inches);
+    let points = |width: f64, height: f64| (width * POINTS_PER_INCH, height * POINTS_PER_INCH);
     match (requested("width"), requested("height")) {
-        (Some(width), Some(height)) => (width, height),
-        (Some(inches), None) => (inches, inches / pixel_aspect_ratio),
-        (None, Some(inches)) => (inches * pixel_aspect_ratio, inches),
-        (None, None) => (width / 72.0, height / 72.0),
+        (Some(width), Some(height)) => points(width, height),
+        (Some(inches), None) => points(inches, inches / pixel_aspect_ratio),
+        (None, Some(inches)) => points(inches * pixel_aspect_ratio, inches),
+        (None, None) => size.points(),
     }
 }
 

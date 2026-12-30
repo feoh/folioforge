@@ -186,7 +186,7 @@ impl Engine<'_> {
         });
         if needs_minipage {
             let ends_line = content.ends_line();
-            let mut body = content.chomp();
+            let mut body = content.chomp_keeping_line_ends();
             if has_breaks {
                 if ends_line {
                     body.push(Doc::cr());

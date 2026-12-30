@@ -566,5 +566,44 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "html-reader-missing-notes-and-frames",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/missing-notes-and-frames.html",
+    "json_document": "crates/folio-formats/tests/compat/options/missing-notes-and-frames.html",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader",
+      "noteref",
+      "iframe"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Reference not found for 'none' at input line 1 column 10",
+      "Reference not found for 'absent' at input line 2 column 12",
+      "InvalidUrlException \"missing-frame.html\" \"Invalid URL\""
+    ]
+  },
+  {
+    "id": "html-reader-missing-note-outside-main",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/missing-note-outside-main.html",
+    "json_document": "crates/folio-formats/tests/compat/options/missing-note-outside-main.html",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader",
+      "noteref",
+      "main"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Reference not found for 'none' at input line 1 column 10"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc reads the whole page and then keeps only what its <main> element holds, so a reference outside it to a note that is not there gives a warning. Folioforge reads only the text of <main>; the output is the same. The rest would have to be read just for its warnings."
   }
 ]
