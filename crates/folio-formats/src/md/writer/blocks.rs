@@ -1571,18 +1571,16 @@ impl Renderer<'_> {
         let contents = if let Some((done, rest)) = task {
             let mut blocks = item.to_vec();
             if let Some(Block::Plain(inlines) | Block::Para(inlines)) = blocks.first_mut() {
-                *inlines = rest.to_vec();
+                // The box is raw text at the start of the paragraph, so a list
+                // marker behind it needs no escape. Plain text leaves it out.
+                let mark = if done { "[x]" } else { "[ ]" };
+                *inlines = vec![
+                    Inline::RawInline("markdown".into(), mark.into()),
+                    Inline::Space,
+                ];
+                inlines.extend_from_slice(rest);
             }
-            cat![
-                // Pandoc leaves out the box in plain text.
-                match done {
-                    _ if self.variant == Variant::Plain => "",
-                    true => "[x]",
-                    false => "[ ]",
-                },
-                space(),
-                self.blocks(&blocks)?
-            ]
+            self.blocks(&blocks)?
         } else {
             self.blocks(item)?
         };

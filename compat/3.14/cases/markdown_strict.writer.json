@@ -580,5 +580,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "markdown_strict-writer-task-items-that-look-like-markers", "reader": "json", "writer": "markdown_strict+task_lists", "input": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "compare_as": "text", "feature_ids": ["task-items-that-look-like-markers"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

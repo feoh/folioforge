@@ -755,5 +755,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "gfm-writer-task-items-that-look-like-markers", "reader": "json", "writer": "gfm", "input": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "compare_as": "text", "feature_ids": ["task-items-that-look-like-markers"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]
