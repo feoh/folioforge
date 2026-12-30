@@ -369,5 +369,6 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<div id=\"b\" class=\"l\" wrapper=\"1\" data-pos=\"1\" id=\"a\" class=\"k\" q=\"r\">`. The same attribute twice is a parse error in HTML. Folioforge keeps the first value, as HTML parsers do."
-  }
+  },
+  {"id": "s5-writer-highlighted-bash-subscripts-and-inner-parentheses", "reader": "json", "writer": "s5", "input": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "json_document": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "compare_as": "text", "feature_ids": ["highlighted-bash-subscripts-and-inner-parentheses"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "The same gap as html-writer-highlighted-bash-subscripts-and-inner-parentheses, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."}
 ]

@@ -280,5 +280,6 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
-  }
+  },
+  {"id": "html5-writer-highlighted-bash-subscripts-and-inner-parentheses", "reader": "json", "writer": "html5", "input": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "json_document": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "compare_as": "text", "feature_ids": ["highlighted-bash-subscripts-and-inner-parentheses"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "The same gap as html-writer-highlighted-bash-subscripts-and-inner-parentheses, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."}
 ]
