@@ -626,8 +626,30 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. An escape that takes the next character, such as `\\z`, `\\n` or `\\k`, right before a string (`\\*x`): Pandoc puts the text of the string in first and then takes the character after it. Folioforge takes the backslash, so that `*x` stays in the text. Found while the messages about `\\p\\*x` were fixed; not tried. With --verbose a string in a quoted argument without an end is also named once less than in Pandoc. A string right after a comment mark is named by Pandoc and not by Folioforge."
+    "expected_warnings": []
+  },
+  {
+    "id": "options-man-reader-verbose-string-in-macro",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-man-string-in-macro.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-man-string-in-macro.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\p' at",
+      "line 3 column 4",
+      "Skipped 'unknown string x' at",
+      "line 3 column 7"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Only the messages differ. In the text of a macro, Pandoc gives the end of `\\\\*` as the place of an unknown string after an escape such as `\\p`; Folioforge gives its start, column 4. Two more: a string right after an escape in a quoted argument without an end is named twice by Pandoc and once by Folioforge, which has put the text of the string in when it reads the argument again; and an escape before a string whose name is the line end gets a place on the next line in Pandoc."
   },
   {
     "id": "options-docbook-reader-verbose-ignored-elements",
@@ -787,8 +809,36 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-group-marks-at-line-ends",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/group-marks-at-line-ends.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/group-marks-at-line-ends.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-command-before-heading",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/command-before-heading.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/command-before-heading.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A font declaration such as `\\bf` directly between `\\bgroup` and `\\egroup` goes on past the `\\egroup` to the end of the paragraph or of the braces in Pandoc, also where a user-defined environment brings the marks; Folioforge ends it at the `\\egroup`, as TeX does. Not tried: every such environment in a paragraph would then read the rest of the paragraph again inside the one before it, up to the nesting limit. With raw_tex Pandoc also keeps a `\\bgroup` without a partner inside the paragraph that it starts, where Folioforge writes a raw block."
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. With raw_tex, one unknown command right before a heading is a paragraph with raw text in Pandoc; Folioforge writes a raw block. Two unknown commands are raw blocks in both, but `\\bgroup` or `\\egroup` and one unknown command are a paragraph again. No text differs. The reader has a rule for the case of two, which this one would have to be told apart from; seen while `\\bgroup` was fixed, and in Folioforge before that."
   },
   {
     "id": "latex-reader-paragraphs-in-color",
@@ -826,12 +876,25 @@
     "json_document": "crates/folio-formats/tests/compat/options/title-with-paragraphs-in-color.tex",
     "compare_as": "json",
     "feature_ids": [
-      "groups"
+      "metadata"
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A title that holds several paragraphs in `\\textcolor` is no inline text. Pandoc passes over the title without a word and reads the rest; Folioforge stops with an error. Not tried: the title would be lost silently."
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-title-with-blocks-in-preamble",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/title-with-blocks-in-preamble.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/title-with-blocks-in-preamble.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   },
   {
     "id": "options-latex-reader-verbose-definition-at-end-of-commands",

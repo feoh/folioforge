@@ -200,14 +200,15 @@ pub(super) struct Parser<'a> {
     pub(super) depth: usize,
     steps: usize,
     failure: Option<(usize, String)>,
-    /// Positions after an opening quote or `\bgroup` that is never closed.
+    /// Positions after an opening quote that is never closed, and reading places
+    /// after such a `\bgroup`.
     pub(super) hopeless_quotes: HashSet<usize>,
-    pub(super) hopeless_groups: HashSet<usize>,
-    /// Where the content of `\textcolor` or `\colorbox` is not inline text, and
-    /// where the last macro was used.
+    pub(super) hopeless_groups: HashSet<(usize, usize)>,
+    /// Where the content of `\textcolor` or `\colorbox` is not inline text, as
+    /// reading places.
     pub(super) colored_blocks: HashSet<(usize, usize)>,
-    /// Whether the unknown command at a position forms a raw block.
-    pub(super) raw_blocks: HashMap<usize, bool>,
+    /// Whether the unknown command at a reading place forms a raw block.
+    pub(super) raw_blocks: HashMap<(usize, usize), bool>,
     /// Fields in the order they were set, so that a failed reading can be
     /// undone.
     pub(super) metadata: Vec<(String, MetaValue)>,
@@ -463,6 +464,13 @@ impl<'a> Parser<'a> {
             Some(token) => self.place(token),
             None => self.last_end,
         }
+    }
+
+    /// Where the next token is and where the macro or environment that it comes
+    /// from is used: each use reads the same source with other arguments.
+    pub(super) fn reading_place(&mut self) -> (usize, usize) {
+        let start = self.input.peek().map_or(usize::MAX, |token| token.start());
+        (start, self.next_place())
     }
 
     /// Where the last consumed token ends.

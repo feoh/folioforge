@@ -1,0 +1,5 @@
+.SH TIDE
+.de zz
+a\p\\*x b
+..
+.zz

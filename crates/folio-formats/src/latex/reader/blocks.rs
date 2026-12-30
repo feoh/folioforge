@@ -84,23 +84,21 @@ impl Parser<'_> {
                 return Ok(true);
             }
             "" => {}
-            "bgroup" if self.extensions.raw_tex => {
-                let position = self.save();
-                let group = self.attempt(|parser| {
-                    parser.next_raw()?;
-                    let start = parser.peek_raw().map_or(usize::MAX, |token| token.start());
-                    if parser.hopeless_groups.contains(&start) {
-                        return parser.unexpected();
-                    }
-                    parser.marked_group()
-                })?;
-                self.restore(position);
-                if group.is_none() {
-                    self.next_raw()?;
-                    let source = token.text(&self.text).to_owned();
-                    out.push(Block::RawBlock("latex".to_owned(), source));
-                    return Ok(true);
+            // Before a line end it is a block of its own, whose `\egroup` has no
+            // partner then. Before text it starts a paragraph.
+            "bgroup" if self.starts_raw_block()? => {
+                if self.records_skipped() {
+                    self.note_commands_before_text()?;
+                    self.recall_first_reading();
                 }
+                self.next_raw()?;
+                let source = token.text(&self.text).to_owned();
+                if self.extensions.raw_tex {
+                    out.push(Block::RawBlock("latex".to_owned(), source));
+                } else {
+                    self.skip(source, Some(token));
+                }
+                return Ok(true);
             }
             _ if self.extensions.raw_tex => {
                 if let Some(source) = self.attempt(|parser| parser.raw_block(&name))? {
@@ -175,16 +173,8 @@ impl Parser<'_> {
         if !self.may_be_raw_block(name) {
             return self.unexpected();
         }
-        let start = self.peek_raw().map_or(0, |token| token.start());
-        if !names::is_leading_raw_block(name) {
-            let known = self.raw_blocks.get(&start).copied();
-            let forms_block = match known {
-                Some(known) => known,
-                None => self.starts_raw_block()?,
-            };
-            if !forms_block {
-                return self.unexpected();
-            }
+        if !names::is_leading_raw_block(name) && !self.starts_raw_block()? {
+            return self.unexpected();
         }
         let ((), source) = self.recorded(|parser| parser.skip_command(name))?;
         Ok(source)
@@ -201,11 +191,7 @@ impl Parser<'_> {
             if !self.is_noted_before_text(&name) || self.read_twice.contains_key(&start) {
                 break;
             }
-            let forms_block = names::is_leading_raw_block(&name)
-                || match self.raw_blocks.get(&start).copied() {
-                    Some(known) => known,
-                    None => self.starts_raw_block()?,
-                };
+            let forms_block = names::is_leading_raw_block(&name) || self.starts_raw_block()?;
             loop {
                 let name = self.peek_name()?;
                 let next = self.peek_raw().map_or(0, |token| token.start());
@@ -287,8 +273,13 @@ impl Parser<'_> {
             && !self.is_known_inline(name)
     }
 
-    /// Look past a run of unknown commands for what follows it.
+    /// Look past a run of unknown commands for what follows it, once for all of
+    /// them.
     fn starts_raw_block(&mut self) -> Parsed<bool> {
+        let place = self.reading_place();
+        if let Some(known) = self.raw_blocks.get(&place) {
+            return Ok(*known);
+        }
         let position = self.save();
         let mut starts = Vec::new();
         let verdict = loop {
@@ -312,11 +303,10 @@ impl Parser<'_> {
             {
                 break true;
             }
-            let is_group_mark = name == "bgroup" && self.records_skipped();
-            if !is_group_mark && !self.may_be_raw_block(&name) {
+            if name != "bgroup" && !self.may_be_raw_block(&name) {
                 break false;
             }
-            starts.push(token.start());
+            starts.push(self.reading_place());
             if self.attempt(|parser| parser.skip_command(&name))?.is_none() {
                 break false;
             }
@@ -409,8 +399,13 @@ impl Parser<'_> {
             }
             _ => {
                 self.option_tokens()?;
-                let value = self.argument()?;
-                self.add_metadata(name, MetaValue::Inlines(value));
+                let value = match self.attempt(Self::argument)? {
+                    Some(inlines) => MetaValue::Inlines(inlines),
+                    // Of all fields only the title can hold blocks in Pandoc.
+                    None if name == "title" => MetaValue::Blocks(self.block_argument()?),
+                    None => return self.unexpected(),
+                };
+                self.add_metadata(name, value);
             }
         }
         Ok(())

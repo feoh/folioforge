@@ -1258,7 +1258,7 @@ fn escape(source: &str, around: Surroundings, spell: bool) -> String {
             ':' => {
                 (index == 0 && around.colon_opens)
                     || index > 0 && matches!(chars[index - 1], ']' | '-')
-                    || next.is_some_and(|next| !next.is_whitespace())
+                    || next.is_some_and(|next| next != ' ')
             }
             '-' => next == Some('-'),
             '.' => next == Some('.') && chars.get(index + 2) == Some(&'.'),

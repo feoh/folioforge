@@ -97,7 +97,7 @@ pub(super) enum Finding {
     Skipped {
         markup: String,
         /// Columns from the recorded place to the one that Pandoc names, past a
-        /// string that is replaced after this is recorded.
+        /// string that its text has replaced.
         columns: usize,
     },
 }
@@ -171,7 +171,6 @@ pub(super) fn tokenize(
         group_depth: 0,
         starts_mid_line: false,
         simple_escape_end: None,
-        noted_string: None,
         rereads: 0,
         nesting: 0,
         budget: EXPANSION_BUDGET,
@@ -232,8 +231,6 @@ struct Lexer<'f, 'c> {
     reread_places: Vec<(usize, usize)>,
     /// Where the last one-character escape ended.
     simple_escape_end: Option<usize>,
-    /// Start of a string that was recorded with the escape before it.
-    noted_string: Option<usize>,
     rereads: usize,
     /// Conditions, macro definitions and tables that are being read.
     nesting: usize,
@@ -556,7 +553,6 @@ impl Lexer<'_, '_> {
             group_depth: 0,
             starts_mid_line: !line_start,
             simple_escape_end: None,
-            noted_string: None,
             rereads: self.rereads,
             nesting: self.nesting,
             budget: self.budget,
@@ -834,9 +830,10 @@ impl Lexer<'_, '_> {
     fn escape(&mut self) -> Result<Vec<Part>, LexError> {
         let start = self.pos;
         let after_simple = self.simple_escape_end == Some(start);
+        let string_columns = self.put_in_string_after_letter(start)?;
         let parts = self.escape_inner()?;
         if self.notes_skipped {
-            self.note_skipped_escape(start, after_simple, &parts);
+            self.note_skipped_escape(start, after_simple, string_columns, &parts);
         }
         let consumed: String = self.chars[start..self.pos].iter().collect();
         let simple = consumed.chars().count() == 2
@@ -844,52 +841,88 @@ impl Lexer<'_, '_> {
                 consumed.chars().nth(1),
                 Some('f' | '*' | '$' | '"' | '#' | '\n')
             );
-        self.simple_escape_end = simple.then_some(self.pos);
+        self.simple_escape_end = (simple && string_columns == 0).then_some(self.pos);
         if after_simple && consumed.starts_with("\\*") {
-            let reread: Vec<char> = parts_text(&parts).chars().collect();
-            // A self-referencing reread never terminates in the reference;
-            // here it is bounded.
-            self.rereads += 1;
-            if self.rereads > MAX_REREADS {
-                return Err(self.error_at(start, "string reread limit exceeded"));
-            }
-            self.spend(reread.len().max(1))?;
-            self.reread_places.push((start, self.pos - start));
-            self.chars.splice(start..self.pos, reread);
-            self.pos = start;
+            self.put_in(start, &parts)?;
             self.simple_escape_end = None;
             return Ok(Vec::new());
         }
         Ok(parts)
     }
 
+    /// Replace the string from `start` to here by its text, to read that again.
+    fn put_in(&mut self, start: usize, parts: &[Part]) -> Result<(), LexError> {
+        let reread: Vec<char> = parts_text(parts).chars().collect();
+        // A self-referencing reread never terminates in the reference;
+        // here it is bounded.
+        self.rereads += 1;
+        if self.rereads > MAX_REREADS {
+            return Err(self.error_at(start, "string reread limit exceeded"));
+        }
+        self.spend(reread.len().max(1))?;
+        self.reread_places.push((start, self.pos - start));
+        self.chars.splice(start..self.pos, reread);
+        self.pos = start;
+        Ok(())
+    }
+
+    /// Pandoc puts in a string right after the letter of an escape that does
+    /// nothing before it reads what belongs to the escape, so that `\z\*k` takes
+    /// the first character of the string. Returns the length of its markup.
+    fn put_in_string_after_letter(&mut self, start: usize) -> Result<usize, LexError> {
+        let is_doubled = self.copy_mode && self.chars.get(start + 1) == Some(&'\\');
+        let name = start + 1 + usize::from(is_doubled);
+        let string = name + 1;
+        let Some(&letter) = self.chars.get(name) else {
+            return Ok(0);
+        };
+        let is_comment = matches!(letter, '"' | '#');
+        // Past the limit the escape is read as it stands, which loses no text.
+        if self.rereads >= MAX_REREADS
+            || self.chars.get(string) != Some(&'\\')
+            || self.chars.get(string + 1) != Some(&'*')
+            || !is_comment && !DOES_NOTHING.contains(letter)
+        {
+            return Ok(0);
+        }
+        self.pos = string + 2;
+        if self.string_name().is_none() {
+            self.pos = start;
+            return Ok(0);
+        }
+        let columns = self.pos - string;
+        self.note_unknown_string(string + 1, string);
+        // Nothing of a comment is read.
+        if !is_comment {
+            self.pos = string + 2;
+            let parts = self.string_reference(string, '*')?;
+            self.put_in(string, &parts)?;
+        }
+        self.pos = start;
+        Ok(columns)
+    }
+
     /// Record the escape that ends here if it is one that does nothing.
-    fn note_skipped_escape(&mut self, start: usize, after_simple: bool, parts: &[Part]) {
+    /// `string_columns` counts a string that was put in after its letter.
+    fn note_skipped_escape(
+        &mut self,
+        start: usize,
+        after_simple: bool,
+        string_columns: usize,
+        parts: &[Part],
+    ) {
         let is_doubled = self.copy_mode && self.chars.get(start + 1) == Some(&'\\');
         let name = start + 1 + usize::from(is_doubled && self.pos > start + 2);
         let Some(&character) = self.chars.get(name) else {
             return;
         };
-        let mut string_columns = 0;
         let at = match character {
             '*' => {
-                if self.noted_string.take() != Some(start) {
-                    let at = if after_simple { start } else { name + 1 };
-                    self.note_unknown_string(name, at);
-                }
+                let at = if after_simple { start } else { name + 1 };
+                self.note_unknown_string(name, at);
                 return;
             }
             '(' | '[' | 'C' if matches!(parts, [Part::Str(text)] if text == "\u{FFFD}") => self.pos,
-            // Pandoc looks for a string right after the letter, before it is done
-            // with the escape.
-            _ if DOES_NOTHING.contains(character)
-                && self.pos == name + 1
-                && self.starts_with("\\*") =>
-            {
-                self.noted_string = Some(self.pos);
-                string_columns = self.note_unknown_string(self.pos + 1, self.pos) - self.pos;
-                self.pos
-            }
             _ if DOES_NOTHING.contains(character) => name + 1,
             _ => return,
         };
@@ -904,16 +937,14 @@ impl Lexer<'_, '_> {
         }
     }
 
-    /// Record the string whose `*` is at `star` if it has no definition, and
-    /// return where its name ends.
-    fn note_unknown_string(&mut self, star: usize, at: usize) -> usize {
+    /// Record the string whose `*` is at `star` if it has no definition.
+    fn note_unknown_string(&mut self, star: usize, at: usize) {
         let before = std::mem::replace(&mut self.pos, star + 1);
         let string = self.string_name().unwrap_or_default();
-        let end = std::mem::replace(&mut self.pos, before);
+        self.pos = before;
         if !self.definitions.contains_key(&string) {
             self.note_skipped(at, |_| format!("unknown string {string}"));
         }
-        end
     }
 
     fn escape_inner(&mut self) -> Result<Vec<Part>, LexError> {
@@ -1152,7 +1183,7 @@ impl Lexer<'_, '_> {
                 .chars()
                 .collect();
             if self.notes_skipped {
-                self.note_skipped_escape(start, true, &[]);
+                self.note_skipped_escape(start, true, 0, &[]);
             }
             self.reread_places.push((start, self.pos - start));
             self.chars.splice(start..self.pos, replacement);
