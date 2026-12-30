@@ -621,7 +621,12 @@ impl State<'_> {
         lines.extend(body.iter().map(line));
         let mut whole = cat![block_attributes(&table.attr), vcat(lines), blankline()];
         if !caption_inlines.is_empty() {
-            whole.push(hang_after_space("^", caption));
+            // The space stays when nothing follows it.
+            whole.push(if caption.render(None).trim().is_empty() {
+                cat!["^ ", nest(2, caption)]
+            } else {
+                hang_after_space("^", caption)
+            });
             whole.push(blankline());
         }
         whole
