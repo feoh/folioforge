@@ -268,7 +268,19 @@ pub(crate) fn image_source(target: &str) -> String {
     }
 }
 
+/// Text whose percent-encoding is valid UTF-8, decoded; any other as it is.
 pub(crate) fn percent_decode(text: &str) -> String {
+    String::from_utf8(percent_decoded_bytes(text)).unwrap_or_else(|_| text.to_owned())
+}
+
+/// Whether a link's text is its address, with either of them percent-encoded.
+/// Encoded bytes that are not UTF-8 all count as the same character.
+pub(crate) fn is_same_address(text: &str, address: &str) -> bool {
+    String::from_utf8_lossy(&percent_decoded_bytes(text))
+        == String::from_utf8_lossy(&percent_decoded_bytes(address))
+}
+
+fn percent_decoded_bytes(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -286,7 +298,7 @@ pub(crate) fn percent_decode(text: &str) -> String {
             index += 1;
         }
     }
-    String::from_utf8(decoded).unwrap_or_else(|_| text.to_owned())
+    decoded
 }
 
 /// A name safe inside `\label` and `\hyperref`: it is escaped like the fragment

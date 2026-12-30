@@ -226,6 +226,9 @@
     ]
   },
   "odt": {
+    "crates/folio-formats/tests/compat/latex/writer/line-without-text-before-break.json": [
+      "odt-writer-image-data-address-with-space"
+    ],
     "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json": [
       "odt-writer-sweep-8bda4785"
     ],
@@ -242,8 +245,14 @@
       "odt-writer-formula-joined-words",
       "odt-writer-formula-lost-braces"
     ],
+    "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json": [
+      "odt-writer-mislabelled-images"
+    ],
     "crates/folio-formats/tests/compat/typst/reader/math.expected.json": [
       "odt-writer-formula-joined-words"
+    ],
+    "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json": [
+      "odt-writer-image-data-address-with-space"
     ],
     "tests/compat/docx/reader/math.expected.json": [
       "odt-writer-formula-joined-words"

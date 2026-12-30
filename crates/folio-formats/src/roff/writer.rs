@@ -7,6 +7,7 @@
 use crate::highlight::TokenKind;
 use crate::highlight::looks::Palette;
 use crate::latex::engine::{attribute, has_class, token_lines, without_notes};
+use crate::layout::blocks::{escape_uri, is_uri};
 use crate::math::UnconvertedMath;
 use crate::registry::{ExtensionOverride, FormatError, FormatOptions, SyntaxHighlighting};
 use crate::template;
@@ -233,7 +234,7 @@ impl<'a> Roff<'a> {
             Block::CodeBlock(attr, text) => self.code_block(attr, text),
             Block::RawBlock(format, text) => {
                 let name = if self.is_man() { "man" } else { "ms" };
-                if format == name {
+                if format.eq_ignore_ascii_case(name) {
                     Doc::text(text)
                 } else {
                     Doc::empty()
@@ -1007,7 +1008,7 @@ impl<'a> Roff<'a> {
             }
             Inline::RawInline(format, text) => {
                 let name = if self.is_man() { "man" } else { "ms" };
-                if format == name {
+                if format.eq_ignore_ascii_case(name) {
                     Doc::text(text)
                 } else {
                     Doc::empty()
@@ -1119,23 +1120,14 @@ impl<'a> Roff<'a> {
 
     fn link(&mut self, children: &[Inline], target: &str) -> Doc {
         if self.is_man() {
-            let Some(scheme) = link_scheme(target) else {
+            if !is_uri(target) {
                 return self.inlines(children);
+            }
+            let (open, close, address) = match target.strip_prefix("mailto:") {
+                Some(address) => (".MT", ".ME", address),
+                None => (".UR", ".UE", target),
             };
-            let (open, close, address) = if scheme == "mailto" {
-                (".MT", ".ME", &target["mailto:".len()..])
-            } else {
-                (".UR", ".UE", target)
-            };
-            let decoded_address = crate::latex::escape::percent_decode(address);
-            let is_bare = matches!(
-                children,
-                [Inline::Str(text)]
-                    if text == address
-                        || (address.is_ascii()
-                            && decoded_address.is_ascii()
-                            && text.as_str() == decoded_address.as_str())
-            );
+            let is_bare = matches!(children, [Inline::Str(text)] if escape_uri(text) == address);
             let content = if is_bare {
                 Doc::empty()
             } else {
@@ -1259,41 +1251,6 @@ fn ends_sentence(text: &str) -> bool {
     }
     let text = text.strip_suffix([')', ']']).unwrap_or(text);
     text.ends_with(['.', '?', '!', '\u{2026}'])
-}
-
-/// The scheme of an absolute link that is valid as it stands.
-fn link_scheme(target: &str) -> Option<&str> {
-    let (scheme, rest) = target.split_once(':')?;
-    let is_valid = crate::rst::is_uri(target)
-        && !rest
-            .chars()
-            .any(|ch| ch.is_whitespace() || ch.is_control() || "\"\\<>|{}^`".contains(ch))
-        && rest.matches('#').count() < 2
-        && rest.split('%').skip(1).all(|escaped| {
-            let digits = escaped.as_bytes().get(..2);
-            digits.is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-        });
-    (is_valid && has_valid_brackets_and_port(rest)).then_some(scheme)
-}
-
-/// Brackets only stand around an IPv6 address, and a port is a number.
-fn has_valid_brackets_and_port(rest: &str) -> bool {
-    let Some(rest) = rest.strip_prefix("//") else {
-        return !rest.contains(['[', ']']);
-    };
-    let (authority, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
-    let host = authority
-        .split_once('@')
-        .map_or(authority, |(_, host)| host);
-    let after_address = match host.strip_prefix('[') {
-        Some(address) => address.split_once(']').map(|(_, port)| port),
-        None => Some(host),
-    };
-    !path.contains(['[', ']'])
-        && after_address.is_some_and(|host| {
-            let port = host.split_once(':').map_or("", |(_, port)| port);
-            !host.contains(['@', '[', ']']) && port.bytes().all(|digit| digit.is_ascii_digit())
-        })
 }
 
 /// Width and height arguments in points.

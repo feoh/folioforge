@@ -109,7 +109,7 @@ impl DocumentWriter<'_> {
                 }
             },
             Inline::RawInline(format, content) => {
-                if format == "openxml" {
+                if format.eq_ignore_ascii_case("openxml") {
                     output.push_str(content);
                 }
             }

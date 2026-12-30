@@ -109,7 +109,7 @@ impl State<'_> {
                 cat![vcat(lines), blankline()]
             }
             Block::RawBlock(format, source) => {
-                if format == "haddock" {
+                if format.eq_ignore_ascii_case("haddock") {
                     cat![text(source), cr()]
                 } else {
                     Doc::default()
@@ -289,7 +289,7 @@ impl State<'_> {
                 cat![cr(), format!("\\[{source}\\]"), cr()]
             }
             Inline::RawInline(format, source) => {
-                if format == "haddock" {
+                if format.eq_ignore_ascii_case("haddock") {
                     text(source)
                 } else {
                     Doc::default()

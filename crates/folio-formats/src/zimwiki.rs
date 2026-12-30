@@ -93,7 +93,7 @@ impl Renderer {
                 ),
                 None => format!("'''\n{code}\n'''\n"),
             },
-            Block::RawBlock(format, text) if format == "zimwiki" => text.clone(),
+            Block::RawBlock(format, text) if format.eq_ignore_ascii_case("zimwiki") => text.clone(),
             Block::RawBlock(_, _) => String::new(),
             Block::BlockQuote(children) => self
                 .blocks(children)
@@ -248,7 +248,9 @@ impl Renderer {
             Inline::Code(_, code) => format!("''{code}''"),
             Inline::Math(MathType::InlineMath, formula) => format!("${formula}$"),
             Inline::Math(MathType::DisplayMath, formula) => format!("$${formula}$$"),
-            Inline::RawInline(format, text) if format == "zimwiki" => text.clone(),
+            Inline::RawInline(format, text) if format.eq_ignore_ascii_case("zimwiki") => {
+                text.clone()
+            }
             Inline::RawInline(_, _) => String::new(),
             Inline::Link(_, label, target) => match label.as_slice() {
                 [Inline::Str(text)] if target.url.starts_with("mailto:") => format!("<{text}>"),

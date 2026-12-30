@@ -1402,5 +1402,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-raw-format-names-in-any-case",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-raw-format-names-in-any-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

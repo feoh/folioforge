@@ -251,7 +251,9 @@ impl Renderer {
                     .then(Doc::from("<").flush())
                     .then(Doc::cr())
             }
-            Block::RawBlock(format, text) if format == "vimdoc" => Doc::text(text),
+            Block::RawBlock(format, text) if format.eq_ignore_ascii_case("vimdoc") => {
+                Doc::text(text)
+            }
             Block::RawBlock(..) => Doc::empty(),
             Block::HorizontalRule => rule(self.columns),
             Block::BlockQuote(children) => self.blocks(children).nest(2).then(Doc::blank()),
@@ -549,8 +551,8 @@ impl Renderer {
                 // An autolink, also one that spells out `mailto:`, shows once.
                 if crate::layout::blocks::is_uri(&target.url)
                     && matches!(children.as_slice(),
-                        [Inline::Str(text)] if text == address || *text == target.url
-                            || [address, &target.url].contains(&escape_uri(text).as_str()))
+                        [Inline::Str(text)]
+                            if [address, &target.url].contains(&escape_uri(text).as_str()))
                 {
                     return Doc::text(address);
                 }

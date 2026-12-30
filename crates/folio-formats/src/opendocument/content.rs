@@ -482,7 +482,7 @@ impl<'a> ContentWriter<'a> {
                 self.first_paragraph = true;
                 self.code_block(attr, code)
             }
-            Block::RawBlock(format, source) => Ok(if format == "opendocument" {
+            Block::RawBlock(format, source) => Ok(if format.eq_ignore_ascii_case("opendocument") {
                 text(source)
             } else {
                 Doc::default()
@@ -1175,11 +1175,13 @@ impl<'a> ContentWriter<'a> {
                 ])
             }
             Inline::Math(kind, source) => self.math(*kind, source),
-            Inline::RawInline(format, source) => Ok(if format == "opendocument" {
-                text(source)
-            } else {
-                Doc::default()
-            }),
+            Inline::RawInline(format, source) => {
+                Ok(if format.eq_ignore_ascii_case("opendocument") {
+                    text(source)
+                } else {
+                    Doc::default()
+                })
+            }
             Inline::Link(_, children, target)
                 if let Some((element, formats)) = self.cross_reference(&target.url) =>
             {

@@ -576,7 +576,7 @@ fn empty_example() -> Doc {
 }
 
 fn raw(format: &str, text: &str) -> Doc {
-    match format {
+    match format.to_ascii_lowercase().as_str() {
         "texinfo" => Doc::text(text),
         "latex" | "tex" => Doc::from("@tex\n")
             .then(Doc::text(text))

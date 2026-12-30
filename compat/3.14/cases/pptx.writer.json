@@ -776,5 +776,25 @@
       "--reference-doc=tests/compat/pptx/writer/reference.pptx"
     ],
     "known_gap": "deliberate: the address holds no image. Both programs show the description instead, but Pandoc leaves an empty file `ppt/media/image1` with a relationship in the package, which has no content type; every part of a package must have one. Folioforge leaves the file out. Nothing else differs."
+  },
+  {
+    "id": "pptx-writer-raw-format-names-in-any-case",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/raw-format-names-in-any-case.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer-raw-format-names-in-any-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ]
   }
 ]
