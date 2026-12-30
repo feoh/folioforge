@@ -331,7 +331,8 @@ impl CellWriter<'_> {
         let mut encoded = String::new();
         let digits = base64::engine::general_purpose::STANDARD.encode(&asset.bytes);
         let mut rest = digits.as_str();
-        while !rest.is_empty() {
+        // No data are one empty line.
+        while !rest.is_empty() || encoded.is_empty() {
             let (line, tail) = rest.split_at(rest.len().min(BASE64_LINE));
             encoded.push_str(line);
             encoded.push('\n');

@@ -3,7 +3,7 @@
 mod charset;
 mod reader;
 mod tokens;
-mod writer;
+pub(crate) mod writer;
 
 pub use reader::RtfReader;
 pub use writer::RtfWriter;

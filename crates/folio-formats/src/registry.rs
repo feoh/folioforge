@@ -589,6 +589,7 @@ impl FormatError {
         let is_url = name.split_once(':').is_some_and(|(scheme, _)| {
             scheme.len() > 1
                 && !scheme.eq_ignore_ascii_case("file")
+                && !scheme.eq_ignore_ascii_case("data")
                 && scheme.starts_with(|first: char| first.is_ascii_alphabetic())
                 && scheme
                     .bytes()
