@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["tex","\\newtoggle{x}"]},{"t":"Para","c":[{"t":"Str","c":"a"},{"t":"Space"},{"t":"RawInline","c":["tex","\\iftoggle{x}{y}{z}b"]},{"t":"Space"},{"t":"Str","c":"\\iftoggle{x}{y}"},{"t":"Space"},{"t":"Str","c":"d"}]}]}

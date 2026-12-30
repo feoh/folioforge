@@ -98,6 +98,7 @@ const LEADING_COMMANDS: &[&str] = &[
     "expandableinput",
     "hspace",
     "hypertarget",
+    "iftoggle",
     "input",
     "newpage",
     "newtoggle",
@@ -190,6 +191,10 @@ enum Part {
     Length,
     /// All parts so far, as often as they follow again.
     Repeat,
+    /// An argument in braces, also after empty lines and comments.
+    Branch,
+    /// The blanks, the group or the character that comes next, if one does.
+    Following,
     /// All text up to the end of a condition.
     Condition,
     /// Pandoc never reads this command here.
@@ -250,6 +255,7 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Group(Citations)], &["citetext"]),
         (&[Group(Groups)], &["graphicspath"]),
         (&[Condition], &["ifdim"]),
+        (&[Overlay, Branch, Branch, Branch, Following], &["iftoggle"]),
         (&[Unreadable], &["and"]),
     ]
 };
@@ -316,6 +322,7 @@ const ORG_SIGNATURES: &[(&[Part], &[&str])] = &[
         &[Part::Options, Part::Group(GroupText::Any)],
         &["expandableinput", "input"],
     ),
+    (&[Part::Token(GroupText::Prose)], &["mbox"]),
 ];
 
 /// Commands that switch the font for the text after them, which belongs to them.
@@ -582,6 +589,7 @@ impl Part {
                 | Self::Option(_)
                 | Self::SameLineOption(_)
                 | Self::RawToken
+                | Self::Following
                 | Self::Punctuation
                 | Self::Repeat
         )
@@ -1452,6 +1460,13 @@ impl<'a> Groups<'a> {
                     }
                     Some(last)
                 }
+                Part::Branch => self.group(self.skip_to_token(at), GroupText::Any),
+                Part::Following => match self.at(at) {
+                    Some(' ' | '\t') => Some(skip_spaces(self.text, at)),
+                    Some('{') => self.attempt(|reader| reader.group(at, GroupText::Any)),
+                    Some('\n' | '\\' | '}' | '%' | '$') | None => None,
+                    Some(ch) => Some(at + ch.len_utf8()),
+                },
                 Part::Condition => self.condition(at),
                 Part::Unreadable => None,
             };
@@ -1960,6 +1975,12 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
     if is_evaluated(name, &text[at..]) {
         return None;
     }
+    // The blanks after this one are in the raw TeX of a paragraph only.
+    let end = if name == "iftoggle" {
+        text[..end].trim_end_matches([' ', '\t']).len()
+    } else {
+        end
+    };
     // A label belongs to the heading or caption it follows.
     let tail = Groups::new(text).skip_line_end(end);
     let end = match command(&text[tail..]) {
@@ -2134,6 +2155,8 @@ mod tests {
         assert_eq!(group("{a\n\nb}c", '{', '}'), None);
         assert_eq!(inline_command("\\foo{a\n\nb}c"), Some(10));
         assert_eq!(inline_command("\\textbf{a\n\nb}c"), None);
+        assert_eq!(inline_command("\\iftoggle{x} {y}\n\n{z}. b"), Some(21));
+        assert_eq!(inline_command("\\iftoggle{x}{y} b"), None);
         let nested = |depth: usize| format!("{}{}", "{".repeat(depth), "}".repeat(depth));
         assert_eq!(group(&nested(256), '{', '}'), Some(512));
         assert_eq!(group(&nested(257), '{', '}'), None);
