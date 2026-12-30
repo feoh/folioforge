@@ -1,5 +1,90 @@
 [
   {
+    "id": "options-markdown-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-gfm-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-commonmark_x-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown_strict-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "options-html-quoted-formulas-mathjax",
     "reader": "json",
     "writer": "html",
