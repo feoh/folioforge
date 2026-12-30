@@ -190,8 +190,12 @@ pub(super) struct Parser<'a> {
     pub(super) met_marks: bool,
     /// Where a `\begin` or `\end` in a table has no partner.
     pub(super) unpaired: HashSet<usize>,
-    /// Whether an environment was left out that cannot be read.
-    pub(super) left_out: bool,
+    /// Whether a `\bgroup` or `\egroup` without a partner takes the groups after
+    /// it with it, as in Pandoc, which loses their text.
+    pub(super) marks_take_groups: bool,
+    /// The environments left out because they cannot be read, by their place,
+    /// and how much text each holds.
+    pub(super) left_out: HashMap<usize, usize>,
     pub(super) scope: Scope,
     pub(super) macros: HashMap<String, Rc<Macro>>,
     pub(super) environments: HashMap<String, Rc<Environment>>,
@@ -283,7 +287,8 @@ impl<'a> Parser<'a> {
             mixes_marks: false,
             met_marks: false,
             unpaired,
-            left_out: false,
+            marks_take_groups: false,
+            left_out: HashMap::new(),
             scope: Scope::default(),
             macros: HashMap::new(),
             environments: HashMap::new(),

@@ -162,23 +162,34 @@ fn parse_on_dedicated_stack(
 
 /// For Pandoc `\bgroup` is the same as `{`, and `\egroup` as `}`. Where that
 /// leaves something that cannot be read, such as `{a \egroup b}`, the text is
-/// read again with each mark for itself, so that none of it is lost.
+/// read again with each mark for itself, so that none of it is lost. If that
+/// does not help, a mark without a partner takes the groups after it with it, as
+/// in Pandoc, so that at least the text around them can be read.
 fn parse(
     text: &str,
     extensions: Extensions,
     budgets: &repetition::Budgets,
     context: &mut ConversionContext,
 ) -> Result<Parsed, FormatError> {
-    let mut read = |mixes_marks| {
+    let mut read = |mixes, take_groups| {
         let text = text.to_owned();
         budgets
             .clone()
-            .within(|| read_once(text, extensions, mixes_marks, context))
+            .within(|| read_once(text, extensions, Marks { mixes, take_groups }, context))
     };
-    let mut reading = read(true);
-    if reading.met_marks && (reading.result.is_err() || reading.left_out) {
-        let other = read(false);
-        if reading.result.is_err() || other.result.is_ok() && !other.left_out {
+    let mut reading = read(true, false);
+    if reading.met_marks && !reading.is_complete() {
+        let other = read(false, false);
+        if reading.result.is_err() || other.is_complete() {
+            reading = other;
+        }
+    }
+    for mixes in [true, false] {
+        if !reading.met_marks || reading.is_complete() {
+            break;
+        }
+        let other = read(mixes, true);
+        if other.result.is_ok() && (reading.result.is_err() || other.left_out < reading.left_out) {
             reading = other;
         }
     }
@@ -192,24 +203,41 @@ fn parse(
     reading.result
 }
 
+/// How `\bgroup` and `\egroup` are read.
+#[derive(Clone, Copy)]
+struct Marks {
+    /// Whether they are the same as braces.
+    mixes: bool,
+    /// Whether one without a partner is a command with arguments.
+    take_groups: bool,
+}
+
 struct Reading {
     result: Result<Parsed, FormatError>,
     findings: Vec<Finding>,
     met_marks: bool,
-    left_out: bool,
+    /// How much text is in environments that cannot be read.
+    left_out: usize,
+}
+
+impl Reading {
+    fn is_complete(&self) -> bool {
+        self.result.is_ok() && self.left_out == 0
+    }
 }
 
 fn read_once(
     text: String,
     extensions: Extensions,
-    mixes_marks: bool,
+    marks: Marks,
     context: &mut ConversionContext,
 ) -> Reading {
     let input = SourceName::of_input(context);
     let wants_information = context.wants_information();
     let mut parser = Parser::new(text, extensions, Box::new(|path| include(path, context)));
     parser.notes_skipped = wants_information;
-    parser.mixes_marks = mixes_marks;
+    parser.mixes_marks = marks.mixes;
+    parser.marks_take_groups = marks.take_groups;
     let blocks = parser.blocks();
     let complete = blocks.is_ok() && matches!(parser.peek(), Ok(None));
     let result = match blocks {
@@ -224,7 +252,7 @@ fn read_once(
         result,
         findings: parser.findings(&input),
         met_marks: parser.met_marks,
-        left_out: parser.left_out,
+        left_out: parser.left_out.values().sum(),
     }
 }
 

@@ -92,12 +92,16 @@ impl Parser<'_> {
                     self.note_commands_before_text()?;
                     self.recall_first_reading();
                 }
-                self.next_raw()?;
-                let source = token.text(&self.text).to_owned();
+                self.met_marks = true;
+                let ((), tokens) = self.recorded_tokens(|parser| {
+                    parser.next_raw()?;
+                    parser.groups_of_mark()
+                })?;
+                let source = self.source(&tokens);
                 if self.extensions.raw_tex {
                     out.push(Block::RawBlock("latex".to_owned(), source));
                 } else {
-                    self.skip(source, Some(token));
+                    self.skip(source, tokens.last().copied());
                 }
                 return Ok(true);
             }
@@ -1005,11 +1009,11 @@ impl Parser<'_> {
         })?;
         if division.is_none() {
             // What cannot be read is left out with its environment.
-            self.left_out = true;
             let ((), tokens) = self.recorded_tokens(|parser| {
                 parser.with_local_macros(|parser| parser.tokens_to_end(&name, false).map(drop))
             })?;
             let body = self.source(&tokens);
+            self.left_out.insert(begin_end, body.len());
             self.skip_at(format!("\\begin{{{name}}}{body}"), begin_end);
         }
         Ok(division.map(|blocks| Block::Div(class(&name), blocks)))
