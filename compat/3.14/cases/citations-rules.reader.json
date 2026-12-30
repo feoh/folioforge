@@ -2757,5 +2757,43 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-first-name-again-later-in-the-list",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/first-name-again-later-in-the-list.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/first-name-again-later-in-the-list.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=first-name-again-later-in-the-list.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-first-name-again-later-in-the-list"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-last-name-that-vanishes",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/last-name-that-vanishes.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/last-name-that-vanishes.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=last-name-that-vanishes.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-last-name-that-vanishes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

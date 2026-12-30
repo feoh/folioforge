@@ -1317,7 +1317,10 @@ fn substitute_names(
                 return;
             }
             Some(SubstituteRule::PartialFirst) if shared > 0 => {
-                replace_names(target, &substitute, &mut names[..1].iter(), &|_| true);
+                // The first name also goes where the list has it again.
+                replace_names(target, &substitute, &mut names.iter(), &|name| {
+                    *name == names[0]
+                });
             }
             _ => {}
         }
@@ -1350,6 +1353,10 @@ fn replace_names(
                         children[before] = Node::Empty;
                     }
                     separator = Some(index + 1);
+                    // Nothing is left behind the separator before a last name.
+                    if index > 0 && index + 1 == children.len() {
+                        children[index - 1] = Node::Empty;
+                    }
                 } else if gone {
                     separator = None;
                 }
