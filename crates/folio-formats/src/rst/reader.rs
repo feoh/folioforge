@@ -10,6 +10,7 @@
 //! four-column stops. Behavior and limitations are documented in
 //! `docs/rst-reader.md`.
 mod blocks;
+mod date;
 mod directives;
 mod expand;
 use expand::Finding;
@@ -178,7 +179,8 @@ pub(super) struct State<'c> {
     pub(super) end: String,
     pub(super) keys: HashMap<String, Target>,
     pub(super) anonymous_keys: Vec<Target>,
-    pub(super) substitutions: HashMap<String, Inline>,
+    /// The blocks that the name of a substitution stands for.
+    pub(super) substitutions: HashMap<String, Vec<Block>>,
     /// The line width that the widths of table columns are a share of.
     pub(super) columns: usize,
     /// Roles made with `.. role::`.

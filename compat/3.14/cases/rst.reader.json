@@ -788,5 +788,105 @@
     "expected_warnings": [
       "Could not load include file only-there.rst at "
     ]
+  },
+  {
+    "id": "rst-reader-substituted-blocks",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/substituted-blocks.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/substituted-blocks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "substitution"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-substitutions-in-substitutions",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/substitutions-in-substitutions.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/substitutions-in-substitutions.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "substitution",
+      "nested-definition",
+      "undefined-substitution"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Reference not found for '\"nobody *at all*\"'",
+      "Circular reference 'loop'",
+      "Circular reference 'hen'",
+      "Reference not found for '\"nobody\"'"
+    ]
+  },
+  {
+    "id": "rst-reader-formulas-with-options",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/formulas-with-options.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/formulas-with-options.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-date",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/date.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/date.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "date"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-notes-in-substitutions",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/notes-in-substitutions.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/notes-in-substitutions.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "substitution"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc does not look for notes in the text that stands for a substitution within a line. It writes the link `[1](##NOTE##1)`, which leads nowhere, and drops the note `It is blue.` Folioforge writes the note. Task: tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac"
+  },
+  {
+    "id": "rst-reader-anonymous-link-of-a-substitution",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/anonymous-link-of-a-substitution.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/anonymous-link-of-a-substitution.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "substitution",
+      "linked-substitution"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc reads `|jar|__` as the reference `|jar|_` with an underscore after it. It writes a link without an address, warns that there is no reference `jar` and leaves `_` in the text. Folioforge writes the anonymous link to http://example.org/jar. Task: tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac"
   }
 ]

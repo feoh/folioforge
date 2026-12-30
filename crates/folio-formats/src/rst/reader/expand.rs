@@ -652,6 +652,16 @@ mod tests {
     }
 
     #[test]
+    fn included_files_stand_for_substitutions() {
+        let tree = TempTree::new();
+        fs::write(tree.path().join("jar.rst"), "Keep *closed*.\n\nAlways.\n").unwrap();
+        let mut context = new_context(&tree, "stdin.rst");
+        let blocks = read(".. |x| include:: jar.rst\n\nSee |x| now.\n", &mut context).unwrap();
+        assert!(blocks.contains("closed") && blocks.contains("Always"));
+        assert!(!blocks.contains("|x|"), "{blocks}");
+    }
+
+    #[test]
     fn missing_and_denied_includes_warn_and_leave_the_rest() {
         let tree = TempTree::new();
         let outside = TempTree::new();

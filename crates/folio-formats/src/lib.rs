@@ -13,6 +13,7 @@ pub mod asciidoc;
 pub mod bbcode;
 pub mod beamer;
 pub mod bib;
+mod clock;
 pub mod common;
 pub mod context;
 pub mod creole;

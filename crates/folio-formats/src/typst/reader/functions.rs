@@ -1505,7 +1505,7 @@ fn today(_: &mut Evaluator, _: Arguments) -> Outcome<Value> {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs() / 86_400);
     Ok(Value::DateTime(DateTime {
-        date: Some(super::methods::civil_date(days as i64)),
+        date: Some(crate::clock::civil_date(days as i64)),
         time: None,
     }))
 }
