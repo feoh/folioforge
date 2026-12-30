@@ -629,7 +629,7 @@ impl Parser<'_> {
                 classes: vec!["mark".into()],
                 ..Attr::empty()
             };
-            sequence::push(out, Inline::Span(attr, inlines));
+            sequence::push(out, Inline::Span(attr, sequence::trim(inlines)));
             return true;
         }
         self.source.pos = start;

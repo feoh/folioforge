@@ -453,5 +453,21 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-marked-text-to-line-start",
+    "reader": "markdown+mark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marked-text-to-line-start.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marked-text-to-line-start.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "mark"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
