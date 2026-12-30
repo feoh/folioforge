@@ -557,10 +557,15 @@ impl<'a> ContentWriter<'a> {
         Ok(self.paragraph(style, content))
     }
 
-    /// A paragraph around each display formula and each stretch of text
-    /// between them, if the formulas share the paragraph with anything.
+    /// A paragraph around each run of display formulas and each stretch of text
+    /// between them, if the formulas share the paragraph with anything. A
+    /// formula alone in a span counts, but not one inside other inlines.
     fn separate_display_math(&self, inlines: &[Inline]) -> Option<Vec<Block>> {
-        let is_display = |inline: &Inline| matches!(inline, Inline::Math(MathType::DisplayMath, _));
+        let is_formula = |inline: &Inline| matches!(inline, Inline::Math(MathType::DisplayMath, _));
+        let is_display = |inline: &Inline| match inline {
+            Inline::Span(_, content) => matches!(content.as_slice(), [only] if is_formula(only)),
+            inline => is_formula(inline),
+        };
         if !self.objects.separates_display_math()
             || inlines.len() == 1
             || !inlines.iter().any(is_display)
@@ -570,7 +575,7 @@ impl<'a> ContentWriter<'a> {
         }
         Some(
             inlines
-                .chunk_by(|left, right| !is_display(left) && !is_display(right))
+                .chunk_by(|left, right| is_display(left) == is_display(right))
                 .map(crate::layout::blocks::trim_inlines)
                 .filter(|part| !part.is_empty())
                 .map(|part| Block::Para(part.to_vec()))
