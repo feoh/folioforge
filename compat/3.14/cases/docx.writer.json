@@ -2296,5 +2296,49 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: the reference document relates its text to word/media/quay.png, which is not in the package. Pandoc keeps the relationship rId21, so the new document relates to a file that is not there, and numbers its own relationships from rId22. Folioforge leaves the relationship out and numbers from rId1. Nothing else differs."
+  },
+  {
+    "id": "docx-writer-reference-tabs",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/reference-tabs.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/reference-tabs.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx",
+      "--metadata=lang:en"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "csl-display",
+      "language"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-writer-deleted-reference-tab",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/docx/writer/deleted-reference-tab.json",
+    "json_document": "crates/folio-formats/tests/compat/docx/writer/deleted-reference-tab.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "csl-display",
+      "revisions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes the tab of a csl-right-inline span inside a deletion as <w:t> in <w:del>, where the format asks for <w:delText>. Folioforge writes <w:delText>. Nothing else differs."
   }
 ]
