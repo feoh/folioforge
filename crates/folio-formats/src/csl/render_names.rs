@@ -296,6 +296,7 @@ impl Evaluator<'_> {
             prefix: format.prefix.clone(),
             suffix: format.suffix.clone(),
             display: format.display,
+            has_delimiter: options.names_delimiter.is_some(),
             ..Format::default()
         };
         let delimiter = options.names_delimiter.unwrap_or_default();

@@ -2567,5 +2567,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-names-in-a-format-of-their-own-collapse-as-written",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-in-a-format-of-their-own-collapse-as-written.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-in-a-format-of-their-own-collapse-as-written.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-in-a-format-of-their-own-collapse-as-written.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-in-a-format-of-their-own-collapse-as-written"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -321,6 +321,34 @@ impl Node {
         }
     }
 
+    /// Whether these names substitute others and stand among text, or in a
+    /// format or delimiter of their own.
+    pub(super) fn is_dressed(&self) -> bool {
+        fn is_bare(node: &Node) -> bool {
+            match node {
+                Node::Tagged(Tag::Listed(_), _) => true,
+                Node::Join(_, children) => {
+                    let mut shown = children.iter().filter(|child| !child.is_empty());
+                    shown.next().is_some_and(is_bare) && shown.next().is_none()
+                }
+                Node::Format(format, child) => **format == Format::default() && is_bare(child),
+                Node::Tagged(_, child) | Node::NoCase(child) => is_bare(child),
+                Node::Link(..)
+                | Node::Date(..)
+                | Node::Recased(..)
+                | Node::Empty
+                | Node::Text(_)
+                | Node::Blank => false,
+            }
+        }
+        match self {
+            Self::Tagged(Tag::Listed(_), child) => {
+                child.first_listed().is_some() && !is_bare(child)
+            }
+            _ => false,
+        }
+    }
+
     fn listed_mut(&mut self, accept: &dyn Fn(&Self) -> bool) -> Option<&mut Self> {
         if matches!(self, Self::Tagged(Tag::Listed(_), _)) && accept(self) {
             return Some(self);
