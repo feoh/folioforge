@@ -258,6 +258,7 @@ impl Engine<'_> {
             start.push(format!("[{}]", options.join(",")));
         }
         if let Some((attr, title)) = frame.title {
+            self.line_has_text = false;
             let title = self.inlines(title);
             start.push(title.inside("{", "}"));
             if !frame.is_section {
@@ -334,6 +335,7 @@ impl Engine<'_> {
                 } else {
                     "block"
                 };
+                self.line_has_text = false;
                 let title = self.inlines(title);
                 let content = self.slide_body(content);
                 let block = title
