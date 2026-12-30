@@ -50,6 +50,8 @@ impl Reader for Fb2Reader {
             copies: CopyBudget::new(limits.max_nodes),
             metadata: BTreeMap::new(),
             error: None,
+            unexpected: Vec::new(),
+            place: 0,
         };
         // References inside the notes themselves stay links.
         let mut notes = HashMap::new();
@@ -67,7 +69,8 @@ impl Reader for Fb2Reader {
                 notes.insert(identifier, note);
             }
         }
-        for element in root.elements() {
+        for (place, element) in root.elements().enumerate() {
+            reader.place = place + 1;
             match element.name.as_str() {
                 "description" => {
                     for information in element.named("title-info") {
@@ -75,12 +78,20 @@ impl Reader for Fb2Reader {
                     }
                 }
                 "binary" => load_binary(element, &mut document, context)?,
-                _ => {}
+                "body" | "stylesheet" => {}
+                _ => reader.skip(element, root),
             }
         }
         reader.notes = notes;
-        for body in root.named("body").filter(|body| !is_notes(body)) {
-            document.blocks.extend(reader.blocks(body, BODY));
+        for (place, body) in root.elements().enumerate() {
+            if body.name == "body" && !is_notes(body) {
+                reader.place = place + 1;
+                document.blocks.extend(reader.blocks(body, BODY));
+            }
+        }
+        reader.unexpected.sort_by_key(|(place, _)| *place);
+        for (_, warning) in reader.unexpected {
+            context.warn_of_mistake(warning);
         }
         if let Some(message) = reader.error {
             return Err(fail(message));
@@ -152,7 +163,8 @@ pub(super) fn decode_base64(input: &str) -> Option<Vec<u8>> {
     STANDARD.decode(compact).ok()
 }
 
-/// Elements that each kind of content may hold; others are skipped.
+/// Elements that each kind of content may hold; others are skipped with a
+/// warning, and tables without one.
 const BODY: &[&str] = &["image", "title", "epigraph", "section"];
 const SECTION: &[&str] = &[
     "title",
@@ -165,9 +177,17 @@ const SECTION: &[&str] = &[
     "subtitle",
     "cite",
     "empty-line",
+    "table",
 ];
-const ANNOTATION: &[&str] = &["p", "poem", "cite", "subtitle", "empty-line"];
-const CITE: &[&str] = &["p", "poem", "subtitle", "empty-line", "text-author"];
+const ANNOTATION: &[&str] = &["p", "poem", "cite", "subtitle", "empty-line", "table"];
+const CITE: &[&str] = &[
+    "p",
+    "poem",
+    "subtitle",
+    "empty-line",
+    "text-author",
+    "table",
+];
 const EPIGRAPH: &[&str] = &["p", "poem", "cite", "empty-line", "text-author"];
 const POEM: &[&str] = &[
     "title",
@@ -192,6 +212,10 @@ struct Fb2<'a> {
     copies: CopyBudget,
     metadata: BTreeMap<String, MetaValue>,
     error: Option<String>,
+    /// The warnings of skipped elements, each with the place of the part of the
+    /// root that it is in. Notes are first.
+    unexpected: Vec<(usize, String)>,
+    place: usize,
 }
 
 fn class_attr(identifier: &str, class: &str) -> Attr {
@@ -222,11 +246,20 @@ fn image_description(element: &Element) -> Vec<Inline> {
 }
 
 impl Fb2<'_> {
+    fn skip(&mut self, element: &Element, parent: &Element) {
+        let warning = format!("Unexpected XML element {} in {}", element.name, parent.name);
+        self.unexpected.push((self.place, warning));
+    }
+
     fn blocks(&mut self, element: &Element, allowed: &[&str]) -> Vec<Block> {
         let mut blocks = Vec::new();
         for child in element.elements() {
             let name = child.name.as_str();
             if !allowed.contains(&name) {
+                // The number of a note is no mistake.
+                if (element.name.as_str(), name) != ("section", "title") {
+                    self.skip(child, element);
+                }
                 continue;
             }
             match name {

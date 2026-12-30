@@ -215,6 +215,78 @@ fn the_log_file_has_the_place_of_a_missing_include() {
 }
 
 #[test]
+fn ignored_inputs_are_not_read_but_name_the_document() {
+    let files = Workspace::new(
+        "ignored-inputs",
+        &[
+            ("a.md", "Not read\n"),
+            ("defaults.yaml", "ignore-args: true\ninput-files: [a.md]\n"),
+            (
+                "names.html",
+                "$for(sourcefile)$<$sourcefile$>$endfor$ $pagetitle$ $body$\n",
+            ),
+        ],
+    );
+    let shown =
+        |args: &[&str]| files.text(&[args, &["-t", "html", "--template=names.html"]].concat());
+    assert_eq!(
+        shown(&["--ignore-args", "a.md", "none.md"]),
+        "<a.md><none.md> a \n"
+    );
+    assert_eq!(
+        shown(&["--defaults=defaults.yaml", "b.md"]),
+        "<a.md><b.md> a \n"
+    );
+    assert_eq!(shown(&["--ignore-args"]), "<-> - \n");
+}
+
+#[test]
+fn what_a_reader_does_not_understand_is_a_warning() {
+    let files = Workspace::new(
+        "reader-warnings",
+        &[
+            ("a.djot", "[x][y]\n"),
+            ("a.org", "#+OPTIONS: zz:t\nx\n"),
+            (
+                "a.fb2",
+                "<FictionBook><nosuch/><body><section><p>x</p></section></body></FictionBook>",
+            ),
+            ("a.rst", ".. raw:: html\n   :file: none.html\n\nx\n"),
+            ("b.rst", ".. raw:: html\n   :url: http://a.invalid/\n\nx\n"),
+        ],
+    );
+    for (name, kind, field, value) in [
+        ("a.djot", "ReferenceNotFound", "contents", "y"),
+        ("a.org", "UnknownOrgExportOption", "option", "zz:t"),
+        ("a.fb2", "UnexpectedXmlElement", "element", "nosuch"),
+        ("a.rst", "CouldNotLoadIncludeFile", "path", "none.html"),
+        (
+            "b.rst",
+            "CouldNotFetchResource",
+            "path",
+            "http://a.invalid/",
+        ),
+    ] {
+        let format = name.split_once('.').unwrap().1;
+        let run = |extra: &[&str]| {
+            let args = [name, "-f", format, "-t", "html", "--log=log.json"];
+            files.run(&[&args[..], extra].concat())
+        };
+        let output = run(&[]);
+        assert!(output.status.success(), "{name}");
+        assert!(String::from_utf8(output.stdout).unwrap().contains('x'));
+        let log = fs::read_to_string(files.path("log.json")).unwrap();
+        let log: Vec<serde_json::Value> = serde_json::from_str(&log).unwrap();
+        assert_eq!(log.len(), 1, "{name}");
+        assert_eq!(
+            (&log[0]["type"], &log[0][field]),
+            (&kind.into(), &value.into())
+        );
+        assert_eq!(run(&["--fail-if-warnings"]).status.code(), Some(3));
+    }
+}
+
+#[test]
 fn what_a_writer_leaves_out_is_shown_on_request_and_always_logged() {
     let files = Workspace::new("notices", &[("a.md", "`x`{=foo}\n")]);
     let args = ["a.md", "-t", "html", "-s", "--log=log.json"];

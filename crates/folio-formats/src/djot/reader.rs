@@ -58,8 +58,14 @@ impl Reader for DjotReader {
         if !normalized.is_empty() && !normalized.ends_with('\n') {
             normalized.push('\n');
         }
-        let mut blocks = read_text(&normalized, extensions.has("sourcepos"))
+        let (mut blocks, undefined) = read_text(&normalized, extensions.has("sourcepos"))
             .map_err(|message| FormatError::new("djot", message))?;
+        for label in undefined {
+            // Pandoc does not know the place.
+            context.warn_of_mistake(format!(
+                "Reference not found for '{label}' at line 0 column 0"
+            ));
+        }
         if east_asian_line_breaks {
             crate::vimwiki::east_asian_blocks(&mut blocks);
         }
@@ -78,10 +84,15 @@ fn is_space(ch: char) -> bool {
     matches!(ch, ' ' | '\t' | '\n' | '\r')
 }
 
-fn read_text(text: &str, source_positions: bool) -> Result<Vec<folio_core::model::Block>, String> {
+/// The blocks of the text, and its references without a definition.
+fn read_text(
+    text: &str,
+    source_positions: bool,
+) -> Result<(Vec<folio_core::model::Block>, Vec<String>), String> {
     let parsed = blocks::parse(text, source_positions)?;
     let mut converter = convert::Converter::new(&parsed);
-    Ok(converter.blocks(&parsed.blocks))
+    let blocks = converter.blocks(&parsed.blocks);
+    Ok((blocks, converter.undefined))
 }
 
 #[cfg(test)]

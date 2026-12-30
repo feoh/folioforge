@@ -21,6 +21,8 @@ pub(super) struct Converter<'a> {
     parsed: &'a Parsed,
     /// Footnotes being expanded, so a self-referencing note terminates.
     active_notes: HashSet<String>,
+    /// The references without a definition, in the order of the text.
+    pub(super) undefined: Vec<String>,
 }
 
 impl<'a> Converter<'a> {
@@ -28,6 +30,7 @@ impl<'a> Converter<'a> {
         Self {
             parsed,
             active_notes: HashSet::new(),
+            undefined: Vec::new(),
         }
     }
 
@@ -319,7 +322,6 @@ impl<'a> Converter<'a> {
                 )]
             }
             InlineKind::Link(children, target) | InlineKind::Image(children, target) => {
-                let children = self.inlines(children);
                 let url = match target {
                     Target::Direct(url) => url.clone(),
                     Target::Reference(label) => match self.lookup(label) {
@@ -334,9 +336,13 @@ impl<'a> Converter<'a> {
                             node_attr.merge(&reference_attr);
                             url
                         }
-                        None => String::new(),
+                        None => {
+                            self.undefined.push(label.clone());
+                            String::new()
+                        }
                     },
                 };
+                let children = self.inlines(children);
                 let target = pandoc::Target {
                     url,
                     title: String::new(),

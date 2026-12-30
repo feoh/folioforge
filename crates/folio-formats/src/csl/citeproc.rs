@@ -17,6 +17,7 @@ use folio_core::model::{
     Attr, Block, Caption, Citation, CitationMode, Document, Inline, MetaValue, Row,
 };
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::rc::Rc;
 
 /// Pandoc's default style, Chicago Manual of Style author-date.
@@ -28,27 +29,75 @@ pub struct CiteprocReport {
     pub warnings: Vec<String>,
 }
 
-/// Format the citations with a style, or with the default style.
+/// Why the text of a style cannot be used.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StyleError {
+    Invalid(String),
+    /// The style only names another one, which is never fetched.
+    Dependent(String),
+}
+
+impl fmt::Display for StyleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Invalid(message) => f.write_str(message),
+            Self::Dependent(parent) => write!(
+                f,
+                "the style only refers to {parent}; use the CSL file of that style"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for StyleError {}
+
+/// A style that was read.
+pub struct CitationStyle(Style);
+
+impl CitationStyle {
+    /// Read the text of a style, or the default style.
+    pub fn parse(source: Option<&str>) -> Result<Self, StyleError> {
+        parse_style(source.unwrap_or(DEFAULT_STYLE)).map(Self)
+    }
+
+    /// The language of the citations: that of the document, or else that of
+    /// the style. It is English if there is no locale for it.
+    pub fn language(&self, document: &Document) -> Result<String, String> {
+        let wanted = document_language(document);
+        select_locales(&self.0, wanted.as_deref()).map(|locales| locales.language)
+    }
+}
+
+/// Format the citations with a style. The bibliography lists a reference if
+/// the document cites it, or if its place in `references` is in `listed`.
 pub fn process(
     document: &mut Document,
-    style: Option<&str>,
+    style: &CitationStyle,
     abbreviations: Abbreviations,
+    listed: &HashSet<usize>,
 ) -> Result<CiteprocReport, String> {
-    process_within(document, style, abbreviations, &Budget::default())
+    process_within(document, style, abbreviations, listed, &Budget::default())
+}
+
+fn document_language(document: &Document) -> Option<String> {
+    text_option(document, "lang").filter(|language| !language.is_empty())
+}
+
+fn select_locales(style: &Style, language: Option<&str>) -> Result<Locales, String> {
+    let of_style = style.default_locale.as_deref();
+    Locales::select(&style.locales, language.or(of_style).unwrap_or("en-US"))
 }
 
 /// [`process`] with an allowance for the work and memory of the whole run.
 fn process_within(
     document: &mut Document,
-    style: Option<&str>,
+    CitationStyle(style): &CitationStyle,
     abbreviations: Abbreviations,
+    listed: &HashSet<usize>,
     budget: &Budget,
 ) -> Result<CiteprocReport, String> {
-    let style = parse_style(style.unwrap_or(DEFAULT_STYLE))?;
-    let language = text_option(document, "lang").filter(|language| !language.is_empty());
-    let of_style = style.default_locale.as_deref();
-    let wanted = language.as_deref().or(of_style).unwrap_or("en-US");
-    let mut locales = Locales::select(&style.locales, wanted)?;
+    let language = document_language(document);
+    let mut locales = select_locales(style, language.as_deref())?;
     if language.is_none() {
         locales.sort_language = "en-US".into();
     }
@@ -61,9 +110,9 @@ fn process_within(
     budget.check()?;
     let mut report = CiteprocReport::default();
 
-    let (items, by_id) = cited_items(document, &collected, &mut report);
+    let (items, by_id) = cited_items(document, &collected, listed, &mut report);
     let abbreviations = Rc::new(abbreviations);
-    let mut processor = Processor::new(&style, &locales, budget, items, abbreviations)?;
+    let mut processor = Processor::new(style, &locales, budget, items, abbreviations)?;
     processor.link_citations = flag(document, "link-citations").unwrap_or(false);
     processor.link_bibliography = flag(document, "link-bibliography").unwrap_or(true);
 
@@ -148,7 +197,7 @@ fn process_within(
     if flag(document, "suppress-bibliography") != Some(true) {
         let entries = processor.bibliography()?;
         if style.bibliography.is_some() {
-            place_bibliography(document, &style, entries, budget);
+            place_bibliography(document, style, entries, budget);
             budget.check()?;
         }
     }
@@ -163,15 +212,13 @@ fn process_within(
     Ok(report)
 }
 
-fn parse_style(source: &str) -> Result<Style, String> {
-    match style::parse(source)? {
+fn parse_style(source: &str) -> Result<Style, StyleError> {
+    match style::parse(source).map_err(StyleError::Invalid)? {
         Parsed::Independent(style) => Ok(*style),
         Parsed::Dependent(parent) if parent == DEFAULT_STYLE_ID && source != DEFAULT_STYLE => {
             parse_style(DEFAULT_STYLE)
         }
-        Parsed::Dependent(parent) => Err(format!(
-            "the style only refers to {parent}; use the CSL file of that style"
-        )),
+        Parsed::Dependent(parent) => Err(StyleError::Dependent(parent)),
     }
 }
 
@@ -192,36 +239,36 @@ fn flag(document: &Document, name: &str) -> Option<bool> {
     }
 }
 
-/// The references that the document cites, in the order of their citation.
+/// The references that the document cites, in the order of their citation, and
+/// after them the others that the bibliography shows, in the order they are
+/// listed. The last one with an id counts, among those that are wanted.
 fn cited_items(
     document: &Document,
     collected: &Collected,
+    listed: &HashSet<usize>,
     report: &mut CiteprocReport,
 ) -> (Vec<(usize, Item)>, HashMap<String, usize>) {
+    let cited = collected.groups.iter().flat_map(|group| &group.citations);
+    let cited = cited.map(|citation| &citation.id).collect::<Vec<_>>();
+    let named = cited.iter().copied().chain(&collected.nocite);
+    let named = named.map(String::as_str).collect::<HashSet<_>>();
+    let everything = collected.nocite.iter().any(|id| id == "*");
     let mut available: HashMap<String, (usize, Item)> = HashMap::new();
-    let mut ids = Vec::new();
-    for item in item::items(document) {
-        if !available.contains_key(&item.id) {
-            ids.push(item.id.clone());
-            available.insert(item.id.clone(), (ids.len(), item));
+    for (place, item) in item::placed_items(document) {
+        if everything || listed.contains(&place) || named.contains(item.id.as_str()) {
+            available.insert(item.id.clone(), (place, item));
         }
     }
-    let mut wanted = collected
-        .groups
+    let mut others = available
         .iter()
-        .flat_map(|group| &group.citations)
-        .map(|citation| (citation.id.clone(), true))
+        .map(|(id, (place, _))| (*place, id.clone()))
         .collect::<Vec<_>>();
-    // References that only `nocite` names come in the order they are listed.
-    let nocite = collected.nocite.iter().collect::<HashSet<_>>();
-    let everything = nocite.contains(&"*".to_owned());
-    wanted.extend(
-        ids.iter()
-            .filter(|id| everything || nocite.contains(id))
-            .map(|id| (id.clone(), false)),
-    );
-    let missing = collected.nocite.iter().filter(|id| *id != "*");
-    wanted.extend(missing.map(|id| (id.clone(), true)));
+    others.sort_unstable();
+    let mut wanted = cited
+        .into_iter()
+        .map(|id| (id.clone(), true))
+        .collect::<Vec<_>>();
+    wanted.extend(others.into_iter().map(|(_, id)| (id, false)));
     let mut items = Vec::new();
     let mut by_id = HashMap::new();
     for (id, warn) in wanted {
@@ -1098,7 +1145,9 @@ mod tests {
     }
 
     fn run(document: &mut Document, style: Option<&str>, budget: &Budget) -> Result<(), String> {
-        process_within(document, style, Abbreviations::default(), budget).map(|_| ())
+        let style = CitationStyle::parse(style).map_err(|error| error.to_string())?;
+        let listed = HashSet::new();
+        process_within(document, &style, Abbreviations::default(), &listed, budget).map(|_| ())
     }
 
     fn citation(document: &Document, index: usize) -> String {

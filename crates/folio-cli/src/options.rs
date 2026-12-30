@@ -97,6 +97,8 @@ pub(crate) struct Cli {
     pub log: Option<PathBuf>,
     pub dump_args: bool,
     pub ignore_args: bool,
+    /// The files that `--ignore-args` leaves out. Only their names count.
+    pub ignored_inputs: Vec<PathBuf>,
     /// Warnings about the options themselves.
     pub warnings: Vec<String>,
 }
@@ -905,8 +907,9 @@ pub(crate) fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli
             }
         }
     }
-    if !cli.ignore_args {
-        cli.inputs.extend(files);
+    cli.inputs.extend(files);
+    if cli.ignore_args {
+        cli.ignored_inputs = std::mem::take(&mut cli.inputs);
     }
     Ok(cli)
 }
