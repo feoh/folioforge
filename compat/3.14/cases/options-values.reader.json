@@ -608,7 +608,7 @@
       "line 3 column 9",
       "Skipped 'unknown string long' at",
       "Skipped 'unknown string xy' at",
-      "line 4 column 15"
+      "line 4 column 16"
     ],
     "reader_options": [
       "--verbose"
