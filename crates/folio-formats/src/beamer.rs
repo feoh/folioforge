@@ -27,7 +27,7 @@ impl Writer for BeamerWriter {
         let (document, bibliography_title) =
             crate::latex::citations::without_references(document, options.cite_method);
         let document = document.as_ref();
-        let level = i64::from(effective_slide_level(document, options.slide_level));
+        let level = effective_slide_level(document, options.slide_level);
         let mut engine = Engine::new(
             options,
             Some(Slides {

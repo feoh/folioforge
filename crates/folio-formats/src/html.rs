@@ -90,10 +90,7 @@ impl HtmlWriter {
         wants_contents: bool,
     ) -> Result<(Markup, Option<Markup>), FormatError> {
         let fail = |message: String| FormatError::new(self.format, message);
-        let slide_level = i64::from(crate::passes::effective_slide_level(
-            document,
-            options.slide_level,
-        ));
+        let slide_level = crate::passes::effective_slide_level(document, options.slide_level);
         renderer.slide_level = slide_level;
         let section_level = if options.section_divs {
             i64::MAX

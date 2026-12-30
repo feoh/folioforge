@@ -6,6 +6,7 @@
 
 pub mod blocks;
 pub mod grid;
+mod punctuation;
 pub(crate) mod references;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
