@@ -1592,6 +1592,25 @@ impl<'a> Groups<'a> {
         }
     }
 
+    /// The end of the comment that belongs to a block command with options or a star
+    /// at its end, and of one more on the next line.
+    fn trailing_comments(&mut self, end: usize) -> usize {
+        if !self.text[..end].ends_with([']', '*']) {
+            return end;
+        }
+        let first = self.skip_line_end(end);
+        let line_end = |at: usize| {
+            let rest = &self.text[at..];
+            rest.starts_with('%')
+                .then(|| at + rest.find('\n').unwrap_or(rest.len()))
+        };
+        match line_end(first) {
+            Some(end) if end < self.text.len() => line_end(end + 1).unwrap_or(end),
+            Some(end) => end,
+            None => end,
+        }
+    }
+
     /// The end of the arguments of an unknown command from `at` on, how many groups
     /// there are and whether it has options. After the first group only more groups
     /// can follow, with no space before them.
@@ -1724,7 +1743,9 @@ impl<'a> Groups<'a> {
     fn command(&mut self, name: &str, at: usize) -> Option<Invocation> {
         let starred = self.after_star(at);
         let end = if OPTION_COMMANDS.contains(&name) {
-            self.options(starred, true).unwrap_or(starred)
+            let start = skip_spaces(self.text, starred);
+            let end = self.options(start, true).unwrap_or(starred);
+            self.trailing_comments(end)
         } else if name == "footnotemark" && !self.text[starred..].starts_with("{}") {
             let start = skip_spaces(self.text, starred);
             let overlay = self.overlay(start).unwrap_or(start);
@@ -1735,7 +1756,7 @@ impl<'a> Groups<'a> {
             };
             if end > start { end } else { starred }
         } else if is_listed(SWITCHES, name) && is_listed(BLOCK_COMMANDS, name) {
-            starred
+            self.trailing_comments(starred)
         } else if is_listed(SWITCHES, name) || crate::latex::is_symbol(name) {
             let next = self.skip_line_end(starred);
             if self.text[starred..].starts_with("{}") {
