@@ -1866,5 +1866,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-mail-address-with-encoded-characters",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/mail-address-with-encoded-characters.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/mail-address-with-encoded-characters.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-mail-address-with-encoded-characters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

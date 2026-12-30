@@ -1359,7 +1359,10 @@ impl<'a> Engine<'a> {
             {
                 return format!("\\url{{{}}}", escape::url(target)).into();
             }
-            if target.strip_prefix("mailto:") == Some(text.as_str()) {
+            if [target, decoded_target.as_str()]
+                .iter()
+                .any(|address| address.strip_prefix("mailto:") == Some(text.as_str()))
+            {
                 self.line_has_text = true;
                 return format!(
                     "\\href{{{}}}{{\\nolinkurl{{{}}}}}",
