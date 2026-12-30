@@ -123,6 +123,16 @@ enum Kind {
     Row,
 }
 
+/// What the elements are in, which tells whether they can be notes.
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    /// The document or a delimited block.
+    Block,
+    Item,
+    /// An item that starts with a paragraph whatever its text looks like.
+    ItemText,
+}
+
 impl State<'_> {
     /// Find the texts of a file that go on over other elements.
     pub(super) fn find_run_ons(&mut self, lines: &[&str]) {
@@ -133,23 +143,17 @@ impl State<'_> {
         let lists = std::mem::take(&mut self.lists);
         // Which ends are missing is only known for the elements from there on.
         let unclosed = std::mem::take(&mut self.unclosed);
-        self.look_through(lines, &source, false, 0);
+        self.look_through(lines, &source, Place::Block, 0);
         self.unclosed = unclosed;
         self.lists = lists;
     }
 
     /// Go over the elements as `State::element` does.
-    fn look_through(
-        &mut self,
-        lines: &[&str],
-        source: &Source<'_>,
-        starts_text: bool,
-        depth: usize,
-    ) {
+    fn look_through(&mut self, lines: &[&str], source: &Source<'_>, place: Place, depth: usize) {
         if depth == MAX_NESTING {
             return;
         }
-        let mut starts_text = starts_text;
+        let mut starts_text = place == Place::ItemText;
         let mut at = 0;
         while at < lines.len() {
             let mut line = lines[at];
@@ -164,7 +168,7 @@ impl State<'_> {
                 at += self.text_length(title, &lines[at..], source, Kind::Heading);
                 continue;
             }
-            if depth == 0
+            if place == Place::Block
                 && let Some((_, first)) = self.defined_note(lines, at)
             {
                 line = first;
@@ -177,7 +181,7 @@ impl State<'_> {
                 at += self.list_length(&note, source, depth);
                 continue;
             }
-            at += self.element_length(line, &lines[at..], source, depth);
+            at += self.element_length(line, &lines[at..], source, place, depth);
         }
     }
 
@@ -186,6 +190,7 @@ impl State<'_> {
         line: &str,
         rest: &[&str],
         source: &Source<'_>,
+        place: Place,
         depth: usize,
     ) -> usize {
         if line.trim().is_empty() {
@@ -198,7 +203,7 @@ impl State<'_> {
                 return 1;
             };
             if !is_unread(&name) {
-                self.look_through(&dedent(&rest[1..end]), source, false, depth + 1);
+                self.look_through(&dedent(&rest[1..end]), source, Place::Block, depth + 1);
             }
             return end + 1;
         }
@@ -212,7 +217,7 @@ impl State<'_> {
             && let Some(end) = self.closing_line(rest, ":end:")
         {
             if !matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES") {
-                self.look_through(&rest[1..end], source, false, depth + 1);
+                self.look_through(&rest[1..end], source, place, depth + 1);
             }
             return end + 1;
         }
@@ -244,7 +249,12 @@ impl State<'_> {
             body.extend(item_lines(&lines[at..at + length], &item, &blocks));
             self.lists += 1;
             let starts_text = !definitions && self.is_item_text(text);
-            self.look_through(&body, source, starts_text, depth + 1);
+            let place = if starts_text {
+                Place::ItemText
+            } else {
+                Place::Item
+            };
+            self.look_through(&body, source, place, depth + 1);
             self.lists -= 1;
             at += length;
         }
