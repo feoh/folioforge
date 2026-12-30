@@ -117,6 +117,14 @@ pub(crate) fn is_mark(text: &str) -> bool {
     text.starts_with([RAW_START, PREFIX_START, PREFIX_END])
 }
 
+/// Whether a text is nothing but marks of prefixes.
+pub(super) fn is_prefix_mark(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|ch| matches!(ch, PREFIX_START | PREFIX_END))
+}
+
 pub(super) fn has_style(line: &str) -> bool {
     let is_digit = |ch: char| (FIRST_DIGIT..FIRST_DIGIT + BASE as u32).contains(&(ch as u32));
     line.split(ON)
