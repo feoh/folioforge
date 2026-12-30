@@ -286,6 +286,7 @@ fn formats_and_options_fail_with_their_own_statuses() {
         (&["-t", "a.lua"], 84),
         (&["--metadata-file=none.yaml"], 98),
         (&["-t", "docx", "--reference-doc=none.docx"], 99),
+        (&["-t", "docx", "--reference-doc=http://localhost/a.docx"], 61),
     ] {
         let output = files.run(&[&["a.md"], args].concat());
         assert_eq!(output.status.code(), Some(status), "{args:?}");
@@ -381,6 +382,9 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
     }
     for (arguments, status) in [
         (["-H", "zz"], 99),
+        (["-B", "HTTPS://localhost/x"], 61),
+        (["-A", "//localhost/x"], 61),
+        (["-A", "c:/x"], 99),
         (["--template", "zz"], 97),
         (["--template", "no-partial.html"], 97),
         (["--template", "unclosed.html"], 5),
@@ -440,6 +444,30 @@ fn templates_come_from_the_data_directory_of_the_user() {
     install("own");
     assert_eq!(run(&["-s", "-t", "html", "--data-dir=own"]), "own\n");
     fs::remove_dir_all(home).unwrap();
+}
+
+/// The shell has opened the file, so no link leads out of a directory.
+#[cfg(unix)]
+#[test]
+fn a_metadata_file_can_be_the_standard_input_from_a_file() {
+    let files = Workspace::new(
+        "redirected-metadata",
+        &[("a.md", "a\n"), ("sub/m.yaml", "quay: low *tide*\n")],
+    );
+    for name in ["/dev/stdin", "/dev/fd/0"] {
+        let output = isolated_command(&files.0)
+            .current_dir(&files.0)
+            .args(["a.md", "-s", "-t", "markdown", "--metadata-file", name])
+            .stdin(fs::File::open(files.path("sub/m.yaml")).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "---\nquay: low *tide*\n---\n\na\n",
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 #[test]

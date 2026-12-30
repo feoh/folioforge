@@ -858,5 +858,84 @@
       "Argument of --pdf-engine must be one of"
     ],
     "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-network",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-before-body=ftp://127.0.0.1/quay"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "network-address"
+    ],
+    "expected_exit": 61,
+    "expected_errors": [
+      "Could not fetch ftp://127.0.0.1/quay"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-network-before-missing-header",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-after-body=ftp://127.0.0.1/quay",
+      "--include-in-header=no-such-header.html"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "network-address"
+    ],
+    "expected_exit": 61,
+    "expected_errors": [
+      "Could not fetch ftp://127.0.0.1/quay"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-bibliography-from-network",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=ftp://127.0.0.1/quay.bib"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "network-address"
+    ],
+    "expected_exit": 61,
+    "expected_errors": [
+      "Could not fetch ftp://127.0.0.1/quay"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-citation-style-from-network",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=ftp://127.0.0.1/quay"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "network-address"
+    ],
+    "expected_exit": 61,
+    "expected_errors": [
+      "Could not fetch ftp://127.0.0.1/quay"
+    ],
+    "expected_warnings": []
   }
 ]

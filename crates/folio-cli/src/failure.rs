@@ -54,7 +54,27 @@ pub(crate) fn lua_format(name: &str) -> Failure {
     )
 }
 
+/// Whether Pandoc would fetch a file with this name. Drive letters are no
+/// schemes.
+pub(crate) fn is_address(name: &str) -> bool {
+    name.starts_with("//")
+        || name.split_once(':').is_some_and(|(scheme, _)| {
+            scheme.len() > 1
+                && scheme.starts_with(|first: char| first.is_ascii_alphabetic())
+                && scheme
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || "+-.".contains(character))
+                && !scheme.eq_ignore_ascii_case("file")
+        })
+}
+
 /// A file the conversion needs is not where it was looked for.
 pub(crate) fn not_found(name: &str) -> Failure {
+    if is_address(name) {
+        return Failure::new(
+            61,
+            format!("Could not fetch {name}: only local files are read"),
+        );
+    }
     Failure::new(99, format!("File '{name}' not found in resource path"))
 }

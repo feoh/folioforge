@@ -87,10 +87,10 @@ fn check_template_files(cli: &options::Cli, format: &str) -> Result<Option<Strin
             TemplateFault::Other => Failure::new(1, error.message),
         })?;
     let included = cli
-        .include_in_header
+        .include_before_body
         .iter()
-        .chain(&cli.include_before_body)
-        .chain(&cli.include_after_body);
+        .chain(&cli.include_after_body)
+        .chain(&cli.include_in_header);
     match included
         .into_iter()
         .find(|path| !path.exists() || path.is_dir())
