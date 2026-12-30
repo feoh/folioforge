@@ -5972,8 +5972,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Not rendering RawBlock (Format \"foo\") \"x\""
-    ],
-    "known_gap": "With `verbosity: INFO` Pandoc says which raw text the writer leaves out, which resources it loads and which title it assumes. Our writers do not record this, and each leaves out raw text by its own rules."
+    ]
   },
   {
     "id": "options-ansi-standalone-empty-definition",
@@ -6008,7 +6007,203 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-title-before-two-line-feeds",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/title-before-two-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-before-two-line-feeds.json",
+    "writer_options": [
+      "--template=title-before-bar.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A title whose text starts with a line feed, in a block pipe at the start of the output: Pandoc writes no empty line before the text, Folioforge does. Seen the same with latex, plain and texinfo; html also drops the line feed when text or a border comes before the block, and when the title has no pipe. Two line feeds are dropped in the block too, but one empty line stays before a title without a pipe."
+    "known_gap": "A title whose text ends with two line feeds, in a template without a pipe: Pandoc writes the text that follows right after the title, Folioforge drops only the last line feed and starts a new line. The same with rst and texinfo; html and plain match. One line feed at the end is dropped by both."
+  },
+  {
+    "id": "options-html-verbose-page",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-title.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-title.json",
+    "writer_options": [
+      "--verbose",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Not rendering RawInline (Format \"foo\") \"x\"",
+      "No value for 'lang' was specified"
+    ]
+  },
+  {
+    "id": "options-html-verbose-untitled-page",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/raw-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-texts.json",
+    "writer_options": [
+      "--verbose",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Defaulting to 'raw-texts' as the title."
+    ]
+  },
+  {
+    "id": "options-icml-verbose-loaded-image",
+    "reader": "json",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "writer_options": [
+      "--verbose"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Loaded gate.png from gate.png"
+    ]
+  },
+  {
+    "id": "options-commonmark-verbose-raw-block",
+    "reader": "json",
+    "writer": "commonmark",
+    "input": "crates/folio-formats/tests/compat/options/raw-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-texts.json",
+    "writer_options": [
+      "--verbose"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Not rendering RawBlock (Format \"foo\") \"x\\n\""
+    ]
+  },
+  {
+    "id": "options-bbcode-verbose-table-left-out",
+    "reader": "json",
+    "writer": "bbcode",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-table-of-paragraphs.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-table-of-paragraphs.json",
+    "writer_options": [
+      "--verbose"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Not rendering Table ("
+    ],
+    "known_gap": "A table that BBCode or Markua cannot hold (a cell has more than one block): Pandoc names the whole table with the text of the native format in one line, and none of the raw text in it. Folioforge names the raw text. vimdoc names both. The messages come from notices.rs, which goes through the document as each writer does."
+  },
+  {
+    "id": "options-commonmark_x-verbose-figure",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-figure-caption.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-figure-caption.json",
+    "writer_options": [
+      "--verbose"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Not rendering RawInline (Format \"foo\") \"x\""
+    ],
+    "known_gap": "A figure that commonmark_x writes as HTML, and a table that markdown_mmd or commonmark_x writes as HTML: the raw text in it follows the rules of the HTML writer, so Pandoc names raw text of other formats that the Markdown around it would take. Folioforge names none. The messages come from notices.rs, which goes through the document as each writer does."
+  },
+  {
+    "id": "options-fb2-verbose-loaded-image",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "writer_options": [
+      "--verbose"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Loaded gate.png from gate.png"
+    ],
+    "known_gap": "FictionBook loads its images after the text, one message for each use. Pandoc says so, Folioforge does not. pptx is like it, with one message more than there are images in the one document tried. docx, odt and fodt name raw text in the label of an image only if the image is not found; Folioforge names it always. With --embed-resources Pandoc says once for each image that it was loaded, with --extract-media also `Extracting mm/i.png...`; Folioforge says neither. The messages come from notices.rs, which goes through the document as each writer does."
+  },
+  {
+    "id": "options-chunkedhtml-verbose",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-title.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-title.json",
+    "writer_options": [
+      "--verbose"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "No value for 'lang' was specified"
+    ],
+    "known_gap": "The pages of chunkedhtml: Pandoc gives the messages about raw text, language and title once for each page and for the metadata of each page. Folioforge gives none for this writer. An EPUB without headings also names the raw text of its title twice more before the text and once more after it."
+  },
+  {
+    "id": "options-html-invalid-language-warning",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/invalid-language.json",
+    "json_document": "crates/folio-formats/tests/compat/options/invalid-language.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Invalid 'lang' value 'e'."
+    ],
+    "known_gap": "Pandoc warns of a language that is no IETF tag (`Invalid 'lang' value 'e'.`, and on the next line `Use an IETF language tag like 'en-US'.`), twice for a page. Folioforge says nothing, so --fail-if-warnings does not stop either."
   }
 ]

@@ -215,6 +215,36 @@ fn the_log_file_has_the_place_of_a_missing_include() {
 }
 
 #[test]
+fn what_a_writer_leaves_out_is_shown_on_request_and_always_logged() {
+    let files = Workspace::new("notices", &[("a.md", "`x`{=foo}\n")]);
+    let args = ["a.md", "-t", "html", "-s", "--log=log.json"];
+    let run = |extra: &[&str]| {
+        let output = files.run(&[&args[..], extra].concat());
+        let log = fs::read_to_string(files.path("log.json")).unwrap();
+        let log: Vec<serde_json::Value> = serde_json::from_str(&log).unwrap();
+        assert_eq!(log.len(), 3, "{extra:?}");
+        assert_eq!(log[0]["type"], "InlineNotRendered");
+        assert_eq!(log[0]["contents"]["c"], serde_json::json!(["foo", "x"]));
+        assert_eq!(log[1]["type"], "NoLangSpecified");
+        assert_eq!(log[2]["fallback"], "a");
+        // Nothing of this is a warning.
+        assert!(output.status.success(), "{extra:?}");
+        String::from_utf8(output.stderr).unwrap()
+    };
+    assert_eq!(run(&["--fail-if-warnings"]), "");
+    assert_eq!(run(&["--verbose", "--quiet"]), "");
+    assert_eq!(
+        run(&["--verbose", "--fail-if-warnings"]),
+        "folioforge: info: Not rendering RawInline (Format \"foo\") \"x\"\n\
+         folioforge: info: No value for 'lang' was specified in the metadata.\n  \
+         It is recommended that lang be specified for this format.\n\
+         folioforge: info: This document format requires a nonempty <title> element.\n  \
+         Defaulting to 'a' as the title.\n  \
+         To specify a title, use --variable pagetitle=\"...\".\n"
+    );
+}
+
+#[test]
 fn line_endings_follow_the_option() {
     let files = Workspace::new("eol", &[("a.md", "# A\n\nb\n")]);
     assert_eq!(

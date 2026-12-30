@@ -49,6 +49,7 @@ pub mod mediawiki;
 pub mod ms;
 mod muse;
 pub mod native;
+pub mod notices;
 pub mod odt;
 pub mod office_package;
 mod office_parts;

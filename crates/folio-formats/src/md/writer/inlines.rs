@@ -86,7 +86,14 @@ impl Renderer<'_> {
                 continue;
             }
             // `!` directly before brackets would turn them into an image.
-            if let (Inline::Str(source), Some(Inline::Link(..) | Inline::Span(..))) = (inline, next)
+            // Pandoc takes a variable of a formula in plain text for a span too.
+            let is_bracketed = match next {
+                Some(Inline::Link(..) | Inline::Span(..)) => true,
+                Some(Inline::Emph(_)) => self.in_inline_math && self.variant == Variant::Plain,
+                _ => false,
+            };
+            if is_bracketed
+                && let Inline::Str(source) = inline
                 && let Some(before) = source.strip_suffix('!')
             {
                 out.push(self.string(before));

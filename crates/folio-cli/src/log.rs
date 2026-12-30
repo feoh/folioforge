@@ -3,14 +3,17 @@
 
 use folio_core::model::{Diagnostic, DiagnosticCode};
 use folio_formats::native::quoted;
+use folio_formats::notices::{Notice, shown};
 use serde::ser::{Serialize, SerializeMap, Serializer};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::path::Path;
 
-/// A warning, with the fields that the log gives it.
+/// A warning or a notice, with the fields that the log gives it.
 pub(crate) struct Warning {
     /// The text on standard error.
     pub text: String,
+    /// Whether this is of the level INFO: always logged, never a failure.
+    pub is_notice: bool,
     entry: Entry,
 }
 
@@ -224,7 +227,63 @@ impl Warning {
         }
         Self {
             text,
+            is_notice: false,
             entry: Entry(entry),
+        }
+    }
+
+    fn notice(kind: &str, fields: Vec<(&'static str, Field)>, plain: &str) -> Self {
+        let mut entry = vec![("type", kind.into()), ("verbosity", "INFO".into())];
+        entry.extend(fields);
+        entry.push(("pretty", plain.into()));
+        Self {
+            text: plain.replace('\n', "\n  "),
+            is_notice: true,
+            entry: Entry(entry),
+        }
+    }
+
+    /// What was read for an address or an option.
+    pub fn loaded(address: &str, path: &str) -> Self {
+        let fields = vec![("for", address.into()), ("from", path.into())];
+        let plain = format!("Loaded {address} from {path}");
+        Self::notice("LoadedResource", fields, &plain)
+    }
+}
+
+impl From<Notice> for Warning {
+    fn from(notice: Notice) -> Self {
+        let left_out = |kind, tag: &str, format: &str, text: &str| {
+            let contents = json!({"c": [format, text], "t": tag});
+            let plain = format!(
+                "Not rendering {tag} (Format {}) {}",
+                shown(format),
+                shown(text)
+            );
+            Self::notice(kind, vec![("contents", contents.into())], &plain)
+        };
+        match notice {
+            Notice::RawBlock(format, text) => {
+                left_out("BlockNotRendered", "RawBlock", &format, &text)
+            }
+            Notice::RawInline(format, text) => {
+                left_out("InlineNotRendered", "RawInline", &format, &text)
+            }
+            Notice::Image(name) | Notice::File(name) => Self::loaded(&name, &name),
+            Notice::NoLanguage => Self::notice(
+                "NoLangSpecified",
+                Vec::new(),
+                "No value for 'lang' was specified in the metadata.\n\
+                 It is recommended that lang be specified for this format.",
+            ),
+            Notice::NoTitle(name) => {
+                let plain = format!(
+                    "This document format requires a nonempty <title> element.\n\
+                     Defaulting to '{name}' as the title.\n\
+                     To specify a title, use --variable pagetitle=\"...\"."
+                );
+                Self::notice("NoTitleElement", vec![("fallback", name.into())], &plain)
+            }
         }
     }
 }
@@ -269,6 +328,7 @@ impl From<Diagnostic> for Warning {
         Self {
             text,
             entry: Entry(entry),
+            is_notice: false,
         }
     }
 }

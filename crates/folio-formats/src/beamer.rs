@@ -268,7 +268,9 @@ impl Engine<'_> {
         if let Some((attr, _)) = frame.title.filter(|_| !frame.is_section) {
             body = in_language(attr, body);
         }
-        start.above(body.chomp()).above("\\end{frame}")
+        start
+            .above(body.chomp_keeping_line_ends())
+            .above("\\end{frame}")
     }
 
     /// Slide content. Headings open titled boxes that nest by level.
@@ -337,7 +339,7 @@ impl Engine<'_> {
                 let block = title
                     .inside(format!("\\begin{{{name}}}{{"), "}")
                     .above(target(attr))
-                    .above(content.chomp())
+                    .above(content.chomp_keeping_line_ends())
                     .above(format!("\\end{{{name}}}"));
                 in_language(attr, block)
             };

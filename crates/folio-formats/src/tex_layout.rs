@@ -248,6 +248,20 @@ impl Doc {
         self
     }
 
+    /// Drop trailing spaces, breaks and blank lines, but keep the line ends that
+    /// are part of the text.
+    #[must_use]
+    pub fn chomp_keeping_line_ends(mut self) -> Self {
+        self.drop_last(|token| {
+            matches!(
+                token,
+                Token::Space | Token::CarriageReturn | Token::BlankLines(_)
+            )
+        });
+        self.drop_empty_scopes();
+        self
+    }
+
     /// Drop trailing layout requests while leaving literal text unchanged.
     #[must_use]
     pub fn chomp_layout(mut self) -> Self {

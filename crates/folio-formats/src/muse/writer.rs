@@ -3,7 +3,7 @@
 use crate::extensions::Extensions;
 use crate::layout::blocks::{
     Dimension, all_rows, breaks_lines, escape_uri, full_rows, list_markers, one_line, row_sections,
-    soft_break, trim_inlines,
+    soft_break,
 };
 use crate::layout::grid::{GridOptions, grid_table_ruled_above};
 use crate::layout::{
@@ -780,11 +780,6 @@ impl State<'_> {
         let image_title = target.title.strip_prefix("fig:").unwrap_or(&target.title);
         let label = if image_title.is_empty() {
             let outer = std::mem::replace(&mut self.inside_link, true);
-            let alt = if alt.iter().all(|inline| matches!(inline, Inline::Space)) {
-                alt
-            } else {
-                trim_inlines(alt)
-            };
             let label = self.nested_inlines(alt);
             self.inside_link = outer;
             label
