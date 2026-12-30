@@ -1318,14 +1318,25 @@ pub(crate) fn parse_metadata(value: &str) -> (&str, MetaValue) {
 }
 
 fn parse_math_method(value: &str) -> Result<MathMethod, Failure> {
-    let (name, url) = value.split_once(':').unwrap_or((value, ""));
-    let url = url.to_owned();
+    match value.split_once(':') {
+        Some((name, url)) => math_method(name, Some(url)),
+        None => math_method(value, None),
+    }
+}
+
+/// An address that is given but empty stays empty.
+pub(crate) fn math_method(name: &str, url: Option<&str>) -> Result<MathMethod, Failure> {
+    let url = url
+        .unwrap_or(match name {
+            "webtex" => "https://latex.codecogs.com/png.latex?",
+            "katex" => "https://cdn.jsdelivr.net/npm/katex@latest/dist/",
+            "mathjax" => "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js",
+            _ => "",
+        })
+        .to_owned();
     match name {
         "plain" => Ok(MathMethod::Plain),
         "mathml" => Ok(MathMethod::MathML),
-        "webtex" if url.is_empty() => Ok(MathMethod::WebTeX {
-            url: "https://latex.codecogs.com/png.latex?".to_owned(),
-        }),
         "webtex" => Ok(MathMethod::WebTeX { url }),
         "katex" => Ok(MathMethod::Katex { url }),
         "mathjax" => Ok(MathMethod::MathJax { url }),

@@ -1,0 +1,195 @@
+[
+  {
+    "id": "options-html-quoted-formulas-mathjax",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=mathjax"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-quoted-formulas-katex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=katex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html4-quoted-formulas-mathjax",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=mathjax"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-revealjs-quoted-formulas-mathjax",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=mathjax"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-dzslides-quoted-formulas-katex",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=katex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-empty-address-mathjax",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=mathjax:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-empty-address-katex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=katex:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-empty-address-webtex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=webtex:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-empty-address-webtex",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=webtex:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-revealjs-empty-address-mathjax",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=mathjax:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-slideous-empty-address-mathjax",
+    "reader": "json",
+    "writer": "slideous",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=mathjax:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]

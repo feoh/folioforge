@@ -52,14 +52,14 @@ pub(super) fn render(
                 ],
             );
         }
-        MathMethod::Katex { .. } => tex_span(source, display, ("", ""), out),
+        MathMethod::Katex { .. } => script_span(source, display, ("", ""), out),
         MathMethod::MathJax { .. } => {
             let delimiters = if display {
                 ("\\[", "\\]")
             } else {
                 ("\\(", "\\)")
             };
-            tex_span(source, display, delimiters, out);
+            script_span(source, display, delimiters, out);
         }
         MathMethod::GladTeX { .. } => {
             let environment = if display { "displaymath" } else { "math" };
@@ -142,6 +142,14 @@ fn span_class(display: bool) -> &'static str {
 
 fn open_span(display: bool, out: &mut Markup) {
     out.open("span", &[("class".into(), span_class(display).into())]);
+}
+
+/// Math for a script to find. Unlike in other text, quotation marks are
+/// character references.
+fn script_span(source: &str, display: bool, (open, close): (&str, &str), out: &mut Markup) {
+    open_span(display, out);
+    out.text_with_quotes_escaped(&format!("{open}{source}{close}"));
+    out.close("span");
 }
 
 fn tex_span(source: &str, display: bool, (open, close): (&str, &str), out: &mut Markup) {

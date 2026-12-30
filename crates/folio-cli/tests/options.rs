@@ -724,3 +724,18 @@ fn pages_embed_files_outside_the_roots_only_if_the_user_names_them() {
     assert!(!page.contains("color: teal"));
     assert_eq!(messages.lines().count(), 2, "{messages}");
 }
+
+#[test]
+fn math_that_needs_layout_draws_a_warning_without_a_reason() {
+    let files = Workspace::new("plain-math", &[("a.md", "$\\frac{a}{b}$\n")]);
+    let output = files.run(&["a.md", "--math-method=plain", "--log=log.json"]);
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "folioforge: warning: a.md: Could not convert TeX math \\frac{a}{b}, rendering as TeX\n"
+    );
+    let log = fs::read_to_string(files.path("log.json")).unwrap();
+    let log: serde_json::Value = serde_json::from_str(&log).unwrap();
+    assert_eq!(log[0]["type"], "CouldNotConvertTeXMath");
+    assert_eq!(log[0]["contents"], "\\frac{a}{b}");
+    assert_eq!(log[0]["message"], "");
+}

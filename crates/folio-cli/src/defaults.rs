@@ -1,14 +1,14 @@
 //! Defaults files and metadata files.
 
 use crate::failure::{self, Failure};
-use crate::options::{Cli, Verbosity, default_data_directory};
+use crate::options::{Cli, Verbosity, default_data_directory, math_method};
 use crate::read_local_file;
 use crate::repeated_keys::without_repeated_keys;
 use folio_formats::MetaValue;
 use folio_formats::markdown::parse_metadata_file;
 use folio_formats::md::{WholeNumbers, normalize_plain_numbers};
 use folio_formats::registry::CiteMethod;
-use folio_formats::registry::{FormatOptions, MathMethod};
+use folio_formats::registry::FormatOptions;
 use serde_yaml::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -570,12 +570,8 @@ fn set_math_method(cli: &mut Cli, value: &Value) -> Result<(), Failure> {
     if value.get("url").is_some_and(|url| !url.is_string()) {
         return Err(mismatch("math-method", "an address"));
     }
-    let url = field("url").unwrap_or_default();
-    if method == "plain" {
-        cli.math_method = Some(MathMethod::Plain);
-        return Ok(());
-    }
-    cli.set_value("math-method", &format!("{method}:{url}"))
+    cli.math_method = Some(math_method(method, field("url"))?);
+    Ok(())
 }
 
 /// A whole number, which can be written with an exponent.

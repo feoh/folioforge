@@ -14,8 +14,9 @@ pub(super) fn render(expression: &Expr) -> Rendered {
     Ok(out)
 }
 
+/// Math that needs two-dimensional layout is not wrong, so no reason is given.
 fn unsupported() -> String {
-    "expression needs two-dimensional math layout".to_owned()
+    String::new()
 }
 
 /// Symbols and spaces stay separate strings, which ICML output shows.

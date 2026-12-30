@@ -342,7 +342,9 @@ impl<'a> Renderer<'a> {
             Block::Para(_) if self.options.has_extension("empty_paragraphs", false) => false,
             Block::Para(inlines) | Block::Plain(inlines) => inlines.iter().all(|inline| {
                 matches!(inline, Inline::RawInline(format, source)
-                    if !self.accepts_raw(format) && !is_math_environment(format, source))
+                    if !self.accepts_raw(format)
+                        && !is_math_environment(format, source)
+                        && !self.is_mathjax_reference(format, source))
             }),
             Block::RawBlock(format, source) => {
                 !self.accepts_raw(format) && !is_math_environment(format, source)
@@ -366,6 +368,11 @@ impl<'a> Renderer<'a> {
             "epub" => self.format == "epub2" || self.format == "epub3",
             _ => false,
         }
+    }
+
+    fn is_mathjax_reference(&self, format: &str, source: &str) -> bool {
+        matches!(self.options.math_method, Some(MathMethod::MathJax { .. }))
+            && is_equation_reference(format, source)
     }
 
     fn block(&mut self, block: &Block, out: &mut Markup) {
@@ -1011,6 +1018,9 @@ impl<'a> Renderer<'a> {
             }
             Inline::Code(attr, source) => self.code(attr, source, out),
             Inline::Math(kind, source) => self.math(source, *kind, out),
+            Inline::RawInline(format, source) if self.is_mathjax_reference(format, source) => {
+                self.math(source, MathType::InlineMath, out);
+            }
             Inline::RawInline(format, source) => self.raw(format, source, out),
             Inline::Link(attr, children, target) => self.link(attr, children, target, out),
             Inline::Image(attr, children, target) => self.image(attr, children, target, out),
@@ -1757,6 +1767,12 @@ pub(crate) fn is_uri_reference(text: &str) -> bool {
             || port
                 .strip_prefix(':')
                 .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_digit())))
+}
+
+/// Whether raw TeX refers to an equation, which MathJax can resolve.
+pub(crate) fn is_equation_reference(format: &str, source: &str) -> bool {
+    matches!(format.to_ascii_lowercase().as_str(), "tex" | "latex")
+        && (source.starts_with("\\ref{") || source.starts_with("\\eqref{"))
 }
 
 /// Whether raw TeX is a math environment, which is rendered as display math.
