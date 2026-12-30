@@ -103,9 +103,12 @@ impl ReferenceError {
     /// The document is no package at all. What goes beyond a limit of this
     /// program is not a fault of the document.
     pub(crate) fn of_package(error: &PackageError) -> Self {
+        if matches!(error, PackageError::Limit(_)) {
+            return format!("reference document: {error}").into();
+        }
         Self {
-            message: format!("reference document: {error}"),
-            status: (!matches!(error, PackageError::Limit(_))).then_some(64),
+            message: format!("Could not parse reference-doc: {error}"),
+            status: Some(64),
         }
     }
     /// A part that the writer needs is not usable XML.
