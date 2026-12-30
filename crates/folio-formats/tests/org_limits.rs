@@ -42,6 +42,8 @@ fn repeated_openings_are_bounded() {
         "{{{",
         "$a ",
         "\\a{",
+        "\\url{%",
+        "\\foo<",
         "<<a",
         "[cite:",
         "@@a:",

@@ -1,0 +1,9 @@
+\Cref b, \gls b, \rule b, \Ac b.
+
+\G b
+
+\url{a%b} c
+
+\foo[a[b]c] d
+
+\to{}[1] b
