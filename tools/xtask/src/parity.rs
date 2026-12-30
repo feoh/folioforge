@@ -30,6 +30,9 @@ const TASK_LEFT_OUT_DEFINITIONS: &str =
 const TASK_OVERLAPPING_CITATIONS: &str =
     "tk-match-the-given-names-pandoc-leaves-out-when-gro-ab6cc9";
 
+const TASK_FORMULA_WARNINGS: &str = "tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7";
+const TASK_ORG_CODE_BELOW: &str = "tk-read-org-code-that-would-close-in-a-list-below-a-cd8f5d";
+
 /// The feature of the rare by-cite difference that has a task of its own.
 const OVERLAPPING_CITATIONS: &str = "citations-given-name-from-an-overlapping-group";
 
@@ -52,6 +55,8 @@ const OWNERS: &[&str] = &[
     TASK_PDF_ENGINES,
     TASK_LEFT_OUT_DEFINITIONS,
     TASK_OVERLAPPING_CITATIONS,
+    TASK_FORMULA_WARNINGS,
+    TASK_ORG_CODE_BELOW,
 ];
 
 pub(super) fn is_owner(task: &str) -> bool {
@@ -195,9 +200,20 @@ fn route_task(reader: &str, writer: &str) -> Result<&'static str, String> {
         .ok_or_else(|| format!("reference {direction} format {name:?} has no owning task"))
 }
 
-/// The one task that owns a case's row: a cross-cutting feature's task, or the
-/// task for the case's route.
+/// The task that the text of an open gap names as the one to close it.
+fn named_task(known_gap: &str) -> Option<&'static str> {
+    if known_gap.starts_with("deliberate: ") {
+        return None;
+    }
+    OWNERS.iter().copied().find(|task| known_gap.contains(task))
+}
+
+/// The one task that owns a case's row: the task that its open gap names, a
+/// cross-cutting feature's task, or the task for the case's route.
 fn case_task(case: &Case, reader: &str, writer: &str) -> Result<&'static str, String> {
+    if let Some(task) = case.known_gap.as_deref().and_then(named_task) {
+        return Ok(task);
+    }
     let cites = |option: &String| {
         ["--citeproc", "--csl=", "--citation-abbreviations="]
             .iter()
@@ -1196,6 +1212,23 @@ mod tests {
         assert_eq!(feature_task("citations"), Some(TASK_CITATIONS));
         assert_eq!(feature_task("citeproc"), Some(TASK_CITATIONS));
         assert_eq!(feature_task("unmapped-feature"), None);
+    }
+
+    #[test]
+    fn an_open_gap_belongs_to_the_task_that_its_text_names() {
+        let task = super::TASK_ORG_CODE_BELOW;
+        assert_eq!(
+            super::named_task(&format!("It differs. Task: {task}.")),
+            Some(task)
+        );
+        assert_eq!(super::named_task("It differs."), None);
+        let deliberate = format!("deliberate: broken XML, see {task}");
+        assert_eq!(super::named_task(&deliberate), None);
+        for case in parse_cases().expect("cases parse") {
+            if let Some(task) = case.known_gap.as_deref().and_then(super::named_task) {
+                assert_eq!(owner_of(&case), Ok(task), "{}", case.id);
+            }
+        }
     }
 
     #[test]
