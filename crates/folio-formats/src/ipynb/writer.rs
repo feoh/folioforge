@@ -350,10 +350,7 @@ impl CellWriter<'_> {
             mime_of_extension(&extension.to_ascii_lowercase())
         };
         let given = self.document.media.type_of(url);
-        let mime = given
-            .or_else(named)
-            .map(str::to_owned)
-            .or(asset.media_type);
+        let mime = given.or_else(named).map(str::to_owned).or(asset.media_type);
         Ok(Some((mime, JsonValue::String(encoded))))
     }
 }

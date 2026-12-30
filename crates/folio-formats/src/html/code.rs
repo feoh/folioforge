@@ -1,6 +1,6 @@
 //! Code blocks and inline code, with or without highlighting.
 
-use super::attributes::{attributes, borrow_pairs, key_values, each_once, push_identifier};
+use super::attributes::{attributes, borrow_pairs, each_once, key_values, push_identifier};
 use super::markup::{Attributes, Markup, escape_attribute, escape_text};
 use super::render::Renderer;
 use crate::highlight::{

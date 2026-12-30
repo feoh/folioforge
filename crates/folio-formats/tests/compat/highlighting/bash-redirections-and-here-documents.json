@@ -1,0 +1,206 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat << E\na $b\nE\nc"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat << \"E\" > f\na $b\nE"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat <<  E\na\nE"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "$( ( a ) ( b ) ) c"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "diff <(a b) <(c) d"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat <(a) e"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "x >(a; b) c"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat <(a"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat << EOF\nx\nEOF\nb"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "if a; then\n    cat << EOF\nx\nEOF\nb\nfi"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "    cat << EOF\nx [a|b]\nEOF\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat <<EOF\n$A-c [O]\nEOF\nb"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat << EOF\n  --x    a\n\nWhen a (b) c's,\nEOF\nb"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat << E\na \\`x\\` \\$b \\\" \\q \\\\ \\ z\nE\nb"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cat <<E\na\\\nb\nE\nb"
+   ]
+  }
+ ]
+}

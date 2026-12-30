@@ -335,7 +335,7 @@ impl State<'_> {
                     let [content, caption] = contents;
                     cat![content, cr(), caption]
                 })
-            },
+            }
             Block::Table(table) => self.table(table),
         }
     }
