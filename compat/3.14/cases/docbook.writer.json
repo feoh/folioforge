@@ -325,5 +325,61 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "docbook-writer-array-columns-and-positions", "reader": "json", "writer": "docbook", "input": "crates/folio-formats/tests/compat/math/writer/array-columns-and-positions.json", "json_document": "crates/folio-formats/tests/compat/math/writer/array-columns-and-positions.json", "compare_as": "xml", "feature_ids": ["array-columns-and-positions"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--mathml"]}
+  {"id": "docbook-writer-array-columns-and-positions", "reader": "json", "writer": "docbook", "input": "crates/folio-formats/tests/compat/math/writer/array-columns-and-positions.json", "json_document": "crates/folio-formats/tests/compat/math/writer/array-columns-and-positions.json", "compare_as": "xml", "feature_ids": ["array-columns-and-positions"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--mathml"]},
+  {
+    "id": "docbook-writer-image-label-that-writes-nothing",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-label-that-writes-nothing.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-label-that-writes-nothing.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer-image-label-that-writes-nothing"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook-writer-control-characters-in-filled-lines",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/xml/writer/control-characters-in-filled-lines.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/control-characters-in-filled-lines.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "docbook-writer-control-characters-in-filled-lines"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook-writer-figure-of-left-out-raw-text",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/mediawiki/writer/raw-text-left-out-of-label.json",
+    "json_document": "crates/folio-formats/tests/compat/mediawiki/writer/raw-text-left-out-of-label.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "docbook-writer-figure-of-left-out-raw-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docbook-writer-line-width-of-tabs-in-code",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/options/rst-reader-tabs-in-indentation-preserve-tabs.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/options/rst-reader-tabs-in-indentation-preserve-tabs.expected.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "docbook-writer-line-width-of-tabs-in-code"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

@@ -1,6 +1,7 @@
 //! Inline grammar: Pandoc's `inline`/`inlineContent` alternatives, in the
 //! reference order, plus the pandoc-types `Inlines` monoid.
 use super::{Parser, is_space, to_key};
+use crate::tiki::identifiers::is_alpha_num;
 use folio_core::model::{Attr, Inline, MathType, QuoteType, Target};
 
 /// Characters that end a `str` run.
@@ -181,11 +182,11 @@ pub(crate) fn is_uri(text: &str) -> bool {
 }
 
 fn is_uri_word_char(ch: char) -> bool {
-    "#$%+/@\\_-&=".contains(ch) || ch.is_alphanumeric()
+    "#$%+/@\\_-&=".contains(ch) || is_alpha_num(ch)
 }
 
 fn is_email_char(ch: char) -> bool {
-    ch.is_alphanumeric() || "!\"#$%&'*+-/=?^_{|}~;".contains(ch)
+    is_alpha_num(ch) || "!\"#$%&'*+-/=?^_{|}~;".contains(ch)
 }
 
 impl Parser<'_, '_> {
@@ -355,8 +356,7 @@ impl Parser<'_, '_> {
             self.st.quotations += 1;
             let mut content = Builder::default();
             let closed = loop {
-                let ends_word =
-                    is_double || !self.peek_at(1).is_some_and(|next| next.is_alphanumeric());
+                let ends_word = is_double || !self.peek_at(1).is_some_and(is_alpha_num);
                 if self.peek() == Some(mark) && ends_word {
                     break is_double || !content.is_empty();
                 }
@@ -576,17 +576,14 @@ impl Parser<'_, '_> {
     /// Pandoc's `simpleReferenceName`.
     pub(in crate::rst) fn simple_reference_name(&mut self) -> Option<String> {
         let start = self.pos;
-        if !self.peek().is_some_and(char::is_alphanumeric) {
+        if !self.peek().is_some_and(is_alpha_num) {
             return None;
         }
         self.pos += 1;
         loop {
             match self.peek() {
-                Some(ch) if ch.is_alphanumeric() => self.pos += 1,
-                Some(ch)
-                    if "-_:+.".contains(ch)
-                        && self.peek_at(1).is_some_and(char::is_alphanumeric) =>
-                {
+                Some(ch) if is_alpha_num(ch) => self.pos += 1,
+                Some(ch) if "-_:+.".contains(ch) && self.peek_at(1).is_some_and(is_alpha_num) => {
                     self.pos += 2
                 }
                 _ => break,
@@ -611,7 +608,7 @@ impl Parser<'_, '_> {
         {
             return Some(span);
         }
-        if ch.is_alphanumeric() {
+        if is_alpha_num(ch) {
             if let Some(link) = self.auto_uri() {
                 return Some(link);
             }
@@ -730,14 +727,14 @@ impl Parser<'_, '_> {
         };
         if !self.eat('_') {
             // From wherever the name is entered, it has the same end.
-            if self.c[start].is_alphanumeric() {
+            if is_alpha_num(self.c[start]) {
                 self.nameless = start..self.pos;
             }
             self.pos = start;
             return None;
         }
         let anonymous = self.eat('_');
-        if self.peek().is_some_and(char::is_alphanumeric) {
+        if self.peek().is_some_and(is_alpha_num) {
             self.pos = start;
             return None;
         }
@@ -892,7 +889,7 @@ impl Parser<'_, '_> {
     fn auto_email(&mut self) -> Option<Inline> {
         let start = self.pos;
         let email_word = |parser: &mut Self| -> bool {
-            if !parser.peek().is_some_and(char::is_alphanumeric) {
+            if !parser.peek().is_some_and(is_alpha_num) {
                 return false;
             }
             parser.pos += 1;
@@ -918,10 +915,8 @@ impl Parser<'_, '_> {
             let begin = parser.pos;
             loop {
                 match parser.peek() {
-                    Some(ch) if ch.is_alphanumeric() => parser.pos += 1,
-                    Some('-') if parser.peek_at(1).is_some_and(char::is_alphanumeric) => {
-                        parser.pos += 1
-                    }
+                    Some(ch) if is_alpha_num(ch) => parser.pos += 1,
+                    Some('-') if parser.peek_at(1).is_some_and(is_alpha_num) => parser.pos += 1,
                     _ => break,
                 }
             }
@@ -1009,7 +1004,7 @@ impl Parser<'_, '_> {
             return None;
         }
         let suffix_start = self.pos;
-        while self.peek().is_some_and(char::is_alphanumeric) {
+        while self.peek().is_some_and(is_alpha_num) {
             self.pos += 1;
         }
         if self.pos == suffix_start {
@@ -1035,7 +1030,7 @@ impl Parser<'_, '_> {
         // Single punctuation characters may stand before letters and digits.
         loop {
             let separator = usize::from(self.peek().is_some_and(|ch| "-_+:.".contains(ch)));
-            if !self.peek_at(separator).is_some_and(char::is_alphanumeric) {
+            if !self.peek_at(separator).is_some_and(is_alpha_num) {
                 break;
             }
             self.pos += separator + 1;
@@ -1077,7 +1072,7 @@ impl Parser<'_, '_> {
                     self.pos += 1;
                     let marker = self.role_name().is_some();
                     self.pos = save;
-                    if !marker && self.peek_at(1).is_some_and(char::is_alphanumeric) {
+                    if !marker && self.peek_at(1).is_some_and(is_alpha_num) {
                         contents.push('`');
                         self.pos += 1;
                     } else {

@@ -592,34 +592,41 @@ impl State<'_> {
 
     fn styled(&mut self, open: &str, inner: &[Inline], close: &str) -> Doc {
         let trimmed = trim_inlines(inner);
-        let edge = |inline: Option<&Inline>| {
-            if matches!(inline, Some(Inline::Space | Inline::SoftBreak)) {
-                space()
-            } else {
-                Doc::default()
-            }
-        };
+        let is_blank = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
         let was_inside_styled = self.inside_styled;
         self.inside_styled = true;
         let mut contents = self.inlines(trimmed);
         self.inside_styled = was_inside_styled;
+        // Spaces at the edges stand outside the marks, also those that nested
+        // formatting has put outside its own marks. Text that writes nothing
+        // has all of them in front.
+        let is_space = |node: &&Node| **node == Node::Space;
+        let blanks_after = inner.iter().rev().take_while(is_blank).count();
+        let mut before = inner.iter().take_while(is_blank).count()
+            + contents.nodes().iter().take_while(is_space).count();
+        let mut after = blanks_after + contents.nodes().iter().rev().take_while(is_space).count();
         contents.trim_start();
         // Line ends that start the text stay in front of the mark.
         let nodes = contents.nodes_mut();
+        if nodes.is_empty() {
+            if !trimmed.is_empty() {
+                before += blanks_after;
+            }
+            after = 0;
+        }
         let ends = nodes
             .iter()
-            .take_while(|node| **node == crate::layout::Node::NewLine)
+            .take_while(|node| **node == Node::NewLine)
             .count();
-        let mut whole = edge(inner.first());
+        let mut whole = Doc::default();
+        (0..before).for_each(|_| whole.push(space()));
         nodes.drain(..ends).for_each(|node| whole.push(node));
         let broken = contents.ends_line();
         whole.push(cat![open, contents.chomp(), close]);
         if broken {
             whole.push(cr());
         }
-        if !trimmed.is_empty() {
-            whole.push(edge(inner.last()));
-        }
+        (0..after).for_each(|_| whole.push(space()));
         whole
     }
 
@@ -766,7 +773,14 @@ impl State<'_> {
 
     /// The target and attribute list shared by block and inline images.
     fn image(&mut self, attr: &Attr, alt: &[Inline], target: &Target) -> Doc {
-        let label = if alt.is_empty() || stringify(alt).is_empty() {
+        // Only a label without any inline is replaced by the name; raw text of
+        // another format still counts as a label, though it writes nothing.
+        let is_unlabelled = match alt {
+            [] => true,
+            [Inline::Str(label)] => label.is_empty(),
+            _ => false,
+        };
+        let label = if is_unlabelled {
             text(&escape(stem(&target.url), self.table_level > 0))
         } else {
             self.inlines(alt)

@@ -131,6 +131,35 @@ fn data_uris_decode_both_encodings_and_remote_links_are_never_fetched() {
     assert!(ctx.resolve("#section").is_err());
 }
 
+#[cfg(unix)]
+#[test]
+fn colons_and_percent_signs_can_be_part_of_a_file_name() {
+    let tree = TempTree::new();
+    fs::create_dir(tree.path().join("sub")).unwrap();
+    let mut ctx = context(tree.path(), quotas());
+    for name in [
+        "photo 1:2.png",
+        "12:30.png",
+        "sub/b:c.png",
+        "C:it.png",
+        "C:\\it.png",
+        ":.png",
+        "a%zz.png",
+    ] {
+        fs::write(tree.path().join(name), name).unwrap();
+        assert!(
+            matches!(ctx.resolve(name).unwrap(), ResolvedResource::Embedded { asset, .. } if asset.bytes.as_ref() == name.as_bytes()),
+            "{name}"
+        );
+    }
+    for name in ["ab:c.png", "a.b:c", "zz:/a"] {
+        assert!(
+            matches!(ctx.resolve(name).unwrap(), ResolvedResource::Remote(_)),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn explicit_roots_deny_absolute_paths_and_symlink_escapes() {
     let allowed = TempTree::new();

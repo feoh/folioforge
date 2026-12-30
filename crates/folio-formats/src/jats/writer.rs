@@ -561,16 +561,15 @@ impl Jats<'_> {
         self.doc.open_block("fig", &attributes);
         self.figure_caption(caption)?;
         // An alternate text that only repeats the caption is left out.
-        let caption_text = text_of(&crate::xml_doc::blocks_to_inlines(&caption.long));
+        let caption_text = plain_text(&caption.long);
         let mut body = body.to_vec();
-        for block in &mut body {
-            if let Block::Plain(inlines) = block
-                && let [Inline::Image(_, alternate, _)] = inlines.as_mut_slice()
+        crate::walk::blocks(&mut body, &mut |part| {
+            if let crate::walk::Part::Inline(Inline::Image(_, alternate, _)) = part
                 && text_of(alternate) == caption_text
             {
                 alternate.clear();
             }
-        }
+        });
         self.wrapped_blocks(&body, |block| match block {
             Block::Plain(inlines) => !matches!(inlines.as_slice(), [Inline::Image(..)]),
             Block::Para(_) | Block::CodeBlock(..) | Block::BlockQuote(_) | Block::Table(_) => false,
@@ -1143,4 +1142,24 @@ fn nc_name(identifier: &str) -> String {
         }
     }
     name
+}
+
+/// The text of the blocks without anything between them. Code is no text.
+fn plain_text(blocks: &[Block]) -> String {
+    blocks
+        .iter()
+        .map(|block| match block {
+            Block::Plain(inlines) | Block::Para(inlines) | Block::Header(_, _, inlines) => {
+                text_of(inlines)
+            }
+            Block::LineBlock(lines) => lines.iter().map(|line| text_of(line)).collect(),
+            Block::BlockQuote(children)
+            | Block::Div(_, children)
+            | Block::Figure(_, _, children) => plain_text(children),
+            Block::BulletList(items) | Block::OrderedList(_, items) => {
+                items.iter().map(|item| plain_text(item)).collect()
+            }
+            _ => String::new(),
+        })
+        .collect()
 }
