@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Moor"}]},{"t":"RawBlock","c":["tex","\\documentclass{x}\n\nslack"]},{"t":"Para","c":[{"t":"Str","c":"\\begin{document}"}]},{"t":"Para","c":[{"t":"Str","c":"tide"},{"t":"Space"},{"t":"Emph","c":[{"t":"Str","c":"here"}]},{"t":"Str","c":"."}]}]}

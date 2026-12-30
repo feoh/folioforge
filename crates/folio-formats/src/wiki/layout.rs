@@ -30,6 +30,8 @@ pub(crate) struct Layout {
     starts_with_break: bool,
     /// Drop the breaks and spaces requested before the next text.
     at_opening: bool,
+    /// Where the text last opened starts, which is laid out by itself.
+    opening: usize,
 }
 
 impl Layout {
@@ -56,7 +58,9 @@ impl Layout {
             Gap::Line => self.end_with_newlines(1),
             Gap::Blank => {
                 // The blank line takes in the last line end of the text.
-                let only_line_ends = self.output.bytes().all(|byte| byte == b'\n');
+                let only_line_ends = self.output[self.opening..]
+                    .bytes()
+                    .all(|byte| byte == b'\n');
                 if only_line_ends || self.output.ends_with("\n\n\n") {
                     self.output.pop();
                 }
@@ -105,6 +109,7 @@ impl Layout {
     /// Like [`Self::mark`]; breaks and spaces before the next text are dropped.
     pub(crate) fn open(&mut self) -> Mark {
         self.at_opening = true;
+        self.opening = self.output.len();
         self.mark()
     }
 
@@ -215,6 +220,17 @@ mod tests {
         layout.space();
         layout.text("c");
         assert_eq!(layout.finish(), "\u{ad}b\n\u{200b}\u{301} c");
+    }
+
+    #[test]
+    fn a_blank_line_takes_in_only_line_ends_that_open_a_text() {
+        let mut layout = Layout::default();
+        layout.text("x<");
+        layout.open();
+        layout.text("\n\n");
+        layout.blank();
+        layout.text("y>");
+        assert_eq!(layout.finish(), "x<\ny>");
     }
 
     #[test]

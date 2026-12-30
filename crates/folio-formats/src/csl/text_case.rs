@@ -200,7 +200,7 @@ fn transform_text(case: TextCase, text: &str, state: &mut State, last: Option<us
                 .unwrap_or(rest.len());
             let word = &rest[..end];
             // Markup inside a word does not start another.
-            if position == 0 && *state == State::InWord && !changes_all(case) {
+            if position == 0 && *state == State::InWord && !changes_word_parts(case) {
                 output.push_str(word);
             } else {
                 let last = last == Some(position);
@@ -241,8 +241,12 @@ fn is_symbol(character: char) -> bool {
     )
 }
 
-fn changes_all(case: TextCase) -> bool {
-    matches!(case, TextCase::Lowercase | TextCase::Uppercase)
+/// Whether the case also applies to the part of a word that follows markup.
+fn changes_word_parts(case: TextCase) -> bool {
+    matches!(
+        case,
+        TextCase::Lowercase | TextCase::Uppercase | TextCase::Sentence
+    )
 }
 
 fn word_case(case: TextCase, word: &str, state: State, last: bool, alone: bool) -> String {
@@ -358,6 +362,19 @@ mod tests {
         ] {
             assert_eq!(cased(TextCase::Sentence, text), expected);
         }
+    }
+
+    #[test]
+    fn sentence_case_lowers_a_capital_after_markup_inside_a_word() {
+        let joined = |rest: &str| {
+            let inlines = vec![
+                Inline::Emph(vec![Inline::Str("H".into())]),
+                Inline::Str(rest.into()),
+            ];
+            stringify(&apply(TextCase::Sentence, inlines, true, true))
+        };
+        assert_eq!(joined("Oo"), "Hoo");
+        assert_eq!(joined("OO"), "HOO");
     }
 
     #[test]
