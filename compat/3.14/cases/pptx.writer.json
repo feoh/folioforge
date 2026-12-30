@@ -796,5 +796,78 @@
     "writer_options": [
       "--reference-doc=tests/compat/pptx/writer/reference.pptx"
     ]
+  },
+  {
+    "id": "pptx-writer-contents-of-unlisted-sections",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "tests/compat/pptx/writer/unlisted-sections.json",
+    "json_document": "tests/compat/pptx/writer/unlisted-sections.json",
+    "writer_options": [
+      "--toc",
+      "--toc-depth=5",
+      "--number-sections",
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "pptx-writer",
+      "table-of-contents",
+      "unlisted-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-writer-contents-of-unlisted-sections-without-numbers",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "tests/compat/pptx/writer/unlisted-sections.json",
+    "json_document": "tests/compat/pptx/writer/unlisted-sections.json",
+    "writer_options": [
+      "--toc",
+      "--toc-depth=5",
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "pptx-writer",
+      "table-of-contents",
+      "unlisted-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pptx-writer-contents-given-numbers",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "tests/compat/pptx/writer/given-numbers.json",
+    "json_document": "tests/compat/pptx/writer/given-numbers.json",
+    "writer_options": [
+      "--toc",
+      "--number-sections",
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "pptx-writer",
+      "table-of-contents",
+      "unlisted-sections"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

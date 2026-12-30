@@ -570,7 +570,8 @@ pub struct FormatError {
     /// The writer needs a file behind a URL, which is never fetched. Pandoc
     /// exits 61 when it cannot fetch one.
     pub fetch_failed: bool,
-    /// Pandoc's exit status if a PDF engine is missing or fails.
+    /// Pandoc's exit status if a PDF engine is missing or fails, or if a
+    /// citation style or a reference document cannot be used.
     pub engine_status: Option<i32>,
 }
 impl FormatError {

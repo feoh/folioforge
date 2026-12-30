@@ -2150,5 +2150,27 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "odt-writer-reference-of-another-type",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+    "json_document": "crates/folio-formats/tests/compat/odt/writer/ordinary.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "odt-writer",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: the reference document is a DOCX file and has no styles.xml. Pandoc then writes an ODT package without styles.xml, whose text names styles that are not defined anywhere, and copies all members of the DOCX file into it, also its text (word/document.xml). Folioforge uses its own styles.xml and manifest.rdf, copies nothing and warns. content.xml is the same."
   }
 ]

@@ -64,11 +64,15 @@ impl Writer for PptxWriter {
         sink: &mut dyn ArtifactSink,
     ) -> Result<(), FormatError> {
         crate::highlight::validate_style(&options.syntax_highlighting, FORMAT)?;
+        let reference = Reference::open(options.reference_doc.as_deref(), context)
+            .map_err(|error| error.in_format(FORMAT))?;
         let bytes =
-            encode(document, options, context).map_err(|error| match missing_picture(&error) {
-                Some(source) => FormatError::missing_resource(FORMAT, source),
-                None => FormatError::new(FORMAT, error),
-            })?;
+            encode(document, reference, options, context).map_err(
+                |error| match missing_picture(&error) {
+                    Some(source) => FormatError::missing_resource(FORMAT, source),
+                    None => FormatError::new(FORMAT, error),
+                },
+            )?;
         sink.write_main(&bytes)
             .map_err(|error| FormatError::new(FORMAT, format!("failed writing output: {error}")))
     }
@@ -109,10 +113,10 @@ struct Output<'a> {
 
 fn encode(
     mut document: Document,
+    reference: Reference,
     options: &FormatOptions,
     context: &mut ConversionContext,
 ) -> Result<Vec<u8>, String> {
-    let reference = Reference::open(options.reference_doc.as_deref(), context)?;
     for name in &reference.missing_layouts {
         context.warn(
             DiagnosticCode::ResourceNotFound,

@@ -1,7 +1,7 @@
 //! Org headings, lists, tables, greater blocks and document settings.
 
 use super::includes::Files;
-use super::inlines::{self, Notes};
+use super::inlines::{self, Notes, Opening};
 use super::run_on::RunOns;
 use super::{Extensions, MAX_NESTING, steps_for};
 use crate::layout::blocks::{children_mut, edit_inline_lists};
@@ -56,6 +56,7 @@ pub(super) fn read_document(
         items: 0,
         lists: 0,
         starts_item: false,
+        starts_part: false,
         follows_list: false,
         last_line: address(lines.last()),
         text_depth: 0,
@@ -69,8 +70,9 @@ pub(super) fn read_document(
         results: None,
     };
     let body = state.read_notes(lines, false);
+    state.starts_part = true;
     let blocks = body.and_then(|body| state.sections(&body));
-    state.files.warn_of_missing();
+    state.files.report_warnings();
     let mut blocks = blocks?;
     let mut metadata = state.joined_metadata();
     state.name_headings(metadata.get("title"), &mut blocks);
@@ -159,6 +161,9 @@ pub(super) struct State<'c> {
     /// Whether the next line is the text beside a list marker, which starts a
     /// paragraph even if it looks like a comment, a keyword or a table.
     starts_item: bool,
+    /// Nothing was read since a part of the text began that Pandoc reads by
+    /// itself, or since one ended. A text here has [`Opening::Anywhere`].
+    pub(super) starts_part: bool,
     /// The next element comes right after a list.
     follows_list: bool,
     /// The address of the last line of the text.
@@ -177,7 +182,7 @@ pub(super) struct State<'c> {
     /// Texts that go on over what would be other elements.
     pub(super) run_ons: RunOns,
     /// By the address of a line, see [`State::lost_indentation`].
-    lost_indentation: HashMap<usize, usize>,
+    pub(super) lost_indentation: HashMap<usize, usize>,
     /// Closing lines that are missing, with the last line looked at.
     pub(super) unclosed: HashSet<(String, usize)>,
     /// Code came last, and whether its results are hidden.
@@ -245,6 +250,73 @@ fn export_options(value: &str) -> impl Iterator<Item = (&str, &str)> {
     value
         .split_whitespace()
         .filter_map(|option| option.rsplit_once(':'))
+}
+
+/// What Pandoc does not understand in an `#+options:` line.
+fn unknown_options(value: &str) -> Vec<&str> {
+    /// Options that are read, or passed over without a word, with any value.
+    const KNOWN: &[&str] = &[
+        "'",
+        "*",
+        "-",
+        ":",
+        "<",
+        "\\n",
+        "^",
+        "arch",
+        "author",
+        "c",
+        "creator",
+        "date",
+        "e",
+        "email",
+        "f",
+        "inline",
+        "num",
+        "p",
+        "pri",
+        "prop",
+        "stat",
+        "tags",
+        "tasks",
+        "tex",
+        "timestamp",
+        "title",
+        "toc",
+        "todo",
+        "|",
+    ];
+    let mut unknown = Vec::new();
+    let mut rest = value.trim_start();
+    while !rest.is_empty() {
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let option = &rest[..end];
+        let mut next = end;
+        if let Some(drawers) = rest.strip_prefix("d:(") {
+            // A list with spaces in it.
+            let close = drawers.find(')').map_or(end, |close| "d:(".len() + close);
+            next = rest[close..]
+                .find(char::is_whitespace)
+                .map_or(rest.len(), |end| close + end);
+        } else if let Some(level) = option.strip_prefix("H:")
+            && level.starts_with(|ch: char| ch.is_ascii_digit())
+        {
+            let after = level.trim_start_matches(|ch: char| ch.is_ascii_digit());
+            unknown.extend(Some(after).filter(|after| !after.is_empty()));
+        } else {
+            let is_known = |name: &&str| {
+                let value = option
+                    .strip_prefix(*name)
+                    .and_then(|rest| rest.strip_prefix(':'));
+                value.is_some_and(|value| !value.is_empty())
+            };
+            if !KNOWN.iter().chain(&["d"]).any(is_known) {
+                unknown.push(option);
+            }
+        }
+        rest = rest[next..].trim_start();
+    }
+    unknown
 }
 
 pub(super) fn block_start(line: &str) -> Option<(String, &str)> {
@@ -413,7 +485,7 @@ impl State<'_> {
         let extensions = self.extensions;
         let words = (self.todo.clone(), self.done.clone());
         let (links, macros) = (self.links.clone(), self.macros.clone());
-        self.find_run_ons(lines);
+        self.find_run_ons(lines, included);
         // Settings inside a formula are a part of it.
         let elements: Vec<&str> = lines
             .iter()
@@ -446,6 +518,7 @@ impl State<'_> {
             {
                 self.settings(line);
             }
+            self.starts_part = false;
             let mut blocks = self.blocks(&contents)?;
             if included
                 && let (Some(last), Some(end)) = (blocks.last_mut(), contents.last())
@@ -456,14 +529,18 @@ impl State<'_> {
                 // The included file ends inside this note.
                 tighten(std::slice::from_mut(last));
             }
-            read.push((label, blocks));
+            read.push((address(contents.last()), label, blocks));
         }
         for line in before_note {
             self.settings(line);
         }
+        // Of notes with one label the last to end counts, so not one in a block
+        // inside of another.
+        read.sort_by_key(|(end, ..)| *end);
+        let read = read.into_iter().map(|(_, label, blocks)| (label, blocks));
         self.notes.extend(read);
         for (name, source) in inline_notes(&elements) {
-            let contents = vec![Block::Para(self.inlines(&source))];
+            let contents = vec![Block::Para(self.inlines(&source, Opening::AtStart))];
             self.notes.entry(format!("fn:{name}")).or_insert(contents);
         }
         self.extensions = extensions;
@@ -473,8 +550,18 @@ impl State<'_> {
         Ok(body)
     }
 
-    fn inlines(&self, source: &str) -> Vec<Inline> {
-        inlines::parse(source, self.extensions, &self.context())
+    fn inlines(&self, source: &str, opening: Opening) -> Vec<Inline> {
+        inlines::parse(source, opening, self.extensions, &self.context())
+    }
+
+    /// Where markup may open in the text of this line, the next one to be read.
+    pub(super) fn take_opening(&mut self, line: &str) -> Opening {
+        let starts_part = std::mem::take(&mut self.starts_part);
+        if starts_part && !line.starts_with([' ', '\t']) && self.lost_indentation(line) == 0 {
+            Opening::Anywhere
+        } else {
+            Opening::AtStart
+        }
     }
 
     fn caption(&self, lines: &[String]) -> Vec<Inline> {
@@ -483,7 +570,7 @@ impl State<'_> {
             // The line end is a part of the line break.
             text.push('\n');
         }
-        self.inlines(&text)
+        self.inlines(&text, Opening::Anywhere)
     }
 
     fn context(&self) -> Notes<'_> {
@@ -818,13 +905,24 @@ impl State<'_> {
                 MetaValue::String(value.to_owned())
             }
             "todo" | "seq_todo" | "typ_todo" => return !value.is_empty(),
-            "options" | "macro" | "link" => return true,
+            "options" => {
+                for option in unknown_options(value) {
+                    self.files.warn_of_option(option, value.as_ptr() as usize);
+                }
+                return true;
+            }
+            "macro" | "link" => return true,
             name if is_inline_metadata(name) => {
                 let context = Notes {
                     later: Some(&self.labels),
                     ..self.context()
                 };
-                MetaValue::Inlines(inlines::parse(value, self.extensions, &context))
+                MetaValue::Inlines(inlines::parse(
+                    value,
+                    Opening::AtStart,
+                    self.extensions,
+                    &context,
+                ))
             }
             _ => return false,
         };
@@ -1063,6 +1161,7 @@ impl State<'_> {
         self.results = None;
         self.follows_list = false;
         self.starts_item = false;
+        self.starts_part = false;
         Ok(())
     }
 
@@ -1103,7 +1202,8 @@ impl State<'_> {
                 contents.push(Inline::Space);
             }
         }
-        let name = self.inlines(title);
+        self.starts_part = false;
+        let name = self.inlines(title, Opening::AtStart);
         contents.extend(name.iter().cloned());
         if self.show_tags {
             for (index, tag) in tags.iter().enumerate() {
@@ -1172,12 +1272,14 @@ impl State<'_> {
     fn element(&mut self, lines: &[&str], out: &mut Vec<Block>) -> Result<usize, FormatError> {
         let line = lines[0];
         self.pass_notes(line);
+        let starts_part = self.starts_part;
+        let opening = self.take_opening(line);
         let text = line.trim();
         // Right after a list in an item Pandoc takes no table, nor a keyword
         // that describes one.
         if std::mem::take(&mut self.follows_list) && self.lists > 0 {
             if text.starts_with('|') {
-                return Ok(self.text(lines, out));
+                return Ok(self.text(lines, opening, out));
             }
             if is_affiliated(line)
                 && lines
@@ -1192,7 +1294,7 @@ impl State<'_> {
         }
         if std::mem::take(&mut self.starts_item) {
             self.results = None;
-            return Ok(self.text(lines, out));
+            return Ok(self.text(lines, opening, out));
         }
         if text.is_empty() {
             self.flush(out);
@@ -1251,8 +1353,10 @@ impl State<'_> {
             && let Some(end) = self.closing_line(lines, ":end:")
         {
             self.flush(out);
+            self.starts_part = true;
             let contents = self.chunk(&lines[1..end])?;
-            if !matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES") {
+            self.starts_part = !is_hidden_drawer(name);
+            if self.starts_part {
                 out.push(Block::Div(
                     class_attr(&[&name.to_uppercase(), "drawer"]),
                     contents,
@@ -1266,13 +1370,14 @@ impl State<'_> {
             return Ok(1);
         }
         if let Some(taken) = self.latex_environment(lines, out) {
+            self.starts_part = starts_part;
             return Ok(taken);
         }
-        Ok(self.text(lines, out))
+        Ok(self.text(lines, opening, out))
     }
 
     /// Read the paragraph at the top and return how many lines it took.
-    fn text(&mut self, lines: &[&str], out: &mut Vec<Block>) -> usize {
+    fn text(&mut self, lines: &[&str], opening: Opening, out: &mut Vec<Block>) -> usize {
         let count = match self.run_ons.end(lines[0]) {
             Some(end) => lines
                 .iter()
@@ -1280,7 +1385,7 @@ impl State<'_> {
                 .count(),
             None => self.paragraph_length(lines, 1, |_| false),
         };
-        self.paragraph(&lines[..count], lines.get(count), out);
+        self.paragraph(&lines[..count], opening, lines.get(count), out);
         let list_follows = lines
             .get(count)
             .is_some_and(|line| self.item_start(line).is_some());
@@ -1324,7 +1429,13 @@ impl State<'_> {
     }
 
     /// A paragraph with the line below it.
-    fn paragraph(&mut self, lines: &[&str], below: Option<&&str>, out: &mut Vec<Block>) {
+    fn paragraph(
+        &mut self,
+        lines: &[&str],
+        opening: Opening,
+        below: Option<&&str>,
+        out: &mut Vec<Block>,
+    ) {
         let mut source = String::new();
         for (index, line) in lines.iter().enumerate() {
             if index == 0 {
@@ -1339,7 +1450,7 @@ impl State<'_> {
             }
             source.push('\n');
         }
-        let contents = self.inlines(&source);
+        let contents = self.inlines(&source, opening);
         if let [Inline::Image(..)] = contents.as_slice() {
             let affiliated = std::mem::take(&mut self.affiliated);
             let attributes = affiliated.attributes;
@@ -1452,10 +1563,8 @@ impl State<'_> {
             ));
             return Ok(1);
         };
-        let dedented = dedent(&lines[1..end]);
-        for line in &dedented {
-            self.lost_indentation.remove(&(line.as_ptr() as usize));
-        }
+        let dedented = self.block_contents(&lines[1..end]);
+        self.starts_part = true;
         let contents = &dedented;
         let affiliated = std::mem::take(&mut self.affiliated);
         let raw = |format: &str| Block::RawBlock(format.to_owned(), literal(contents));
@@ -1494,7 +1603,7 @@ impl State<'_> {
                     let text = line.trim_start_matches(' ');
                     let indent = "\u{a0}".repeat(line.len() - text.len());
                     let ending = if index + 1 < count { "\n" } else { "" };
-                    let mut verse = self.inlines(&format!("{text}{ending}"));
+                    let mut verse = self.inlines(&format!("{text}{ending}"), Opening::Anywhere);
                     match verse.first_mut() {
                         Some(Inline::Str(first)) => first.insert_str(0, &indent),
                         Some(_) if !indent.is_empty() => verse.insert(0, Inline::Str(indent)),
@@ -1525,7 +1634,17 @@ impl State<'_> {
                 out.push(Block::Div(attr, inner));
             }
         }
+        self.starts_part = false;
         Ok(end + 1)
+    }
+
+    /// The lines of a delimited block without the indentation they share.
+    pub(super) fn block_contents<'a>(&mut self, lines: &[&'a str]) -> Vec<&'a str> {
+        let dedented = dedent(lines);
+        for line in &dedented {
+            self.lost_indentation.remove(&(line.as_ptr() as usize));
+        }
+        dedented
     }
 
     fn captioned(&mut self, affiliated: &Affiliated, block: Block) -> Block {
@@ -1554,6 +1673,29 @@ impl State<'_> {
     fn lost_indentation(&self, line: &str) -> usize {
         let lost = self.lost_indentation.get(&(line.as_ptr() as usize));
         lost.copied().unwrap_or(0)
+    }
+
+    /// Remember what an item takes off its lines and Pandoc does not. `body` has
+    /// them without their indentation.
+    pub(super) fn keep_lost_indentation(
+        &mut self,
+        lines: &[&str],
+        body: &[&str],
+        item: &ItemStart,
+        blocks: &[Range<usize>],
+    ) {
+        // Pandoc takes off only one column more than the marker's.
+        let marker = item.indent + self.lost_indentation(lines[0]) + 1;
+        let mut blocks = blocks.iter().peekable();
+        for (index, (line, text)) in lines.iter().zip(body).enumerate().skip(1) {
+            while blocks.next_if(|block| block.end <= index).is_some() {}
+            // It leaves blocks as they are.
+            let is_block = blocks.peek().is_some_and(|block| block.contains(&index));
+            let marker = if is_block { 0 } else { marker };
+            let taken = line.len() - text.len() + self.lost_indentation(line);
+            self.lost_indentation
+                .insert(text.as_ptr() as usize, taken.saturating_sub(marker));
+        }
     }
 
     /// Whether a paragraph starts beside the marker although its text looks
@@ -1646,7 +1788,7 @@ impl State<'_> {
             let mut term = Vec::new();
             if definitions {
                 let (label, rest) = text.split_once(" ::").unwrap_or((text, ""));
-                term = self.inlines(label.trim());
+                term = self.inlines(label.trim(), Opening::Anywhere);
                 text = rest.trim_start();
             } else if self.extensions.task_lists {
                 for (mark, sign) in [("[ ]", "☐ "), ("[X]", "☒ "), ("[-]", "☐ ")] {
@@ -1658,24 +1800,10 @@ impl State<'_> {
                     }
                 }
             }
-            let rest = &lines[at + 1..end];
             let mut body = vec![text];
             let holds_list = definitions && self.item_start(text).is_some();
             body.extend(item_lines(&lines[at..end], &item, &blocks, holds_list));
-            // Pandoc takes off only one column more than the marker's.
-            let marker = item.indent + self.lost_indentation(lines[at]) + 1;
-            let mut blocks = blocks.iter().peekable();
-            for (index, (line, text)) in rest.iter().zip(&body[1..]).enumerate() {
-                while blocks.next_if(|block| block.end <= index + 1).is_some() {}
-                // It leaves blocks as they are.
-                let is_block = blocks
-                    .peek()
-                    .is_some_and(|block| block.contains(&(index + 1)));
-                let marker = if is_block { 0 } else { marker };
-                let taken = line.len() - text.len() + self.lost_indentation(line);
-                self.lost_indentation
-                    .insert(text.as_ptr() as usize, taken.saturating_sub(marker));
-            }
+            self.keep_lost_indentation(&lines[at..end], &body, &item, &blocks);
             let trailing = body
                 .iter()
                 .skip(1)
@@ -1696,6 +1824,8 @@ impl State<'_> {
             self.items += usize::from(!definitions);
             self.lists += 1;
             self.starts_item = !definitions && self.is_item_text(text);
+            // A check box is a part of the text.
+            self.starts_part = definitions || term.is_empty();
             let contents = self.chunk(&body[..kept]);
             self.lists -= 1;
             self.items -= usize::from(!definitions);
@@ -1703,6 +1833,7 @@ impl State<'_> {
             // A setting or a comment after the text ends it as a blank line does.
             let ends_with_setting = kept > 1
                 && is_hidden(body[kept - 1])
+                && !self.run_ons.contains(body[kept - 1])
                 && matches!(contents.last(), Some(Block::Para(_)));
             loose |= ends_with_setting && more;
             // Text right before the next item is not a paragraph, nor is that of
@@ -1769,6 +1900,7 @@ impl State<'_> {
             }
         });
         self.follows_list = true;
+        self.starts_part = true;
         Ok(at.max(1))
     }
 
@@ -2151,6 +2283,11 @@ pub(super) fn starts_raw_environment(line: &str) -> bool {
             rest.split_once('}')
                 .is_none_or(|(name, _)| !crate::texmath::is_math_environment(name))
         })
+}
+
+/// Whether a drawer with this name is left out.
+pub(super) fn is_hidden_drawer(name: &str) -> bool {
+    matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES")
 }
 
 /// Whether the text of a block with this name is not split into elements.

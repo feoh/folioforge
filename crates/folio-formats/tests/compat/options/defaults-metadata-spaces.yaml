@@ -1,0 +1,16 @@
+metadata:
+  berth: "quay\n"
+  berths: ["quay\n", "  pier"]
+  comments:
+    pilot_: 1
+    lines: |
+      low *tide*
+
+      high
+  crane: "quay\n \t "
+  ending: "quay\n\n"
+  empty: " "
+  margin: "  quay\n"
+  pilot_: 1
+  returns: "a\r\nb\rc\r"
+  start: "\n quay "
