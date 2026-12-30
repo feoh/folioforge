@@ -1309,7 +1309,9 @@ impl<'a> Renderer<'a> {
             }
             Some(_) => {
                 self.blocks(blocks, &mut content);
-                content.newline();
+                if blocks.iter().any(|block| !self.is_omitted(block)) {
+                    content.newline();
+                }
                 content.append(link);
             }
         }
