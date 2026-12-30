@@ -482,6 +482,16 @@ impl Renderer<'_> {
                 return;
             }
         };
+        if size.is_none() {
+            self.context.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!(
+                    "could not determine image size for {}: could not determine image type",
+                    target.url
+                ),
+                None,
+            );
+        }
         let _ = write!(output, "{{\\pict{kind}");
         if let Some(size) = size {
             let pixel_aspect_ratio = crate::docx::writer::pictures::pixel_aspect_ratio(&bytes)

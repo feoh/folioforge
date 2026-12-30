@@ -13,7 +13,7 @@ use base64::Engine as _;
 use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
 };
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
 const MAX_DEPTH: usize = 512;
@@ -28,6 +28,13 @@ pub(super) struct Position {
     pub in_list: bool,
     pub in_code: bool,
     pub preformatted: bool,
+}
+
+/// Something that the document names and does not have.
+pub enum Missing {
+    Note(String),
+    /// The address of a frame, which is no URL.
+    Frame(String),
 }
 
 pub(super) struct Parser<'a> {
@@ -45,8 +52,8 @@ pub(super) struct Parser<'a> {
     note_bytes: usize,
     /// Notes by identifier.
     pub notes: &'a HashMap<String, NoteSource>,
-    /// References to notes that are not there.
-    pub missing_notes: BTreeSet<String>,
+    /// What the document names and does not have, by the index of the tag.
+    pub missing: BTreeMap<usize, Missing>,
     pub base: Option<String>,
     /// Elements that turned out to have no end where they stand.
     unended: HashSet<(usize, Position)>,
@@ -198,7 +205,7 @@ impl<'a> Parser<'a> {
             drops_backlinks: false,
             note_bytes: 0,
             notes,
-            missing_notes: BTreeSet::new(),
+            missing: BTreeMap::new(),
             base: None,
             unended: HashSet::new(),
             ends: None,
@@ -276,10 +283,10 @@ impl<'a> Parser<'a> {
         blocks
     }
 
-    /// Blocks of an end note.
-    pub fn note(&mut self, id: &str) -> Vec<Block> {
+    /// Blocks of an end note, which the tag at `reference` names.
+    pub fn note(&mut self, id: &str, reference: usize) -> Vec<Block> {
         let Some(source) = self.notes.get(id) else {
-            self.missing_notes.insert(id.to_owned());
+            self.missing.insert(reference, Missing::Note(id.to_owned()));
             return Vec::new();
         };
         let range = source.content.clone();
@@ -662,7 +669,19 @@ impl<'a> Parser<'a> {
 
     /// A frame whose document is part of its address. Others are not loaded.
     fn data_frame(&mut self, open: &Open) -> Option<Vec<Block>> {
-        let data = open.attribute("src")?.strip_prefix("data:")?;
+        let address = open.attribute("src").filter(|src| !src.is_empty())?;
+        let Some(data) = address.strip_prefix("data:") else {
+            let is_url = address
+                .split_once(':')
+                .is_some_and(|(scheme, _)| scheme.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+            // Pandoc does not load a frame with text for other programs.
+            let is_empty = matches!(self.peek(), None | Some(Tag::Close(_)));
+            if !is_url && is_empty {
+                let missing = Missing::Frame(address.to_owned());
+                self.missing.insert(self.index - 1, missing);
+            }
+            return None;
+        };
         let (kind, content) = data.split_once(',')?;
         let bytes = if kind.ends_with(";base64") {
             base64::engine::general_purpose::STANDARD

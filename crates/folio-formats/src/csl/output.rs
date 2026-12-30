@@ -989,19 +989,24 @@ fn mark_quotes(
     output
 }
 
-/// The content of the quotation that ends an inline, and where in it the
-/// closing mark stands.
-pub(super) fn closing_quotation<'a>(
-    inline: &'a mut Inline,
-    close: &str,
-) -> Option<(&'a mut Vec<Inline>, usize)> {
-    let marked = matches!(
-        &*inline,
+/// Whether an inline is a quotation that has its marks already.
+fn is_marked_quotation(inline: &Inline, closing: &[&str]) -> bool {
+    matches!(
+        inline,
         Inline::Span(attr, children)
             if *attr == Attr::empty()
                 && children.len() > 1
-                && matches!(children.last(), Some(Inline::Str(mark)) if mark == close)
-    );
+                && matches!(children.last(), Some(Inline::Str(mark)) if closing.contains(&mark.as_str()))
+    )
+}
+
+/// The content of the quotation that ends an inline with one of these closing
+/// marks, and where in it the mark stands.
+pub(super) fn closing_quotation<'a>(
+    inline: &'a mut Inline,
+    closing: &[&str],
+) -> Option<(&'a mut Vec<Inline>, usize)> {
+    let marked = is_marked_quotation(inline, closing);
     let quoted = matches!(&*inline, Inline::Quoted(..));
     let children = match inline {
         Inline::Quoted(_, children) => children,
@@ -1011,25 +1016,26 @@ pub(super) fn closing_quotation<'a>(
         let end = children.len() - usize::from(marked);
         return Some((children, end));
     }
-    closing_quotation(children.last_mut()?, close)
+    closing_quotation(children.last_mut()?, closing)
 }
 
 /// Where the locale wants it, move a full stop or comma after a quotation
 /// inside it.
 pub(super) fn move_punctuation(inlines: &mut Vec<Inline>, locales: &Locales) {
     if locales.punctuation_in_quote() {
-        let [_, close, ..] = locales.quotes();
-        move_inside(inlines, close);
+        let [_, close, _, close_inner] = locales.quotes();
+        move_inside(inlines, &[close, close_inner], false);
     }
 }
 
-fn move_inside(inlines: &mut Vec<Inline>, close: &str) {
+fn move_inside(inlines: &mut Vec<Inline>, closing: &[&str], quoted: bool) {
     for inline in inlines.iter_mut() {
+        let quoted = quoted || is_marked_quotation(inline, closing);
         match inline {
-            Inline::Quoted(_, children) => move_inside(children, close),
+            Inline::Quoted(_, children) => move_inside(children, closing, true),
             inline => {
                 if let Some(children) = children_mut(inline) {
-                    move_inside(children, close);
+                    move_inside(children, closing, quoted);
                 }
             }
         }
@@ -1039,16 +1045,17 @@ fn move_inside(inlines: &mut Vec<Inline>, close: &str) {
         if let Inline::Str(text) = &mut inline
             && text.starts_with(['.', ','])
             && let Some(quotation) = output.last_mut()
-            && let Some((children, end)) = closing_quotation(quotation, close)
+            && let Some((children, end)) = closing_quotation(quotation, closing)
         {
             let mut end = end;
-            // Another mark behind the one that moves meets it there.
-            for _ in 0..2 {
+            // Another mark behind the one that moves meets it there, but not
+            // inside of other quotation marks.
+            for _ in 0..if quoted { 1 } else { 2 } {
                 if !text.starts_with(['.', ',']) {
                     break;
                 }
                 let mark = text.remove(0);
-                if !ends_with_stop(&children[..end]) {
+                if !ends_with_stop(&children[..end], closing) {
                     children.insert(end, Inline::Str(mark.to_string()));
                     end += 1;
                 }
@@ -1062,11 +1069,15 @@ fn move_inside(inlines: &mut Vec<Inline>, close: &str) {
     *inlines = output;
 }
 
-fn ends_with_stop(inlines: &[Inline]) -> bool {
+fn ends_with_stop(inlines: &[Inline], closing: &[&str]) -> bool {
     match inlines.last() {
-        Some(Inline::Quoted(_, children)) => ends_with_stop(children),
+        Some(Inline::Quoted(_, children)) => ends_with_stop(children, closing),
         Some(Inline::Str(text)) => text.ends_with(['.', ',', '?', '!']),
-        Some(inline) => children(inline).is_some_and(|children| ends_with_stop(children)),
+        Some(inline) => children(inline).is_some_and(|children| {
+            // A closing mark hides no stop before it.
+            let end = children.len() - usize::from(is_marked_quotation(inline, closing));
+            ends_with_stop(&children[..end], closing)
+        }),
         None => false,
     }
 }

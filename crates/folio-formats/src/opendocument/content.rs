@@ -1238,10 +1238,10 @@ impl<'a> ContentWriter<'a> {
         }
         match texmath::tex_to_inlines(source) {
             Ok(inlines) => self.inlines(&inlines),
-            Err(_) => {
+            Err(reason) => {
                 self.objects.warn(
                     DiagnosticCode::MathConversionFallback,
-                    format!("Could not convert TeX math {source}, rendering as TeX"),
+                    format!("Could not convert TeX math {source}, rendering as TeX:\n{reason}"),
                 );
                 let mark = match kind {
                     MathType::InlineMath => "$",

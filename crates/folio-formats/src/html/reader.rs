@@ -7,14 +7,17 @@ mod parser;
 mod smart;
 mod tables;
 
-use super::tags::{Tag, tokenize};
+use super::tags::{Tag, tag_starts, tokenize};
 use crate::extensions::Extensions;
+use crate::native::quoted;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::source_place::SourceName;
 use builder::Inlines;
-use folio_core::model::{Block, DiagnosticCode, Document, Inline, MetaValue};
+use folio_core::model::{Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
-use parser::{Parser, epub_type, matching_end, note_sources};
+use parser::{Missing, Parser, epub_type, matching_end, note_sources};
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::ops::Range;
 
 const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
@@ -73,14 +76,14 @@ impl HtmlReader {
             let mut parser = Parser::new(&tags, &notes, &extensions);
             parser.base.clone_from(&base);
             document.blocks = parser.document_blocks();
-            check(parser, context)?;
+            check(parser, &source, context)?;
         }
         for part in main_parts {
             let mut parser = Parser::new(&tags[..part.end], &notes, &extensions);
             parser.base.clone_from(&base);
             parser.index = part.start;
             document.blocks.extend(parser.document_blocks());
-            check(parser, context)?;
+            check(parser, &source, context)?;
         }
         if let [Block::Div(attr, blocks)] = document.blocks.as_mut_slice()
             && attr.identifier.is_empty()
@@ -130,13 +133,45 @@ fn drop_repeated_identifiers(blocks: &mut [Block]) {
     }
 }
 
-fn check(parser: Parser<'_>, context: &mut ConversionContext) -> Result<(), FormatError> {
-    for id in &parser.missing_notes {
-        context.warn(
-            DiagnosticCode::InvalidSourceSpan,
-            format!("Reference not found for '{id}'"),
-            None,
-        );
+fn check(
+    parser: Parser<'_>,
+    source: &str,
+    context: &mut ConversionContext,
+) -> Result<(), FormatError> {
+    // Where the tags start is of interest only here.
+    let starts = if parser.missing.is_empty() {
+        Vec::new()
+    } else {
+        tag_starts(source)
+    };
+    let name = SourceName::of_file("input");
+    let mut notes = HashMap::new();
+    let (mut last, mut line, mut column) = (0, 0, 0);
+    // Pandoc reads the notes after everything else.
+    for missing in parser.missing.values() {
+        if let Missing::Frame(address) = missing {
+            context.warn_of_mistake(format!(
+                "Could not fetch resource {address}: Could not fetch {address}\n  \
+                 InvalidUrlException {} \"Invalid URL\"",
+                quoted(address)
+            ));
+        }
+    }
+    for (index, missing) in &parser.missing {
+        let Missing::Note(id) = missing else {
+            continue;
+        };
+        let start = starts.get(*index).copied().unwrap_or(source.len());
+        for character in source[last..start].chars() {
+            (line, column) = match character {
+                '\n' => (line + 1, 0),
+                _ => (line, column + 1),
+            };
+        }
+        last = start;
+        // Pandoc names the place of the first reference to the note.
+        let place = notes.entry(id).or_insert_with(|| name.place(line, column));
+        context.warn_of_mistake(format!("Reference not found for '{id}' at {place}"));
     }
     match parser.error {
         Some(message) => Err(FormatError::new("html", message)),
