@@ -734,5 +734,47 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: An image of zero by zero pixels with one side given. Pandoc divides zero by zero and writes x and cx with negative numbers of more than 300 digits, which PowerPoint does not open. Folioforge takes such an image for one of unknown size. A decoder that accepts zero pixels makes the size zero without a side given, which shows nothing, and gives the broken numbers with one."
+  },
+  {
+    "id": "pptx-writer-mislabelled-images",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer-mislabelled-images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "known_gap": "deliberate: for a PNG file without a suffix, Pandoc adds a second `<Default Extension=\"png\" ContentType=\"application/octet-stream\" />` to [Content_Types].xml. A package may have only one entry for an extension, so the file is not valid. Folioforge writes the first one only. Nothing else differs."
+  },
+  {
+    "id": "pptx-writer-image-data-address-with-space",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "pptx-writer-image-data-address-with-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "known_gap": "deliberate: the address holds no image. Both programs show the description instead, but Pandoc leaves an empty file `ppt/media/image1` with a relationship in the package, which has no content type; every part of a package must have one. Folioforge leaves the file out. Nothing else differs."
   }
 ]

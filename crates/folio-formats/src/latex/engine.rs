@@ -10,6 +10,7 @@ use folio_core::model::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
     QuoteType,
 };
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 /// Slide-specific settings; `None` in [`Engine::slides`] means plain LaTeX.
@@ -69,6 +70,8 @@ pub(crate) struct Engine<'a> {
     /// Notes here become numbered marks whose text follows the block.
     defer_notes: bool,
     deferred_notes: Vec<Doc>,
+    /// Notes here are written elsewhere already and leave an empty group.
+    pub(super) blanks_notes: bool,
     note_marks: usize,
 }
 
@@ -231,6 +234,7 @@ impl<'a> Engine<'a> {
             line_has_text: false,
             defer_notes: false,
             deferred_notes: Vec::new(),
+            blanks_notes: false,
             note_marks: 0,
         }
     }
@@ -275,27 +279,22 @@ impl<'a> Engine<'a> {
         if outer {
             return content;
         }
-        if !self.deferred_notes.is_empty() {
-            self.features.insert(Feature::DeferredNotes);
+        self.deferred_notes.drain(..).fold(content, Doc::above)
+    }
+
+    /// Put the texts of all notes that are held back below a finished block,
+    /// also those of a term or caption before it.
+    fn append_deferred_notes_after_block(&mut self, content: Doc) -> Doc {
+        if self.defer_notes || self.in_note {
+            return content;
         }
         self.deferred_notes.drain(..).fold(content, Doc::above)
     }
 
-    fn append_deferred_notes_after_block(&mut self, content: Doc, pending: usize) -> Doc {
-        if self.defer_notes || self.in_note || self.deferred_notes.len() <= pending {
-            return content;
-        }
-        self.deferred_notes
-            .split_off(pending)
-            .into_iter()
-            .fold(content, Doc::above)
-    }
-
     pub(crate) fn block_with_deferred_notes(&mut self, block: &Block) -> Doc {
-        let pending = self.deferred_notes.len();
         self.line_has_text = false;
         let rendered = self.block(block);
-        self.append_deferred_notes_after_block(rendered, pending)
+        self.append_deferred_notes_after_block(rendered)
     }
 
     /// Like [`Engine::blocks`], for the sections of the document. One whose
@@ -306,7 +305,6 @@ impl<'a> Engine<'a> {
         while let Some(block) = blocks.get(index) {
             let start = index;
             index += 1;
-            let pending_notes = self.deferred_notes.len();
             self.line_has_text = false;
             let mut consumed_section = false;
             let mut rendered = match block {
@@ -372,33 +370,31 @@ impl<'a> Engine<'a> {
                 rendered = in_language(attr, rendered.above_blank(content));
                 index = end;
             }
-            let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
+            let rendered = self.append_deferred_notes_after_block(rendered);
             result = result.above_blank(rendered);
         }
         result
     }
 
     pub fn blocks(&mut self, blocks: &[Block]) -> Doc {
-        if !blocks.is_empty() {
-            self.line_has_text = false;
-        }
-        self.blocks_on_same_line(blocks)
+        blocks.iter().fold(Doc::empty(), |result, block| {
+            result.above_blank(self.block_with_deferred_notes(block))
+        })
     }
 
     /// Like [`Engine::blocks`], but the first block counts as part of the line
     /// before it, as Pandoc has it after a caption or the term of a definition.
+    /// The texts of notes held back until then do not follow it either.
     fn blocks_on_same_line(&mut self, blocks: &[Block]) -> Doc {
-        let mut result = Doc::empty();
-        for (index, block) in blocks.iter().enumerate() {
-            let pending_notes = self.deferred_notes.len();
-            if index > 0 {
-                self.line_has_text = false;
-            }
-            let rendered = self.block(block);
-            let rendered = self.append_deferred_notes_after_block(rendered, pending_notes);
-            result = result.above_blank(rendered);
+        let Some((first, rest)) = blocks.split_first() else {
+            return Doc::empty();
+        };
+        let first = self.block(first);
+        if rest.is_empty() {
+            return first;
         }
-        result
+        let rest = self.blocks(rest);
+        first.above_blank(rest)
     }
 
     pub fn block(&mut self, block: &Block) -> Doc {
@@ -454,17 +450,12 @@ impl<'a> Engine<'a> {
             Block::Table(table) => {
                 let rendered = self.with_deferred_notes(|engine| engine.table(table));
                 if self.defer_notes && !self.in_note {
-                    if !self.deferred_notes.is_empty() {
-                        self.features.insert(Feature::DeferredNotes);
-                    }
                     self.deferred_notes.drain(..).fold(rendered, Doc::above)
                 } else {
                     rendered
                 }
             }
-            Block::Figure(attr, caption, content) => {
-                self.with_deferred_notes(|engine| engine.figure(attr, caption, content))
-            }
+            Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
         }
     }
 
@@ -646,6 +637,11 @@ impl<'a> Engine<'a> {
     }
 
     fn heading_line(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
+        let mut title = self.ended_before_notes(title);
+        if self.blanks_notes {
+            blank_notes(title.to_mut());
+        }
+        let title = &*title;
         let division = self
             .options
             .top_level_division
@@ -848,11 +844,7 @@ impl<'a> Engine<'a> {
             }
             result = result.above(label).above(content);
         }
-        let result = result.above("\\end{description}");
-        if self.defer_notes {
-            return result;
-        }
-        self.deferred_notes.drain(..).fold(result, Doc::above)
+        result.above("\\end{description}")
     }
 
     // Pandoc groups top-level equals signs inside `\item[...]` labels.
@@ -894,9 +886,14 @@ impl<'a> Engine<'a> {
 
     fn caption_parts(&mut self, caption: &Caption) -> (Doc, Doc) {
         let long = crate::wiki::blocks_to_inlines(&caption.long);
+        let long = self.ended_before_notes(&long);
         let text = self.inlines(&long);
         let short = match &caption.short {
-            Some(short) => self.inlines(short).inside("[", "]"),
+            // Pandoc leaves the notes of a short caption out.
+            Some(short) => {
+                let listed = without_notes(&self.ended_before_notes(short));
+                self.inlines(&listed).inside("[", "]")
+            }
             None if contains_note(&long) => {
                 let listed = without_notes(&long);
                 self.inlines(&listed).inside("[", "]")
@@ -909,24 +906,25 @@ impl<'a> Engine<'a> {
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
         let has_table = content.iter().any(contains_table);
         let is_subfigure = self.in_subfigure;
-        let (short, text) = if has_table {
-            Default::default()
-        } else {
-            self.caption(caption)
-        };
+        let outer_defer = std::mem::replace(&mut self.defer_notes, true);
+        let (short, text) = self.caption(caption);
+        // Beamer prints a `\footnote` in the content of a figure. LaTeX prints
+        // only its mark in a float and loses the text, so hold it back there.
+        // A figure with a table does not float.
+        self.defer_notes = outer_defer || self.slides.is_none() && !has_table;
         let outer = std::mem::replace(&mut self.in_subfigure, true);
         let body = if content.len() > 1 {
             self.side_by_side(content)
         } else {
-            self.in_subfigure = false;
             self.blocks_on_same_line(content)
         };
         self.in_subfigure = outer;
+        self.defer_notes = outer_defer;
         // Long tables cannot float.
         if has_table {
             return Doc::cr().then(body);
         }
-        if self.in_minipage && !is_subfigure {
+        if self.in_minipage {
             let body = body.above_blank(text);
             let body = if caption.long.is_empty() {
                 body.then(Doc::blank())
@@ -946,7 +944,7 @@ impl<'a> Engine<'a> {
             Doc::from("\\centering").above(body).above(caption)
         };
         if is_subfigure {
-            return body;
+            return body.then(Doc::cr());
         }
         let begin = match attribute(attr, "latex-placement") {
             Some(placement) => format!("\\begin{{figure}}[{placement}]"),
@@ -965,11 +963,7 @@ impl<'a> Engine<'a> {
                 self.features.insert(Feature::Subfigures);
             }
             let name = if is_figure { "subfigure" } else { "minipage" };
-            let body = if is_figure {
-                self.block(block)
-            } else {
-                self.minipage(|engine| engine.block(block))
-            };
+            let body = self.block(block);
             parts.push(
                 Doc::from(format!("\\begin{{{name}}}[t]{{{width}\\linewidth}}"))
                     .above(body.chomp_keeping_line_ends())
@@ -1059,9 +1053,34 @@ impl<'a> Engine<'a> {
         crate::highlight::tokenize_classes(&self.options.syntax_definition, &attr.classes, text)
     }
 
+    /// The inlines with the commands that cannot hold a note of several
+    /// paragraphs ended before it, for text that is also written without its
+    /// notes. Beamer keeps such a note in the command.
+    fn ended_before_notes<'b>(&self, inlines: &'b [Inline]) -> Cow<'b, [Inline]> {
+        if self.slides.is_some() || !contains(inlines, &is_long_note) {
+            return Cow::Borrowed(inlines);
+        }
+        let mut result = Vec::new();
+        for inline in inlines {
+            for mut part in split_at_long_notes(inline) {
+                if let Some(children) = children_of_mut(&mut part) {
+                    *children = self.ended_before_notes(children).into_owned();
+                }
+                result.push(part);
+            }
+        }
+        Cow::Owned(result)
+    }
+
     pub fn inlines(&mut self, inlines: &[Inline]) -> Doc {
+        let split: Vec<Inline>;
+        let inlines = if self.slides.is_none() && inlines.iter().any(must_end_before_note) {
+            split = inlines.iter().flat_map(split_at_long_notes).collect();
+            &split
+        } else {
+            inlines
+        };
         let mut result = Doc::empty();
-        let mut line_is_empty = true;
         let mut leading = true;
         for (index, inline) in inlines.iter().enumerate() {
             match inline {
@@ -1079,10 +1098,13 @@ impl<'a> Engine<'a> {
                         result.push(Doc::cr());
                         self.line_has_text = false;
                     }
-                    line_is_empty = true;
                     continue;
                 }
-                Inline::Str(text) if line_is_empty && !leading && text.starts_with('\u{a0}') => {
+                Inline::Str(text)
+                    if !leading
+                        && inlines[index - 1] == Inline::LineBreak
+                        && text.starts_with('\u{a0}') =>
+                {
                     result.push("\\strut ");
                 }
                 _ => {}
@@ -1090,10 +1112,10 @@ impl<'a> Engine<'a> {
             let shows_nothing = match inline {
                 Inline::Space | Inline::SoftBreak => true,
                 Inline::Span(_, children) => children.is_empty(),
+                Inline::Note(_) => self.blanks_notes,
                 _ => false,
             };
             if !shows_nothing {
-                line_is_empty = false;
                 self.line_has_text |= self.writes_text(inline);
             }
             leading = false;
@@ -1229,6 +1251,7 @@ impl<'a> Engine<'a> {
                 let alt = breakable(&words(&description), self.text, self.options.markup.ascii);
                 image(attr, alt, &target.url, has_alt)
             }
+            Inline::Note(_) if self.blanks_notes => braces(Doc::empty()),
             Inline::Note(content) => self.note(content),
             Inline::Span(attr, children) => self.span(attr, children),
         }
@@ -1358,7 +1381,10 @@ impl<'a> Engine<'a> {
             {
                 return format!("\\url{{{}}}", escape::url(target)).into();
             }
-            if target.strip_prefix("mailto:") == Some(text.as_str()) {
+            if [target, decoded_target.as_str()]
+                .iter()
+                .any(|address| address.strip_prefix("mailto:") == Some(text.as_str()))
+            {
                 self.line_has_text = true;
                 return format!(
                     "\\href{{{}}}{{\\nolinkurl{{{}}}}}",
@@ -1377,6 +1403,9 @@ impl<'a> Engine<'a> {
         let outer_quote = std::mem::replace(&mut self.in_quote, false);
         let outer_minipage = self.in_minipage;
         let defer_this_note = self.defer_notes || outer_note;
+        // The text below the figure is outside of its float, where `\caption`
+        // does not work.
+        self.in_minipage |= self.in_subfigure && defer_this_note;
         let held = std::mem::take(&mut self.deferred_notes);
         let body = self.blocks(content).chomp_nested_blank();
         let nested = std::mem::take(&mut self.deferred_notes);
@@ -1390,6 +1419,7 @@ impl<'a> Engine<'a> {
             body.push(Doc::cr());
         }
         if defer_this_note {
+            self.features.insert(Feature::DeferredNotes);
             self.note_marks += 1;
             let mark = self.note_marks;
             self.deferred_notes
@@ -1405,10 +1435,7 @@ impl<'a> Engine<'a> {
             "\\footnote{"
         };
         let footnote = body.inside(open, "}");
-        if !nested.is_empty() {
-            self.features.insert(Feature::DeferredNotes);
-            self.deferred_notes.extend(nested);
-        }
+        self.deferred_notes.extend(nested);
         footnote
     }
 
@@ -1553,6 +1580,61 @@ pub(super) fn children_of_mut(inline: &mut Inline) -> Option<&mut Vec<Inline>> {
     }
 }
 
+/// Whether the inline is a note of anything but one paragraph.
+fn is_long_note(inline: &Inline) -> bool {
+    matches!(inline, Inline::Note(content)
+        if !matches!(content.as_slice(), [Block::Plain(_) | Block::Para(_)]))
+}
+
+/// The content of a command whose argument TeX does not allow to hold a
+/// paragraph end, and that Pandoc therefore ends before a long note. It does
+/// not do so for other commands.
+fn content_split_at_notes(inline: &Inline) -> Option<&[Inline]> {
+    match inline {
+        Inline::Emph(children)
+        | Inline::Strong(children)
+        | Inline::Underline(children)
+        | Inline::Strikeout(children) => Some(children),
+        _ => None,
+    }
+}
+
+/// Whether a long note stands in the command, maybe within others of the kind.
+fn must_end_before_note(inline: &Inline) -> bool {
+    content_split_at_notes(inline).is_some_and(|children| {
+        children
+            .iter()
+            .any(|child| is_long_note(child) || must_end_before_note(child))
+    })
+}
+
+/// The command in parts, with its long notes between them. A part may be empty.
+fn split_at_long_notes(inline: &Inline) -> Vec<Inline> {
+    if !must_end_before_note(inline) {
+        return vec![inline.clone()];
+    }
+    let part = |content: Vec<Inline>| {
+        let mut part = inline.clone();
+        if let Some(children) = children_of_mut(&mut part) {
+            *children = content;
+        }
+        part
+    };
+    let mut result = Vec::new();
+    let mut content = Vec::new();
+    let children = content_split_at_notes(inline).unwrap_or_default();
+    for child in children.iter().flat_map(split_at_long_notes) {
+        if is_long_note(&child) {
+            result.push(part(std::mem::take(&mut content)));
+            result.push(child);
+        } else {
+            content.push(child);
+        }
+    }
+    result.push(part(content));
+    result
+}
+
 fn contains_note(inlines: &[Inline]) -> bool {
     contains(inlines, &|inline| matches!(inline, Inline::Note(_)))
 }
@@ -1577,6 +1659,17 @@ pub(crate) fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
         result.push(inline);
     }
     result
+}
+
+/// Put an empty group in the place of each note.
+fn blank_notes(inlines: &mut [Inline]) {
+    for inline in inlines {
+        if matches!(inline, Inline::Note(_)) {
+            *inline = Inline::Span(Attr::empty(), Vec::new());
+        } else if let Some(children) = children_of_mut(inline) {
+            blank_notes(children);
+        }
+    }
 }
 
 /// A title without notes, images and link targets for the table of contents
@@ -2005,7 +2098,7 @@ fn push_token(token: &Token, inline: bool, out: &mut String) {
 
 /// Math source that can be followed by its closing delimiter: a comment on the
 /// last line needs a line end first.
-fn math_source(source: &str) -> std::borrow::Cow<'_, str> {
+fn math_source(source: &str) -> Cow<'_, str> {
     let has_comment = source.lines().last().is_some_and(|line| {
         line.match_indices('%')
             .any(|(index, _)| !line[..index].ends_with('\\'))

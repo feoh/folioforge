@@ -8,7 +8,7 @@
 
 use crate::extensions::Extensions;
 use crate::registry::{FormatOptions, MathMethod};
-use folio_core::model::{Attr, Block, Caption, Document, Inline, MetaValue, Row, Table};
+use folio_core::model::{Attr, Block, Caption, Cell, Document, Inline, MetaValue, Row, Table};
 use folio_core::resource::ConversionContext;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -16,6 +16,8 @@ pub enum Notice {
     /// Format and text of a raw block that is left out.
     RawBlock(String, String),
     RawInline(String, String),
+    /// A table that is left out as a whole.
+    Table(Box<Table>),
     /// The address of an image that the writer looks for.
     Image(String),
     /// A file that an option names.
@@ -23,6 +25,32 @@ pub enum Notice {
     NoLanguage,
     /// The title that stands in for the missing one.
     NoTitle(String),
+}
+
+/// Haskell's `show` of a table: the native format without its layout.
+pub fn shown_table(table: &Table) -> String {
+    let source = crate::native::table_line(table);
+    let mut shown = String::with_capacity(source.len());
+    let mut in_string = false;
+    let mut is_escaped = false;
+    for ch in source.chars() {
+        if in_string {
+            shown.push(ch);
+            in_string = is_escaped || ch != '"';
+            is_escaped = !is_escaped && ch == '\\';
+        } else if ch.is_whitespace() {
+            if !shown.ends_with([' ', '[', '(', ',']) {
+                shown.push(' ');
+            }
+        } else {
+            if matches!(ch, ']' | ')' | ',') && shown.ends_with(' ') {
+                shown.pop();
+            }
+            in_string = ch == '"';
+            shown.push(ch);
+        }
+    }
+    shown
 }
 
 /// Haskell's `show` of a string.
@@ -244,13 +272,13 @@ fn has_language(document: &Document, options: &FormatOptions) -> bool {
 fn has_title(document: &Document, options: &FormatOptions) -> bool {
     options.template.variables.is_set("pagetitle")
         || ["title", "pagetitle"].iter().any(|name| {
-            let title = document.metadata.get(*name);
-            title.is_some_and(|title| {
-                !matches!(title, MetaValue::Inlines(content) if !has_text(content))
-                    && text_of(title).is_none_or(|text| {
-                        !text.is_empty() || matches!(title, MetaValue::Inlines(_))
-                    })
-            })
+            document
+                .metadata
+                .get(*name)
+                .is_some_and(|title| match title {
+                    MetaValue::Inlines(content) => has_text(content),
+                    title => text_of(title).is_none_or(|text| !text.is_empty()),
+                })
         })
 }
 
@@ -379,6 +407,8 @@ struct Walk<'a> {
     extensions: Extensions,
     notes: Notes,
     waiting_notes: Vec<&'a [Block]>,
+    /// Whether a Markdown writer writes HTML here.
+    in_html: bool,
     /// The images of reStructuredText that stand in a line of text.
     replaced: Vec<&'a [Inline]>,
     /// Most writers look for all images before they write.
@@ -412,6 +442,7 @@ impl<'a> Walk<'a> {
             extensions: Extensions::of_writer(writer, options),
             notes,
             waiting_notes: Vec::new(),
+            in_html: false,
             replaced: Vec::new(),
             images: Vec::new(),
             notices: Vec::new(),
@@ -678,12 +709,43 @@ impl<'a> Walk<'a> {
                 (0..times).for_each(|_| self.inlines(content));
             }
             Block::Table(table) => self.table(table),
-            Block::Figure(_, caption, content) => self.figure(caption, content),
+            Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
             Block::CodeBlock(..) | Block::HorizontalRule => {}
         }
     }
 
-    fn figure(&mut self, caption: &'a Caption, content: &'a [Block]) {
+    /// Do this by the rules of the HTML writer.
+    fn as_html(&mut self, write: impl FnOnce(&mut Self)) {
+        let outer = (self.in_html, self.notes);
+        (self.in_html, self.notes) = (true, Notes::InPlace);
+        write(self);
+        (self.in_html, self.notes) = outer;
+    }
+
+    /// Whether the writer has no figure of its own for this one.
+    fn is_html_figure(&self, attr: &Attr, content: &[Block]) -> bool {
+        let image = match content {
+            [Block::Plain(content) | Block::Para(content)] => match content.as_slice() {
+                [Inline::Image(attr, ..)] => Some(attr),
+                _ => None,
+            },
+            _ => None,
+        };
+        let has_attributes = || *attr != Attr::empty() || image != Some(&Attr::empty());
+        self.extensions.has("raw_html")
+            && match self.writer {
+                "commonmark_x" => true,
+                "markdown_mmd" => has_attributes(),
+                "markdown" => image.is_none(),
+                _ => false,
+            }
+    }
+
+    fn figure(&mut self, attr: &'a Attr, caption: &'a Caption, content: &'a [Block]) {
+        if !self.in_html && self.is_html_figure(attr, content) {
+            self.as_html(|walk| walk.figure(attr, caption, content));
+            return;
+        }
         // `c` is the caption, `a` the content with the description of its
         // image and `x` the content without it.
         let order = match (self.family, self.writer) {
@@ -722,6 +784,33 @@ impl<'a> Walk<'a> {
     }
 
     fn table(&mut self, table: &'a Table) {
+        let is_simple = cells(table).all(|cell| is_line(&cell.blocks));
+        let has_spans = cells(table).any(|cell| cell.row_span > 1 || cell.column_span > 1);
+        match self.writer {
+            _ if self.in_html => {}
+            "bbcode" | "bbcode_steam" | "bbcode_hubzilla" | "bbcode_xenforo" | "markua"
+                if !is_simple =>
+            {
+                self.blocks(&table.caption.long);
+                self.notices.push(Notice::Table(Box::new(table.clone())));
+                return;
+            }
+            "commonmark_x" | "markdown_mmd" if !is_simple || has_spans => {
+                self.as_html(|walk| walk.table(table));
+                return;
+            }
+            "commonmark" | "markdown_strict" => {
+                self.blocks(&table.caption.long);
+                self.as_html(|walk| walk.table(table));
+                return;
+            }
+            "markdown_phpextra" | "gfm" if !is_simple || has_spans => {
+                self.blocks(&table.caption.long);
+                self.as_html(|walk| walk.table(table));
+                return;
+            }
+            _ => {}
+        }
         // Caption, head, bodies, foot, and all rows column by column.
         let order = match (self.family, self.writer) {
             // A caption is on the first page only, so the head is there twice.
@@ -734,7 +823,6 @@ impl<'a> Walk<'a> {
             (_, name) if name.starts_with("jats") => "hbfc",
             (Family::Asciidoc, _) => "cbhf",
             (_, "tei" | "xwiki") => "hbf",
-            (Family::CommonMark, "commonmark") | (_, "markdown_strict") => "cchbf",
             (_, "zimwiki") => "cbf",
             _ => "chbf",
         };
@@ -751,6 +839,14 @@ impl<'a> Walk<'a> {
                 'f' => self.rows(&table.foot.rows),
                 _ => self.columns(table),
             }
+        }
+        // Vimdoc writes the cells, and then finds that it has no such table.
+        let has_blocks = cells(table).any(|cell| {
+            let is_plain = |block: &Block| matches!(block, Block::Plain(_));
+            !cell.blocks.iter().all(is_plain) && !matches!(cell.blocks.as_slice(), [Block::Para(_)])
+        });
+        if self.writer == "vimdoc" && (has_spans || has_blocks) {
+            self.notices.push(Notice::Table(Box::new(table.clone())));
         }
     }
 
@@ -848,6 +944,9 @@ impl<'a> Walk<'a> {
 
     /// How often the description of an image in the text is written.
     fn descriptions(&self) -> usize {
+        if self.in_html {
+            return 0;
+        }
         match (self.family, self.writer) {
             (Family::Markdown | Family::CommonMark | Family::Plain | Family::Markua, _) => 2,
             (Family::Docx | Family::Asciidoc, _)
@@ -903,7 +1002,12 @@ impl<'a> Walk<'a> {
         let format = format.to_ascii_lowercase();
         let format = format.as_str();
         let is_on = |name: &str| self.extensions.has(name);
-        match (self.family, self.writer) {
+        let (family, writer) = if self.in_html {
+            (Family::Html, "html")
+        } else {
+            (self.family, self.writer)
+        };
+        match (family, writer) {
             (Family::Html | Family::Slides | Family::Epub, writer) => match format {
                 "html" | "html4" | "s5" | "slidy" | "slideous" | "dzslides" | "revealjs" => true,
                 "html5" => !matches!(writer, "html4" | "s5" | "slidy" | "slideous" | "epub2"),
@@ -965,6 +1069,22 @@ impl<'a> Walk<'a> {
     }
 }
 
+fn cells(table: &Table) -> impl Iterator<Item = &Cell> {
+    let bodies = table.bodies.iter();
+    let bodies = bodies.flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows));
+    let rows = table.head.rows.iter().chain(bodies).chain(&table.foot.rows);
+    rows.flat_map(|row| &row.cells)
+}
+
+/// Whether a cell is at most one line of text.
+fn is_line(blocks: &[Block]) -> bool {
+    match blocks {
+        [] => true,
+        [Block::Plain(content) | Block::Para(content)] => !content.contains(&Inline::LineBreak),
+        _ => false,
+    }
+}
+
 fn is_html(format: &str) -> bool {
     ["html", "html4", "html5"]
         .iter()
@@ -979,9 +1099,12 @@ fn is_tex(format: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Notice, Walk, invalid_language, language_warnings, of_writer};
+    use super::{Notice, Walk, invalid_language, language_warnings, of_writer, shown_table};
     use crate::registry::FormatOptions;
-    use folio_core::model::{Attr, Block, Document, Inline, MetaValue, Target};
+    use folio_core::model::{
+        Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, MetaValue, Row, Table,
+        TableBody, TableFoot, TableHead, Target,
+    };
     use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
 
     fn raw(name: &str) -> Inline {
@@ -1112,6 +1235,69 @@ mod tests {
             order("chunkedhtml"),
             "a b title a b p a b q title <lang> title p <lang> title a b q <lang>"
         );
+    }
+
+    #[test]
+    fn a_table_that_a_writer_cannot_hold_is_named_in_one_line() {
+        let cell = |blocks| Cell {
+            attr: Attr::empty(),
+            alignment: Alignment::Default,
+            row_span: 1,
+            column_span: 1,
+            blocks,
+        };
+        let row = Row {
+            attr: Attr::empty(),
+            cells: vec![cell(vec![
+                Block::Para(vec![raw("x")]),
+                Block::Para(vec![Inline::Str("a, [b] \"  c".into())]),
+            ])],
+        };
+        let table = Table {
+            attr: Attr::empty(),
+            caption: Caption {
+                short: None,
+                long: Vec::new(),
+            },
+            columns: vec![ColumnSpec {
+                alignment: Alignment::Default,
+                width: None,
+            }],
+            head: TableHead {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+            bodies: vec![TableBody {
+                attr: Attr::empty(),
+                row_head_columns: 0,
+                intermediate_head: Vec::new(),
+                body_rows: vec![row],
+            }],
+            foot: TableFoot {
+                attr: Attr::empty(),
+                rows: Vec::new(),
+            },
+        };
+        let mut document = Document::empty();
+        document.blocks = vec![Block::Table(Box::new(table))];
+        let options = FormatOptions::default();
+        let notices = |writer| Walk::new(writer, &options).document(&document);
+        let raw_text = Notice::RawInline("foo".into(), "x".into());
+        assert_eq!(notices("commonmark_x"), std::slice::from_ref(&raw_text));
+        assert_eq!(notices("markdown"), []);
+        let markua = notices("markua");
+        let [Notice::Table(table)] = markua.as_slice() else {
+            panic!("{markua:?}");
+        };
+        assert_eq!(
+            shown_table(table),
+            "Table (\"\",[],[]) (Caption Nothing []) [(AlignDefault,ColWidthDefault)] \
+             (TableHead (\"\",[],[]) []) [TableBody (\"\",[],[]) (RowHeadColumns 0) [] \
+             [Row (\"\",[],[]) [Cell (\"\",[],[]) AlignDefault (RowSpan 1) (ColSpan 1) \
+             [Para [RawInline (Format \"foo\") \"x\"],Para [Str \"a, [b] \\\"  c\"]]]]] \
+             (TableFoot (\"\",[],[]) [])"
+        );
+        assert_eq!(notices("vimdoc").len(), 2);
     }
 
     #[test]

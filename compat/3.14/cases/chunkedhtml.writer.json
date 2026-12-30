@@ -736,5 +736,22 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: `data:a b` is no valid URI. Pandoc still reads it and puts an empty file named after the SHA-1 of nothing (da39a3ee...) into the archive, to which no page refers; the page keeps the address. Folioforge writes the same page without the stray file."
+  },
+  {
+    "id": "chunkedhtml-writer-title-after-line-feed",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/options/title-after-line-feed.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-after-line-feed.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer-title-after-line-feed"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--standalone"
+    ]
   }
 ]

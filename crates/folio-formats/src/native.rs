@@ -57,6 +57,11 @@ impl Writer for NativeWriter {
     }
 }
 
+/// A table without a wrapped line.
+pub(crate) fn table_line(table: &Table) -> String {
+    self::table(table).render(usize::MAX, 0)
+}
+
 /// A constructor that is itself an argument needs parentheses.
 fn argument<'a>(name: &'static str, arguments: Vec<Doc<'a>>) -> Doc<'a> {
     Doc::constructor(name, arguments).parenthesized()

@@ -6122,8 +6122,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Not rendering Table ("
-    ],
-    "known_gap": "A table that BBCode or Markua cannot hold (a cell has more than one block): Pandoc names the whole table with the text of the native format in one line, and none of the raw text in it. Folioforge names the raw text. vimdoc names both. The messages come from notices.rs, which goes through the document as each writer does. Tried: the order of the raw text in tables for each writer, which matches for the tables that a writer can hold; which tables it cannot hold was not tried. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    ]
   },
   {
     "id": "options-commonmark_x-verbose-figure",
@@ -6142,8 +6141,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Not rendering RawInline (Format \"foo\") \"x\""
-    ],
-    "known_gap": "A figure that commonmark_x writes as HTML, and a table that markdown_mmd or commonmark_x writes as HTML: the raw text in it follows the rules of the HTML writer, so Pandoc names raw text of other formats that the Markdown around it would take. Folioforge names none. The messages come from notices.rs, which goes through the document as each writer does. Tried: the rules of each Markdown writer for its own text, which match; when a writer falls back to HTML was not tried. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    ]
   },
   {
     "id": "options-fb2-verbose-loaded-image",
@@ -6277,7 +6275,24 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-man-title-in-span-before-three-line-feeds",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/options/title-in-span-before-three-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-in-span-before-three-line-feeds.json",
+    "writer_options": [
+      "--template=title-before-bar.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A title whose text ends with three or more line feeds, in a template of the man writer: Pandoc drops two of them and keeps the others, Folioforge drops all. The other writers that were tried match since the end of metadata text is cut in template/value.rs (without_last_space); man cuts its lines itself before that, and was not tried. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    "known_gap": "The title of a man page keeps the line feeds at its end, all but two (one, if there is only one). Folioforge counts them in the last words of the title (last_line_feeds in man.rs), so it finds none inside a span or a link, or before raw text that is left out, and drops them all; Pandoc keeps them there too. Emphasis, quotation marks, code and a line break at the end match. Tried: keeping the line ends for every field, which made author, date and other fields worse, since Pandoc drops them there. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   }
 ]

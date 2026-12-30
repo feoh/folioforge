@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>first-name-again-later-in-the-list</title>
+    <id>first-name-again-later-in-the-list</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout>
+      <text variable="title"/>
+    </layout>
+  </citation>
+  <bibliography subsequent-author-substitute="——" subsequent-author-substitute-rule="partial-first">
+    <layout suffix=".">
+      <names variable="author"/>
+      <text variable="title" prefix=". "/>
+    </layout>
+  </bibliography>
+</style>
