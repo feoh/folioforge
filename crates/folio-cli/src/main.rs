@@ -11,7 +11,7 @@ mod repeated_keys;
 
 use failure::Failure;
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
-use folio_formats::notices::{self, Notice};
+use folio_formats::notices::{self, ImageFiles, Notice};
 use folio_formats::registry::{
     ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError, FormatOptions,
     FormatRegistry, MarkupOptions, MathMethod, OutputKind, ReadingOptions,
@@ -20,7 +20,7 @@ use folio_formats::template::{TemplateContext, TemplateFault, TemplateOptions, T
 use folio_formats::{ConversionContext, MetaValue, ResourceOptions};
 use log::Warning;
 use options::{LineEnding, Verbosity};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
@@ -689,10 +689,13 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     let source_base = input::directory(cli.inputs.first().map(PathBuf::as_path))?;
     let current_directory = env::current_dir()
         .map_err(|error| format!("cannot determine current directory: {error}"))?;
-    let notice_paths = cli
-        .resource_paths
-        .clone()
-        .unwrap_or_else(|| vec![PathBuf::from(".")]);
+    let mut image_files = ImageFiles {
+        directories: cli
+            .resource_paths
+            .clone()
+            .unwrap_or_else(|| vec![PathBuf::from(".")]),
+        ..ImageFiles::default()
+    };
     let search_paths = cli
         .resource_paths
         .unwrap_or_default()
@@ -716,6 +719,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     .map_err(|error| error.to_string())?;
     if cli.sandbox {
         context.deny_local_files();
+        image_files.directories.clear();
     }
     for address in &user_addresses {
         context.grant_address(address);
@@ -759,11 +763,44 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     if let Some(dpi) = cli.dpi {
         folio_formats::walk::apply_dpi(&mut document, &to.0, dpi);
     }
+    if messages.wants_notices() {
+        let carried = document.media_references.iter();
+        image_files
+            .carried
+            .extend(carried.map(|reference| reference.logical_path.clone()));
+    }
+    let looked_for = if messages.wants_notices() && cli.extract_media.is_some() {
+        take_warnings(&mut context, &mut warnings, &messages);
+        notices::of_kept_images(&document, &image_files)
+    } else {
+        Vec::new()
+    };
     let extracted = cli
         .extract_media
         .as_deref()
         .map(|target| media::extract(&mut document, &mut context, target, has_media(&from.0)))
         .transpose()?;
+    if let Some(extracted) = extracted.as_ref().filter(|_| messages.wants_notices()) {
+        add_notices(
+            &mut context,
+            looked_for,
+            &image_files,
+            &mut warnings,
+            &messages,
+        );
+        for address in &extracted.addresses {
+            let written = Notice::Extracted(address.clone());
+            notice(written.into(), &mut warnings, &messages);
+        }
+        let carried = document.media_references.iter();
+        image_files
+            .carried
+            .extend(carried.map(|reference| reference.logical_path.clone()));
+        // An archive is not read again; its files are still at hand.
+        let mut addresses = extracted.addresses.clone();
+        addresses.retain(|address| image_files.carried.contains(address));
+        image_files.extracted.extend(addresses);
+    }
     let diagnostics = context.validate_document(&document);
     if !diagnostics.is_empty() {
         return Err(diagnostics
@@ -807,8 +844,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         report(messages.verbosity, &warning);
         warnings.push(warning.into());
     }
-    let notices = if messages.wants_notices() {
-        let mut notices = notices::of_writer(&document, &to.0, &writer_adapter_options, &context);
+    let mut notices = if messages.wants_notices() {
+        let mut notices = notices::of_writer(
+            &document,
+            &to.0,
+            &writer_adapter_options,
+            &context,
+            &image_files,
+        );
         if let Some(path) = &cli.reference_doc
             && writer_adapter_options.reference_doc.is_some()
         {
@@ -820,20 +863,30 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     } else {
         Vec::new()
     };
-    let finish = |context: &mut ConversionContext| {
-        add_notices(context, notices, &notice_paths, &mut warnings, &messages);
+    let finish = |context: &mut ConversionContext, written: Result<(), Failure>| {
+        if written.is_err() {
+            // The writer came as far as the image that is missing.
+            let is_missing = |notice: &Notice| matches!(notice, Notice::Image(address) if image_files.file(address).is_none());
+            let end = notices.iter().position(is_missing);
+            notices.truncate(end.unwrap_or(notices.len()));
+        }
+        add_notices(context, notices, &image_files, &mut warnings, &messages);
+        written?;
         finish_warnings(context, &mut warnings, &messages)
     };
     if rewrite_text || unpack.is_some() || messages.fail_if_warnings {
         let mut buffer = BufferedOutput::default();
-        writer
+        let written = writer
             .write(
                 &document,
                 &writer_adapter_options,
                 &mut context,
                 &mut buffer,
             )
-            .map_err(|error| delivery_failure(io::Error::other(error), ""))?;
+            .map_err(|error| delivery_failure(io::Error::other(error), ""));
+        if written.is_err() {
+            return finish(&mut context, written);
+        }
         if rewrite_text {
             let mut text = String::from_utf8(buffer.main)
                 .map_err(|_| format!("{} output is not UTF-8", to.0))?;
@@ -848,7 +901,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             }
             buffer.main = text.into_bytes();
         }
-        finish(&mut context)?;
+        finish(&mut context, Ok(()))?;
         if let Some(path) = unpack {
             install_archive(&buffer.main, path)?;
         } else {
@@ -861,12 +914,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             })?;
         }
     } else {
-        deliver(destination, output_format, |sink| {
+        let written = deliver(destination, output_format, |sink| {
             writer
                 .write_owned(document, &writer_adapter_options, &mut context, sink)
                 .map_err(io::Error::other)
-        })?;
-        finish(&mut context)?;
+        });
+        finish(&mut context, written)?;
     }
     if let Some(extracted) = extracted {
         extracted
@@ -1009,19 +1062,91 @@ fn notice(notice: Warning, warnings: &mut Vec<Warning>, options: &MessageOptions
     warnings.push(notice);
 }
 
+/// Warnings that wait for the notice of the image that they are about.
+struct Waiting {
+    warnings: Vec<Option<Warning>>,
+    /// The places of the warnings about each address.
+    of_image: HashMap<String, VecDeque<usize>>,
+    /// The addresses for which there is no file that may be read.
+    missing: HashSet<String>,
+}
+
+impl Waiting {
+    fn new(warnings: Vec<Warning>) -> Self {
+        let mut of_image = HashMap::<String, VecDeque<usize>>::new();
+        let mut missing = HashSet::new();
+        for (place, warning) in warnings.iter().enumerate() {
+            let text = warning.text.get(1..).unwrap_or_default();
+            let failure = text.strip_prefix("ould not fetch resource ");
+            let about = failure
+                .or_else(|| text.strip_prefix("ould not determine image size for "))
+                .or_else(|| text.strip_prefix("ould not determine mime type for "));
+            let Some(about) = about else {
+                continue;
+            };
+            let address = about.split_once(": ").map_or(about, |(address, _)| address);
+            of_image
+                .entry(address.to_owned())
+                .or_default()
+                .push_back(place);
+            // These are read, but of no use to the writer.
+            if failure.is_some() && !text.ends_with(": image is not a jpeg or png") {
+                missing.insert(address.to_owned());
+            }
+        }
+        Self {
+            warnings: warnings.into_iter().map(Some).collect(),
+            of_image,
+            missing,
+        }
+    }
+
+    fn take(&mut self, address: &str) -> Option<Warning> {
+        let place = self.of_image.get_mut(address)?.pop_front()?;
+        self.warnings.get_mut(place)?.take()
+    }
+
+    /// The warnings that are left, except those about the addresses.
+    fn take_others(&mut self, addresses: &[String]) -> Vec<Warning> {
+        let kept: HashSet<usize> = addresses
+            .iter()
+            .filter_map(|address| self.of_image.get(address))
+            .flatten()
+            .copied()
+            .collect();
+        let places = self.warnings.iter_mut().enumerate();
+        places
+            .filter(|(place, _)| !kept.contains(place))
+            .filter_map(|(_, warning)| warning.take())
+            .collect()
+    }
+}
+
 /// Put the notices of the writer and its warnings in Pandoc's order.
 fn add_notices(
     context: &mut ConversionContext,
     mut notices: Vec<Notice>,
-    directories: &[PathBuf],
+    files: &ImageFiles,
     warnings: &mut Vec<Warning>,
     options: &MessageOptions,
 ) {
-    let mut waiting: Vec<Warning> = context
-        .take_warnings()
-        .into_iter()
-        .map(Warning::from)
-        .collect();
+    let loads = context.take_loads();
+    let waiting = context.take_warnings().into_iter().map(Warning::from);
+    let mut waiting = Waiting::new(waiting.collect());
+    let warn = |warning: Warning, warnings: &mut Vec<Warning>| {
+        report(options.verbosity, &warning.text);
+        warnings.push(warning);
+    };
+    let image = |address: &str, waiting: &mut Waiting, warnings: &mut Vec<Warning>| {
+        if !waiting.missing.contains(address)
+            && let Some((name, path)) = files.file(address)
+        {
+            notice(Warning::loaded(&name, &path), warnings, options);
+        }
+        if let Some(warning) = waiting.take(address) {
+            warn(warning, warnings);
+        }
+    };
     // What a page lacks is said at its end, after the warnings.
     let is_of_page = |entry: &Notice| matches!(entry, Notice::NoLanguage | Notice::NoTitle(_));
     let end = notices
@@ -1031,32 +1156,22 @@ fn add_notices(
     let last = notices.split_off(end);
     for entry in notices {
         match entry {
-            Notice::Image(address) => {
-                let paths = directories.iter().map(|directory| directory.join(&address));
-                if let Some(path) = paths.into_iter().find(|path| path.is_file()) {
-                    let path = path.strip_prefix(".").unwrap_or(&path).to_string_lossy();
-                    notice(Warning::loaded(&address, &path), warnings, options);
-                    continue;
-                }
-                let failure = format!("ould not fetch resource {address}: ");
-                let place = waiting
-                    .iter()
-                    .position(|warning| warning.text.contains(&failure));
-                if let Some(place) = place {
-                    let warning = waiting.remove(place);
-                    report(options.verbosity, &warning.text);
-                    warnings.push(warning);
-                }
-            }
+            Notice::Image(address) => image(&address, &mut waiting, warnings),
             entry => notice(entry.into(), warnings, options),
         }
     }
-    for warning in waiting {
-        report(options.verbosity, &warning.text);
-        warnings.push(warning);
+    for warning in waiting.take_others(&loads) {
+        warn(warning, warnings);
     }
     for entry in last {
         notice(entry.into(), warnings, options);
+    }
+    // These files are read when the text is done.
+    for address in &loads {
+        image(address, &mut waiting, warnings);
+    }
+    for warning in waiting.take_others(&[]) {
+        warn(warning, warnings);
     }
 }
 

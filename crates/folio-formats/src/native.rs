@@ -62,6 +62,11 @@ pub(crate) fn table_line(table: &Table) -> String {
     self::table(table).render(usize::MAX, 0)
 }
 
+/// Inline text without a wrapped line.
+pub(crate) fn inline_line(inline: &Inline) -> String {
+    self::inline(inline).render(usize::MAX, 0)
+}
+
 /// A constructor that is itself an argument needs parentheses.
 fn argument<'a>(name: &'static str, arguments: Vec<Doc<'a>>) -> Doc<'a> {
     Doc::constructor(name, arguments).parenthesized()

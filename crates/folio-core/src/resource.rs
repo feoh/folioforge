@@ -190,6 +190,8 @@ pub struct ConversionContext {
     cache: HashMap<PathBuf, MediaAsset>,
     assets: HashMap<ContentDigest, MediaAsset>,
     warnings: Vec<Diagnostic>,
+    /// Addresses that were looked for, each as often as Pandoc says so.
+    loads: Vec<String>,
 }
 
 impl ConversionContext {
@@ -229,6 +231,7 @@ impl ConversionContext {
             cache: HashMap::new(),
             assets: HashMap::new(),
             warnings: Vec::new(),
+            loads: Vec::new(),
         })
     }
 
@@ -390,6 +393,17 @@ impl ConversionContext {
         };
         let named = |(line, name)| (line, if name == "-" { String::new() } else { name });
         inputs.into_iter().map(named).collect()
+    }
+    /// Record that a file was looked for, whether it was found or not.
+    pub fn record_load(&mut self, address: &str) {
+        // Such an address can be as long as the file in it.
+        if !address.starts_with("data:") {
+            self.loads.push(address.to_owned());
+        }
+    }
+    /// Drain the addresses of [`Self::record_load`].
+    pub fn take_loads(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.loads)
     }
     /// Drain warnings emitted during this conversion.
     pub fn take_warnings(&mut self) -> Vec<Diagnostic> {
@@ -1047,6 +1061,10 @@ fn file_uri_path(value: &str) -> Result<PathBuf, String> {
         remainder.to_owned()
     };
     Ok(PathBuf::from(path))
+}
+/// The path that the address of a local file stands for.
+pub fn decoded_path(address: &str) -> String {
+    percent_decode(address).unwrap_or_else(|_| address.to_owned())
 }
 fn percent_decode(input: &str) -> Result<String, String> {
     String::from_utf8(percent_decode_bytes(input)?).map_err(|e| e.to_string())

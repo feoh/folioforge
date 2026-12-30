@@ -8,8 +8,12 @@
 
 use crate::extensions::Extensions;
 use crate::registry::{FormatOptions, MathMethod};
+use crate::writer::{self, InlineEnd, InlineEvent, InlineStart};
 use folio_core::model::{Attr, Block, Caption, Cell, Document, Inline, MetaValue, Row, Table};
-use folio_core::resource::ConversionContext;
+use folio_core::resource::{ConversionContext, decoded_path};
+use std::collections::HashSet;
+use std::convert::Infallible;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Notice {
@@ -18,18 +22,70 @@ pub enum Notice {
     RawInline(String, String),
     /// A table that is left out as a whole.
     Table(Box<Table>),
+    /// An image that is left out.
+    LeftOutImage(Box<Inline>),
     /// The address of an image that the writer looks for.
     Image(String),
     /// A file that an option names.
     File(String),
+    /// A file or an archive that media is written to.
+    Extracted(String),
     NoLanguage,
     /// The title that stands in for the missing one.
     NoTitle(String),
 }
 
-/// Haskell's `show` of a table: the native format without its layout.
+/// Where the images of a document come from.
+#[derive(Debug, Default)]
+pub struct ImageFiles {
+    /// The directories in which an address is looked for, in order.
+    pub directories: Vec<PathBuf>,
+    /// The addresses of media that came with the document.
+    pub carried: HashSet<String>,
+    /// The addresses of files that the conversion writes, and then reads.
+    pub extracted: HashSet<String>,
+}
+
+impl ImageFiles {
+    /// What Pandoc calls the address, and the file that is read for it. `None`
+    /// if there is no file.
+    pub fn file(&self, address: &str) -> Option<(String, String)> {
+        if self.extracted.contains(address) {
+            return Some((address.to_owned(), address.to_owned()));
+        }
+        if self.carried.contains(address) || address.starts_with("data:") {
+            return None;
+        }
+        let name = decoded_path(address);
+        let mut directories = self.directories.iter();
+        let directory = directories.find(|directory| directory.join(&name).is_file())?;
+        let path = if directory == Path::new(".") {
+            name.clone()
+        } else {
+            directory.join(&name).to_string_lossy().into_owned()
+        };
+        Some((name, path))
+    }
+
+    fn has(&self, address: &str) -> bool {
+        self.carried.contains(address)
+            || address.starts_with("data:")
+            || self.file(address).is_some()
+    }
+}
+
+/// Haskell's `show` of a table.
 pub fn shown_table(table: &Table) -> String {
-    let source = crate::native::table_line(table);
+    without_layout(&crate::native::table_line(table))
+}
+
+/// Haskell's `show` of inline text.
+pub fn shown_inline(inline: &Inline) -> String {
+    without_layout(&crate::native::inline_line(inline))
+}
+
+/// The native format as Haskell's `show` writes it.
+fn without_layout(source: &str) -> String {
     let mut shown = String::with_capacity(source.len());
     let mut in_string = false;
     let mut is_escaped = false;
@@ -233,22 +289,92 @@ fn language_of(attr: &Attr) -> Option<&str> {
     Some(tag)
 }
 
+/// The addresses of all images, each after those in its description.
+fn addresses(document: &Document, with_metadata: bool) -> Vec<String> {
+    let mut open = Vec::new();
+    let mut found = Vec::new();
+    let mut visit = |event: InlineEvent<'_>| {
+        match event {
+            InlineEvent::Start(InlineStart::Image(_, target)) => open.push(target.url.clone()),
+            InlineEvent::End(InlineEnd::Image) => found.extend(open.pop()),
+            _ => {}
+        }
+        Ok::<_, Infallible>(())
+    };
+    let Ok(()) = if with_metadata {
+        let mut values = document.metadata.values();
+        values.try_for_each(|value| writer::walk_meta(value, &mut visit))
+    } else {
+        Ok(())
+    };
+    let Ok(()) = writer::walk_blocks(&document.blocks, &mut visit);
+    found
+}
+
+/// An address under which Pandoc keeps the file: without parts that lead back.
+fn plain_path(address: &str) -> String {
+    if address.starts_with("data:") {
+        return address.to_owned();
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for part in address.split('/') {
+        match part {
+            "." => {}
+            ".." if parts.last().is_some_and(|last| !matches!(*last, "" | "..")) => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+/// What Pandoc says as it reads the images of a document before it writes them,
+/// also for `--extract-media`. Only those that it does not find are looked for
+/// again.
+pub fn of_kept_images(document: &Document, files: &ImageFiles) -> Vec<Notice> {
+    let mut known = HashSet::new();
+    let mut addresses = addresses(document, true);
+    addresses.retain(|address| known.insert(plain_path(address)) || !files.has(address));
+    addresses.into_iter().map(Notice::Image).collect()
+}
+
 /// The notices of a writer in Pandoc's order.
 pub fn of_writer(
     document: &Document,
     writer: &str,
     options: &FormatOptions,
     context: &ConversionContext,
+    files: &ImageFiles,
 ) -> Vec<Notice> {
-    if writer == "chunkedhtml" {
-        return of_pages(document, options, context);
-    }
     let family = Family::of(writer);
-    let walk = Walk::new(writer, options);
-    let mut notices = match family {
+    // Files that were extracted are named where they are read, or not at all.
+    let is_extracted = !files.extracted.is_empty();
+    let mut notices = match writer {
+        "docx" | "chunkedhtml" if is_extracted => Vec::new(),
+        "docx" | "chunkedhtml" => of_kept_images(document, files),
+        "epub" | "epub2" | "epub3" => {
+            let mut known = HashSet::new();
+            let mut addresses = addresses(document, true);
+            addresses.retain(|address| known.insert(address.clone()) || !files.has(address));
+            addresses.into_iter().map(Notice::Image).collect()
+        }
+        "odt" | "fodt" | "rtf" | "ipynb" => {
+            let addresses = addresses(document, writer != "ipynb");
+            addresses.into_iter().map(Notice::Image).collect()
+        }
+        _ => Vec::new(),
+    };
+    if writer == "chunkedhtml" {
+        notices.append(&mut of_pages(document, options, context));
+        return notices;
+    }
+    let mut walk = Walk::new(writer, options);
+    walk.files = Some(files);
+    notices.append(&mut match family {
         Family::Epub => walk.book(document),
         _ => walk.document(document),
-    };
+    });
     let is_page = match family {
         Family::Html | Family::Slides => options.standalone,
         Family::Epub => true,
@@ -335,8 +461,7 @@ fn of_pages(
             matches!(page, [Block::Header(_, _, heading), ..] if has_text(heading)),
         );
     }
-    walk.images.append(&mut walk.notices);
-    walk.images
+    walk.notices
 }
 
 /// Writers that go through a document in the same way.
@@ -411,8 +536,13 @@ struct Walk<'a> {
     in_html: bool,
     /// The images of reStructuredText that stand in a line of text.
     replaced: Vec<&'a [Inline]>,
-    /// Most writers look for all images before they write.
+    defined: HashSet<*const Inline>,
+    /// The images that are read after the text, the last one first.
     images: Vec<Notice>,
+    /// Without these, no image is found.
+    files: Option<&'a ImageFiles>,
+    /// The images that are not looked for again.
+    known: HashSet<&'a str>,
     notices: Vec<Notice>,
     /// What spans and divisions give as their language, but is none.
     languages: Vec<String>,
@@ -444,7 +574,10 @@ impl<'a> Walk<'a> {
             waiting_notes: Vec::new(),
             in_html: false,
             replaced: Vec::new(),
+            defined: HashSet::new(),
             images: Vec::new(),
+            files: None,
+            known: HashSet::new(),
             notices: Vec::new(),
             languages: Vec::new(),
         }
@@ -478,8 +611,8 @@ impl<'a> Walk<'a> {
                 }
             }
         }
-        self.images.append(&mut self.notices);
-        self.images
+        self.notices.extend(self.images.into_iter().rev());
+        self.notices
     }
 
     /// An EPUB: its chapters, then its contents.
@@ -506,8 +639,7 @@ impl<'a> Walk<'a> {
         if let Some(title) = title {
             self.metadata(title);
         }
-        self.images.append(&mut self.notices);
-        self.images
+        self.notices
     }
 
     /// The headings of the contents, each after those below it.
@@ -544,8 +676,22 @@ impl<'a> Walk<'a> {
             (Family::Ipynb, _) => vec![Contents, Body],
             // The text itself is Markdown, which takes everything.
             (_, "opml") => vec![Headings],
-            (_, "texinfo") if !is_standalone => vec![Headings, Body],
+            (_, "texinfo") if !is_standalone => vec![Headings, Field("title"), Body],
             (_, "rtf") if !is_standalone => vec![Body, Headings],
+            // These write some fields before they ask for a template.
+            (_, "man" | "ms" | "rst") if !is_standalone => vec![Field("title"), Body],
+            (_, "docbook" | "docbook4" | "docbook5") if !is_standalone => {
+                vec![Field("author"), Body]
+            }
+            (_, "vimdoc") if !is_standalone => vec![Body, Field("title"), Field("author")],
+            (_, name) if name.starts_with("jats") && !is_standalone => {
+                vec![Body, Field("title")]
+            }
+            (Family::Markdown | Family::CommonMark | Family::Plain | Family::Markua, _)
+                if !is_standalone =>
+            {
+                vec![Fields(&[]), Body]
+            }
             _ if !is_standalone => vec![Body],
             (Family::Docx, _) => vec![
                 Field("title"),
@@ -724,19 +870,13 @@ impl<'a> Walk<'a> {
 
     /// Whether the writer has no figure of its own for this one.
     fn is_html_figure(&self, attr: &Attr, content: &[Block]) -> bool {
-        let image = match content {
-            [Block::Plain(content) | Block::Para(content)] => match content.as_slice() {
-                [Inline::Image(attr, ..)] => Some(attr),
-                _ => None,
-            },
-            _ => None,
-        };
+        let image = single_image(content);
         let has_attributes = || *attr != Attr::empty() || image != Some(&Attr::empty());
         self.extensions.has("raw_html")
             && match self.writer {
                 "commonmark_x" => true,
                 "markdown_mmd" => has_attributes(),
-                "markdown" => image.is_none(),
+                "markdown" | "markdown_strict" | "ipynb" | "gfm" | "commonmark" => image.is_none(),
                 _ => false,
             }
     }
@@ -747,18 +887,29 @@ impl<'a> Walk<'a> {
             return;
         }
         // `c` is the caption, `a` the content with the description of its
-        // image and `x` the content without it.
+        // image, `x` the content without it and `n` the content as it would
+        // be written outside a figure.
+        let is_image = single_image(content).is_some();
         let order = match (self.family, self.writer) {
+            (_, "rst") if !is_image => "a",
             (Family::Docx, _)
             | (_, "odt" | "fodt" | "rst" | "man" | "dokuwiki" | "tei" | "zimwiki" | "t2t") => "ac",
             (Family::Asciidoc, _)
             | (_, "texinfo" | "textile" | "docbook" | "docbook4" | "docbook5" | "bbcode_fluxbb") => {
                 "ca"
             }
+            (Family::Plain, _) if !is_image => "n",
+            (Family::Markua, _) if !is_image => "nc",
+            (_, "pptx") if content.len() != 1 => "ac",
+            (_, "ms") if !is_image => "x",
             (_, "mediawiki" | "xwiki" | "pptx") => "a",
+            (Family::Latex, _) | (_, "context" | "org" | "typst" | "ansi") => "cx",
+            (_, name) if name.starts_with("jats") || name.starts_with("bbcode") => "cx",
             (Family::Plain, _) => "xcc",
             (Family::Markua, _) => "aac",
-            (Family::Ipynb, _) | (_, "vimdoc" | "fb2") => "",
+            (_, "fb2") => "x",
+            (_, "vimdoc") if is_image => "",
+            (_, "vimdoc") => "x",
             _ => "xc",
         };
         for part in order.chars() {
@@ -766,13 +917,21 @@ impl<'a> Walk<'a> {
                 self.blocks(&caption.long);
                 continue;
             }
+            if part == 'n' {
+                self.blocks(content);
+                continue;
+            }
             for block in content {
                 match block {
                     Block::Plain(inlines) | Block::Para(inlines) => match inlines.as_slice() {
                         [Inline::Image(_, description, target)] => {
                             self.load(&target.url);
-                            if part == 'a' {
+                            self.leave_out(&inlines[0], &target.url);
+                            if part == 'a' && !self.hides_description(&target.url) {
                                 self.inlines(description);
+                                if !is_image {
+                                    self.replace(description);
+                                }
                             }
                         }
                         inlines => self.inlines(inlines),
@@ -912,10 +1071,11 @@ impl<'a> Walk<'a> {
                 },
                 Inline::Image(_, description, target) => {
                     self.load(&target.url);
-                    (0..self.descriptions()).for_each(|_| self.inlines(description));
-                    if self.writer == "rst" {
-                        self.replaced.push(description);
+                    self.leave_out(inline, &target.url);
+                    if !self.hides_description(&target.url) {
+                        (0..self.descriptions()).for_each(|_| self.inlines(description));
                     }
+                    self.replace(description);
                 }
                 Inline::Note(content) => match self.notes {
                     Notes::InPlace => self.blocks(content),
@@ -942,13 +1102,28 @@ impl<'a> Walk<'a> {
         }
     }
 
+    /// Remember an image that reStructuredText defines below the text, once
+    /// also if the text around it is written twice.
+    fn replace(&mut self, description: &'a [Inline]) {
+        if self.writer == "rst" && self.defined.insert(description.as_ptr()) {
+            self.replaced.push(description);
+        }
+    }
+
     /// How often the description of an image in the text is written.
     fn descriptions(&self) -> usize {
         if self.in_html {
             return 0;
         }
         match (self.family, self.writer) {
-            (Family::Markdown | Family::CommonMark | Family::Plain | Family::Markua, _) => 2,
+            (
+                Family::Markdown
+                | Family::CommonMark
+                | Family::Plain
+                | Family::Markua
+                | Family::Ipynb,
+                _,
+            ) => 2,
             (Family::Docx | Family::Asciidoc, _)
             | (
                 _,
@@ -967,17 +1142,38 @@ impl<'a> Walk<'a> {
         }
     }
 
-    fn load(&mut self, address: &str) {
-        let notice = Notice::Image(address.to_owned());
-        let is_loaded = match (self.family, self.writer) {
-            (Family::Docx | Family::Epub, _) | (_, "chunkedhtml") => !self.images.contains(&notice),
-            (_, "odt" | "fodt" | "rtf" | "ipynb") => true,
-            _ => false,
-        };
-        if self.writer == "icml" {
-            self.notices.push(notice);
-        } else if is_loaded {
-            self.images.push(notice);
+    fn has_file(&self, address: &str) -> bool {
+        self.files.is_some_and(|files| files.has(address))
+    }
+
+    /// Whether the writer shows the image and so leaves its description out.
+    fn hides_description(&self, address: &str) -> bool {
+        matches!(self.writer, "docx" | "odt" | "fodt") && self.has_file(address)
+    }
+
+    /// TeX reads no image from its address.
+    fn leave_out(&mut self, image: &Inline, address: &str) {
+        if self.family == Family::Latex && address.starts_with("data:") {
+            self.notices
+                .push(Notice::LeftOutImage(Box::new(image.clone())));
+        }
+    }
+
+    fn load(&mut self, address: &'a str) {
+        let notice = || Notice::Image(address.to_owned());
+        match self.writer {
+            "fb2" => self.images.push(notice()),
+            "icml" => self.notices.push(notice()),
+            // Extracted files are not read before the text.
+            "docx"
+                if self
+                    .files
+                    .is_some_and(|files| files.extracted.contains(address))
+                    && self.known.insert(address) =>
+            {
+                self.notices.push(notice());
+            }
+            _ => {}
         }
     }
 
@@ -1069,6 +1265,17 @@ impl<'a> Walk<'a> {
     }
 }
 
+/// The attributes of an image that is all the content of a figure.
+fn single_image(content: &[Block]) -> Option<&Attr> {
+    match content {
+        [Block::Plain(content) | Block::Para(content)] => match content.as_slice() {
+            [Inline::Image(attr, ..)] => Some(attr),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 fn cells(table: &Table) -> impl Iterator<Item = &Cell> {
     let bodies = table.bodies.iter();
     let bodies = bodies.flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows));
@@ -1099,7 +1306,10 @@ fn is_tex(format: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Notice, Walk, invalid_language, language_warnings, of_writer, shown_table};
+    use super::{
+        HashSet, ImageFiles, Notice, Walk, invalid_language, language_warnings, of_writer,
+        shown_table,
+    };
     use crate::registry::FormatOptions;
     use folio_core::model::{
         Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, MetaValue, Row, Table,
@@ -1138,14 +1348,36 @@ mod tests {
         document
     }
 
-    fn order(writer: &str, options: &FormatOptions) -> String {
-        let notices = Walk::new(writer, options).document(&document());
+    fn context() -> ConversionContext {
+        ConversionContext::new(ResourceOptions {
+            input_base: ".".into(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap()
+    }
+
+    fn order_with(
+        document: &Document,
+        writer: &str,
+        options: &FormatOptions,
+        files: &ImageFiles,
+    ) -> String {
+        let notices = of_writer(document, writer, options, &context(), files);
         let names = notices.iter().map(|notice| match notice {
             Notice::RawBlock(_, text) | Notice::RawInline(_, text) => text.as_str(),
             Notice::Image(address) => address,
+            Notice::NoLanguage => "<lang>",
+            Notice::NoTitle(_) => "<title>",
             _ => unreachable!(),
         });
         names.collect::<Vec<_>>().join(" ")
+    }
+
+    fn order(writer: &str, options: &FormatOptions) -> String {
+        order_with(&document(), writer, options, &ImageFiles::default())
     }
 
     #[test]
@@ -1154,12 +1386,13 @@ mod tests {
         for (writer, expected) in [
             ("html", "heading note block text"),
             ("latex", "kept heading note block text"),
-            ("man", "kept heading text label note block"),
-            ("ms", "kept heading heading text note block"),
-            ("rst", "heading text label note label"),
+            ("man", "title kept heading text label note block"),
+            ("ms", "title kept heading heading text note block"),
+            ("rst", "title heading text label note label"),
             ("odt", "u title kept heading note block text label"),
             ("docx", "u title heading note text label title"),
             ("asciidoc", "kept heading text label"),
+            ("fb2", "title title heading note text u"),
             ("json", ""),
         ] {
             assert_eq!(order(writer, &part), expected, "{writer}");
@@ -1171,8 +1404,63 @@ mod tests {
         };
         assert_eq!(
             order("html", &page),
-            "title heading heading note block text"
+            "title heading heading note block text <lang> <title>"
         );
+    }
+
+    #[test]
+    fn an_image_that_is_shown_has_no_description() {
+        let options = FormatOptions::default();
+        let carried = ImageFiles {
+            carried: HashSet::from(["u".to_owned()]),
+            ..ImageFiles::default()
+        };
+        assert_eq!(
+            order_with(&document(), "odt", &options, &carried),
+            "u title kept heading note block text"
+        );
+        assert_eq!(carried.file("u"), None);
+        let extracted = ImageFiles {
+            extracted: HashSet::from(["u".to_owned()]),
+            ..carried
+        };
+        assert_eq!(
+            order_with(&document(), "docx", &options, &extracted),
+            "title heading note text u title"
+        );
+        assert_eq!(extracted.file("u"), Some(("u".into(), "u".into())));
+    }
+
+    #[test]
+    fn images_are_read_in_the_order_of_the_document() {
+        let image = |address: &str, description| {
+            let target = Target {
+                url: address.into(),
+                title: String::new(),
+            };
+            Inline::Image(Attr::empty(), description, target)
+        };
+        let mut document = Document::empty();
+        document.blocks = vec![Block::Para(vec![
+            image("outer", vec![image("inner", Vec::new())]),
+            image("./sub/../title", Vec::new()),
+            image("outer", Vec::new()),
+        ])];
+        let title = MetaValue::Inlines(vec![image("title", Vec::new())]);
+        document.metadata.insert("title".into(), title);
+        let options = FormatOptions::default();
+        let files = ImageFiles {
+            carried: ["outer", "inner", "title", "./sub/../title"]
+                .map(str::to_owned)
+                .into(),
+            ..ImageFiles::default()
+        };
+        let order = |writer| order_with(&document, writer, &options, &files);
+        assert_eq!(order("docx"), "title inner outer");
+        assert_eq!(order("epub"), "title inner outer ./sub/../title");
+        assert_eq!(order("odt"), "title inner outer ./sub/../title outer");
+        assert_eq!(order("ipynb"), "inner outer ./sub/../title outer");
+        assert_eq!(order("fb2"), "outer ./sub/../title outer title title");
     }
 
     #[test]
@@ -1213,23 +1501,7 @@ mod tests {
             toc_depth: 3,
             ..FormatOptions::default()
         };
-        let context = ConversionContext::new(ResourceOptions {
-            input_base: ".".into(),
-            allowed_roots: Vec::new(),
-            search_paths: Vec::new(),
-            quotas: ResourceQuotas::default(),
-            source: None,
-        })
-        .unwrap();
-        let order = |writer| {
-            let notices = of_writer(&document, writer, &options, &context);
-            let names = notices.iter().map(|notice| match notice {
-                Notice::RawInline(_, text) => text.as_str(),
-                Notice::NoLanguage => "<lang>",
-                _ => unreachable!(),
-            });
-            names.collect::<Vec<_>>().join(" ")
-        };
+        let order = |writer| order_with(&document, writer, &options, &ImageFiles::default());
         assert_eq!(order("epub"), "title title title p a a b q title b a title");
         assert_eq!(
             order("chunkedhtml"),

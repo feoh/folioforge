@@ -649,8 +649,7 @@ impl Icml<'_> {
     /// Natural size in points, or a stand-in for images that are unavailable.
     fn image_size(&mut self, url: &str) -> (f64, f64, f64) {
         if !self.image_sizes.contains_key(url) {
-            let is_data = url.starts_with("data:");
-            let name = if is_data { "data" } else { url };
+            let name = if url.len() > 200 { "data" } else { url };
             let unknown = || {
                 format!("Could not determine image size for {name}: could not determine image type")
             };
@@ -668,7 +667,7 @@ impl Icml<'_> {
                     Ok(ResolvedResource::Remote(_)) => {
                         unavailable("remote resources are not fetched".to_owned())
                     }
-                    Err(_) if is_data => Err(unknown()),
+                    Err(_) if url.starts_with("data:") => Err(unknown()),
                     Err(error) => unavailable(error.message),
                 },
             };
