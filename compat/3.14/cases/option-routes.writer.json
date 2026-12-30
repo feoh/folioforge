@@ -5917,8 +5917,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A block pipe right after the last word of the body: Pandoc counts the text up to the end of the block, border included, before it breaks the line at the space before that word. Folioforge counts the text of the first line of the block only. Counting the width of the block without its border did not change this line."
+    "expected_warnings": []
   },
   {
     "id": "options-haddock-defaults-no-tab-stop",
@@ -5993,5 +5992,23 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "options-html-block-after-line-feed",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/title-after-line-feed.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-after-line-feed.json",
+    "writer_options": [
+      "--template=title-block-first.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A title whose text starts with a line feed, in a block pipe at the start of the output: Pandoc writes no empty line before the text, Folioforge does. Seen the same with latex, plain and texinfo; html also drops the line feed when text or a border comes before the block, and when the title has no pipe. Two line feeds are dropped in the block too, but one empty line stays before a title without a pipe."
   }
 ]

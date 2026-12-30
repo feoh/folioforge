@@ -652,11 +652,8 @@ fn leading_width(nodes: &[&Node]) -> usize {
                     break;
                 }
             }
-            Node::Rect(_, lines) => {
-                total += lines.first().map_or(0, |line| width(line));
-                break;
-            }
-            Node::Fill(_) => break,
+            Node::Rect(size, _) => total += size,
+            Node::Fill(border) => total += width(border),
             Node::Prefixed(..)
             | Node::BeforeNonBlank(_)
             | Node::Flush(_)
@@ -972,5 +969,23 @@ mod tests {
             doc.render(Some(30)),
             "How to read the\ngauge.          Tide gauge"
         );
+    }
+
+    #[test]
+    fn the_whole_block_and_its_borders_count_before_a_line_breaks() {
+        let doc = |end: &str| {
+            cat![
+                "a",
+                space(),
+                "b",
+                fill("|"),
+                rect(Justify::Left, 4, &"c".into()),
+                fill("|"),
+                end,
+            ]
+        };
+        assert_eq!(doc("").render(Some(9)), "a b|c   |");
+        assert_eq!(doc("").render(Some(8)), "a\nb|c   |");
+        assert_eq!(doc("d").render(Some(9)), "a\nb|c   |d");
     }
 }
