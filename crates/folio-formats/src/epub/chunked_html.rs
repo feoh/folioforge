@@ -12,7 +12,7 @@ use crate::{
         flow::{Flow, FlowBuilder, Source, flatten},
         markup::{Markup, escape_text},
         page::define_variables,
-        render::Renderer,
+        render::{Renderer, is_registered_uri, is_uri_reference},
     },
     layout::{Doc, blocks::wrap_columns, text},
     package::write_deterministic_with,
@@ -364,12 +364,13 @@ fn add_images(
         if url.is_empty() {
             return Err(FormatError::missing_resource(FORMAT, "."));
         }
-        if url.starts_with("data:") {
+        let address = Address::of(url);
+        if url.starts_with("data:") || address == Address::Known {
             continue;
         }
         let path = unescape_uri(url);
         // Files outside the output directory stay where they are.
-        if path.starts_with('/') || path.split('/').any(|part| part == "..") {
+        if path.starts_with('/') || path.split(['/', '\\']).any(|part| part == "..") {
             continue;
         }
         let stored = document
@@ -380,10 +381,18 @@ fn add_images(
             .cloned();
         let asset = match stored {
             Some(asset) => asset,
-            None if has_scheme(url) => continue,
+            None if address == Address::Unknown => {
+                return Err(FormatError::missing_resource(FORMAT, url));
+            }
             None => match context.resolve(url) {
                 Ok(ResolvedResource::Embedded { asset, .. }) => asset,
-                Ok(ResolvedResource::Remote(_)) => continue,
+                // No valid URI, so Pandoc looks for a file of that name.
+                Ok(ResolvedResource::Remote(_)) => {
+                    return Err(FormatError {
+                        resource_missing: true,
+                        ..fail(format!("file '{url}' not found in resource path"))
+                    });
+                }
                 Err(error) if error.code == folio_core::model::DiagnosticCode::ResourceNotFound => {
                     return Err(FormatError::missing_resource(FORMAT, url));
                 }
@@ -399,8 +408,14 @@ fn add_images(
             },
         };
         let relative = path.trim_start_matches("./");
-        let name = if validate_media_name(relative).is_ok() && !url.contains('%') {
-            relative.to_owned()
+        // A colon may be part of a name, but not after the letter of a drive.
+        let has_drive = relative.as_bytes().get(1) == Some(&b':')
+            && relative.starts_with(|first: char| first.is_ascii_alphabetic());
+        let name = if validate_media_name(&relative.replace(':', "_")).is_ok()
+            && !has_drive
+            && !url.contains('%')
+        {
+            relative.replace('\\', "/")
         } else {
             let digest = Sha1::digest(&asset.bytes)
                 .iter()
@@ -435,13 +450,41 @@ fn add_images(
     Ok(())
 }
 
-fn has_scheme(url: &str) -> bool {
-    url.split_once(':').is_some_and(|(scheme, _)| {
-        !scheme.is_empty()
+/// What Pandoc takes the address of an image for.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Address {
+    /// A valid URI with a registered scheme. It stays as it is.
+    Known,
+    /// Another URI, which Pandoc tries to fetch and fails.
+    Unknown,
+    /// The name of a file.
+    File,
+}
+
+impl Address {
+    fn of(url: &str) -> Self {
+        let Some((scheme, _)) = url.split_once(':') else {
+            return Self::File;
+        };
+        if is_registered_uri(url) {
+            return Self::Known;
+        }
+        // Pandoc escapes these before it looks at the address again. One
+        // letter is a drive, not a scheme.
+        let escaped = url
+            .replace(|ch: char| !ch.is_ascii(), "-")
+            .replace([' ', '<', '>', '|', '"', '{', '}', '^', '`', '\\'], "-");
+        if scheme.len() > 1
+            && !scheme.eq_ignore_ascii_case("file")
             && scheme
                 .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'))
-    })
+                .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
+            && is_uri_reference(&escaped)
+        {
+            return Self::Unknown;
+        }
+        Self::File
+    }
 }
 
 type Link<'a> = (&'a str, &'a [Inline]);

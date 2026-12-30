@@ -510,16 +510,18 @@ impl DocBook<'_> {
             {
                 self.doc.open_block("mediaobject", &[]);
                 self.image_object(attr, &target.url, "");
-                let undescribed = match alternate.as_slice() {
-                    [] => true,
-                    [Inline::Str(text)] => text.is_empty(),
-                    _ => false,
+                // Raw text of another format and empty spans write nothing,
+                // so a description of only those is left out as a whole.
+                let mut description = Self {
+                    doc: self.doc.nested(),
+                    ..*self
                 };
-                if !undescribed {
+                description.inlines(alternate);
+                if description.doc.token_count() > 0 {
                     self.doc.fresh_line();
                     self.doc.open("textobject", &[]);
                     self.doc.open("phrase", &[]);
-                    self.inlines(alternate);
+                    self.doc.append(description.doc);
                     self.doc.close("phrase");
                     self.doc.close("textobject");
                 }

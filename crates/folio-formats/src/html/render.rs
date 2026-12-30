@@ -1706,8 +1706,17 @@ fn media_kind(url: &str) -> MediaKind {
     }
 }
 
+/// Whether an address is a valid URI with a registered scheme. Pandoc takes
+/// others for the names of files. Letters of any language may stand in one.
+pub(crate) fn is_registered_uri(address: &str) -> bool {
+    address
+        .split_once(':')
+        .is_some_and(|(scheme, _)| crate::creole::uri::is_registered_scheme(scheme))
+        && is_uri_reference(&address.replace(|ch: char| !ch.is_ascii(), "-"))
+}
+
 /// Whether the text is a URI reference by the grammar of RFC 3986.
-fn is_uri_reference(text: &str) -> bool {
+pub(crate) fn is_uri_reference(text: &str) -> bool {
     let bytes = text.as_bytes();
     let characters_fit = bytes.iter().enumerate().all(|(at, byte)| match byte {
         b'%' => bytes.len() > at + 2 && bytes[at + 1..at + 3].iter().all(u8::is_ascii_hexdigit),

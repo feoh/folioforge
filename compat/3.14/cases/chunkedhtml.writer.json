@@ -664,5 +664,33 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "chunkedhtml-writer-image-drive-letter-address",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-drive-letter-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-drive-letter-address.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer-image-drive-letter-address"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-image-unregistered-scheme-address",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-unregistered-scheme-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-unregistered-scheme-address.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer-image-unregistered-scheme-address"
+    ],
+    "expected_exit": 61,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

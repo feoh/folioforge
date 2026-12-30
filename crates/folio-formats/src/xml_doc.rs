@@ -23,6 +23,14 @@ const MAX_SECTION_DEPTH: usize = 512;
 /// Most cells a table may have after short rows are filled up.
 const MAX_GRID_CELLS: usize = 4_000_000;
 
+/// Columns that text takes on a line. Tabs and other control characters take
+/// none, as in Pandoc.
+fn columns(text: &str) -> usize {
+    text.split(char::is_control)
+        .map(UnicodeWidthStr::width)
+        .sum()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 enum Token {
     /// So many more bytes of the text.
@@ -303,7 +311,7 @@ impl XmlDoc {
                         column = indent;
                     }
                     output.push_str(text);
-                    column += UnicodeWidthStr::width(text);
+                    column += columns(text);
                     after_newline = false;
                     // Text of no width also has a space after it.
                     line_has_text |= crate::layout::holds_line(text);
@@ -393,7 +401,7 @@ impl XmlDoc {
                 Token::Text(length) => {
                     let (text, after) = rest.split_at(*length);
                     rest = after;
-                    UnicodeWidthStr::width(text)
+                    columns(text)
                 }
                 _ => 0,
             })
