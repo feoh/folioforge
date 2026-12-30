@@ -58,7 +58,7 @@ impl template::FragmentWriter for Context {
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let source = Context::blocks(*self, blocks);
-        Ok(text(source.strip_suffix('\n').unwrap_or(&source)))
+        Ok(text(source.trim_end_matches('\n')))
     }
 }
 
