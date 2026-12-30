@@ -168,8 +168,9 @@ pub(super) fn attributes(text: &str, all_escapable: bool) -> Option<(Attr, usize
     Some((attr, at + 1))
 }
 
-/// Parse `{=format}`; returns the bytes consumed.
+/// Parse `{=format}`, which stays in its line; returns the bytes consumed.
 pub(super) fn raw_attribute(text: &str) -> Option<(String, usize)> {
+    let skip_blank = |text: &str, at: usize| at + super::scan::spaces(&text[at..]);
     let mut at = skip_blank(text, usize::from(text.starts_with('{')));
     if !text.starts_with('{') || !text[at..].starts_with('=') {
         return None;
