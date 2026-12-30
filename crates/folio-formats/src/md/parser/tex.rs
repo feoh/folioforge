@@ -1046,6 +1046,16 @@ impl<'a> Groups<'a> {
             self.accent(starred)
         } else if VERBATIM_COMMANDS.contains(&name) {
             self.verbatim(name, at)?
+        } else if name == "item" {
+            // A group after an item is its text.
+            let mut end = starred;
+            while let Some(next) = {
+                let next = self.skip_line_end(end);
+                self.attempt(|groups| groups.balanced(next, '[', ']', GroupText::Any))
+            } {
+                end = next;
+            }
+            end
         } else {
             return self.invocation(name, starred);
         };
