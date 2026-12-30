@@ -38,6 +38,23 @@ fn each_reference_to_a_missing_note_is_reported_at_the_first_place() {
 }
 
 #[test]
+fn a_reference_outside_the_main_part_is_reported_but_not_one_inside_an_end_note() {
+    let link = |id: &str| format!(r##"<a role="doc-noteref" href="#{id}">1</a>"##);
+    let page = format!(
+        "<p>{}</p><main><p>{}{}</p></main>\
+         <section role=\"doc-endnotes\"><ol><li id=\"n\">{}</li></ol></section>",
+        link("gone"),
+        link("n"),
+        link("lost"),
+        link("other")
+    );
+    let found = warnings("html", page.as_bytes());
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].contains("'gone' at input line 1 column 4"));
+    assert!(found[1].contains("'lost'"));
+}
+
+#[test]
 fn a_word_field_without_its_text_is_reported() {
     let relationships = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
     let document = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Sheet </w:t></w:r><w:fldSimple w:instr=" PAGE "><w:r><w:t>7</w:t></w:r></w:fldSimple></w:p></w:body></w:document>"#;

@@ -522,7 +522,23 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "html-reader-smart-text", "reader": "html+smart+tex_math_dollars+raw_html", "writer": "json", "input": "crates/folio-formats/tests/compat/html/reader/smart-text.html", "json_document": "crates/folio-formats/tests/compat/html/reader/smart-text.expected.json", "compare_as": "json", "feature_ids": ["html-reader", "smart-extension", "dollar-math", "raw-tags"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "html-reader-smart-text",
+    "reader": "html+smart+tex_math_dollars+raw_html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/html/reader/smart-text.html",
+    "json_document": "crates/folio-formats/tests/compat/html/reader/smart-text.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader",
+      "smart-extension",
+      "dollar-math",
+      "raw-tags"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
   {
     "id": "html-reader-apostrophes-in-raw-tags-native-divs-native-spans-with-raw-html",
     "reader": "html-native_divs-native_spans+raw_html",
@@ -603,7 +619,24 @@
     "expected_errors": [],
     "expected_warnings": [
       "Reference not found for 'none' at input line 1 column 10"
+    ]
+  },
+  {
+    "id": "html-reader-notes-after-main",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/notes-after-main.html",
+    "json_document": "crates/folio-formats/tests/compat/options/notes-after-main.html",
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader",
+      "noteref",
+      "main"
     ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc reads the whole page and then keeps only what its <main> element holds, so a reference outside it to a note that is not there gives a warning. Folioforge reads only the text of <main>; the output is the same. The rest would have to be read just for its warnings."
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Reference not found for 'absent' at input line 1 column 8"
+    ]
   }
 ]

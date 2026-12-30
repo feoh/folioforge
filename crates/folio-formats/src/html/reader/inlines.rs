@@ -454,7 +454,7 @@ impl<'a> Parser<'a> {
     }
 
     fn skip_element(&mut self) {
-        self.index = (matching_end(self.tags, self.index) + 1).min(self.tags.len());
+        self.index = (matching_end(self.tags_here(), self.index) + 1).min(self.end);
     }
 
     fn element_text(&mut self) -> String {

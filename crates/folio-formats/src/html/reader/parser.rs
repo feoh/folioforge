@@ -40,7 +40,7 @@ pub enum Missing {
 pub(super) struct Parser<'a> {
     pub tags: &'a [Tag],
     pub index: usize,
-    end: usize,
+    pub end: usize,
     depth: usize,
     extensions: &'a Extensions,
     pub position: Position,
@@ -211,6 +211,17 @@ impl<'a> Parser<'a> {
             ends: None,
             error: None,
         }
+    }
+
+    /// The blocks of one part of the document. Its notes can stand elsewhere.
+    pub fn blocks_within(&mut self, part: Range<usize>) -> Vec<Block> {
+        (self.index, self.end) = (part.start, part.end);
+        self.document_blocks()
+    }
+
+    /// The tags up to where this part of the document ends.
+    pub fn tags_here(&self) -> &'a [Tag] {
+        &self.tags[..self.end]
     }
 
     pub fn peek(&self) -> Option<&'a Tag> {
@@ -402,12 +413,12 @@ impl<'a> Parser<'a> {
                 self.attempt(|parser, open| parser.container(open))
             }
             "head" => {
-                self.index = matching_end(self.tags, self.index).min(self.end);
+                self.index = matching_end(self.tags_here(), self.index).min(self.end);
                 Some(Vec::new())
             }
             "script" if super::inlines::script_math(open).is_some() => None,
             "script" | "style" | "textarea" => {
-                let end = (matching_end(self.tags, self.index) + 1).min(self.end);
+                let end = (matching_end(self.tags_here(), self.index) + 1).min(self.end);
                 let source = self.index..end;
                 self.index = end;
                 if self.has_extension("raw_html") {
@@ -690,7 +701,7 @@ impl<'a> Parser<'a> {
         } else {
             percent_decode(content)
         };
-        self.index = (matching_end(self.tags, self.index - 1) + 1).min(self.end);
+        self.index = (matching_end(self.tags_here(), self.index - 1) + 1).min(self.end);
         let source = String::from_utf8_lossy(&bytes);
         let tags = tokenize(&source);
         let notes = note_sources(&tags, self.has_extension("epub_html_exts"));
@@ -718,12 +729,13 @@ impl<'a> Parser<'a> {
         if !self.has_extension("native_divs") && !is_endnotes {
             return None;
         }
-        let mut blocks = self.blocks_until_end_of(&open.name);
-        if is_endnotes {
-            blocks.retain(|block| !matches!(block, Block::HorizontalRule | Block::OrderedList(..)));
-            if blocks.is_empty() {
-                return Some(blocks);
-            }
+        let blocks = if is_endnotes {
+            self.end_note_section(&open.name)
+        } else {
+            self.blocks_until_end_of(&open.name)
+        };
+        if is_endnotes && blocks.is_empty() {
+            return Some(blocks);
         }
         match open.name.as_str() {
             "main" if open.attribute("role").is_none() => {
@@ -735,6 +747,24 @@ impl<'a> Parser<'a> {
             _ => {}
         }
         Some(vec![Block::Div(attr, blocks)])
+    }
+
+    /// What an end-note section holds besides its notes.
+    fn end_note_section(&mut self, element: &str) -> Vec<Block> {
+        let mut blocks = Vec::new();
+        while self.error.is_none() && self.at_end_of(element).is_none() {
+            let (start, kept) = (self.index, blocks.len());
+            self.block(&mut blocks);
+            let is_dropped =
+                |block: &Block| matches!(block, Block::HorizontalRule | Block::OrderedList(..));
+            if blocks[kept..].iter().any(is_dropped) {
+                blocks.truncate(kept);
+                // A reference in a note to another one that is not there is
+                // no mistake.
+                self.missing.split_off(&start);
+            }
+        }
+        blocks
     }
 
     fn line_block(&mut self) -> Option<Vec<Vec<Inline>>> {
@@ -762,7 +792,7 @@ impl<'a> Parser<'a> {
         if code.name != "code" {
             return None;
         }
-        let end = matching_end(self.tags, self.index - 1).min(self.end);
+        let end = matching_end(self.tags_here(), self.index - 1).min(self.end);
         let mut text = String::new();
         for tag in &self.tags[index..end] {
             match tag {
