@@ -371,7 +371,7 @@ impl State<'_> {
         let tight = is_tight_list(items);
         for (blocks, marker) in items.iter().zip(markers) {
             let body = self.inner_blocks(blocks);
-            let body = if crate::layout::blocks::is_text_over_tight_list(blocks) {
+            let body = if tight {
                 body.chomp()
             } else {
                 body.chomp_after_line_feeds()

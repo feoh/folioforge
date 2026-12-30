@@ -69,10 +69,14 @@ fn read_man(
     let (findings, indexes): (Vec<_>, Vec<_>) = lexed.findings.into_iter().unzip();
     let places = lexed.source.places(&indexes);
     for (finding, (line, column)) in findings.into_iter().zip(places) {
-        let place = name.place(line, column);
         match finding {
-            Finding::Missing(path) => context.warn_of_mistake(missing_include(&path, &place)),
-            Finding::Skipped(markup) => context.record_skipped(&markup, &place),
+            Finding::Missing(path) => {
+                let place = name.place(line, column);
+                context.warn_of_mistake(missing_include(&path, &place));
+            }
+            Finding::Skipped { markup, columns } => {
+                context.record_skipped(&markup, &name.place(line, column + columns));
+            }
         }
     }
     let parsed = man::parse(&lexed.tokens, notes_skipped)

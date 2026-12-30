@@ -545,6 +545,10 @@ fn number(text: &str) -> Option<usize> {
         .find(|unit| text[fraction..].starts_with(*unit));
     let end = match unit {
         Some(unit) => fraction + unit.len(),
+        // Pandoc gives up a number with a letter after its full stop.
+        None if fraction == point && text[point..].starts_with(char::is_alphabetic) => {
+            return None;
+        }
         // Without digits after it, a full stop ends the sentence.
         None if fraction == point => whole,
         None => fraction,

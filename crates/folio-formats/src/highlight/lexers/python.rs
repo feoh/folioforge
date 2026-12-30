@@ -304,13 +304,14 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
     code(lexer, 0);
 }
 
-/// Lex code. Inside a format string this ends before the closing brace or
-/// the conversion of the replacement field.
+/// Lex code. Inside a format string this ends after the closing brace of the
+/// replacement field.
 fn code(lexer: &mut Lexer<'_>, nesting: usize) {
     let mut brackets = 0_usize;
     while let Some(character) = lexer.peek() {
-        if nesting > 0 && brackets == 0 && ends_field(lexer) {
-            return;
+        let in_field = nesting > 0 && brackets == 0;
+        if let Some(length) = field_end_length(lexer.rest()).filter(|_| in_field) {
+            return lexer.take(TokenKind::SpecialChar, length);
         }
         match character {
             '#' => {
@@ -337,10 +338,14 @@ fn code(lexer: &mut Lexer<'_>, nesting: usize) {
                 brackets += 1;
                 lexer.take_char(TokenKind::Normal);
             }
-            ')' | ']' | '}' => {
+            ')' | ']' | '}' if !in_field => {
                 brackets = brackets.saturating_sub(1);
                 lexer.take_char(TokenKind::Normal);
             }
+            ',' | '.' | ':' | '?' | '$' | '`' | '\\' | ')' | ']' if in_field => {
+                lexer.take_char(TokenKind::SpecialChar);
+            }
+            _ if in_field && !character.is_ascii() => lexer.take_char(TokenKind::SpecialChar),
             '\\' => {
                 let kind = if lexer.rest()[1..].starts_with('\n') || lexer.rest().len() == 1 {
                     TokenKind::Operator
@@ -357,15 +362,48 @@ fn code(lexer: &mut Lexer<'_>, nesting: usize) {
     }
 }
 
-fn ends_field(lexer: &Lexer<'_>) -> bool {
-    let rest = lexer.rest();
-    rest.starts_with(['}', '\n'])
-        || (rest.starts_with(':') && !rest.starts_with(":="))
-        || (rest.starts_with('!') && !rest.starts_with("!="))
+/// Length of the conversion, the format and the brace that end a replacement
+/// field. Any other format, such as one with a field in it, is read as code.
+fn field_end_length(source: &str) -> Option<usize> {
+    let mut rest = source;
+    if let Some(conversion) = rest.strip_prefix('!') {
+        rest = conversion.strip_prefix(['r', 's', 'a'])?;
+    }
+    if let Some(format) = rest.strip_prefix(':') {
+        let skip_one =
+            |text: &str, marks: &str| usize::from(text.starts_with(|first| marks.contains(first)));
+        let digits = |text: &str| text.bytes().take_while(u8::is_ascii_digit).count();
+        rest = format;
+        let filled = format
+            .char_indices()
+            .nth(1)
+            .filter(|(_, mark)| !format.starts_with('\n') && "<>=^".contains(*mark));
+        rest = match filled {
+            Some((align, _)) => &rest[align + 1..],
+            None => &rest[skip_one(rest, "<>=^")..],
+        };
+        for marks in ["+- ", "z", "#", "0"] {
+            rest = &rest[skip_one(rest, marks)..];
+        }
+        rest = &rest[digits(rest)..];
+        rest = &rest[skip_one(rest, ",_")..];
+        if let Some(precision) = rest.strip_prefix('.')
+            && digits(precision) > 0
+        {
+            rest = &precision[digits(precision)..];
+            rest = &rest[skip_one(rest, ",_")..];
+        }
+        rest = &rest[skip_one(rest, "bcdeEfFgGnosxX%")..];
+    }
+    rest.starts_with('}').then(|| source.len() - rest.len() + 1)
 }
 
 fn word(lexer: &mut Lexer<'_>, nesting: usize, brackets: usize) {
-    let word = lexer.word();
+    let mut word = lexer.word();
+    if nesting > 0 && brackets == 0 {
+        let end = word.find(|character: char| !character.is_ascii());
+        word = &word[..end.unwrap_or(word.len())];
+    }
     let next = lexer.rest()[word.len()..].chars().next();
     let is_prefix = matches!(next, Some('"' | '\''))
         && matches!(
@@ -487,10 +525,12 @@ fn string(lexer: &mut Lexer<'_>, prefix: usize, nesting: usize, may_document: bo
             replacement_field(lexer, nesting);
         } else if is_format && (lexer.starts_with("{{") || lexer.starts_with("}}")) {
             lexer.take(TokenKind::Character, 2);
+        } else if is_format && character == '}' {
+            lexer.take(TokenKind::Error, 1);
         } else if is_raw {
             pattern_character(lexer, kind, end);
         } else if character == '\\' {
-            escape(lexer, kind);
+            escape(lexer, kind, is_format);
         } else if !is_format && !is_documentation && matches!(character, '%' | '{' | '}') {
             let length = placeholder_length(lexer.rest());
             if length > 0 {
@@ -507,14 +547,9 @@ fn string(lexer: &mut Lexer<'_>, prefix: usize, nesting: usize, may_document: bo
 fn replacement_field(lexer: &mut Lexer<'_>, nesting: usize) {
     lexer.take(TokenKind::SpecialChar, 1);
     code(lexer, nesting + 1);
-    let conversion = lexer.span(|character| !matches!(character, '}' | '\n'));
-    lexer.take(TokenKind::SpecialChar, conversion);
-    if lexer.starts_with("}") {
-        lexer.take(TokenKind::SpecialChar, 1);
-    }
 }
 
-fn escape(lexer: &mut Lexer<'_>, kind: TokenKind) {
+fn escape(lexer: &mut Lexer<'_>, kind: TokenKind, is_format: bool) {
     let body = &lexer.rest()[1..];
     let hexadecimal = |count: usize| {
         let digits = body[1..].bytes().take(count);
@@ -540,7 +575,8 @@ fn escape(lexer: &mut Lexer<'_>, kind: TokenKind) {
         lexer.take(TokenKind::Character, 1 + length);
     } else {
         lexer.take(TokenKind::Error, 1);
-        if lexer.peek().is_some_and(|next| next != '\n') {
+        // In a format string a field can follow.
+        if !is_format && lexer.peek().is_some_and(|next| next != '\n') {
             lexer.take_char(kind);
         }
     }

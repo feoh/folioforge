@@ -94,7 +94,12 @@ pub(super) enum Finding {
     /// A file to include that cannot be read, where the request ends.
     Missing(String),
     /// Markup without a meaning here, recorded only on request.
-    Skipped(String),
+    Skipped {
+        markup: String,
+        /// Columns from the recorded place to the one that Pandoc names, past a
+        /// string that is replaced after this is recorded.
+        columns: usize,
+    },
 }
 
 pub(super) struct Tokenized {
@@ -166,6 +171,7 @@ pub(super) fn tokenize(
         group_depth: 0,
         starts_mid_line: false,
         simple_escape_end: None,
+        noted_string: None,
         rereads: 0,
         nesting: 0,
         budget: EXPANSION_BUDGET,
@@ -226,6 +232,8 @@ struct Lexer<'f, 'c> {
     reread_places: Vec<(usize, usize)>,
     /// Where the last one-character escape ended.
     simple_escape_end: Option<usize>,
+    /// Start of a string that was recorded with the escape before it.
+    noted_string: Option<usize>,
     rereads: usize,
     /// Conditions, macro definitions and tables that are being read.
     nesting: usize,
@@ -407,7 +415,9 @@ impl Lexer<'_, '_> {
     fn note_skipped(&mut self, at: usize, markup: impl FnOnce(&Self) -> String) {
         if self.notes_skipped {
             let markup = markup(self);
-            self.findings.push((Finding::Skipped(markup), at));
+            let columns = 0;
+            self.findings
+                .push((Finding::Skipped { markup, columns }, at));
         }
     }
 
@@ -546,6 +556,7 @@ impl Lexer<'_, '_> {
             group_depth: 0,
             starts_mid_line: !line_start,
             simple_escape_end: None,
+            noted_string: None,
             rereads: self.rereads,
             nesting: self.nesting,
             budget: self.budget,
@@ -859,19 +870,26 @@ impl Lexer<'_, '_> {
         let Some(&character) = self.chars.get(name) else {
             return;
         };
+        let mut string_columns = 0;
         let at = match character {
             '*' => {
-                let end = self.pos;
-                self.pos = name + 1;
-                let string = self.string_name().unwrap_or_default();
-                self.pos = end;
-                if !self.definitions.contains_key(&string) {
+                if self.noted_string.take() != Some(start) {
                     let at = if after_simple { start } else { name + 1 };
-                    self.note_skipped(at, |_| format!("unknown string {string}"));
+                    self.note_unknown_string(name, at);
                 }
                 return;
             }
             '(' | '[' | 'C' if matches!(parts, [Part::Str(text)] if text == "\u{FFFD}") => self.pos,
+            // Pandoc looks for a string right after the letter, before it is done
+            // with the escape.
+            _ if DOES_NOTHING.contains(character)
+                && self.pos == name + 1
+                && self.starts_with("\\*") =>
+            {
+                self.noted_string = Some(self.pos);
+                string_columns = self.note_unknown_string(self.pos + 1, self.pos) - self.pos;
+                self.pos
+            }
             _ if DOES_NOTHING.contains(character) => name + 1,
             _ => return,
         };
@@ -881,6 +899,21 @@ impl Lexer<'_, '_> {
             let rest = lexer.chars[name + 1..lexer.pos].iter();
             ['\\', shown].iter().chain(rest).collect()
         });
+        if let Some((Finding::Skipped { columns, .. }, _)) = self.findings.last_mut() {
+            *columns = string_columns;
+        }
+    }
+
+    /// Record the string whose `*` is at `star` if it has no definition, and
+    /// return where its name ends.
+    fn note_unknown_string(&mut self, star: usize, at: usize) -> usize {
+        let before = std::mem::replace(&mut self.pos, star + 1);
+        let string = self.string_name().unwrap_or_default();
+        let end = std::mem::replace(&mut self.pos, before);
+        if !self.definitions.contains_key(&string) {
+            self.note_skipped(at, |_| format!("unknown string {string}"));
+        }
+        end
     }
 
     fn escape_inner(&mut self) -> Result<Vec<Part>, LexError> {

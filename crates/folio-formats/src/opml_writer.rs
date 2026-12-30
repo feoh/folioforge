@@ -161,7 +161,7 @@ impl Outlines<'_> {
             &mut output,
         )?;
         let text = String::from_utf8(output.main).map_err(|e| error(e.to_string()))?;
-        Ok(text.trim_end().to_owned())
+        Ok(text.trim().to_owned())
     }
 }
 

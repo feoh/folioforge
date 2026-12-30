@@ -79,11 +79,8 @@ impl CitationOptions {
         let bibliographies = sources("bibliography", !self.bibliographies.is_empty());
 
         let style = match style {
-            Some(mut style) => {
-                let is_address = failure::is_address(&style.path.to_string_lossy());
-                if style.path.extension().is_none() && !is_address {
-                    style.path.as_mut_os_string().push(".csl");
-                }
+            Some(style) => {
+                let style = style.with_default_extension("csl");
                 let bytes = read(&style, data_dir, context, "CSL style")?;
                 let text = String::from_utf8(bytes).map_err(|_| {
                     let name = style.path.display();
@@ -102,6 +99,7 @@ impl CitationOptions {
         })?;
         let abbreviations = match abbreviations {
             Some(source) => {
+                let source = source.with_default_extension("json");
                 let bytes = read(&source, None, context, "abbreviations file")?;
                 Abbreviations::parse(&bytes).map_err(|error| {
                     Failure::new(
@@ -137,6 +135,17 @@ impl CitationOptions {
             .iter()
             .map(|warning| format!("Citeproc: {warning}"))
             .collect())
+    }
+}
+
+impl Source {
+    /// A name with a dot anywhere, also in `./name`, stays as it is.
+    fn with_default_extension(mut self, extension: &str) -> Self {
+        let name = self.path.to_string_lossy();
+        if !name.contains('.') && !failure::is_address(&name) {
+            self.path.as_mut_os_string().push(format!(".{extension}"));
+        }
+        self
     }
 }
 

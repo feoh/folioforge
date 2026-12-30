@@ -1,0 +1,4 @@
+.SH TIDE
+.ds k kay
+low\p\*k\u\*[long]\d mid
+.B "high\h\*(xy tide"

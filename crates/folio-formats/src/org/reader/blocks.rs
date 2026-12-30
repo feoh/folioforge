@@ -216,7 +216,7 @@ pub(super) fn note_start(line: &str) -> Option<(&str, &str)> {
 pub(super) fn heading(line: &str) -> Option<(usize, &str)> {
     let stars = line.len() - line.trim_start_matches('*').len();
     let rest = &line[stars..];
-    (stars > 0 && rest.starts_with(' ')).then(|| (stars, rest.trim()))
+    (stars > 0 && rest.starts_with(' ')).then(|| (stars, rest.trim_start()))
 }
 
 /// `#+name: value`, with the name in lower case.
@@ -347,7 +347,7 @@ pub(super) fn drawer_start(line: &str) -> Option<&str> {
     let plain = name
         .chars()
         .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'));
-    (!name.is_empty() && plain).then_some(name)
+    plain.then_some(name)
 }
 
 fn is_rule(line: &str) -> bool {
@@ -412,9 +412,10 @@ impl ItemStart {
 
     /// Whether the list that starts with this item, on `line`, has terms.
     pub(super) fn starts_definitions(&self, line: &str) -> bool {
-        let is_unnamed = line
-            .get(self.offset..)
-            .is_some_and(|text| text.trim_start().starts_with("::"));
+        let (_, text) = self.counted_text(line);
+        let is_unnamed = text
+            .strip_prefix("::")
+            .is_some_and(|rest| !rest.contains(" ::"));
         self.is_definition(line) && !is_unnamed
     }
 
@@ -801,7 +802,7 @@ impl State<'_> {
             .iter()
             .take_while(|line| self.run_ons.contains(line))
             .count();
-        if below == 0 && !title.ends_with("\\\\") {
+        if below == 0 && !title.trim_end().ends_with("\\\\") {
             return (Cow::Borrowed(title), 1);
         }
         let start = title.as_ptr() as usize - lines[0].as_ptr() as usize;
@@ -1125,7 +1126,7 @@ impl State<'_> {
             properties(lines)
         };
         let lines = &lines[skipped..];
-        let is_comment = title.starts_with("COMMENT ");
+        let is_comment = title == "COMMENT" || title.starts_with("COMMENT ");
         let head = self.heading(title, properties);
         let has_tag = |name: &str| head.tags.iter().any(|tag| tag == name);
         let is_exported = !has_tag("noexport");
@@ -1195,16 +1196,27 @@ impl State<'_> {
     }
 
     fn heading(&mut self, title: &str, properties: Vec<(String, String)>) -> Heading {
-        let mut title = title;
+        let mut ends_with_space = title.ends_with([' ', '\t']);
+        let mut title = title.trim_end_matches([' ', '\t']);
         let mut tags: Vec<String> = Vec::new();
         let last = title.rsplit(char::is_whitespace).next().unwrap_or("");
-        if last.len() > 2 && last.starts_with(':') && last.ends_with(':') {
-            tags = last
-                .split(':')
-                .filter(|tag| !tag.is_empty())
-                .map(str::to_owned)
-                .collect();
-            let before = &title[..title.len() - last.len()];
+        let mut start = title.len();
+        if !crate::rst::is_uri(last) {
+            while let Some(before) = title[..start].strip_suffix(':')
+                && let Some((rest, tag)) = before.rsplit_once(':')
+                && !tag.is_empty()
+                && tag
+                    .chars()
+                    .all(|ch| ch.is_alphanumeric() || "@%#_".contains(ch))
+            {
+                tags.push(tag.to_owned());
+                start = rest.len() + 1;
+            }
+        }
+        if !tags.is_empty() {
+            tags.reverse();
+            ends_with_space = title[..start - 1].ends_with(char::is_whitespace);
+            let before = &title[..start - 1];
             title = before.trim_end();
             if title.ends_with("\\\\") {
                 // The line end is a part of the line break.
@@ -1214,7 +1226,10 @@ impl State<'_> {
         let mut contents = Vec::new();
         let (word, rest) = title.split_once(' ').unwrap_or((title, ""));
         let is_default = self.todo.is_empty() && self.done.is_empty();
-        let state = if self.todo.iter().any(|name| name == word) || is_default && word == "TODO" {
+        let state = if word == title && !ends_with_space {
+            // Only a space after the word makes it a state.
+            None
+        } else if self.todo.iter().any(|name| name == word) || is_default && word == "TODO" {
             Some("todo")
         } else if self.done.iter().any(|name| name == word) || is_default && word == "DONE" {
             Some("done")
@@ -1238,7 +1253,7 @@ impl State<'_> {
             for (index, tag) in tags.iter().enumerate() {
                 if index > 0 {
                     contents.push(Inline::Str("\u{a0}".into()));
-                } else if contents.last() != Some(&Inline::LineBreak) {
+                } else if !matches!(contents.last(), Some(Inline::LineBreak | Inline::Space)) {
                     contents.push(Inline::Space);
                 }
                 contents.push(Inline::Span(
@@ -1815,9 +1830,8 @@ impl State<'_> {
                 text = rest.trim_start();
             } else if self.extensions.task_lists {
                 for (mark, sign) in [("[ ]", "☐ "), ("[X]", "☒ "), ("[-]", "☐ ")] {
-                    if let Some(rest) = text
-                        .strip_prefix(mark)
-                        .filter(|rest| rest.is_empty() || rest.starts_with(' '))
+                    if term.is_empty()
+                        && let Some(rest) = text.strip_prefix(mark)
                     {
                         term.push(Inline::Str(sign.trim_end().to_owned()));
                         term.push(Inline::Space);
@@ -1869,8 +1883,13 @@ impl State<'_> {
             let is_followed = end < lines.len()
                 || self.depth == self.text_depth + 1 && address(lines.last()) != self.last_line;
             let is_before_note = self.note_places.contains(&address(lines.get(at + kept)));
+            // Another list ends this one also below an empty line.
+            let is_before_list = lines.get(end).is_some_and(|line| {
+                let next = self.item_start(line);
+                next.is_some_and(|item| !item.continues(&first, line, definitions))
+            });
             if (trailing == 0 && (more || definitions && is_followed)
-                || definitions && is_before_note)
+                || definitions && (is_before_note || is_before_list && contents.len() == 1))
                 && !ends_with_setting
                 && let Some(last) = contents.last_mut()
             {
@@ -1891,10 +1910,10 @@ impl State<'_> {
                         term.append(inlines);
                         *inlines = std::mem::take(&mut term);
                     }
-                    Some(block) if is_list(block) => {
-                        contents.insert(0, Block::Plain(std::mem::take(&mut term)));
+                    Some(block) if !is_list(block) => {
+                        contents.insert(0, Block::Para(std::mem::take(&mut term)));
                     }
-                    _ => contents.insert(0, Block::Para(std::mem::take(&mut term))),
+                    _ => contents.insert(0, Block::Plain(std::mem::take(&mut term))),
                 }
             }
             if definitions && !loose && !contents.iter().any(is_list) {
@@ -2267,8 +2286,11 @@ pub(super) fn item_lines<'a>(
         .unwrap_or(0);
     // A star needs a space before it to stay a list marker, and the lines
     // beside it too, to stay on its level.
-    let is_star =
-        |line: &&str| leading_spaces(line) == indent && heading(&line[indent..]).is_some();
+    let is_star = |line: &&str| {
+        let text = &line[leading_spaces(line)..];
+        leading_spaces(line) == indent
+            && (heading(text).is_some() || indent > item.indent + 1 && text.trim_end() == "*")
+    };
     let indent = if holds_list || rest.iter().any(is_star) {
         indent.saturating_sub(1)
     } else {

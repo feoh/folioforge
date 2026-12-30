@@ -1098,11 +1098,13 @@ mod tests {
     #[test]
     fn windows_executable_suffix_is_accepted() {
         assert_eq!(
-            resolve_route(Some(r"C:\tools\PDFlatex.EXE"), None)
+            resolve_route(Some(r"C:\tools\pdflatex.EXE"), None)
                 .unwrap()
                 .intermediate,
             Intermediate::Latex
         );
+        // The name itself counts as it is written, as in Pandoc.
+        assert!(resolve_route(Some(r"C:\tools\PDFlatex.EXE"), None).is_err());
     }
 }
 

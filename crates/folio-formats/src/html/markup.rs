@@ -104,11 +104,23 @@ impl Markup {
 
     /// Append escaped text. Single spaces may break; longer runs may not.
     pub fn text(&mut self, source: &str) {
+        self.words(source, escape_text);
+    }
+
+    pub fn text_with_quotes_escaped(&mut self, source: &str) {
+        self.words(source, |word| {
+            escape_text(word)
+                .replace('\'', "&#39;")
+                .replace('"', "&quot;")
+        });
+    }
+
+    fn words(&mut self, source: &str, escape: impl Fn(&str) -> String) {
         let mut rest = source;
         while !rest.is_empty() {
             let word = rest.find(' ').unwrap_or(rest.len());
             if word > 0 {
-                self.raw(&escape_text(&rest[..word]));
+                self.raw(&escape(&rest[..word]));
                 rest = &rest[word..];
                 continue;
             }
