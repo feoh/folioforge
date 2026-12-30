@@ -268,7 +268,7 @@ fn reference_document_supplies_styles_and_extra_members() {
     assert!(
         error
             .to_string()
-            .contains("reference document: invalid ZIP")
+            .contains("Could not parse reference-doc: invalid ZIP")
     );
     assert_eq!(error.engine_status, Some(64));
 }
