@@ -66,6 +66,9 @@
     ]
   },
   "docx": {
+    "crates/folio-formats/tests/compat/latex/writer/notes-in-figure-caption.json": [
+      "docx-writer-sweep-3278d75c"
+    ],
     "crates/folio-formats/tests/compat/line-layout/rich-cells.json": [
       "docx-writer-sweep-3278d75c"
     ],
@@ -89,6 +92,9 @@
     ],
     "crates/folio-formats/tests/compat/templates/standalone/rich.json": [
       "docx-writer-sweep-5a8f4a56"
+    ],
+    "crates/folio-formats/tests/compat/textile/writer/two-notes-in-note.json": [
+      "docx-writer-sweep-3278d75c"
     ]
   },
   "dzslides": {
@@ -352,6 +358,11 @@
   "texinfo": {
     "crates/folio-formats/tests/compat/twiki/reader/links.expected.json": [
       "texinfo-writer-sweep-0622d609-2"
+    ]
+  },
+  "textile": {
+    "crates/folio-formats/tests/compat/latex/writer/notes-in-figure-caption.json": [
+      "textile-writer-two-notes-in-note"
     ]
   },
   "typst": {

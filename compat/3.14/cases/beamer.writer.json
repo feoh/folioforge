@@ -1319,5 +1319,39 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-figure-alone-in-figure-standalone",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figure-alone-in-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figure-alone-in-figure.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-figure-alone-in-figure-standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-figure-in-note-in-figure-standalone",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-figure-in-note-in-figure-standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

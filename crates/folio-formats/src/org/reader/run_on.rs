@@ -48,6 +48,8 @@ struct Source<'a> {
     /// Where each line starts.
     starts: Vec<usize>,
     ends: HashMap<String, Vec<usize>>,
+    /// Where the bracket of each citation closes.
+    citation_ends: HashMap<usize, usize>,
     /// How many more objects may be tried. Without any, nothing goes on.
     steps: Cell<usize>,
 }
@@ -62,8 +64,18 @@ impl<'a> Source<'a> {
             chars.push('\n');
         }
         let mut ends: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut citation_ends = HashMap::new();
+        let mut brackets = Vec::new();
         for (at, ch) in chars.iter().enumerate() {
             let rest = &chars[at..];
+            if *ch == '[' {
+                brackets.push(at);
+            } else if *ch == ']'
+                && let Some(open) = brackets.pop()
+                && chars[open..].starts_with(&['[', 'c', 'i', 't', 'e'])
+            {
+                citation_ends.insert(open, at);
+            }
             let marks: &[&str] = match (ch, rest.get(1)) {
                 ('$', Some('$')) => &["$", "$$"],
                 ('$', _) => &["$"],
@@ -89,6 +101,7 @@ impl<'a> Source<'a> {
             chars,
             starts,
             ends,
+            citation_ends,
             steps: Cell::new(steps_for(lines)),
         }
     }
@@ -207,6 +220,10 @@ impl State<'_> {
             }
             return end + 1;
         }
+        if line.trim_start().starts_with("|-") {
+            // Nothing in a rule is read.
+            return 1;
+        }
         if line.trim_start().starts_with('|') {
             return self.text_length(line, rest, source, Kind::Row);
         }
@@ -246,7 +263,13 @@ impl State<'_> {
             let (length, blocks) = self.item_length(&lines[at..], item.indent);
             let text = item.text(line, definitions);
             let mut body = vec![text];
-            body.extend(item_lines(&lines[at..at + length], &item, &blocks));
+            let holds_list = definitions && self.item_start(text).is_some();
+            body.extend(item_lines(
+                &lines[at..at + length],
+                &item,
+                &blocks,
+                holds_list,
+            ));
             self.lists += 1;
             let starts_text = !definitions && self.is_item_text(text);
             let place = if starts_text {
@@ -301,6 +324,7 @@ impl State<'_> {
         let beyond = Beyond {
             chars: &source.chars[..source.line_end(lines[lines.len() - 1])],
             ends: &source.ends,
+            citation_ends: &source.citation_ends,
             end_of: &end_of,
             is_line: kind != Kind::Paragraph,
             goes_on: &|place| {
@@ -339,6 +363,7 @@ fn may_open(line: &str, kind: Kind) -> bool {
     line.contains(['$', '\\', '=', '~'])
         || line.contains("@@")
         || line.contains("][")
+        || line.contains("[cite")
         || kind != Kind::Paragraph && has_markup()
 }
 
@@ -371,6 +396,10 @@ mod tests {
             "* [fn:: a\nb\n",
             "* [[a][b\nc\n",
             "* a\\\\\n",
+            "a [cite:@k\n\n",
+            "a [cite:x\n\n] ",
+            "* a [cite:@k [x\n- b] ",
+            "a [cite:@k [cite:@k\n\nb]] ",
             "[fn:1] a\n- b\n#+title: c[fn:1]\n",
             "#+begin_quote\n[fn:1] a\n",
         ] {

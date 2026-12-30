@@ -23,13 +23,16 @@ impl Writer for MsWriter {
         crate::highlight::validate_style(&options.syntax_highlighting, "ms")?;
         let unconverted_math = UnconvertedMath::default();
         let mut writer = Roff::new(options, Dialect::Ms, &unconverted_math).with_outline(context);
+        // The title comes before the other metadata and the body, also where a
+        // fragment does not show it: its notes decide how the next paragraph
+        // starts, and the reference warns about its formulas.
+        let title = template::line_field(document, "title");
+        let title_text = FragmentWriter::inlines(&mut writer, &title)?;
+        let recorded = unconverted_math.len();
         let mut variables = template::begin(document, options, &mut writer)?;
         if let Some(variables) = &mut variables {
-            let title = template::line_field(document, "title");
-            let recorded = unconverted_math.len();
-            let title_text = FragmentWriter::inlines(&mut writer, &title)?;
-            // The other metadata came with a first rendering.
-            unconverted_math.truncate(recorded);
+            // The title is among the metadata once more.
+            unconverted_math.remove_first(recorded);
             if !title.is_empty() {
                 variables.insert("title", title_text);
             } else {
@@ -41,12 +44,6 @@ impl Writer for MsWriter {
                 .map(|author| stringify(author))
                 .collect::<Vec<_>>();
             variables.define("author-meta", writer.escape(&authors.join("; ")));
-        } else {
-            // A fragment does not show the title, but the reference warns
-            // about its formulas.
-            let title = template::line_field(document, "title");
-            let mut unused = Roff::new(options, Dialect::Ms, &unconverted_math);
-            FragmentWriter::inlines(&mut unused, &title)?;
         }
         let (body, features) = writer.body(&document.blocks)?;
         unconverted_math.warn(context);

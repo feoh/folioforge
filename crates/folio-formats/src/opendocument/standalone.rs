@@ -1,7 +1,7 @@
 //! Complete OpenDocument content documents around the text itself.
 use super::content::{ContentWriter, Direction};
 use crate::{
-    layout::{Doc, text},
+    layout::{Doc, Node, text},
     registry::{FormatError, FormatOptions},
     template::{self, FragmentWriter},
     xml_doc::{blocks_to_inlines, metadata_text, text_of},
@@ -15,7 +15,15 @@ impl FragmentWriter for ContentWriter<'_> {
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        FragmentWriter::inlines(self, &blocks_to_inlines(blocks))
+        let mut text = ContentWriter::inlines(self, &blocks_to_inlines(blocks))?;
+        // Unlike in a field of inlines, the line feeds at the end stay.
+        while matches!(
+            text.nodes().last(),
+            Some(Node::Space | Node::Cr | Node::Blank(_))
+        ) {
+            text.nodes_mut().pop();
+        }
+        Ok(text)
     }
 }
 

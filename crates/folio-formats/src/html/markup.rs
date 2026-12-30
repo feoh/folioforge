@@ -178,6 +178,13 @@ impl Markup {
     /// Lay the markup out in lines of at most `columns` cells where possible.
     /// The result has no trailing newline.
     pub fn render(&self, wrap: WrapMode, columns: usize) -> String {
+        let mut output = self.render_with_last_line_feeds(wrap, columns);
+        output.truncate(output.trim_end_matches('\n').len());
+        output
+    }
+
+    /// Like [`Self::render`], with the line feeds that end the text.
+    pub fn render_with_last_line_feeds(&self, wrap: WrapMode, columns: usize) -> String {
         let mut output = String::new();
         let mut column = 0;
         // Text of no width also has a space after it.
@@ -245,7 +252,6 @@ impl Markup {
                 }
             }
         }
-        output.truncate(output.trim_end_matches('\n').len());
         output
     }
 }

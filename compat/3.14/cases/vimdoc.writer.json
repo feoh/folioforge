@@ -1685,5 +1685,90 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-title-before-three-line-feeds",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/title-before-three-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-before-three-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "vimdoc-writer-title-before-three-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-title-in-span-before-three-line-feeds",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/title-in-span-before-three-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-in-span-before-three-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "vimdoc-writer-title-in-span-before-three-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-title-string-with-line-feeds",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "vimdoc-writer-title-string-with-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-title-of-line-feeds",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/title-of-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-of-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "vimdoc-writer-title-of-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "vimdoc-writer-title-paragraph-before-line-feeds",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/title-paragraph-before-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-paragraph-before-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "vimdoc-writer-title-paragraph-before-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

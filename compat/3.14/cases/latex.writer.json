@@ -2052,5 +2052,67 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-title-string-with-line-feeds",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-title-string-with-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-title-of-line-feeds",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/title-of-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-of-line-feeds.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-title-of-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-figure-alone-in-figure-standalone",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figure-alone-in-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figure-alone-in-figure.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-figure-alone-in-figure-standalone"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-nested-blocks-in-table-cell",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/t2t/writer/nested-blocks-in-table-cell.json",
+    "json_document": "crates/folio-formats/tests/compat/t2t/writer/nested-blocks-in-table-cell.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-nested-blocks-in-table-cell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

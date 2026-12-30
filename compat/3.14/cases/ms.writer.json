@@ -1416,5 +1416,84 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-paragraphs-after-notes-of-headings",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/ms/writer/paragraphs-after-notes-of-headings.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/paragraphs-after-notes-of-headings.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-paragraphs-after-notes-of-headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-paragraphs-after-notes-of-title",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/ms/writer/paragraphs-after-notes-of-headings.json",
+    "json_document": "crates/folio-formats/tests/compat/ms/writer/paragraphs-after-notes-of-headings.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-paragraphs-after-notes-of-title"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-title-string-with-line-feeds",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-title-string-with-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-note-with-paragraphs-in-nested-commands",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/latex/writer/note-with-paragraphs-in-nested-commands.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/note-with-paragraphs-in-nested-commands.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-note-with-paragraphs-in-nested-commands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-title-after-its-note",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/org/reader/title-after-its-note.expected.json",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/title-after-its-note.expected.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-title-after-its-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

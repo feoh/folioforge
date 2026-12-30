@@ -311,9 +311,11 @@ impl Renderer<'_> {
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
-        let has_parts = content
-            .iter()
-            .any(|block| matches!(block, Block::Figure(..)));
+        // A figure at any depth counts, also one in a note or a table cell.
+        let mut has_parts = false;
+        crate::xml_doc::visit_blocks(content, &mut |block| {
+            has_parts |= matches!(block, Block::Figure(..));
+        });
         let mut body = self.blocks(content);
         if has_parts {
             body = Doc::from("\\startfloatcombination")

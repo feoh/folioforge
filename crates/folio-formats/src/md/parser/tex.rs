@@ -136,6 +136,7 @@ const INLINE_COMMANDS: &[&str] = &[
     "label",
     "ldots",
     "lettrine",
+    "lstinline",
     "mbox",
     "newline",
     "noindent",
@@ -167,7 +168,7 @@ enum Part {
     /// Any number of options in brackets and specifications of slides.
     Options,
     /// Options in brackets, once at most.
-    Option,
+    Option(GroupText),
     /// The same, but not on the next line.
     SameLineOption(GroupText),
     /// Options in brackets that have to be there.
@@ -199,32 +200,35 @@ enum Part {
 /// command is text if one of them is missing. No other command needs an argument.
 #[rustfmt::skip]
 const SIGNATURES: &[(&[Part], &[&str])] = &{
-    use GroupText::{Address, Any, Citations, Groups, Keys, Paragraphs, Prose};
+    use GroupText::{
+        Address, Any, Citations, Formulas, Groups, Keys, Paragraphs, Prose, Settings,
+    };
     use Part::*;
     [
         (&[Overlay, Group(Address)], &["nolinkurl", "url"]),
         (&[Overlay, Group(Any)], &["Ac", "Acf", "Acfp", "Acl", "Aclp", "Acp", "Acrfull", "Acrlong", "Acrshort", "Acs", "Acsp", "GLSdesc", "GLSdescplural", "Gls", "Glsdesc", "Glsdescplural", "Glspl", "ac", "acf", "acfp", "acl", "aclp", "acp", "acrfull", "acrlong", "acrshort", "acs", "acsp", "bibstring", "ensuremath", "gls", "glsdesc", "glsdescplural", "glspl", "newtoggle", "togglefalse", "toggletrue"]),
         (&[Group(Any)], &["fancybreak", "plainbreak", "theoremstyle", "write"]),
         (&[Options, Group(Any)], &["addbibresource", "ang", "bibliography", "documentclass", "num", "numlist"]),
-        (&[Overlay, SameLineOption(Any), Group(Any)], &["includegraphics", "includesvg"]),
-        (&[SameLineOption(Any), Group(Any)], &["lstinputlisting", "setdefaultlanguage", "setmainlanguage"]),
+        (&[Overlay, SameLineOption(Settings), Group(Any)], &["includegraphics", "includesvg"]),
+        (&[SameLineOption(Settings), Group(Any)], &["lstinputlisting"]),
+        (&[Option(Any), Group(Any)], &["setdefaultlanguage", "setmainlanguage"]),
         (&[Overlay, Group(Any), Group(Any)], &["addtocounter"]),
-        (&[SameLineOption(Any), Group(Any), Group(Any)], &["inputminted"]),
+        (&[SameLineOption(Settings), Group(Any), Group(Any)], &["inputminted"]),
         (&[Options, Group(Any), Options, Group(Any), Options], &["numrange"]),
         (&[Overlay, Group(Address), Token(Prose)], &["href"]),
         (&[Overlay, Group(Any), Token(Prose)], &["foreignlanguage", "hyperlink"]),
-        (&[Overlay, Option, Group(Any), Verbatim], &["mintinline"]),
+        (&[Overlay, Option(Any), Group(Any), Verbatim], &["mintinline"]),
         (&[Overlay, Group(Any), Token(Paragraphs)], &["hypertarget"]),
         (&[Options, Group(Any), Token(Paragraphs)], &["colorbox", "textcolor"]),
         (&[Overlay, Group(Any), Options, Token(Prose)], &["foreignquote", "hyphenquote"]),
         (&[Overlay, RequiredOption, Token(Prose)], &["hyperref"]),
-        (&[Group(Any), Option, RawToken, Option], &["newtheorem"]),
-        (&[Options, Group(Keys)], &["Autocite", "Cite", "Footcite", "Parencite", "Smartcite", "Textcite", "autocite", "cite", "citealp", "citealt", "citeauthor", "citep", "citet", "citeyear", "citeyearpar", "footcite", "footcitetext", "nocite", "parencite", "smartcite", "supercite", "textcite"]),
+        (&[Group(Any), Option(Any), RawToken, Option(Any)], &["newtheorem"]),
+        (&[Overlay, Option(Formulas), Option(Formulas), Group(Keys)], &["Autocite", "Cite", "Footcite", "Parencite", "Smartcite", "Textcite", "autocite", "cite", "citealp", "citealt", "citeauthor", "citep", "citet", "citeyear", "citeyearpar", "footcite", "footcitetext", "nocite", "parencite", "smartcite", "supercite", "textcite"]),
         (&[Overlay, Group(Any), Group(Any), Group(Any), Token(Prose)], &["hyperref"]),
-        (&[Options, Group(Keys), Repeat], &["Autocites", "Cites", "Footcites", "Parencites", "Textcites", "autocites", "cites", "footcites", "footcitetexts", "parencites", "supercites", "textcites"]),
+        (&[Overlay, Option(Formulas), Option(Formulas), Group(Keys), Repeat], &["Autocites", "Cites", "Footcites", "Parencites", "Textcites", "autocites", "cites", "footcites", "footcitetexts", "parencites", "supercites", "textcites"]),
         (&[Overlay, Token(Prose)], &["NoCaseChange", "autocap", "emph", "hl", "mkbibbold", "mkbibbrackets", "mkbibemph", "mkbibitalic", "mkbibparens", "mkbibquote", "nhttfamily", "nohyphens", "pandocbounded", "sout", "st", "textbf", "textit", "textmd", "textnhtt", "textnormal", "textrm", "textsc", "textsf", "textsl", "textsubscript", "textsuperscript", "texttt", "textup", "ul", "uline", "underline"]),
-        (&[Overlay, Option, Token(Prose)], &["textgreek", "textlatin"]),
-        (&[Overlay, SameLineOption(Prose), Token(Prose)], &["MakeLowercase", "MakeTextLowercase", "MakeTextUppercase", "MakeTitlecase", "MakeUppercase", "lowercase", "uppercase"]),
+        (&[Overlay, Option(Any), Token(Prose)], &["textgreek", "textlatin"]),
+        (&[Overlay, SameLineOption(Settings), Token(Prose)], &["MakeLowercase", "MakeTextLowercase", "MakeTextUppercase", "MakeTitlecase", "MakeUppercase", "lowercase", "uppercase"]),
         (&[Options, Token(Prose)], &["address", "alert", "centerline", "closing", "date", "dedication", "enquote", "extratitle", "frontispiece", "lowertitleback", "opening", "publishers", "subject", "subtitle", "titlehead", "uppertitleback"]),
         (&[SameLineOption(Prose), Token(Prose)], &["caption"]),
         (&[Options, Token(Prose), Token(Prose)], &["rule"]),
@@ -234,13 +238,13 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[SameLineOption(Prose), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["blockquote"]),
         (&[Overlay, SameLineOption(Any), Group(Paragraphs)], &["footnotetext"]),
         (&[Group(Paragraphs), Group(Paragraphs)], &["epigraph"]),
-        (&[Overlay, Option, Group(Any), Group(Paragraphs)], &["parbox"]),
+        (&[Overlay, Option(Any), Group(Any), Group(Paragraphs)], &["parbox"]),
         (&[Group(Any), SameLineOption(Prose), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockquote", "hyphenblockquote"]),
-        (&[Option, Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["blockcquote"]),
-        (&[Overlay, SameLineOption(Any), Quantity], &["si", "unit"]),
-        (&[Group(Any), Option, Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockcquote", "hyphenblockcquote"]),
+        (&[Option(Formulas), Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["blockcquote"]),
+        (&[Overlay, SameLineOption(Formulas), Quantity], &["si", "unit"]),
+        (&[Group(Any), Option(Any), Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockcquote", "hyphenblockcquote"]),
         (&[Options, Group(Any), Options, Quantity], &["SI", "qty"]),
-        (&[Overlay, SameLineOption(Any), Group(Any), Quantity], &["SIlist", "qtylist"]),
+        (&[Overlay, SameLineOption(Settings), Group(Any), Quantity], &["SIlist", "qtylist"]),
         (&[Options, Group(Any), Options, Group(Any), Options, Quantity], &["SIrange", "qtyrange"]),
         (&[Length], &["hskip", "mskip", "vskip"]),
         (&[Group(Citations)], &["citetext"]),
@@ -518,6 +522,10 @@ enum GroupText {
     Prose,
     /// Text that Pandoc reads as blocks.
     Paragraphs,
+    /// Anything, if each formula in it has an end.
+    Formulas,
+    /// Keys, some with a value after an equals sign, and commas between them.
+    Settings,
     /// Nothing but groups.
     Groups,
     /// Text like prose with a citation in it, outside of other groups.
@@ -526,7 +534,10 @@ enum GroupText {
 
 impl GroupText {
     fn is_read(self) -> bool {
-        !matches!(self, Self::Address | Self::Any | Self::Lines)
+        !matches!(
+            self,
+            Self::Address | Self::Any | Self::Lines | Self::Formulas | Self::Settings
+        )
     }
 }
 
@@ -537,7 +548,7 @@ impl Part {
             self,
             Self::Overlay
                 | Self::Options
-                | Self::Option
+                | Self::Option(_)
                 | Self::SameLineOption(_)
                 | Self::RawToken
                 | Self::Punctuation
@@ -712,9 +723,11 @@ impl<'a> Groups<'a> {
             return None;
         }
         match holds {
-            GroupText::Any | GroupText::Lines | GroupText::Address => {
-                self.balanced(at, '{', '}', holds)
-            }
+            GroupText::Any
+            | GroupText::Lines
+            | GroupText::Address
+            | GroupText::Formulas
+            | GroupText::Settings => self.balanced(at, '{', '}', holds),
             GroupText::Keys => self.keys(at + 1),
             GroupText::Groups => {
                 self.enter()?;
@@ -982,15 +995,28 @@ impl<'a> Groups<'a> {
     fn verbatim(&mut self, name: &str, at: usize) -> Option<usize> {
         let mut start = skip_spaces(self.text, self.after_star(at));
         if name == "lstinline" {
-            if self.text[start..].starts_with('[') {
-                start = self.balanced(start, '[', ']', GroupText::Lines)?;
-                start = self.skip_comments(start);
+            start = self.overlay(start).unwrap_or(start);
+            if let Some(end) = self.option(start, GroupText::Settings) {
+                start = self.skip_comments(end);
             }
             if self.text[start..].starts_with('{') {
-                return self.group(start, GroupText::Any);
+                return self.code_group(start);
             }
         }
         self.between_marks(start)
+    }
+
+    /// The end of the code at the brace `at`, which ends at the first closing one.
+    fn code_group(&mut self, mut at: usize) -> Option<usize> {
+        at += 1;
+        loop {
+            at += self.text[at..].find(['%', '{', '}'])?;
+            at = match self.text.as_bytes()[at] {
+                b'}' => return Some(at + 1),
+                b'%' => self.comment(at)?,
+                _ => self.skip(at, 1)?,
+            };
+        }
     }
 
     /// The end of the text between two of the character at `start`.
@@ -1220,8 +1246,67 @@ impl<'a> Groups<'a> {
             GroupText::Prose if reader.text[at..].starts_with('[') => {
                 reader.inlines(at + 1, ']', holds)
             }
+            GroupText::Settings => reader.settings(at),
+            GroupText::Formulas => {
+                let end = reader.balanced(at, '[', ']', GroupText::Any)?;
+                let dollars = reader.text[at..end].replace("\\$", "").matches('$').count();
+                (dollars % 2 == 0).then_some(end)
+            }
             _ => reader.balanced(at, '[', ']', holds),
         })
+    }
+
+    /// The end of the settings in brackets at `at`.
+    fn settings(&mut self, at: usize) -> Option<usize> {
+        let mut at = at + self.text[at..].strip_prefix('[').map(|_| 1)?;
+        if self.text[at..].starts_with(']') {
+            return Some(at + 1);
+        }
+        loop {
+            at = self.skip_comments(at);
+            let start = at;
+            while let Some(ch) = self.at(at)
+                && (ch.is_alphanumeric() || matches!(ch, '-' | '_' | ' ' | '\t'))
+            {
+                at += ch.len_utf8();
+            }
+            if at == start {
+                return None;
+            }
+            at = self.skip_comments(at);
+            if self.text[at..].starts_with('=') {
+                at = self.setting_value(at + 1)?;
+            }
+            match self.at(at)? {
+                ']' => return Some(at + 1),
+                ',' => at += 1,
+                _ => return None,
+            }
+            let next = self.skip_comments(at);
+            if self.text[next..].starts_with(']') {
+                return Some(next + 1);
+            }
+        }
+    }
+
+    /// The end of the value at `at`, which a comma or a bracket follows.
+    fn setting_value(&mut self, mut at: usize) -> Option<usize> {
+        let start = at;
+        let mut brackets = 0_usize;
+        loop {
+            at = match self.at(at)? {
+                ',' | ']' => return (at > start).then_some(at),
+                '}' => return None,
+                '{' => self.group(at, GroupText::Any)?,
+                '%' => self.comment(at)?,
+                '\\' => self.after_escape(at),
+                '[' if brackets == MAX_GROUP_DEPTH => return None,
+                ch => {
+                    brackets += usize::from(ch == '[');
+                    at + ch.len_utf8()
+                }
+            };
+        }
     }
 
     /// The end of what a command with these parts takes from `at` on.
@@ -1238,9 +1323,8 @@ impl<'a> Groups<'a> {
             let end = match *part {
                 Part::Overlay => self.overlay(at),
                 Part::Options => self.options(at),
-                Part::Option | Part::RequiredOption => {
-                    self.option(self.skip_comments(at), GroupText::Any)
-                }
+                Part::Option(holds) => self.option(self.skip_comments(at), holds),
+                Part::RequiredOption => self.option(self.skip_comments(at), GroupText::Any),
                 Part::SameLineOption(holds) => self.option(at, holds),
                 Part::Group(holds) if holds.is_read() => self.group(self.skip_comments(at), holds),
                 Part::Group(holds) => self.group(near, holds),
@@ -1259,11 +1343,15 @@ impl<'a> Groups<'a> {
                 }
                 Part::Quantity => {
                     let next = self.skip_comments(at);
-                    self.attempt(|reader| reader.group(next, GroupText::Paragraphs))
-                        .or_else(|| self.quantity(skip_blank_lines(self.text, at)))
+                    let start = skip_blank_lines(self.text, at);
+                    let group = self.attempt(|reader| reader.group(next, GroupText::Paragraphs));
+                    // A group without an end has none the second time either, and
+                    // each one inside it would double the time.
+                    let is_group = start == next && self.text[next..].starts_with('{');
+                    group.or_else(|| (!is_group).then(|| self.quantity(start)).flatten())
                 }
                 Part::Verbatim => match self.at(near) {
-                    Some('{') => self.group(near, GroupText::Any),
+                    Some('{') => self.code_group(near),
                     Some(' ' | '\t') => None,
                     _ => self.between_marks(near),
                 },
@@ -1339,7 +1427,7 @@ impl<'a> Groups<'a> {
     /// The end of the arguments of an unknown command from `at` on, how many groups
     /// there are and whether it has options. After the first group only more groups
     /// can follow, with no space before them.
-    fn arguments(&mut self, mut at: usize, takes_more: bool) -> (usize, usize, bool) {
+    fn arguments(&mut self, mut at: usize) -> (usize, usize, bool) {
         let start = at;
         let mut groups = 0;
         let mut has_options = false;
@@ -1373,12 +1461,24 @@ impl<'a> Groups<'a> {
                 return (at, groups, has_options);
             }
         }
-        while takes_more && let Some(end) = self.attempt(|reader| reader.group(at, GroupText::Any))
-        {
+        while let Some(end) = self.attempt(|reader| reader.group(at, GroupText::Any)) {
             groups += 1;
             at = end;
         }
         (at, groups, has_options)
+    }
+
+    /// The end of the group after any options from `at` on.
+    fn single_group(&mut self, at: usize, holds: GroupText) -> Option<usize> {
+        let mut last = None;
+        loop {
+            let next = self.skip_comments(last.unwrap_or(at));
+            match self.option(next, holds) {
+                Some(end) => last = Some(end),
+                None if last.is_some() => return self.group(next, GroupText::Any),
+                None => return self.group(skip_spaces(self.text, at), GroupText::Any),
+            }
+        }
     }
 
     /// The arguments of the command `name`, which start at `at`, if complete.
@@ -1403,12 +1503,22 @@ impl<'a> Groups<'a> {
                 joins_next_line: false,
             });
         }
-        // These take one group only right after their name.
-        let is_plain = !self.text[..at].ends_with('*')
+        // These take more groups too after a star or a specification of slides.
+        let is_single = OPTIONAL_ARGUMENT.contains(&name)
+            && !self.text[..at].ends_with('*')
             && (!EVALUATIONS.contains(&name)
                 || self.dialect != Dialect::Org && is_evaluated(name, &self.text[at..]));
-        let takes_more = !OPTIONAL_ARGUMENT.contains(&name) || !is_plain;
-        let (mut end, groups, has_options) = self.arguments(at, takes_more);
+        let holds = match name {
+            "input" => GroupText::Any,
+            _ => GroupText::Formulas,
+        };
+        if is_single && let Some(end) = self.attempt(|reader| reader.single_group(at, holds)) {
+            return Some(Invocation {
+                end,
+                joins_next_line: false,
+            });
+        }
+        let (mut end, groups, has_options) = self.arguments(at);
         let mut joins_next_line = groups == 0 && has_options;
         let mut has_number = false;
         if groups == 0 && takes_number(name) {
@@ -1429,7 +1539,7 @@ impl<'a> Groups<'a> {
         } else {
             end
         }..];
-        let unclosed = rest.starts_with('{') && (takes_more || groups == 0);
+        let unclosed = rest.starts_with('{');
         let is_complete = !unclosed && self.skipped <= MAX_GROUP_DEPTH;
         is_complete.then_some(Invocation {
             end,
@@ -1855,6 +1965,12 @@ mod tests {
             "\\cites[a]{b}",
             "\\enquote[a ",
             "\\SIrange{",
+            "\\SI{a}{",
+            "\\lstinline{",
+            "\\lstinline[a=[",
+            "\\inteval{",
+            "\\xspace",
+            "\\ifdim ",
             "\\emph%a\n",
             "# a \\foo{b\n\n",
             "# a \\begin{b}\n",
