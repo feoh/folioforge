@@ -34,6 +34,7 @@ const BLOCK_COMMANDS: &[&str] = &[
     "framesubtitle",
     "frametitle",
     "frontispiece",
+    "graphicspath",
     "hrule",
     "hyperdef",
     "hyphenblockcquote",
@@ -188,6 +189,8 @@ enum Part {
     Length,
     /// All parts so far, as often as they follow again.
     Repeat,
+    /// All text up to the end of a condition.
+    Condition,
     /// Pandoc never reads this command here.
     Unreadable,
 }
@@ -196,7 +199,7 @@ enum Part {
 /// command is text if one of them is missing. No other command needs an argument.
 #[rustfmt::skip]
 const SIGNATURES: &[(&[Part], &[&str])] = &{
-    use GroupText::{Address, Any, Keys, Paragraphs, Prose};
+    use GroupText::{Address, Any, Citations, Groups, Keys, Paragraphs, Prose};
     use Part::*;
     [
         (&[Overlay, Group(Address)], &["nolinkurl", "url"]),
@@ -240,6 +243,9 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Overlay, SameLineOption(Any), Group(Any), Quantity], &["SIlist", "qtylist"]),
         (&[Options, Group(Any), Options, Group(Any), Options, Quantity], &["SIrange", "qtyrange"]),
         (&[Length], &["hskip", "mskip", "vskip"]),
+        (&[Group(Citations)], &["citetext"]),
+        (&[Group(Groups)], &["graphicspath"]),
+        (&[Condition], &["ifdim"]),
         (&[Unreadable], &["and"]),
     ]
 };
@@ -395,6 +401,33 @@ pub(super) fn reads_argument(name: &str) -> bool {
         || crate::latex::is_symbol(name)
 }
 
+/// Whether there is a citation in this text, outside of its groups.
+fn cites(text: &str) -> bool {
+    let mut depth = 0_usize;
+    let mut at = 0;
+    while let Some(offset) = text[at..].find(['\\', '{', '}']) {
+        at += offset;
+        match text.as_bytes()[at] {
+            b'{' => depth += 1,
+            b'}' => depth = depth.saturating_sub(1),
+            _ if depth == 0
+                && command(&text[at..]).is_some_and(|(name, _)| {
+                    name != "nocite"
+                        && signatures(name)
+                            .flatten()
+                            .any(|part| matches!(part, Part::Group(GroupText::Keys)))
+                        && !BLOCK_COMMANDS.contains(&name)
+                }) =>
+            {
+                return true;
+            }
+            _ => at += text[at + 1..].chars().next().map_or(0, char::len_utf8),
+        }
+        at += 1;
+    }
+    false
+}
+
 /// The end of a command such as `\\verb` at the start of `text`.
 pub(super) fn verbatim_command(text: &str) -> Option<usize> {
     let (name, length) = command(text).filter(|(name, _)| VERBATIM_COMMANDS.contains(name))?;
@@ -480,11 +513,15 @@ enum GroupText {
     Prose,
     /// Text that Pandoc reads as blocks.
     Paragraphs,
+    /// Nothing but groups.
+    Groups,
+    /// Text like prose with a citation in it, outside of other groups.
+    Citations,
 }
 
 impl GroupText {
     fn is_read(self) -> bool {
-        matches!(self, Self::Keys | Self::Prose | Self::Paragraphs)
+        !matches!(self, Self::Address | Self::Any | Self::Lines)
     }
 }
 
@@ -526,6 +563,8 @@ const MAX_REPEATED_SEARCHES: usize = 256;
 pub(super) struct EnvironmentSearches {
     /// Where the last end with each name in braces is.
     last_ends: HashMap<String, usize>,
+    /// Where the last `\fi` is.
+    last_condition_end: Option<usize>,
     searched_to: Cell<usize>,
     repeated: Cell<usize>,
 }
@@ -543,6 +582,7 @@ impl EnvironmentSearches {
             .collect();
         Self {
             last_ends,
+            last_condition_end: text.rfind("\\fi"),
             ..Self::default()
         }
     }
@@ -671,6 +711,20 @@ impl<'a> Groups<'a> {
                 self.balanced(at, '{', '}', holds)
             }
             GroupText::Keys => self.keys(at + 1),
+            GroupText::Groups => {
+                self.enter()?;
+                let mut next = self.skip_to_token(at + 1);
+                while !self.text[next..].starts_with('}') {
+                    let end = self.group(next, GroupText::Any)?;
+                    next = self.skip_to_token(end);
+                }
+                self.depth -= 1;
+                Some(next + 1)
+            }
+            GroupText::Citations => {
+                let end = self.group(at, GroupText::Prose)?;
+                cites(&self.text[at + 1..end - 1]).then_some(end)
+            }
             GroupText::Prose | GroupText::Paragraphs => {
                 self.enter()?;
                 let end = self.inlines(at + 1, '}', holds)?;
@@ -1220,6 +1274,7 @@ impl<'a> Groups<'a> {
                     }
                     Some(last)
                 }
+                Part::Condition => self.condition(at),
                 Part::Unreadable => None,
             };
             match end {
@@ -1232,6 +1287,31 @@ impl<'a> Groups<'a> {
             }
         }
         Some(at)
+    }
+
+    /// The end of the first `\fi` from `at` on, whatever is before it.
+    fn condition(&mut self, mut at: usize) -> Option<usize> {
+        if let Some(SearchesFrom { searches, from }) = self.searches
+            && searches
+                .last_condition_end
+                .is_none_or(|end| end < from + at)
+        {
+            return None;
+        }
+        loop {
+            let length = self.text[at..].find(['\\', '%'])?;
+            at = self.skip(at, length)?;
+            if self.text[at..].starts_with('%') {
+                at = self.comment(at)?;
+                continue;
+            }
+            match command(&self.text[at..]) {
+                // The blanks after its name belong to it.
+                Some(("fi", length)) => return Some(skip_spaces(self.text, at + length)),
+                Some((_, length)) => at += length,
+                None => at = self.after_escape(at),
+            }
+        }
     }
 
     /// The end of all options and specifications of slides from `at` on.
