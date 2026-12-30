@@ -1,6 +1,6 @@
 //! User-defined macros, environments and conditionals.
 use super::error;
-use super::parser::{Miss, Parsed, Parser};
+use super::parser::{Miss, Mistake, Parsed, Parser};
 use super::tokens::{Kind, Token};
 use std::rc::Rc;
 
@@ -95,6 +95,7 @@ impl Parser<'_> {
         let definition = self.macros.get(name).cloned();
         if let Some(definition) = definition {
             let name = name.to_owned();
+            let used_at = self.input.expansion().unwrap_or(self.place(token));
             if self.is_source(token) {
                 self.last_expansion = self.place(token);
             }
@@ -104,7 +105,7 @@ impl Parser<'_> {
             let arguments = self.arguments(&definition.arguments);
             self.recording = recording;
             let tokens = substitute(&definition.body, &arguments?);
-            self.insert(tokens)?;
+            self.insert(tokens, Some(used_at))?;
             return Ok(true);
         }
         match name {
@@ -146,6 +147,7 @@ impl Parser<'_> {
     /// reference, the next token and the expansion are then read again as one
     /// piece of text.
     pub(super) fn expand_after(&mut self) -> Parsed<()> {
+        let used_at = self.next_place();
         let Some(first) = self.next_raw()? else {
             return Ok(());
         };
@@ -163,7 +165,7 @@ impl Parser<'_> {
         let text = first.text(&self.text).trim_end().to_owned() + &self.source(&expansion);
         self.expanded_tokens += expansion.len();
         let tokens = self.synthesize(&text);
-        self.insert(tokens)
+        self.insert(tokens, Some(used_at))
     }
 
     fn count_expansion(&mut self, name: &str) -> Parsed<()> {
@@ -176,14 +178,14 @@ impl Parser<'_> {
         Ok(())
     }
 
-    fn insert(&mut self, tokens: Vec<Token>) -> Parsed<()> {
+    fn insert(&mut self, tokens: Vec<Token>, used_at: Option<usize>) -> Parsed<()> {
         self.expanded_tokens += tokens.len();
         if self.expanded_tokens > MAX_EXPANDED_TOKENS {
             return Err(Miss::Fatal(error(format!(
                 "macro expansion exceeds {MAX_EXPANDED_TOKENS} tokens"
             ))));
         }
-        self.input.push(tokens);
+        self.input.push_expansion(tokens, used_at);
         Ok(())
     }
 
@@ -234,6 +236,7 @@ impl Parser<'_> {
     /// by its definition. The environment forms a group.
     fn expand_environment(&mut self, token: Token) -> Parsed<bool> {
         let position = self.save();
+        let used_at = self.next_place();
         let begins = token.name(&self.text) == "begin";
         self.input.next();
         let mut name = None::<String>;
@@ -262,7 +265,7 @@ impl Parser<'_> {
             tokens.extend(definition.end.iter().map(|token| token.lowered()));
             tokens.push(self.group_marks[1]);
         }
-        self.insert(tokens)?;
+        self.insert(tokens, Some(used_at))?;
         Ok(true)
     }
 
@@ -629,7 +632,8 @@ impl Parser<'_> {
     fn reports_known_macro(&mut self, name: &str, start: usize) -> bool {
         let is_known = self.macros.contains_key(name);
         if is_known && self.extensions.macros {
-            self.repeated_definitions.push((start, format!("\\{name}")));
+            self.mistakes
+                .push((start, Mistake::RepeatedDefinition(format!("\\{name}"))));
         }
         is_known
     }
@@ -647,7 +651,8 @@ impl Parser<'_> {
             // The same definition can be read again.
             && known.start != start
         {
-            self.repeated_definitions.push((start, name.clone()));
+            self.mistakes
+                .push((start, Mistake::RepeatedDefinition(name.clone())));
         }
         if self.extensions.macros && (command == "renewenvironment" || !exists) {
             self.environments.insert(

@@ -21,6 +21,7 @@ mod tables;
 
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::source_place::{LineCounter, SourceName};
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
@@ -161,6 +162,13 @@ pub(super) struct Role {
     pub(super) classes: Vec<String>,
 }
 
+pub(super) struct Note {
+    pub(super) label: String,
+    pub(super) body: Vec<Block>,
+    /// What its text gives a warning of, wherever the note is used.
+    pub(super) warnings: Vec<String>,
+}
+
 pub(super) struct State<'c> {
     pub(super) sources: expand::Sources<'c>,
     pub(super) keys: HashMap<String, Target>,
@@ -171,7 +179,7 @@ pub(super) struct State<'c> {
     /// Roles made with `.. role::`.
     pub(super) roles: HashMap<String, Role>,
     pub(super) default_role: String,
-    pub(super) notes: Vec<(String, Vec<Block>)>,
+    pub(super) notes: Vec<Note>,
     pub(super) citations: BTreeMap<String, Vec<Block>>,
     pub(super) header_styles: Vec<HeaderStyle>,
     pub(super) identifier_options: IdentifierOptions,
@@ -239,6 +247,7 @@ pub(super) struct Parser<'s, 'c> {
     pub(super) roleless: std::ops::Range<usize>,
     /// The mark of the innermost quotation being read.
     pub(super) quotation: Option<char>,
+    pub(super) lines: LineCounter,
 }
 
 impl<'s, 'c> Parser<'s, 'c> {
@@ -272,6 +281,7 @@ impl<'s, 'c> Parser<'s, 'c> {
             nameless: 0..0,
             roleless: 0..0,
             quotation: None,
+            lines: LineCounter::default(),
         }
     }
 
@@ -439,9 +449,24 @@ impl<'s, 'c> Parser<'s, 'c> {
 
     /// Pandoc's `parseFromString' parseBlocks`.
     pub(super) fn parse_blocks_text(&mut self, text: &str, list_item: bool) -> Vec<Block> {
+        let name = &self.st.sources.name;
+        let name = name.of_chunk(self.lines.lines_before(&self.c, self.pos));
+        self.parse_named_text(name, text, list_item)
+    }
+
+    /// The blocks of a text that warnings call by this name.
+    pub(super) fn parse_named_text(
+        &mut self,
+        name: SourceName,
+        text: &str,
+        list_item: bool,
+    ) -> Vec<Block> {
         self.nested(|parser| {
+            let outer = std::mem::replace(&mut parser.st.sources.name, name);
             let mut inner = Parser::new(text, parser.st, list_item);
-            inner.parse_blocks()
+            let blocks = inner.parse_blocks();
+            parser.st.sources.name = outer;
+            blocks
         })
     }
 
@@ -513,13 +538,17 @@ fn stringify_into(inlines: &[Inline], out: &mut String) {
     }
 }
 
-/// The reference CLI's text preparation plus `readRST`'s trailing newlines.
+/// The reference CLI's text preparation plus a blank line at the end, whose
+/// line shows in the warning of a missing include.
 fn normalize(text: &str, preserve_tabs: bool, tab_stop: usize) -> Result<String, String> {
     let mut out = normalize_fragment(text, preserve_tabs, tab_stop)?;
     if out.len().saturating_add(2) > MAX_EXPANDED_BYTES {
         return Err("normalized source exceeds the 64 MiB limit".into());
     }
-    out.push_str("\n\n");
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push('\n');
     Ok(out)
 }
 
@@ -688,7 +717,7 @@ mod tests {
     fn normalization_matches_reference_cli() {
         assert_eq!(
             normalize("\u{feff}a\tb\r\n", false, 4).unwrap(),
-            "a   b\n\n\n"
+            "a   b\n\n"
         );
         assert_eq!(normalize("a\tb", true, 4).unwrap(), "a\tb\n\n");
         assert_eq!(normalize("", false, 4).unwrap(), "\n\n");

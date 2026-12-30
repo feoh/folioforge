@@ -87,6 +87,12 @@ fn placed_fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>
         fields.push(("key", key.into()));
         return Some(("NoteDefinedButNotUsed", fields));
     }
+    if let Some(rest) = text.strip_prefix("Could not load include file ") {
+        let (path, at) = rest.rsplit_once(" at ")?;
+        let mut fields = vec![("path", path.into())];
+        fields.extend(place(at)?);
+        return Some(("CouldNotLoadIncludeFile", fields));
+    }
     if let Some(rest) = text.strip_prefix("Macro '") {
         let (name, at) = rest.split_once("' already defined, ignoring at ")?;
         let mut fields = place(at)?;
@@ -114,10 +120,6 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
         let (path, message) = rest.split_once(": ").unwrap_or((rest, ""));
         let fields = vec![("message", message.into()), ("path", path.into())];
         return Some(("CouldNotFetchResource", fields));
-    }
-    if let Some(rest) = after(text, "could not load include file ") {
-        let path = rest.split_once(": ").map_or(rest, |(path, _)| path);
-        return Some(("CouldNotLoadIncludeFile", vec![("path", path.into())]));
     }
     if let Some(rest) = text.strip_prefix("Could not convert TeX math ") {
         let (formula, message) = rest.split_once(", rendering as TeX:\n")?;
@@ -327,10 +329,16 @@ mod tests {
     }
 
     #[test]
-    fn warnings_of_the_markdown_reader_have_their_places() {
+    fn warnings_of_the_readers_have_their_places() {
         let place =
             |source: &str, line| serde_json::json!({ "source": source, "line": line, "column": 1 });
         for (text, kind, field, value) in [
+            (
+                "Could not load include file a at b.tex at x y.md line 3 column 1",
+                "CouldNotLoadIncludeFile",
+                "path",
+                "a at b.tex",
+            ),
             (
                 r"Macro '\a' already defined, ignoring at x y.md line 3 column 1",
                 "MacroAlreadyDefined",

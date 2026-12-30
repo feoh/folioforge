@@ -812,7 +812,7 @@ impl Parser<'_> {
                 out.push(Inline::RawInline("latex".to_owned(), source));
             }
             "input" | "expandableinput" if !self.extensions.raw_tex => {
-                self.include_file("tex", true)?;
+                self.include_file("input")?;
             }
             _ => {
                 if let Some(language) = name.strip_prefix("text")

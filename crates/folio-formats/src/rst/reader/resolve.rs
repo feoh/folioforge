@@ -76,6 +76,7 @@ fn follow(state: &State<'_>, target: Target, seen: &mut Vec<String>) -> Target {
 
 pub(super) fn notes(blocks: &mut [Block], state: &mut State<'_>) {
     let mut notes = std::mem::take(&mut state.notes);
+    let warnings = &mut state.sources.warnings;
     walk_blocks(blocks, &mut |inline| {
         let Inline::Link(_, _, target) = inline else {
             return;
@@ -83,12 +84,16 @@ pub(super) fn notes(blocks: &mut [Block], state: &mut State<'_>) {
         let Some(label) = target.url.strip_prefix(NOTE) else {
             return;
         };
-        let found = notes.iter().position(|(name, _)| name == label);
+        let found = notes.iter().position(|note| note.label == label);
         if let Some(index) = found {
             let body = if label == "#" || label == "*" {
-                notes.remove(index).1
+                let note = notes.remove(index);
+                warnings.extend(note.warnings);
+                note.body
             } else {
-                repetition::copy(&notes[index].1).unwrap_or_default()
+                let note = &notes[index];
+                warnings.extend(repetition::copy(&note.warnings).unwrap_or_default());
+                repetition::copy(&note.body).unwrap_or_default()
             };
             *inline = Inline::Note(body);
         }

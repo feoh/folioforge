@@ -14,7 +14,17 @@ pub(super) struct RawRow {
 /// cell does), which decides whether a leading `.` or `'` is a request.
 pub(super) struct RawCell {
     pub text: String,
+    pub source: CellSource,
     pub line_start: bool,
+}
+
+/// Where a cell is in the source.
+#[derive(Clone, Copy)]
+pub(super) enum CellSource {
+    /// A text block, whose text starts here.
+    Block(usize),
+    /// Any other cell, which ends here.
+    End(usize),
 }
 
 pub(super) struct RawTable {
@@ -349,14 +359,18 @@ impl<'a> TblLexer<'a> {
 
     fn row(&mut self, tab: char) -> Result<RawRow, TblError> {
         let block = self.starts_with("T{");
+        let (text, source) = self.placed_cell(tab)?;
         let mut cells = vec![RawCell {
-            text: self.cell(tab)?,
+            text,
+            source,
             line_start: !block,
         }];
         while self.peek() == Some(tab) {
             self.pos += 1;
+            let (text, source) = self.placed_cell(tab)?;
             cells.push(RawCell {
-                text: self.cell(tab)?,
+                text,
+                source,
                 line_start: false,
             });
         }
@@ -368,6 +382,18 @@ impl<'a> TblLexer<'a> {
         }
         let hrule = matches!(cells.as_slice(), [only] if only.text == "_" || only.text == "=");
         Ok(RawRow { cells, hrule })
+    }
+
+    fn placed_cell(&mut self, tab: char) -> Result<(String, CellSource), TblError> {
+        let start = self.pos + 2;
+        let is_block = self.starts_with("T{");
+        let text = self.cell(tab)?;
+        let source = if is_block {
+            CellSource::Block(start)
+        } else {
+            CellSource::End(self.pos)
+        };
+        Ok((text, source))
     }
 
     fn cell(&mut self, tab: char) -> Result<String, TblError> {
