@@ -679,5 +679,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-reader-latex-commands",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/latex-commands.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/latex-commands.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-latex-commands"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -11,9 +11,11 @@ use std::collections::{HashMap, HashSet};
 
 /// Markup nested deeper than this is read as text.
 const MAX_DEPTH: usize = 48;
-/// Macros can use other macros, and themselves, this often.
 /// Reading ahead over this many characters counts as trying an object.
 const SCAN: usize = 16;
+/// The same for a search for the end of a line.
+const COMMENT_SCAN: usize = 256;
+/// Macros can use other macros, and themselves, this often.
 const MAX_MACRO_DEPTH: usize = 16;
 
 /// What the rest of the document says about its objects.
@@ -95,8 +97,17 @@ struct Parser<'a> {
     /// markup around it.
     unended_code: HashMap<(char, Vec<char>), usize>,
     note_depth: usize,
-    /// The text again, with the place of each character in it.
-    source: OnceCell<(String, Vec<usize>)>,
+    source: OnceCell<Source>,
+}
+
+/// The text of a parser as a string.
+struct Source {
+    text: String,
+    /// Where each character is in it.
+    places: Vec<usize>,
+    /// There are percent signs. A command that takes one for a comment looks for
+    /// the end of the line, maybe in vain.
+    has_comments: bool,
 }
 
 fn attr(classes: &[&str]) -> Attr {
@@ -131,11 +142,14 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn source_text(&self) -> &(String, Vec<usize>) {
+    fn source_text(&self) -> &Source {
         self.source.get_or_init(|| {
-            let source: String = self.chars.iter().collect();
-            let places = source.char_indices().map(|(place, _)| place).collect();
-            (source, places)
+            let text: String = self.chars.iter().collect();
+            Source {
+                places: text.char_indices().map(|(place, _)| place).collect(),
+                has_comments: text.contains('%'),
+                text,
+            }
         })
     }
 
@@ -831,41 +845,36 @@ impl<'a> Parser<'a> {
         if !self.extensions.entities {
             return None;
         }
-        let letters = self.chars[self.place.at + 1..]
-            .iter()
-            .take_while(|ch| ch.is_alphabetic())
-            .count();
-        if letters == 0 {
+        // The end of an environment was looked for above.
+        if self.starts("\\begin{") || !self.peek(1).is_some_and(char::is_alphabetic) {
             return None;
         }
-        let mut end = self.place.at + 1 + letters;
-        let name = self.slice(self.place.at + 1, end);
-        let has_empty_group = self.chars[end..].starts_with(&['{', '}']);
-        if (has_empty_group || self.chars.get(end) != Some(&'{'))
-            && let Some(text) = entity(&name)
-        {
-            end += if has_empty_group { 2 } else { 0 };
-            self.place.at = end;
-            let found = Inline::Str(text);
-            return Some(Inlines::one(found));
-        }
-        if matches!(name.as_str(), "LaTeX" | "TeX") {
-            self.place.at = end;
-            if self.starts("{}") {
-                self.place.at += 2;
-            }
-            let found = Inline::RawInline("latex".into(), format!("\\{name}"));
-            return Some(Inlines::one(found));
-        }
-        let (text, places) = self.source_text();
+        let Source {
+            text,
+            places,
+            has_comments,
+        } = self.source_text();
         let start = places[self.place.at];
         let rest = &text[start..];
         let length = crate::md::parser::inline_definition_length(rest)
-            .or_else(|| crate::md::parser::tex::inline_command(rest))?;
+            .or_else(|| crate::md::parser::tex::inline_command(rest));
+        if length.is_none() && *has_comments {
+            self.spend(rest.len() / COMMENT_SCAN);
+        }
+        let length = length?;
         // Blanks after the command are read as text.
         let source = rest[..length].trim_end_matches(is_space).to_owned();
         self.place.at = places.partition_point(|place| *place < start + source.len());
-        // Pandoc tries the command as math first.
+        // The whole command can name an entity, as `\frac12` does.
+        let entity_name = source[1..].trim_end_matches("{}");
+        if let Some(text) = entity(entity_name) {
+            return Some(Inlines::one(Inline::Str(text)));
+        }
+        if matches!(entity_name, "LaTeX" | "TeX") {
+            let found = Inline::RawInline("latex".into(), format!("\\{entity_name}"));
+            return Some(Inlines::one(found));
+        }
+        // Otherwise Pandoc tries it as math first.
         let mut found = Inlines::default();
         match crate::texmath::tex_to_inlines(&source) {
             Ok(inlines) => found.append(Inlines(inlines)),
@@ -1094,12 +1103,21 @@ fn citations(
 
 /// The Unicode text of an Org entity or a TeX symbol.
 fn entity(name: &str) -> Option<String> {
+    if !name.chars().all(|ch| ch.is_ascii_alphanumeric()) {
+        return None;
+    }
     let special = match name {
         "nbsp" => "\u{a0}",
         "ndash" => "–",
         "mdash" => "—",
         "dots" | "hellip" => "…",
         "shy" => "\u{ad}",
+        "epsilon" => "ϵ",
+        "varepsilon" => "ε",
+        // Accents stand on a space.
+        "DotDot" => " \u{20dc}",
+        "DownBreve" => " \u{311}",
+        "TripleDot" | "tdot" => " \u{20db}",
         _ => "",
     };
     if !special.is_empty() {
@@ -1107,6 +1125,10 @@ fn entity(name: &str) -> Option<String> {
     }
     if let Some(text) = crate::common::decode_named_entity(name) {
         return Some(text);
+    }
+    // A number after a symbol is a part of the formula.
+    if name.contains(|ch: char| ch.is_ascii_digit()) {
+        return None;
     }
     let inlines = crate::texmath::tex_to_inlines(&format!("\\{name}")).ok()?;
     let text = stringify(&inlines);
