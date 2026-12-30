@@ -679,8 +679,11 @@ pub(crate) fn load_metadata_file(
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    // A pipe, as in `--metadata-file <(COMMAND)`, is in no directory.
-    let stays_inside = !found.is_file()
+    // A pipe, as in `--metadata-file <(COMMAND)`, is in no directory, and what
+    // the shell opened as `/dev/stdin` is no link of the user's.
+    let is_open = found == Path::new("/dev/stdin") || found.starts_with("/dev/fd");
+    let stays_inside = is_open
+        || !found.is_file()
         || std::fs::canonicalize(&found)
             .and_then(|target| Ok(target.starts_with(std::fs::canonicalize(directory)?)))
             .map_err(|error| format!("metadata file {}: {error}", path.display()))?;
