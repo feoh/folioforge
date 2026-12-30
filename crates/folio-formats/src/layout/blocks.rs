@@ -298,6 +298,13 @@ pub fn wrap_columns(options: &FormatOptions) -> Option<usize> {
     (options.wrap == WrapMode::Auto).then_some(options.columns)
 }
 
+/// Whether a list item is plain text and a tight list below it. Pandoc drops
+/// the line feeds at the end of such an item only.
+pub fn is_text_over_tight_list(item: &[Block]) -> bool {
+    matches!(item, [Block::Plain(_), Block::BulletList(items) | Block::OrderedList(_, items)]
+        if is_tight_list(items))
+}
+
 pub fn trim_inlines(mut inlines: &[Inline]) -> &[Inline] {
     let blank = |inline: &Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
     while let [first, rest @ ..] = inlines

@@ -773,7 +773,7 @@ fn on_one_line(term: &Doc) -> Doc {
 }
 
 /// Drop the line ends at the end of raw text, which `Doc::chomp` keeps.
-fn without_final_line_ends(mut contents: Doc) -> Doc {
+pub(super) fn without_final_line_ends(mut contents: Doc) -> Doc {
     while let Some(Node::Lines(text)) = contents.nodes_mut().last_mut() {
         text.truncate(text.trim_end_matches('\n').len());
         if !text.is_empty() {
@@ -1100,7 +1100,7 @@ impl Renderer<'_> {
                 } else {
                     "> "
                 };
-                let contents = keep_first_space(contents.chomp());
+                let contents = keep_first_space(contents.chomp_after_line_feeds());
                 if contents.is_empty() {
                     return Ok(cat![mark, blankline()]);
                 }
@@ -1591,7 +1591,11 @@ impl Renderer<'_> {
     }
 
     fn list_item(&self, marker: &str, item: &[Block], contents: Doc, tight: bool) -> Doc {
-        let contents = contents.chomp();
+        let contents = if shape::is_text_over_tight_list(item) {
+            contents.chomp()
+        } else {
+            contents.chomp_after_line_feeds()
+        };
         // Markua puts attributes and fences on a line of their own.
         let contents = if self.variant == Variant::Plain {
             match opening_block(item) {
@@ -1746,7 +1750,7 @@ impl Renderer<'_> {
                 out.push(on_one_line(&label));
                 out.push(if tight { cr() } else { blankline() });
                 for definition in definitions {
-                    let contents = self.blocks(definition)?.chomp();
+                    let contents = self.blocks(definition)?.chomp_after_line_feeds();
                     let opens_header = self.variant == Variant::Markua
                         && matches!(opening_block(definition), Some(Block::Header(_, attr, _)) if is_empty_attr(attr));
                     let contents = if opens_header {
@@ -2032,7 +2036,7 @@ impl Renderer<'_> {
             } else if attr.classes.iter().any(|class| class == "aside") {
                 "A> "
             } else {
-                return Ok(cat![contents.chomp(), blankline()]);
+                return Ok(cat![contents.chomp_after_line_feeds(), blankline()]);
             };
             let contents = contents.chomp();
             return Ok(cat![prefixed(marker, contents), blankline()]);

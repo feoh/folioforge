@@ -424,5 +424,39 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "opml-writer-title-paragraph-before-line-feeds",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/options/title-paragraph-before-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-paragraph-before-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opml-writer-title-paragraph-before-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "opml-writer-title-paragraphs-before-spaces-and-line-feeds",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/options/title-paragraphs-before-spaces-and-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-paragraphs-before-spaces-and-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "opml-writer-title-paragraphs-before-spaces-and-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -88,8 +88,14 @@ impl FragmentWriter for Outlines<'_> {
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
-        let source = self.markdown(blocks)?;
-        Ok(text(&format!("{}\n", source.trim_end())))
+        // The template drops the line end of the last line, but no other.
+        let source = crate::md::writer::fragment_with_line_ends(
+            "markdown",
+            blocks,
+            self.options,
+            self.context,
+        )?;
+        Ok(text(&source))
     }
 }
 

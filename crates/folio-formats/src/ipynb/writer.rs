@@ -133,7 +133,12 @@ impl CellWriter<'_> {
             target.url.insert_str(0, "attachment:");
             Ok::<_, FormatError>(())
         })?;
-        let source = crate::md::writer::fragment("ipynb", &blocks, self.options, self.context)?;
+        let source = crate::md::writer::fragment_with_line_ends(
+            "ipynb",
+            &blocks,
+            self.options,
+            self.context,
+        )?;
         let mut cell = object([
             ("cell_type", "markdown".into()),
             ("source", lines(source.trim_end())),

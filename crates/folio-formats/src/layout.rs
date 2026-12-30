@@ -304,6 +304,27 @@ impl Doc {
         self
     }
 
+    /// Drop what is laid out after the text, but keep line feeds that end the
+    /// text itself.
+    pub fn chomp_after_line_feeds(mut self) -> Doc {
+        while let Some(last) = self.0.last_mut() {
+            match last {
+                Node::Space | Node::Cr | Node::Blank(_) => {
+                    self.0.pop();
+                }
+                Node::Prefixed(_, inner) => {
+                    *inner = std::mem::take(inner).chomp_after_line_feeds();
+                    if !inner.is_empty() {
+                        break;
+                    }
+                    self.0.pop();
+                }
+                _ => break,
+            }
+        }
+        self
+    }
+
     /// Drop trailing breaks, but keep a space that counts for the width.
     pub fn chomp_breaks(mut self) -> Doc {
         while let Some(Node::Cr | Node::NewLine | Node::Blank(_)) = self.0.last() {
