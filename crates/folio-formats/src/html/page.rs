@@ -203,7 +203,6 @@ pub(crate) fn define_variables(
 fn define_math(context: &mut TemplateContext, renderer: &Renderer<'_>) {
     let method = renderer.options.math_method.as_ref();
     if let Some(MathMethod::MathJax { url }) = method {
-        let url = mathjax_url(url);
         context.define("mathjax", true);
         context.define("mathjaxurl", url.split('?').next().unwrap_or_default());
     } else {
@@ -227,14 +226,6 @@ fn define_math(context: &mut TemplateContext, renderer: &Renderer<'_>) {
     }
 }
 
-fn mathjax_url(url: &str) -> &str {
-    if url.is_empty() {
-        "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"
-    } else {
-        url
-    }
-}
-
 /// The elements that load the scripts of a math method.
 fn math_scripts(method: Option<&MathMethod>, slides: Option<SlideFormat>) -> Option<Markup> {
     let script = |url: String, kind: Option<&str>| {
@@ -246,19 +237,14 @@ fn math_scripts(method: Option<&MathMethod>, slides: Option<SlideFormat>) -> Opt
     match method? {
         // reveal.js loads MathJax itself.
         MathMethod::MathJax { url } if slides != Some(SlideFormat::RevealJs) => {
-            let attributes = script(mathjax_url(url).to_owned(), Some("text/javascript"));
+            let attributes = script(url.clone(), Some("text/javascript"));
             out.open("script", &attributes);
             if slides == Some(SlideFormat::Slideous) {
-                out.raw("MathJax.Hub.Queue([\"Typeset\",MathJax.Hub]);");
+                out.verbatim("MathJax.Hub.Queue([\"Typeset\",MathJax.Hub]);");
             }
             out.close("script");
         }
-        MathMethod::Katex { url } => {
-            let base = if url.is_empty() {
-                "https://cdn.jsdelivr.net/npm/katex@latest/dist/"
-            } else {
-                url
-            };
+        MathMethod::Katex { url: base } => {
             out.open("script", &script(format!("{base}katex.min.js"), None));
             out.close("script");
             out.newline();
@@ -400,13 +386,9 @@ mod tests {
     }
 
     #[test]
-    fn script_addresses_have_defaults_and_are_escaped() {
+    fn script_addresses_are_escaped_and_can_be_empty() {
         let mathjax = |url: &str| MathMethod::MathJax { url: url.into() };
-        assert!(
-            scripts(mathjax(""), None)
-                .unwrap()
-                .contains("src=\"https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js\"")
-        );
+        assert!(scripts(mathjax(""), None).unwrap().contains("src=\"\""));
         assert!(
             scripts(mathjax("https://example.test/m.js?a=\"b\"&c"), None)
                 .unwrap()

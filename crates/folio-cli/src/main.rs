@@ -444,9 +444,30 @@ impl MessageOptions {
     }
 }
 
+/// Write what an option prints. Unlike a conversion, this makes no directories.
+fn print_text(output: Option<&Path>, kind: &str, text: &str) -> Result<(), Failure> {
+    let directory = output.and_then(Path::parent);
+    if let (Some(path), Some(directory)) = (output, directory)
+        && !directory.as_os_str().is_empty()
+        && !directory.is_dir()
+    {
+        return Err(format!(
+            "cannot create {}: there is no such directory",
+            path.display()
+        )
+        .into());
+    }
+    deliver(output, kind, |sink| sink.write_main(text.as_bytes()))
+}
+
 /// Convert as the arguments ask.
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     let mut cli = options::parse_args(args)?;
+    if let Some(options::Printout { text, output }) = &cli.printout {
+        return print_text(output.as_deref(), "highlighting style", text);
+    }
+    cli.embed_resources |= cli.self_contained;
+    cli.standalone |= cli.self_contained;
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
         for name in registry.names(direction) {
@@ -464,21 +485,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         let template = folio_formats::template::default_template(format, is_writer)
             .map_err(|error| Failure::new(97, error.message))?;
         let output = cli.output.as_deref().filter(|path| path.as_os_str() != "-");
-        // Unlike a conversion, this makes no directories.
-        let directory = output.and_then(Path::parent);
-        if let (Some(path), Some(directory)) = (output, directory)
-            && !directory.as_os_str().is_empty()
-            && !directory.is_dir()
-        {
-            return Err(format!(
-                "cannot create {}: there is no such directory",
-                path.display()
-            )
-            .into());
-        }
-        return deliver(output, "template", |sink| {
-            sink.write_main(template.as_bytes())
-        });
+        return print_text(output, "template", template);
     }
     if cli.dump_args {
         println!(
@@ -540,14 +547,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     to.1.tab_stop = cli.tab_stop;
     to.1.slide_level = cli.slide_level;
     to.1.math_method = cli.math_method.clone();
-    if let Some(highlighting) = cli.syntax_highlighting.take() {
-        to.1.syntax_highlighting = highlighting;
-    }
     to.1.syntax_definition = cli
         .syntax_definition
         .iter()
         .map(|path| load_syntax_definition(path))
         .collect::<Result<Vec<_>, _>>()?;
+    if let Some(highlighting) = &cli.syntax_highlighting {
+        to.1.syntax_highlighting = options::parse_syntax_highlighting(highlighting)?;
+    }
     to.1.table_of_contents = cli.table_of_contents;
     if let Some(depth) = cli.toc_depth {
         to.1.toc_depth = depth;

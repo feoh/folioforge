@@ -52,8 +52,9 @@ pub(super) fn parse(
     extensions: Extensions,
     notes: &Notes<'_>,
 ) -> Vec<Inline> {
-    let (inlines, _) = parse_nested(source, opening, extensions, notes, 0);
-    inlines.trimmed().0
+    let chars: Vec<char> = source.chars().collect();
+    let parser = Parser::new(&chars, opening, extensions, notes, 0);
+    parser.objects().trimmed().0
 }
 
 /// The text after a paragraph, a heading or a table row, in which its objects
@@ -129,27 +130,6 @@ pub(super) fn cells(source: &str, extensions: Extensions, notes: &Notes<'_>) -> 
     cells
 }
 
-/// The objects of a text, and where markup may open right after it.
-fn parse_nested(
-    source: &str,
-    opening: Opening,
-    extensions: Extensions,
-    notes: &Notes<'_>,
-    depth: usize,
-) -> (Inlines, Opening) {
-    let chars: Vec<char> = source.chars().collect();
-    let mut parser = Parser::new(&chars, opening, extensions, notes, depth);
-    let mut out = Inlines::default();
-    while parser.place.at < chars.len() {
-        parser.advance(&mut out);
-    }
-    let opening = match parser.place.after_opening {
-        Some(_) => Opening::AtStart,
-        None => Opening::Anywhere,
-    };
-    (out, opening)
-}
-
 /// Text before or after the key of a citation. Pandoc reads it like a paragraph
 /// and leaves out what comes after the end of that.
 fn parse_affix(source: &str, extensions: Extensions, notes: &Notes<'_>, depth: usize) -> Inlines {
@@ -169,7 +149,8 @@ struct Place {
     at: usize,
     /// Markup may open here, or anywhere as long as this is not known.
     after_opening: Option<usize>,
-    /// White space came last, so markup cannot close here.
+    /// White space, an apostrophe or a quotation in double quotes came last, so
+    /// markup cannot close here.
     after_space: Option<usize>,
     /// A word ended here, so scripts may follow but markup may not open.
     after_word: Option<usize>,
@@ -177,6 +158,10 @@ struct Place {
     open: Vec<char>,
     /// Line endings crossed since the outermost markup opened.
     lines: usize,
+    /// How many quotations are around this point.
+    quotations: usize,
+    /// One of them has single quotes. No other such one can start in it.
+    in_single_quotes: bool,
 }
 
 struct Parser<'a> {
@@ -367,8 +352,8 @@ impl<'a> Parser<'a> {
     }
 
     /// Take in the line below if it starts with an argument of the command here,
-    /// which is `source` so far: one in brackets, which the label of a note can
-    /// be, or whatever comes next if the command cannot do without.
+    /// which is `source` so far: digits, or one in brackets, which the label of a
+    /// note can be, or whatever comes next if the command cannot do without.
     fn take_argument_below(&mut self, source: Option<&str>) -> bool {
         let at = self.place.at;
         let name = self.chars[at + 1..].iter();
@@ -384,8 +369,10 @@ impl<'a> Parser<'a> {
         let argument = below.iter().take_while(|ch| is_space(**ch)).count();
         self.spend(argument / SCAN);
         let is_next = !below[..argument].iter().skip(1).any(|ch| *ch == '\n');
-        let is_bracket = is_next && below.get(argument) == Some(&'[');
-        if argument == below.len() || source.is_some() && !is_bracket {
+        let is_argument = below
+            .get(argument)
+            .is_some_and(|ch| *ch == '[' || ch.is_ascii_digit());
+        if argument == below.len() || source.is_some() && !(is_next && is_argument) {
             return false;
         }
         let line = below[argument..].iter().position(|ch| *ch == '\n');
@@ -465,9 +452,6 @@ impl<'a> Parser<'a> {
     fn peek(&self, offset: usize) -> Option<char> {
         self.chars.get(self.place.at + offset).copied()
     }
-    fn before(&self) -> Option<char> {
-        self.place.at.checked_sub(1).map(|index| self.chars[index])
-    }
     fn starts(&self, text: &str) -> bool {
         text.chars()
             .enumerate()
@@ -503,15 +487,24 @@ impl<'a> Parser<'a> {
     /// Read a part of the text that Pandoc reads by itself.
     fn nested(&mut self, source: &str) -> Inlines {
         self.place.after_opening = None;
-        self.nested_with(source, Opening::Anywhere).0
+        if self.depth >= MAX_DEPTH {
+            return Inlines::str(source);
+        }
+        let chars: Vec<char> = source.chars().collect();
+        let depth = self.depth + 1;
+        let opening = Opening::Anywhere;
+        let mut parser = Parser::new(&chars, opening, self.extensions, self.notes, depth);
+        parser.place.in_single_quotes = self.place.in_single_quotes;
+        parser.objects()
     }
 
-    fn nested_with(&self, source: &str, opening: Opening) -> (Inlines, Opening) {
-        if self.depth >= MAX_DEPTH {
-            return (Inlines::str(source), opening);
+    /// Read all of the text.
+    fn objects(mut self) -> Inlines {
+        let mut out = Inlines::default();
+        while self.place.at < self.chars.len() {
+            self.advance(&mut out);
         }
-        let depth = self.depth + 1;
-        parse_nested(source, opening, self.extensions, self.notes, depth)
+        out
     }
 
     /// A character that stands for itself can still make room for markup.
@@ -527,7 +520,9 @@ impl<'a> Parser<'a> {
     fn object(&mut self) -> Option<Inlines> {
         let start = self.place.clone();
         let chars = self.chars;
-        if self.peek(0).is_none() && (!self.place.open.is_empty() || self.note_depth > 0) {
+        if self.peek(0).is_none()
+            && (!self.place.open.is_empty() || self.place.quotations > 0 || self.note_depth > 0)
+        {
             self.take_line_below(false);
         }
         let ch = self.peek(0)?;
@@ -594,6 +589,7 @@ impl<'a> Parser<'a> {
         self.place.at += 1;
         self.note_character(ch);
         if ch == '\'' && self.extensions.smart_quotes() {
+            self.place.after_space = Some(self.place.at);
             return Some(Inlines::str("’"));
         }
         Some(Inlines::str(ch))
@@ -676,11 +672,11 @@ impl<'a> Parser<'a> {
         self.place.after_opening = Some(self.place.at);
     }
 
-    /// Whether something after the mark here could close it. Where markup may
-    /// open anywhere, a line can have many marks that nothing closes.
+    /// Whether something after the mark here could close it. A text can have many
+    /// marks that nothing closes, and all of it is read to find that out.
     fn may_close(&mut self, mark: char) -> bool {
-        let takes_more = self.beyond.is_some_and(|(beyond, _)| beyond.is_line);
-        if self.place.after_opening.is_some() || !self.place.open.is_empty() || takes_more {
+        if self.beyond.is_some_and(|(beyond, _)| beyond.is_line) {
+            // The lines below can close it.
             return true;
         }
         let at = self.place.at;
@@ -692,8 +688,11 @@ impl<'a> Parser<'a> {
         }
         let closing = (at + 1..end)
             .find(|index| {
-                let next = self.chars.get(index + 1);
-                self.chars[*index] == mark && next.is_none_or(|next| AFTER_MARKUP.contains(*next))
+                self.chars[*index] == mark
+                    && self.chars.get(index + 1).is_none_or(|next| {
+                        // The mark of the markup around can follow as well.
+                        !next.is_alphanumeric() || next.is_whitespace()
+                    })
             })
             .unwrap_or(end);
         self.spend((closing - at) / SCAN);
@@ -860,42 +859,49 @@ impl<'a> Parser<'a> {
             self.place.at = end + 1;
             return Some(Inlines::one(note));
         }
-        let start = self.place.at + 4;
-        let label = self.chars[start..]
-            .iter()
-            .take_while(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'))
-            .count();
-        let after = start + label;
-        let contents = match self.chars.get(after)? {
-            ']' if label > 0 => {
-                let label = format!("fn:{}", self.slice(start, after));
-                self.place.at = after + 1;
-                let note = self.defined_note(label);
-                if matches!(note, Inline::Str(_)) {
-                    return Some(Inlines::one(note));
-                }
-                note
-            }
-            ':' => {
-                let is_empty = self.chars.get(after + 1) == Some(&']');
-                if is_empty || self.note_depth >= MAX_DEPTH {
+        let start = self.place.clone();
+        let chars = self.chars;
+        let note = match self.inline_note() {
+            Some(note) => note,
+            None => {
+                self.go_back(start, chars);
+                let from = self.place.at + 1;
+                let is_end = |ch: &char| *ch == ']' || is_space(*ch);
+                let end = from + self.chars[from..].iter().position(is_end)?;
+                self.spend((end - from) / SCAN);
+                if self.chars[end] != ']' || end == from + 3 {
                     return None;
                 }
-                self.place.at = after + 1;
-                self.note_depth += 1;
-                let contents = self.note_text();
-                self.note_depth -= 1;
-                let contents = contents?;
-                self.place.at += 1;
-                Inline::Note(vec![Block::Para(contents.trimmed().0)])
+                self.place.at = end + 1;
+                self.defined_note(self.slice(from, end))
             }
-            _ => return None,
         };
-        Some(if self.extensions.notes {
-            Inlines::one(contents)
+        let is_shown = self.extensions.notes || matches!(note, Inline::Str(_));
+        Some(if is_shown {
+            Inlines::one(note)
         } else {
             Inlines::default()
         })
+    }
+
+    /// `[fn:label:text]` with or without a label.
+    fn inline_note(&mut self) -> Option<Inline> {
+        let label = self.chars[self.place.at + 4..]
+            .iter()
+            .take_while(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'))
+            .count();
+        let text = self.place.at + 5 + label;
+        let is_empty = self.chars.get(text) == Some(&']');
+        if self.chars.get(text - 1) != Some(&':') || is_empty || self.note_depth >= MAX_DEPTH {
+            return None;
+        }
+        self.place.at = text;
+        self.note_depth += 1;
+        let contents = self.note_text();
+        self.note_depth -= 1;
+        let contents = contents?;
+        self.place.at += 1;
+        Some(Inline::Note(vec![Block::Para(contents.trimmed().0)]))
     }
 
     /// The note with this label, or its place if it is put in later. Without
@@ -1342,45 +1348,74 @@ impl<'a> Parser<'a> {
         )))
     }
 
+    /// A quotation ends at the next quotation mark between objects, a single
+    /// one only before something else than a letter. Without an end, a double
+    /// mark still opens, and takes in the rest of the text.
     fn quotation(&mut self, mark: char) -> Option<Inlines> {
-        if !(is_blank(self.before()) || self.before().is_some_and(|ch| "([{\"'-".contains(ch)))
+        let is_single = mark == '\'';
+        let key = (self.place.at, self.place.open.clone(), self.place.lines);
+        if self.place.after_word == Some(self.place.at)
             || is_blank(self.peek(1))
+            || self.place.quotations >= MAX_DEPTH
+            || is_single
+                && (self.place.in_single_quotes
+                    || self.unended.contains(&key)
+                    || !self.may_close(mark))
         {
             return None;
         }
-        let closes = |index: usize| {
-            self.chars[index] == mark
-                && !self.chars[index - 1].is_whitespace()
-                && !self
-                    .chars
-                    .get(index + 1)
-                    .is_some_and(|ch| ch.is_alphanumeric())
-        };
-        if self.peek(1) == Some(mark) && closes(self.place.at + 1) {
-            if mark == '\'' {
-                return None;
-            }
-            self.place.at += 2;
-            let quoted = Inline::Quoted(QuoteType::DoubleQuote, Vec::new());
-            return Some(Inlines::one(quoted));
+        // The second of two apostrophes can start one, the first cannot unless a
+        // letter follows.
+        if is_single
+            && self.peek(1) == Some(mark)
+            && !self.peek(2).is_some_and(char::is_alphanumeric)
+        {
+            return None;
         }
-        let end = (self.place.at + 2..self.chars.len()).find(|index| closes(*index))?;
-        let kind = if mark == '"' {
-            QuoteType::DoubleQuote
-        } else {
-            QuoteType::SingleQuote
+        let around = (self.place.quotations, self.place.in_single_quotes);
+        self.place.quotations += 1;
+        self.place.in_single_quotes |= is_single;
+        self.place.at += 1;
+        self.place.after_opening = Some(self.place.at);
+        let mut contents = Inlines::default();
+        let mut is_empty = true;
+        let is_closed = loop {
+            let closes = if is_single {
+                !is_empty && !self.peek(1).is_some_and(char::is_alphanumeric)
+            } else {
+                true
+            };
+            if closes && self.peek(0) == Some(mark) {
+                break true;
+            }
+            match self.object() {
+                Some(object) => contents.append(object),
+                None => break false,
+            }
+            is_empty = false;
         };
-        let content = self.slice(self.place.at + 1, end);
-        let (content, opening) = self.nested_with(&content, Opening::AtStart);
-        let quoted = Inline::Quoted(kind, content.trimmed().0);
-        // The opening mark counts, and the closing one if it is an apostrophe.
-        self.place.after_opening = match opening {
-            _ if mark == '\'' => Some(end + 1),
-            Opening::AtStart => Some(self.place.at + 1),
-            Opening::Anywhere => None,
-        };
-        self.place.at = end + 1;
-        Some(Inlines::one(quoted))
+        (self.place.quotations, self.place.in_single_quotes) = around;
+        if self.is_exhausted() {
+            return None;
+        }
+        if is_closed {
+            self.place.at += 1;
+            let kind = if is_single {
+                self.place.after_opening = Some(self.place.at);
+                QuoteType::SingleQuote
+            } else {
+                self.place.after_space = Some(self.place.at);
+                QuoteType::DoubleQuote
+            };
+            return Some(Inlines::one(Inline::Quoted(kind, contents.trimmed().0)));
+        }
+        if is_single {
+            self.unended.insert(key);
+            return None;
+        }
+        let mut opened = Inlines::str('“');
+        opened.append(contents);
+        Some(opened)
     }
 
     fn source(&mut self) -> Option<Inlines> {

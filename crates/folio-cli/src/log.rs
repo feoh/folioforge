@@ -138,7 +138,9 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
         return Some(("CouldNotFetchResource", fields));
     }
     if let Some(rest) = text.strip_prefix("Could not convert TeX math ") {
-        let (formula, message) = rest.split_once(", rendering as TeX:\n")?;
+        let (formula, message) = rest
+            .split_once(", rendering as TeX:\n")
+            .or_else(|| Some((rest.strip_suffix(", rendering as TeX")?, "")))?;
         let fields = vec![("contents", formula.into()), ("message", message.into())];
         return Some(("CouldNotConvertTeXMath", fields));
     }

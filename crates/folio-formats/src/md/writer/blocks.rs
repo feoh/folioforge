@@ -2112,7 +2112,7 @@ impl Renderer<'_> {
             }
             return Ok(cat![contents, blankline()]);
         } else {
-            contents.chomp()
+            contents.chomp_after_line_feeds()
         };
         Ok(cat![unmarked, blankline()])
     }

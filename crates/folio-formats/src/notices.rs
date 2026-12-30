@@ -1188,8 +1188,7 @@ impl<'a> Walk<'a> {
     fn keeps_inline(&self, format: &str, text: &str) -> bool {
         let is_reference = matches!(self.options.math_method, Some(MathMethod::MathJax { .. }))
             && matches!(self.family, Family::Html | Family::Slides | Family::Epub)
-            && is_tex(format)
-            && (text.starts_with("\\ref{") || text.starts_with("\\eqref{"));
+            && crate::html::is_equation_reference(format, text);
         is_reference || self.keeps(format, text)
     }
 

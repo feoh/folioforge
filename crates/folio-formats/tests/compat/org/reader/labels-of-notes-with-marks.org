@@ -1,0 +1,3 @@
+Text [fn:a.b] and [fn:*c*] and [fn:[[u]] and [fn:not this].
+
+[fn:a.b] A note

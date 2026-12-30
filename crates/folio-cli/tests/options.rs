@@ -836,6 +836,49 @@ fn pages_embed_files_outside_the_roots_only_if_the_user_names_them() {
     assert_eq!(messages.lines().count(), 2, "{messages}");
 }
 
+#[test]
+fn math_that_needs_layout_draws_a_warning_without_a_reason() {
+    let files = Workspace::new("plain-math", &[("a.md", "$\\frac{a}{b}$\n")]);
+    let output = files.run(&["a.md", "--math-method=plain", "--log=log.json"]);
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        "folioforge: warning: a.md: Could not convert TeX math \\frac{a}{b}, rendering as TeX\n"
+    );
+    let log = fs::read_to_string(files.path("log.json")).unwrap();
+    let log: serde_json::Value = serde_json::from_str(&log).unwrap();
+    assert_eq!(log[0]["type"], "CouldNotConvertTeXMath");
+    assert_eq!(log[0]["contents"], "\\frac{a}{b}");
+    assert_eq!(log[0]["message"], "");
+}
+
+#[test]
+fn a_highlighting_style_goes_to_the_output_named_before_it() {
+    let files = Workspace::new("print-style", &[]);
+    let theme = files.text(&["--print-highlight-style=kate"]);
+    assert_eq!(
+        files.text(&["-o", "a.theme", "--print-highlight-style=kate"]),
+        ""
+    );
+    assert_eq!(fs::read_to_string(files.path("a.theme")).unwrap(), theme);
+    // What it prints can be read again.
+    let again = files.text(&["--print-highlight-style=a.theme", "-o", "b.theme"]);
+    assert_eq!(again, theme);
+    assert!(!files.path("b.theme").exists());
+    // Pandoc makes a file of the name `-`, but it means standard output.
+    assert_eq!(
+        files.text(&["-o", "-", "--print-highlight-style=kate"]),
+        theme
+    );
+    let output = files.run(&["-o", "new/a.theme", "--print-highlight-style=kate"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!files.path("new").exists());
+    assert_eq!(
+        files.text(&["-o", "c", "--list-extensions=json"]),
+        "-east_asian_line_breaks\n"
+    );
+    assert!(!files.path("c").exists());
+}
+
 fn repository_file(path: &str) -> Vec<u8> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     fs::read(root.join(path)).unwrap()

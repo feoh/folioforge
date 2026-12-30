@@ -1,0 +1,3 @@
+#+options: ':t
+- a :: +"plus" word
+- a :: *_w

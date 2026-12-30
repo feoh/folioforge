@@ -2340,5 +2340,26 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc writes the tab of a csl-right-inline span inside a deletion as <w:t> in <w:del>, where the format asks for <w:delText>. Folioforge writes <w:delText>. Nothing else differs."
+  },
+  {
+    "id": "docx-writer-control-characters-in-code",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/control-characters-in-code.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/control-characters-in-code.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-control-characters-in-code"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc writes control characters that XML 1.0 forbids, such as U+001B, raw into word/document.xml, which Word then cannot open. Folioforge leaves them out and keeps the rest of the text."
   }
 ]

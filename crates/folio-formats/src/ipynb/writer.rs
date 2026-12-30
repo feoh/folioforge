@@ -348,6 +348,8 @@ impl CellWriter<'_> {
             .extension()
             .and_then(|extension| mime_of_extension(&extension.to_str()?.to_ascii_lowercase()))
             .map(str::to_owned)
+            // A bitmap has two types; that of another notebook stays.
+            .filter(|_| asset.media_type.as_deref() != Some("image/bmp"))
             .or(asset.media_type);
         Ok(Some((mime, JsonValue::String(encoded))))
     }
@@ -356,7 +358,7 @@ impl CellWriter<'_> {
 fn mime_of_extension(extension: &str) -> Option<&'static str> {
     Some(match extension {
         "avif" => "image/avif",
-        "bmp" => "image/bmp",
+        "bmp" => "image/x-ms-bmp",
         "gif" => "image/gif",
         "jpeg" | "jpg" => "image/jpeg",
         "pdf" => "application/pdf",
