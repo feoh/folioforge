@@ -265,7 +265,12 @@ fn reference_document_supplies_styles_and_extra_members() {
         ..FormatOptions::default()
     };
     let error = write(&OdtWriter, &document, &invalid).unwrap_err();
-    assert!(error.to_string().contains("invalid ODT reference document"));
+    assert!(
+        error
+            .to_string()
+            .contains("reference document: invalid ZIP")
+    );
+    assert_eq!(error.engine_status, Some(64));
 }
 
 #[test]

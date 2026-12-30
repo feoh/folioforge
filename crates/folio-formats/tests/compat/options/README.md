@@ -62,3 +62,7 @@ columns than fit the page, and a figure whose caption has several blocks.
 `rewritten-gate.png` belongs to `extract-media-reset.md` alone. With an empty
 `--extract-media=` Pandoc writes the image over itself, so a case that reads the
 same file at that moment would find it empty.
+
+`office-data/` is a data directory. Its three files are the reference documents
+of the DOCX, PPTX and ODT cases with one change each, in the main font, the text
+of the title placeholder and a further paragraph style.

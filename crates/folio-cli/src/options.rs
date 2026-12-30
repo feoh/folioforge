@@ -5,6 +5,7 @@ use crate::book::BookArguments;
 use crate::citations::CitationOptions;
 use crate::defaults;
 use crate::failure::{self, Failure};
+use crate::read_local_file;
 use folio_formats::MetaValue;
 use folio_formats::registry::{
     BlockPosition, CaptionPosition, CiteMethod, Direction, EmailObfuscation, IpynbOutput,
@@ -1280,6 +1281,41 @@ impl Cli {
     /// Directories that hold what `--data-dir` can hold.
     pub(crate) fn data_directory(&self) -> Option<PathBuf> {
         self.data_dir.clone().or_else(default_data_directory)
+    }
+
+    /// The file that supplies the styles of an Office format: the one of
+    /// `--reference-doc`, or else `reference.docx` and the like among the
+    /// user's data files, which `--sandbox` leaves alone.
+    pub(crate) fn reference_document(&self, format: &str) -> Result<Option<Vec<u8>>, Failure> {
+        let default_name = match format {
+            "docx" => "reference.docx",
+            "odt" | "fodt" => "reference.odt",
+            "pptx" => "reference.pptx",
+            _ => return Ok(None),
+        };
+        let installed;
+        let path = match &self.reference_doc {
+            Some(path) if !path.exists() || path.is_dir() => {
+                return Err(failure::not_found(&path.to_string_lossy()));
+            }
+            Some(path) => path,
+            None if self.sandbox => return Ok(None),
+            None => {
+                let shared = std::env::var_os("PANDOC_DATA_DIRS").unwrap_or_default();
+                let found = self
+                    .data_directory()
+                    .into_iter()
+                    .chain(std::env::split_paths(&shared).filter(|path| path.is_absolute()))
+                    .map(|directory| directory.join(default_name))
+                    .find(|path| path.is_file());
+                let Some(path) = found else {
+                    return Ok(None);
+                };
+                installed = path;
+                &installed
+            }
+        };
+        Ok(Some(read_local_file(path, "reference document")?))
     }
 }
 

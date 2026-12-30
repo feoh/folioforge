@@ -71,6 +71,12 @@ fn headings_above_the_slide_level_get_a_slide_of_their_own() {
     assert_eq!(slides.len(), 3);
 }
 
+fn encode_plainly(document: Document) -> Result<Vec<u8>, String> {
+    let reference = Reference::open(None, &context()).unwrap();
+    let options = FormatOptions::default();
+    encode(document, reference, &options, &mut context())
+}
+
 #[test]
 fn text_and_link_targets_are_escaped() {
     let link = Inline::Link(
@@ -82,7 +88,7 @@ fn text_and_link_targets_are_escaped() {
         },
     );
     let document = document(vec![Block::Para(vec![link])]);
-    let package = encode(document, &FormatOptions::default(), &mut context()).unwrap();
+    let package = encode_plainly(document).unwrap();
     let slide = part(&package, "ppt/slides/slide1.xml");
     assert!(slide.contains("<a:t>&lt;b&gt; &amp; &quot;c&quot;</a:t>"));
     let relationships = part(&package, "ppt/slides/_rels/slide1.xml.rels");
@@ -122,7 +128,7 @@ fn a_missing_image_is_an_error() {
         },
     );
     let document = document(vec![Block::Para(vec![image])]);
-    let error = encode(document, &FormatOptions::default(), &mut context()).unwrap_err();
+    let error = encode_plainly(document).unwrap_err();
     assert!(error.contains("absent.png"), "{error}");
 }
 
@@ -159,9 +165,10 @@ fn a_layout_without_a_known_name_gives_way_to_the_default_one() {
 }
 
 #[test]
-fn a_reference_file_of_another_kind_is_rejected() {
+fn a_reference_file_of_another_kind_supplies_no_layouts() {
     let docx = include_bytes!("../../../../../tests/compat/docx/writer/reference.docx");
-    assert!(Reference::open(Some(docx), &context()).is_err());
+    let reference = Reference::open(Some(docx), &context()).unwrap();
+    assert_eq!(reference.missing_layouts, reference::LAYOUT_NAMES);
     assert!(Reference::open(Some(b"nothing"), &context()).is_err());
 }
 

@@ -2251,5 +2251,50 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "id": "docx-writer-reference-body-pictures",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/structure.json",
+    "json_document": "tests/compat/docx/writer/structure.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/body-pictures.docx"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "docx-writer",
+      "reference-doc",
+      "reference-picture-relationships"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "docx-writer-reference-lost-picture",
+    "reader": "json",
+    "writer": "docx",
+    "input": "tests/compat/docx/writer/ordinary-subset.json",
+    "json_document": "tests/compat/docx/writer/ordinary-subset.json",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/lost-picture.docx"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "docx-writer",
+      "reference-doc",
+      "reference-picture-relationships"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: the reference document relates its text to word/media/quay.png, which is not in the package. Pandoc keeps the relationship rId21, so the new document relates to a file that is not there, and numbers its own relationships from rId22. Folioforge leaves the relationship out and numbers from rId1. Nothing else differs."
   }
 ]

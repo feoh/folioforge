@@ -6382,5 +6382,93 @@
     "expected_warnings": [
       "Loaded gate.png from gate.png"
     ]
+  },
+  {
+    "id": "options-docx-data-dir-reference",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--data-dir=office-data"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "data-dir",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-odt-data-dir-reference",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--data-dir=office-data"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "data-dir",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-fodt-data-dir-reference",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--data-dir=office-data"
+    ],
+    "compare_as": "xml",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "data-dir",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-pptx-data-dir-reference",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/options/guide.json",
+    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
+    "writer_options": [
+      "--standalone",
+      "--data-dir=office-data"
+    ],
+    "compare_as": "zip",
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ],
+    "feature_ids": [
+      "data-dir",
+      "reference-doc"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
