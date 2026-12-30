@@ -155,6 +155,9 @@ pub(super) struct Theorem {
     pub(super) counter: String,
 }
 
+/// Notes that may be repeated in a text of any length.
+const MIN_REPEATED_NOTES: usize = 1000;
+
 pub(super) struct Parser<'a> {
     pub(super) text: String,
     /// Where the document's own source ends in `text`.
@@ -222,6 +225,13 @@ pub(super) struct Parser<'a> {
     /// The notes of the commands that Pandoc reads as blocks before it finds
     /// that they start a paragraph, by the start of the first one.
     pub(super) read_twice: HashMap<usize, Vec<(usize, Mistake)>>,
+    /// How many more notes may be repeated. Pandoc doubles them at each level of
+    /// some commands inside each other; here they stay in proportion to the text.
+    repeated_notes: usize,
+    /// The last token that was read, also when it is read again.
+    pub(super) last_token: Option<Token>,
+    /// Start of the last `\egroup` that text in the same paragraph precedes.
+    pub(super) egroup_after_text: Option<usize>,
 }
 
 impl<'a> Parser<'a> {
@@ -279,6 +289,9 @@ impl<'a> Parser<'a> {
             mistakes: Vec::new(),
             notes_skipped: false,
             read_twice: HashMap::new(),
+            repeated_notes: end.saturating_add(MIN_REPEATED_NOTES),
+            last_token: None,
+            egroup_after_text: None,
         }
     }
 
@@ -468,6 +481,38 @@ impl<'a> Parser<'a> {
         self.skip_at(markup, at);
     }
 
+    /// Whether markup that is passed over is recorded: with `raw_tex` it is kept.
+    pub(super) fn records_skipped(&self) -> bool {
+        self.notes_skipped && !self.extensions.raw_tex
+    }
+
+    /// Remove what was recorded after the first `count` mistakes and return what
+    /// it says of markup that is passed over.
+    pub(super) fn take_skipped(&mut self, count: usize) -> Vec<(usize, Mistake)> {
+        let mut notes = self.mistakes.split_off(count.min(self.mistakes.len()));
+        notes.retain(|(_, mistake)| matches!(mistake, Mistake::Skipped(_)));
+        notes
+    }
+
+    /// Repeat what the first reading of the markup at the next token recorded.
+    pub(super) fn recall_first_reading(&mut self) {
+        let start = self.input.peek().map(|token| token.start());
+        if let Some(notes) = start.and_then(|start| self.read_twice.get(&start)) {
+            if let Some(left) = self.repeated_notes.checked_sub(notes.len()) {
+                self.repeated_notes = left;
+                self.mistakes.extend(notes.iter().cloned());
+            }
+        }
+    }
+
+    /// Keep the notes of a reading that led to nothing.
+    pub(super) fn keep_notes(&mut self, notes: Vec<(usize, Mistake)>) {
+        if let Some(left) = self.repeated_notes.checked_sub(notes.len()) {
+            self.repeated_notes = left;
+            self.mistakes.extend(notes);
+        }
+    }
+
     pub(super) fn skip_at(&mut self, markup: String, at: usize) {
         if self.notes_skipped && !self.extensions.raw_tex {
             self.mistakes.push((at, Mistake::Skipped(markup)));
@@ -535,6 +580,7 @@ impl<'a> Parser<'a> {
             self.expansion_chain = 0;
             self.after_brace = token.is(&self.text, '}');
             self.last_end = token.end();
+            self.last_token = Some(token);
             if self.recording > 0 {
                 self.log.push(token);
             }

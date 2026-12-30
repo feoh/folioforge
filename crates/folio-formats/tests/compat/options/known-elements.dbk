@@ -1,0 +1,4 @@
+<article><info><title>Tide</title><date>May</date><address>Quay</address></info>
+<section><title>a <emphasis>b</emphasis></title><para>c <code>d</code><footnote><para>e</para></footnote></para>
+<variablelist><varlistentry><term>f</term><listitem><para>g</para></listitem></varlistentry></variablelist>
+<informaltable><tgroup cols="1"><tbody><row><entry>h</entry></row></tbody></tgroup></informaltable></section></article>

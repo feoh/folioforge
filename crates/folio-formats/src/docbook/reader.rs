@@ -17,6 +17,178 @@ use std::collections::{BTreeMap, HashMap};
 /// Most cells a table may have after its rows are filled up.
 const MAX_TABLE_CELLS: usize = 4_000_000;
 
+// Pandoc knows an element as a block, as text or as information about the
+// document, and names one that it does not know at the place where it stands.
+// The lists are those of Pandoc: some elements that this reader knows are not
+// in them.
+
+/// Elements that Pandoc knows as blocks, in order.
+const KNOWN_BLOCKS: &[&str] = &[
+    "abstract",
+    "ackno",
+    "answer",
+    "appendix",
+    "article",
+    "articleinfo",
+    "bibliodiv",
+    "biblioentry",
+    "bibliography",
+    "bibliomisc",
+    "bibliomixed",
+    "blockquote",
+    "book",
+    "bookinfo",
+    "bridgehead",
+    "calloutlist",
+    "caution",
+    "chapter",
+    "danger",
+    "epigraph",
+    "equation",
+    "example",
+    "figure",
+    "formalpara",
+    "glossary",
+    "glossdiv",
+    "glosslist",
+    "glosssee",
+    "glossseealso",
+    "important",
+    "info",
+    "informalequation",
+    "informalexample",
+    "informalfigure",
+    "informaltable",
+    "itemizedlist",
+    "linegroup",
+    "literallayout",
+    "mediaobject",
+    "note",
+    "orderedlist",
+    "para",
+    "part",
+    "preface",
+    "procedure",
+    "programlisting",
+    "qandadiv",
+    "question",
+    "refsect1",
+    "refsect2",
+    "refsect3",
+    "refsection",
+    "screen",
+    "sect1",
+    "sect2",
+    "sect3",
+    "sect4",
+    "sect5",
+    "section",
+    "sidebar",
+    "simpara",
+    "simplesect",
+    "substeps",
+    "subtitle",
+    "table",
+    "tip",
+    "title",
+    "variablelist",
+    "warning",
+];
+
+/// Elements that Pandoc knows as text, in order.
+const KNOWN_INLINES: &[&str] = &[
+    "anchor",
+    "citerefentry",
+    "classname",
+    "code",
+    "command",
+    "computeroutput",
+    "constant",
+    "email",
+    "emphasis",
+    "envar",
+    "equation",
+    "filename",
+    "footnote",
+    "foreignphrase",
+    "function",
+    "indexterm",
+    "informalequation",
+    "inlineequation",
+    "inlinemediaobject",
+    "keycap",
+    "keycombo",
+    "link",
+    "literal",
+    "markup",
+    "menuchoice",
+    "option",
+    "optional",
+    "parameter",
+    "phrase",
+    "prompt",
+    "quote",
+    "replaceable",
+    "segmentedlist",
+    "simplelist",
+    "subscript",
+    "superscript",
+    "symbol",
+    "systemitem",
+    "title",
+    "type",
+    "ulink",
+    "uri",
+    "userinput",
+    "varargs",
+    "varname",
+    "wordasword",
+    "xref",
+];
+
+/// Information about a document that Pandoc names as ignored, in order. It says
+/// nothing of any other field that it does not use.
+const IGNORED_FIELDS: &[&str] = &[
+    "annotation",
+    "artpagenums",
+    "authorinitials",
+    "bibliocoverage",
+    "biblioid",
+    "bibliomisc",
+    "bibliomset",
+    "bibliorelation",
+    "biblioset",
+    "bibliosource",
+    "collab",
+    "confgroup",
+    "contractnum",
+    "contractsponsor",
+    "cover",
+    "edition",
+    "editor",
+    "extendedlink",
+    "issuenum",
+    "itermset",
+    "keywordset",
+    "legalnotice",
+    "mediaobject",
+    "org",
+    "orgname",
+    "othercredit",
+    "pagenums",
+    "printhistory",
+    "productname",
+    "productnumber",
+    "pubdate",
+    "publisher",
+    "publishername",
+    "revhistory",
+    "seriesvolnums",
+    "subjectset",
+    "titleabbrev",
+    "volumenum",
+];
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DocBookReader;
 
@@ -54,6 +226,7 @@ impl Reader for DocBookReader {
             level: 0,
             quote: QuoteType::DoubleQuote,
             error: None,
+            ignored: context.wants_information().then(Vec::new),
         };
         let mut blocks = Vec::new();
         for child in &content {
@@ -61,6 +234,9 @@ impl Reader for DocBookReader {
         }
         if let Some(message) = reader.error {
             return Err(error(message));
+        }
+        for name in reader.ignored.into_iter().flatten() {
+            context.inform(format!("Ignored element {name}"));
         }
         // Parts are above level one, so everything moves down below them.
         let mut shallowest = 1;
@@ -174,6 +350,8 @@ struct DocBook<'a> {
     level: i64,
     quote: QuoteType,
     error: Option<String>,
+    /// Names of the elements that Pandoc says it ignores; only on request.
+    ignored: Option<Vec<String>>,
 }
 
 fn identifier_attr(element: &Element) -> Attr {
@@ -344,6 +522,27 @@ fn is_section(name: &str) -> bool {
 }
 
 impl DocBook<'_> {
+    fn note_ignored(&mut self, name: &str) {
+        if let Some(ignored) = &mut self.ignored {
+            ignored.push(name.to_owned());
+        }
+    }
+
+    fn ignored_count(&self) -> usize {
+        self.ignored.as_ref().map_or(0, Vec::len)
+    }
+
+    /// Read something that Pandoc reads before what has been read since `start`,
+    /// and put the names of its ignored elements there.
+    fn read_before<T>(&mut self, start: usize, read: impl FnOnce(&mut Self) -> T) -> T {
+        let middle = self.ignored_count();
+        let result = read(self);
+        if let Some(ignored) = &mut self.ignored {
+            ignored[start..].rotate_left(middle - start);
+        }
+        result
+    }
+
     /// Whether content that stands elsewhere may be repeated once more.
     fn may_copy(&mut self, what: &str, nodes: usize, bytes: usize) -> bool {
         match self.copies.charge(nodes, bytes) {
@@ -409,6 +608,10 @@ impl DocBook<'_> {
 
     fn element_blocks(&mut self, element: &Element) -> Vec<Block> {
         let name = element.name.as_str();
+        if self.ignored.is_some() && KNOWN_BLOCKS.binary_search(&name).is_err() {
+            self.note_ignored(name);
+        }
+        let start = self.ignored_count();
         if !matches!(name, "article" | "book") {
             self.at_root = false;
         }
@@ -481,11 +684,11 @@ impl DocBook<'_> {
             "question" | "answer" => self.question(element),
             "calloutlist" => {
                 let items = self.items(element, "callout");
-                self.titled(element, Block::BulletList(items))
+                self.titled(element, Block::BulletList(items), start)
             }
             "itemizedlist" => {
                 let items = self.items(element, "listitem");
-                self.titled(element, Block::BulletList(items))
+                self.titled(element, Block::BulletList(items), start)
             }
             "orderedlist" => {
                 let style = match element.value("numeration") {
@@ -501,7 +704,7 @@ impl DocBook<'_> {
                     delimiter: ListNumberDelimiter::DefaultDelim,
                 };
                 let items = self.items(element, "listitem");
-                self.titled(element, Block::OrderedList(attributes, items))
+                self.titled(element, Block::OrderedList(attributes, items), start)
             }
             "procedure" | "substeps" => vec![Block::OrderedList(
                 ListAttributes {
@@ -619,11 +822,12 @@ impl DocBook<'_> {
         vec![Block::Div(class_attr(element, class), blocks)]
     }
 
-    /// Put a title above a block that cannot hold one.
-    fn titled(&mut self, element: &Element, block: Block) -> Vec<Block> {
+    /// Put a title above a block that cannot hold one, which has been read since
+    /// `start`.
+    fn titled(&mut self, element: &Element, block: Block, start: usize) -> Vec<Block> {
         match element.child("title") {
             Some(title) => {
-                let title = self.title_division(Some(title));
+                let title = self.read_before(start, |reader| reader.title_division(Some(title)));
                 vec![Block::Div(identifier_attr(element), vec![title, block])]
             }
             None => vec![block],
@@ -631,15 +835,16 @@ impl DocBook<'_> {
     }
 
     fn quotation(&mut self, element: &Element) -> Vec<Block> {
+        let start = self.ignored_count();
         let mut blocks = self.content_blocks(element);
         if let Some(attribution) = element.child("attribution") {
             let mut inlines = Inlines::from(vec![Inline::Str("— ".into())]);
-            inlines.extend(self.content_inlines(attribution));
+            inlines.extend(self.read_before(start, |reader| reader.content_inlines(attribution)));
             blocks.push(Block::Para(inlines.0));
         }
         let quotation = Block::BlockQuote(blocks);
         if element.name == "blockquote" {
-            self.titled(element, quotation)
+            self.titled(element, quotation, start)
         } else {
             vec![quotation]
         }
@@ -985,6 +1190,10 @@ impl DocBook<'_> {
     }
 
     fn element_inlines(&mut self, element: &Element) -> Vec<Inline> {
+        let name = element.name.as_str();
+        if self.ignored.is_some() && KNOWN_INLINES.binary_search(&name).is_err() {
+            self.note_ignored(name);
+        }
         let class_span = |class: &str, content: Vec<Inline>| {
             let attr = Attr {
                 classes: vec![class.to_owned()],
@@ -1243,7 +1452,12 @@ impl DocBook<'_> {
                     .collect();
                 ("author", MetaValue::List(authors))
             }
-            _ => return,
+            _ => {
+                if IGNORED_FIELDS.binary_search(&field).is_ok() {
+                    self.note_ignored(field);
+                }
+                return;
+            }
         };
         self.metadata.insert(field.to_owned(), value);
     }
