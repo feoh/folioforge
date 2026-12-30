@@ -61,8 +61,12 @@ pub(super) struct Scope {
     pub(super) cell: bool,
     /// Typewriter text, which keeps quotes and dashes as written.
     pub(super) typewriter: bool,
-    /// After `\bgroup`, where `\egroup` ends the text.
+    /// Text of a group that `\egroup` ends.
     pub(super) marked: bool,
+    /// Text of a group, also after a declaration in it.
+    pub(super) grouped: bool,
+    /// Blocks of a group, between which `\egroup` ends it.
+    pub(super) marked_blocks: bool,
 }
 
 pub(super) struct Position {
@@ -175,6 +179,12 @@ pub(super) struct Parser<'a> {
     pub(super) group_marks: [Token; 2],
     /// Whether a figure surrounds the text.
     pub(super) in_figure: bool,
+    /// Whether `\bgroup` and `{`, and `\egroup` and `}`, are the same.
+    pub(super) mixes_marks: bool,
+    /// Whether a mark of the other kind can have made a difference.
+    pub(super) met_marks: bool,
+    /// Whether an environment was left out that cannot be read.
+    pub(super) left_out: bool,
     pub(super) scope: Scope,
     pub(super) macros: HashMap<String, Rc<Macro>>,
     pub(super) environments: HashMap<String, Rc<Environment>>,
@@ -257,6 +267,9 @@ impl<'a> Parser<'a> {
             extensions,
             group_marks,
             in_figure: false,
+            mixes_marks: false,
+            met_marks: false,
+            left_out: false,
             scope: Scope::default(),
             macros: HashMap::new(),
             environments: HashMap::new(),
@@ -657,6 +670,33 @@ impl<'a> Parser<'a> {
         } else {
             self.unexpected()
         }
+    }
+
+    /// Whether the next token is `\bgroup` or `\egroup`, by `name`, and stands for
+    /// a brace.
+    pub(super) fn peek_mark(&mut self, name: &str) -> Parsed<bool> {
+        let found = self
+            .peek()?
+            .is_some_and(|token| token.name(&self.text) == name);
+        self.met_marks |= found;
+        Ok(found && self.mixes_marks)
+    }
+
+    pub(super) fn open_group(&mut self) -> Parsed<()> {
+        if self.peek_mark("bgroup")? {
+            self.next_raw()?;
+            return Ok(());
+        }
+        self.expect('{')
+    }
+
+    pub(super) fn close_group(&mut self) -> Parsed<()> {
+        if self.peek_mark("egroup")? {
+            self.next_raw()?;
+            self.after_brace = true;
+            return Ok(());
+        }
+        self.expect('}')
     }
 
     pub(super) fn unexpected<T>(&mut self) -> Parsed<T> {

@@ -418,6 +418,7 @@ impl StarMath<'_> {
                 push(Piece::mark("{}"));
                 // The implicit operand stays apart from the operator.
                 piece.lead = Lead::Operator;
+                piece.text = piece.text.trim_start().to_owned();
             }
             if symbol_text == "−" && !(is_completed && index == last) {
                 let opens = index
@@ -457,6 +458,9 @@ impl StarMath<'_> {
             if completes && signed {
                 piece.text.push_str("{}");
                 piece.trail = Trail::Mark;
+            }
+            if completes && !signed {
+                piece.text.truncate(piece.text.trim_end().len());
             }
             push(piece);
             if completes && !signed {
@@ -531,7 +535,7 @@ impl StarMath<'_> {
         Some(if matches!(text.as_str(), "+" | "-") {
             format!("{{}}{text}{{}}")
         } else {
-            format!("{{}} {text} {{}}")
+            format!("{{}} {} {{}}", text.trim())
         })
     }
 
@@ -618,6 +622,9 @@ impl StarMath<'_> {
             Expr::Script { .. } => format!("{{{}}}", self.group(base)),
             _ => self.operand(base),
         };
+        if matches!(base, Expr::Symbol(..)) {
+            text.truncate(text.trim_end().len());
+        }
         if let Some(script) = first {
             text.push_str(&self.script(low, script));
         }

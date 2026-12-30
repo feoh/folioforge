@@ -826,6 +826,98 @@
     "expected_warnings": []
   },
   {
+    "id": "latex-reader-group-marks-for-braces",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/group-marks-for-braces.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/group-marks-for-braces.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-group-marks-for-braces-raw-tex",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/group-marks-for-braces.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/group-marks-for-braces.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-group-mark-after-color-name",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/group-mark-after-color-name.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/group-mark-after-color-name.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [
+      "unexpected end of input"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-group-mark-in-blocks",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/group-mark-in-blocks.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/group-mark-in-blocks.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [
+      "unexpected end of input"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-reader-group-end-inside-braces",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/group-end-inside-braces.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/group-end-inside-braces.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [
+      "unexpected Tok"
+    ],
+    "expected_warnings": [],
+    "known_gap": "deliberate: `\\egroup` closes `{` in Pandoc, so that the `}` in `{low \\egroup tide} quay` has no partner and Pandoc refuses the whole document (exit 64). Folioforge reads such a document again with each mark for itself and keeps all of its text: `low tide quay` and the item `sand bank pier`."
+  },
+  {
+    "id": "latex-reader-group-mark-after-citation-key",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/group-mark-after-citation-key.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/group-mark-after-citation-key.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Two attempts made `\\bgroup` and `{`, and `\\egroup` and `}`, the same for groups, arguments that hold text and blocks, and let a `\\bgroup` without an end be an argument by itself. These stay: `\\egroup` ends the braces around the keys of `\\cite`, which Pandoc then keeps as raw text without its end, and around the columns of `tabular`. Folioforge stops with an error for the first and reads the columns as text for the second. In `\\item[{a\\egroup]` Pandoc drops the label `a`; Folioforge keeps it as text. Where an unmatched `}` or a group without an end stands in an environment, Pandoc can leave out the environment with all of its text without an error, such as `\\begin{center}{a`, a blank line and `b\\egroup c\\end{center}`; Folioforge stops with an error, as it would lose the text."
+  },
+  {
     "id": "latex-reader-command-before-heading",
     "reader": "latex+raw_tex",
     "writer": "json",

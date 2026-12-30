@@ -1,0 +1,95 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\begin{matrix}{ab}&{{c}}\\\\{}&{a}{b}\\end{matrix}"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\begin{cases}{a+b}&{c}\\\\{\\sum_a}&{=}\\end{cases}"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\begin{aligned}{a+b}&={c}\\end{aligned}"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\begin{matrix}\\bmod{ab}&\\pod{a}\\end{matrix}"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\frac{\\begin{matrix}{ab}\\end{matrix}}{c}"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\substack{{ab}\\\\c}"
+     ]
+    }
+   ]
+  }
+ ]
+}

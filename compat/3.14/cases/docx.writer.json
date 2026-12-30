@@ -2361,5 +2361,65 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc writes control characters that XML 1.0 forbids, such as U+001B, raw into word/document.xml, which Word then cannot open. Folioforge leaves them out and keeps the rest of the text."
+  },
+  {
+    "id": "docx-writer-math-braces-around-cells",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-braces-around-cells.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-braces-around-cells.json",
+    "feature_ids": [
+      "docx-writer-math-braces-around-cells"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "compare_as": "zip",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "docx-writer-math-siunitx",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-siunitx.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-siunitx.json",
+    "feature_ids": [
+      "docx-writer-math-siunitx"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "compare_as": "zip",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "docx-writer-math-scripts-on-scripts",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-scripts-on-scripts.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-scripts-on-scripts.json",
+    "feature_ids": [
+      "docx-writer-math-scripts-on-scripts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "compare_as": "zip",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
   }
 ]
