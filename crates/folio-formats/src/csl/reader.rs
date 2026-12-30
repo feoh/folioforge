@@ -31,7 +31,7 @@ impl Reader for CslJsonReader {
         let source = std::str::from_utf8(source)
             .map_err(|error| FormatError::new(FORMAT, format!("input is not UTF-8: {error}")))?;
         let mut document = read_references(source)?;
-        if !options.bibliography {
+        if options.bibliography_language.is_none() {
             date::flatten_literals(&mut document);
         }
         let east_asian_line_breaks =
