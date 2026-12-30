@@ -23,6 +23,7 @@ use folio_core::{
     resource::{ConversionContext, ResolvedResource},
 };
 use sha2::{Digest, Sha256};
+use std::path::Path;
 use std::{
     collections::{BTreeMap, HashMap},
     fmt::Write,
@@ -142,11 +143,12 @@ impl Writer for EpubWriter {
         let title_inlines = without_notes(&title);
         chapters::add_first_heading(&mut blocks, title);
         chapters::identify_sections(&mut blocks, options);
+        let mut media = Media::new(document, context, self.format);
+        // This looks at attributes that HTML 4 does not have.
+        media.collect(&mut blocks)?;
         if self.version == Version::Epub2 {
             walk::blocks(&mut blocks, &mut Html4Attributes);
         }
-        let mut media = Media::new(document, context, self.format);
-        media.collect(&mut blocks)?;
         let cover = match (&options.book.cover_image, &metadata.cover_image) {
             (Some((name, bytes)), _) => Some((name.clone(), media.add(name, bytes)?)),
             (None, Some(url)) => media.new_file(url)?.map(|index| (url.clone(), index)),
@@ -364,15 +366,8 @@ pub(super) fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
 
 /// The input file without its extension, or `-` when there is none.
 pub(crate) fn source_name(context: &ConversionContext) -> String {
-    context.source_path().map_or_else(
-        || "-".to_owned(),
-        |path| {
-            path.file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()
-        },
-    )
+    let name = Path::new(context.source().unwrap_or("-")).file_stem();
+    name.unwrap_or_default().to_string_lossy().into_owned()
 }
 
 fn source_seconds() -> u64 {

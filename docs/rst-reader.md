@@ -55,6 +55,7 @@ The extension cases run with `compat reader rst+east_asian_line_breaks`, `rst-au
 
 - Only the probes above are claimed as parity. Unprobed corners of the grammar follow the port but may differ, for example interpreted text followed by `_word`, unusual enumerator/marker combinations and edge cases of the bare-URI scheme list.
 - A `csv-table` reads the file its `:file:` option names if that file is inside an allowed directory, and fails otherwise. It does not fetch `:url:`.
+- A `raw` directive takes its text from the file that `:file:` names, under the same rules as `include`. Pandoc leaves the text empty without a word if it cannot read the file, and never looks at `:url:`. Folioforge writes the same document but warns in both cases, deliberately, because text is missing; so `--fail-if-warnings` ends with 3 where Pandoc ends with 0.
 - Not implemented: `role` and `default-role` (custom roles), `highlight`, `title`, `meta`, `sectnum`/`contents` semantics, and doctest blocks. Unknown directives become a classed `Div` as in the reference, so directives the reference interprets but Folioforge does not will differ.
 - Pandoc's warnings (unresolved references, skipped content) are not reported.
 - Relative and remote images remain references and are not fetched; only embedded `data:` images are copied into the media store.

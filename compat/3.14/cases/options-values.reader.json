@@ -283,5 +283,191 @@
       "Skipped '.drift' at"
     ],
     "known_gap": "The readers of man and mdoc name unknown requests, escapes and strings with their places: first the escapes and strings of the whole text, where its lexer drops them, then the requests, where the parser does. In Folioforge the lexer (roff/lexer.rs) can tell a place, but Token::Control does not carry it to the parser (roff/man.rs), and mdoc/lex.rs keeps only the line. Measured, not built. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+  },
+  {
+    "id": "markdown-reader-extension-with-both-signs",
+    "reader": "markdown+smart-smart-emoji+emoji-emoji-strikeout",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/repeated-extensions.md",
+    "json_document": "crates/folio-formats/tests/compat/options/repeated-extensions.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-metadata-without-line-ends",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/metadata-without-line-ends.md",
+    "json_document": "crates/folio-formats/tests/compat/options/metadata-without-line-ends.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "reader_options": [
+      "--standalone"
+    ]
+  },
+  {
+    "id": "markdown-reader-metadata-tab-stop-0",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/metadata-without-line-ends.md",
+    "json_document": "crates/folio-formats/tests/compat/options/metadata-without-line-ends.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "metadata",
+      "tab-stop",
+      "defaults-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "reader_options": [
+      "--standalone",
+      "--defaults=defaults-tab-stop-0.yaml"
+    ]
+  },
+  {
+    "id": "markdown-reader-grid-row-longer-than-double-border",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/grid-row-longer-than-double-border.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/grid-row-longer-than-double-border.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "grid-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: a grid table whose row is longer than its `===` border. Pandoc no longer sees the border and writes it into the cells as text: the first table is one cell `a | b | ===+===+ - x | c` without a header. In the second one, where the border is the longer line, it drops the row `e`, `f` altogether. Folioforge keeps the header and the text of both tables."
+  },
+  {
+    "id": "markdown-reader-grid-row-with-more-cells-than-its-border",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/grid-row-with-more-cells-than-its-border.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/grid-row-with-more-cells-than-its-border.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "grid-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: a row of a grid table with more cells than its border. Pandoc reads two columns and drops the text of the third cell, `c`. Folioforge keeps the text in the last column."
+  },
+  {
+    "id": "markdown-reader-grid-row-without-closing-bar",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/grid-row-without-closing-bar.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/grid-row-without-closing-bar.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "grid-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "a row of a grid table without its closing bar. Pandoc reads a table of two columns; Folioforge reads a paragraph, with all the text. Found next to rows that are longer than their border, and not tried yet. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+  },
+  {
+    "id": "marks-at-line-starts-markdown_strict",
+    "reader": "markdown_strict+strikeout+space_in_atx_header",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "strikeout",
+      "headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "marks-at-line-starts-markdown_github",
+    "reader": "markdown_github-fenced_code_blocks",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "strikeout",
+      "headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "marks-at-line-starts-markdown_phpextra",
+    "reader": "markdown_phpextra+space_in_atx_header+strikeout",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "strikeout",
+      "headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "marks-at-line-starts-markdown",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marks-at-line-starts.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "strikeout",
+      "headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-marked-text-to-line-start",
+    "reader": "markdown+mark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/markdown/reader/marked-text-to-line-start.md",
+    "json_document": "crates/folio-formats/tests/compat/markdown/reader/marked-text-to-line-start.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions",
+      "mark"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

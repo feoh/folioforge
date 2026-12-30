@@ -80,7 +80,8 @@ impl CitationOptions {
 
         let style = match style {
             Some(mut style) => {
-                if style.path.extension().is_none() {
+                let is_address = failure::is_address(&style.path.to_string_lossy());
+                if style.path.extension().is_none() && !is_address {
                     style.path.as_mut_os_string().push(".csl");
                 }
                 let bytes = read(&style, data_dir, context, "CSL style")?;

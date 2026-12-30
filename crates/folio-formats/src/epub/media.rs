@@ -204,6 +204,12 @@ impl Rewrite for RawBlockMedia<'_, '_> {
 impl Rewrite for InlineMedia<'_, '_> {
     fn inline(&mut self, inline: &mut Inline) {
         match inline {
+            // Such an image stays where it is, whatever the value.
+            Inline::Image(attributes, _, _)
+                if attributes
+                    .key_values
+                    .iter()
+                    .any(|(name, _)| name == "external") => {}
             Inline::Image(_, _, target) => target.url = self.0.replacement(&target.url),
             Inline::RawInline(format, source) => self.0.raw(format, source),
             _ => {}
