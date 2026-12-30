@@ -242,10 +242,11 @@ pub(super) static CLOJURE: Grammar = Grammar::new(&[
             rule(r#"(?:~@?|@)[^\s()\[\]{}";#'`~@]+"#, Attribute),
             words(
                 BuiltIn,
-                "def definline defmacro defmethod defmulti defn defn- defonce defprotocol \
-                 defrecord defstruct deftest deftype",
+                "def definline defmethod defmulti defonce defprotocol defrecord defstruct \
+                 deftest deftype",
             )
             .enter("defined name"),
+            words(BuiltIn, "defmacro defn defn-").enter("documented name"),
             words(
                 Variable,
                 "*1 *2 *3 *agent* *clojure-version* *command-line-args* *compile-files* *err* \
@@ -273,6 +274,30 @@ pub(super) static CLOJURE: Grammar = Grammar::new(&[
     )
     .otherwise(Go::Leave(1))
     .line_end(Go::Leave(1)),
+    context(
+        "documented name",
+        Function,
+        &[rule(
+            r#"\s+(?:[\w*!?<>=$&|+'/.-][\w*!?<>=$&|+'/.:#-]*\s*)?"#,
+            Function,
+        )
+        .swap("documentation or code")],
+    )
+    .otherwise(Go::Leave(1)),
+    context(
+        "documentation or code",
+        Normal,
+        &[rule("\"", Documentation).swap("documentation")],
+    )
+    .otherwise(Go::Leave(1)),
+    context(
+        "documentation",
+        Documentation,
+        &[
+            rule(r#"\\[abefnrtv"'?\\]"#, Character),
+            rule("\"", Documentation).leave(),
+        ],
+    ),
     context(
         "string",
         String,

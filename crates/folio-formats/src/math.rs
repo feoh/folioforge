@@ -134,7 +134,7 @@ pub(crate) fn warn_unconverted(context: &mut ConversionContext, source: &str, re
     context.warn(
         DiagnosticCode::MathConversionFallback,
         format!("Could not convert TeX math {source}, rendering as TeX"),
-        Some(reason),
+        (!reason.is_empty()).then_some(reason),
     );
 }
 

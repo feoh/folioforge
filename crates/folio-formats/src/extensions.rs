@@ -587,6 +587,23 @@ pub fn accepts(direction: Direction, format: &str, extension: &str) -> bool {
     listed(direction, format).any(|(name, _)| name == extension)
 }
 
+/// The lines that `--list-extensions` prints for a format: each extension,
+/// marked `+` when it is on by default and `-` when it is off. Those of the
+/// reader count for a format that has both.
+pub fn listing(format: &str) -> Option<String> {
+    let groups = [READERS, WRITERS];
+    let (_, extensions) = groups
+        .into_iter()
+        .flatten()
+        .find(|(formats, _)| formats.contains(&format))?;
+    Some(
+        extensions
+            .split_whitespace()
+            .map(|line| format!("{line}\n"))
+            .collect(),
+    )
+}
+
 /// The extensions of one format as a conversion uses them.
 #[derive(Clone, Debug, Default)]
 pub struct Extensions(Vec<(&'static str, bool)>);

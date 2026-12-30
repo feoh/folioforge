@@ -979,5 +979,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-writer-several-works-without-author",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/org/writer/several-works-without-author.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/several-works-without-author.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "org-writer-several-works-without-author"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

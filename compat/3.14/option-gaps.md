@@ -6,7 +6,7 @@ Differences from the pinned Pandoc 3.14 that probes of every option on every tex
 
 | Route | Command | Difference |
 | --- | --- | --- |
-| Terminal escapes in notebooks | `--ipynb-output=all -t plain` with colored output | Pandoc passes the escape character on, Folioforge shows a symbol for it |
+| Terminal escapes | `-t plain` or `-t ansi` for any document with control characters, such as a notebook with colored output and `--ipynb-output=all` | Pandoc passes the escape character on, Folioforge shows a symbol for it |
 
 `--lang` is not an option of Pandoc 3.14; it is Folioforge's own.
 

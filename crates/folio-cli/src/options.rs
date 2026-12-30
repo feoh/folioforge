@@ -7,6 +7,7 @@ use crate::defaults;
 use crate::failure::{self, Failure};
 use crate::read_local_file;
 use folio_formats::MetaValue;
+use folio_formats::highlight;
 use folio_formats::registry::{
     BlockPosition, CaptionPosition, CiteMethod, Direction, EmailObfuscation, IpynbOutput,
     MathMethod, PdfEngineOption, SyntaxHighlighting, TopLevelDivision, TrackChanges,
@@ -59,16 +60,21 @@ pub(crate) struct Cli {
     pub include_before_body: Vec<PathBuf>,
     pub include_after_body: Vec<PathBuf>,
     pub language: Option<String>,
-    pub syntax_highlighting: Option<SyntaxHighlighting>,
+    /// As given: a style is looked up when all options are known.
+    pub syntax_highlighting: Option<String>,
     pub syntax_definition: Vec<PathBuf>,
     pub resource_paths: Option<Vec<PathBuf>>,
     pub extract_media: Option<PathBuf>,
     pub embed_resources: bool,
+    /// Turns `embed_resources` and `standalone` on, whatever they are set to.
+    pub self_contained: bool,
     pub link_images: bool,
     pub sandbox: bool,
     pub list: Option<Direction>,
     /// The format whose template to print.
     pub print_template: Option<String>,
+    /// What to print instead of a conversion.
+    pub printout: Option<Printout>,
     pub book: BookArguments,
     pub ascii: bool,
     pub reference_links: bool,
@@ -98,6 +104,24 @@ pub(crate) struct Cli {
     pub ignored_inputs: Vec<PathBuf>,
     /// Warnings about defaults files.
     pub warnings: Vec<String>,
+}
+
+/// What an option such as `--list-extensions` prints.
+#[derive(Debug)]
+pub(crate) struct Printout {
+    pub text: String,
+    /// The file for it, or `None` for standard output.
+    pub output: Option<PathBuf>,
+}
+
+impl Printout {
+    fn on_stdout(text: String) -> Self {
+        Self { text, output: None }
+    }
+
+    fn list<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
+        Self::on_stdout(names.into_iter().map(|name| format!("{name}\n")).collect())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -712,10 +736,34 @@ const OPTIONS: &[OptionSpec] = &[
     option("", &["list-input-formats"], Flag, "List input formats"),
     option("", &["list-output-formats"], Flag, "List output formats"),
     option(
+        "",
+        &["list-extensions"],
+        Optional("FORMAT"),
+        "List the extensions of a format, marked + if on by default (default: markdown)",
+    ),
+    option(
+        "",
+        &["list-highlight-languages"],
+        Flag,
+        "List the languages that a class of code can name",
+    ),
+    option(
+        "",
+        &["list-highlight-styles"],
+        Flag,
+        "List the built-in highlighting styles",
+    ),
+    option(
         "D",
         &["print-default-template"],
         Required("FORMAT"),
         "Print the default template of a format",
+    ),
+    option(
+        "",
+        &["print-highlight-style"],
+        Required("STYLE|FILE"),
+        "Print a highlighting style as a theme file",
     ),
     option("v", &["version"], Flag, "Print version"),
     option("h", &["help"], Flag, "Print help"),
@@ -795,7 +843,7 @@ pub(crate) fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Cli
     let (options, files) = split_args(args)?;
     for (option, value) in options {
         cli.apply(option, value.as_deref())?;
-        if cli.list.is_some() || cli.print_template.is_some() {
+        if cli.list.is_some() || cli.print_template.is_some() || cli.printout.is_some() {
             break;
         }
     }
@@ -1020,15 +1068,14 @@ impl Cli {
             }
             "listings" => {
                 if on {
-                    self.syntax_highlighting = Some(SyntaxHighlighting::Idiomatic);
-                } else if self.syntax_highlighting == Some(SyntaxHighlighting::Idiomatic) {
+                    self.syntax_highlighting = Some("idiomatic".to_owned());
+                } else if self.syntax_highlighting.as_deref() == Some("idiomatic") {
                     self.syntax_highlighting = None;
                 }
                 return Ok(());
             }
             "self-contained" => {
-                self.embed_resources = on;
-                self.standalone |= on;
+                self.self_contained = on;
                 return Ok(());
             }
             _ => return Err(failure::usage(format!("Unknown option --{name}."))),
@@ -1040,7 +1087,7 @@ impl Cli {
     fn set_flag(&mut self, name: &str) -> Result<(), Failure> {
         match name {
             "no-highlight" => {
-                self.syntax_highlighting = Some(SyntaxHighlighting::None);
+                self.syntax_highlighting = Some("none".to_owned());
             }
             "citeproc" => self.citations.citeproc += 1,
             "natbib" => self.citations.method = Some(CiteMethod::Natbib),
@@ -1052,6 +1099,14 @@ impl Cli {
             "quiet" => self.verbosity = Verbosity::Error,
             "list-input-formats" => self.list = Some(Direction::Input),
             "list-output-formats" => self.list = Some(Direction::Output),
+            "list-extensions" => self.list_extensions("markdown")?,
+            "list-highlight-languages" => {
+                self.printout = Some(Printout::list(highlight::language_names()));
+            }
+            "list-highlight-styles" => {
+                let styles = highlight::BUILT_IN_STYLES.iter().copied();
+                self.printout = Some(Printout::list(styles));
+            }
             "help" => {
                 print!("{}", usage());
                 std::process::exit(0);
@@ -1070,6 +1125,14 @@ impl Cli {
             "to" => self.to = Some(value.to_owned()),
             "output" => self.output = Some(path()),
             "print-default-template" => self.print_template = Some(value.to_owned()),
+            "list-extensions" => self.list_extensions(value)?,
+            "print-highlight-style" => {
+                let output = self.output.clone().filter(|path| path.as_os_str() != "-");
+                self.printout = Some(Printout {
+                    text: highlight::style_as_theme(&parse_highlight_style(value)?),
+                    output,
+                });
+            }
             "data-dir" => self.data_dir = Some(path()),
             "metadata" => {
                 let (key, value) = parse_metadata(value);
@@ -1137,13 +1200,13 @@ impl Cli {
             "include-before-body" => self.include_before_body.push(path()),
             "include-after-body" => self.include_after_body.push(path()),
             "highlight-style" => {
-                self.syntax_highlighting = Some(parse_syntax_highlighting(value)?);
+                self.syntax_highlighting = Some(value.to_owned());
             }
             "syntax-highlighting" => {
-                self.syntax_highlighting = Some(parse_syntax_highlighting(value)?);
+                self.syntax_highlighting = Some(value.to_owned());
             }
             "syntax-definition" => {
-                const LIMIT: usize = folio_formats::highlight::MAX_SYNTAX_DEFINITIONS;
+                const LIMIT: usize = highlight::MAX_SYNTAX_DEFINITIONS;
                 if self.syntax_definition.len() >= LIMIT {
                     return Err(failure::option(format!(
                         "--syntax-definition supports at most {LIMIT} files"
@@ -1289,6 +1352,16 @@ impl Cli {
         Ok(())
     }
 
+    fn list_extensions(&mut self, format: &str) -> Result<(), Failure> {
+        let extensions = folio_formats::extensions::listing(format).ok_or_else(|| {
+            failure::option(format!(
+                "{format} is not a recognized reader or writer format"
+            ))
+        })?;
+        self.printout = Some(Printout::on_stdout(extensions));
+        Ok(())
+    }
+
     /// Set a metadata value, or add it to the values the key already has.
     pub(crate) fn add_metadata(&mut self, key: &str, value: MetaValue) {
         let value = match self.metadata.remove(key) {
@@ -1392,14 +1465,25 @@ pub(crate) fn parse_metadata(value: &str) -> (&str, MetaValue) {
 }
 
 fn parse_math_method(value: &str) -> Result<MathMethod, Failure> {
-    let (name, url) = value.split_once(':').unwrap_or((value, ""));
-    let url = url.to_owned();
+    match value.split_once(':') {
+        Some((name, url)) => math_method(name, Some(url)),
+        None => math_method(value, None),
+    }
+}
+
+/// An address that is given but empty stays empty.
+pub(crate) fn math_method(name: &str, url: Option<&str>) -> Result<MathMethod, Failure> {
+    let url = url
+        .unwrap_or(match name {
+            "webtex" => "https://latex.codecogs.com/png.latex?",
+            "katex" => "https://cdn.jsdelivr.net/npm/katex@latest/dist/",
+            "mathjax" => "https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js",
+            _ => "",
+        })
+        .to_owned();
     match name {
         "plain" => Ok(MathMethod::Plain),
         "mathml" => Ok(MathMethod::MathML),
-        "webtex" if url.is_empty() => Ok(MathMethod::WebTeX {
-            url: "https://latex.codecogs.com/png.latex?".to_owned(),
-        }),
         "webtex" => Ok(MathMethod::WebTeX { url }),
         "katex" => Ok(MathMethod::Katex { url }),
         "mathjax" => Ok(MathMethod::MathJax { url }),
@@ -1410,15 +1494,19 @@ fn parse_math_method(value: &str) -> Result<MathMethod, Failure> {
     }
 }
 
-fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, Failure> {
+pub(crate) fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, Failure> {
     match value {
-        "default" => return Ok(SyntaxHighlighting::Default),
-        "none" => return Ok(SyntaxHighlighting::None),
-        "idiomatic" => return Ok(SyntaxHighlighting::Idiomatic),
-        _ => {}
+        "default" => Ok(SyntaxHighlighting::Default),
+        "none" => Ok(SyntaxHighlighting::None),
+        "idiomatic" => Ok(SyntaxHighlighting::Idiomatic),
+        _ => parse_highlight_style(value),
     }
+}
+
+/// A built-in style or a theme file.
+fn parse_highlight_style(value: &str) -> Result<SyntaxHighlighting, Failure> {
     let style = value.to_ascii_lowercase();
-    if folio_formats::highlight::is_supported_style(&style) {
+    if highlight::is_supported_style(&style) {
         return Ok(SyntaxHighlighting::Style(style));
     }
     if value.ends_with(".theme") {
@@ -1432,7 +1520,7 @@ fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, Failure>
                 failure::option(format!("Could not read highlighting theme {value}"))
             }
         })?;
-        let theme = folio_formats::highlight::parse_theme(&source)
+        let theme = highlight::parse_theme(&source)
             .map_err(|_| failure::option(format!("Could not read highlighting theme {value}")))?;
         return Ok(SyntaxHighlighting::Theme(theme));
     }
@@ -1490,9 +1578,7 @@ mod tests {
     use super::{Cli, LineEnding, Verbosity, parse_args, parse_pdf_engine_option};
     use crate::failure::Failure;
     use folio_formats::MetaValue;
-    use folio_formats::registry::{
-        EmailObfuscation, MathMethod, SyntaxHighlighting, TopLevelDivision,
-    };
+    use folio_formats::registry::{EmailObfuscation, MathMethod, TopLevelDivision};
     use serde_json::json;
     use std::ffi::OsString;
     use std::path::PathBuf;
@@ -1548,7 +1634,6 @@ mod tests {
             "--email-obfuscation=rot13",
             "--html-q-tags=maybe",
             "--top-level-division=nonesuch",
-            "--syntax-highlighting=nonesuch",
             "--pdf-engine=nonesuch",
             "--pdf-engine=XELATEX",
             "--pdf-engine=/bin/Pdflatex.exe",
@@ -1623,7 +1708,7 @@ mod tests {
         assert!(cli.number_sections);
         assert_eq!(cli.top_level_division, Some(TopLevelDivision::Chapter));
         assert_eq!(cli.shift_heading_level_by, Some(1));
-        assert_eq!(cli.syntax_highlighting, Some(SyntaxHighlighting::Idiomatic));
+        assert_eq!(cli.syntax_highlighting.as_deref(), Some("idiomatic"));
         assert_eq!(cli.line_ending, LineEnding::CrLf);
         assert_eq!(cli.pdf_engine_options, ["-synctex=1"]);
         assert!(parse_pdf_engine_option("-synctex=1").is_ok());
