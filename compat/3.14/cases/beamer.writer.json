@@ -1176,8 +1176,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A figure that is the only content of another figure: Pandoc writes the inner one as in a subfigure, without \\begin{figure}, so one float holds both captions. Folioforge writes a figure in the figure, and pdflatex then stops with \"Not in outer par mode\" and loses the inner figure (latex; beamer compiles). Not tried: Engine::figure sets in_subfigure to false for a single block, and leaving it true looks like the fix. Found while notes in figures were fixed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-table-in-note-after-term-note",
@@ -1218,6 +1217,34 @@
     "compare_as": "text",
     "feature_ids": [
       "beamer-writer-note-with-paragraphs-in-emphasis"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-figures-in-figure-in-table-cell",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figures-in-figure-in-table-cell.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figures-in-figure-in-table-cell.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-figures-in-figure-in-table-cell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-figure-in-note-in-figure",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-figure-in-note-in-figure"
     ],
     "expected_exit": 0,
     "expected_errors": [],

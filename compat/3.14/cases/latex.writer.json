@@ -1907,8 +1907,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A figure that is the only content of another figure: Pandoc writes the inner one as in a subfigure, without \\begin{figure}, so one float holds both captions. Folioforge writes a figure in the figure, and pdflatex then stops with \"Not in outer par mode\" and loses the inner figure (latex; beamer compiles). Not tried: Engine::figure sets in_subfigure to false for a single block, and leaving it true looks like the fix. Found while notes in figures were fixed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-table-in-note-after-term-note",
@@ -1954,5 +1953,34 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "A note of several paragraphs (or with a code block) in emphasis: Pandoc ends the command before the note and starts it again after it, \\emph{e}\\footnote{...}\\emph{f}, also for \\textbf and \\st but not for links. Folioforge keeps the note in the command, and pdflatex stops with \"Paragraph ended before \\text@command was complete\". In Beamer, Pandoc keeps it inside too. A note of one paragraph stays inside in both. Not tried: found while notes in figures were fixed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+  },
+  {
+    "id": "latex-writer-figures-in-figure-in-table-cell",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figures-in-figure-in-table-cell.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figures-in-figure-in-table-cell.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-figures-in-figure-in-table-cell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-figure-in-note-in-figure",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-figure-in-note-in-figure"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: a figure in a note in the content of a figure: Pandoc writes it as in a subfigure inside a \\footnote in the float. LaTeX prints only the mark of such a note: pdflatex and pdftotext show neither the inner figure nor its caption. Folioforge writes the text of the note after the figure, where \\caption does not work, so the inner figure is a center environment as in a table cell; pdflatex then prints all of it. Beamer prints both forms, so there Folioforge writes what Pandoc writes. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
   }
 ]

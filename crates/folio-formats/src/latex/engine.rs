@@ -903,7 +903,6 @@ impl<'a> Engine<'a> {
         let body = if content.len() > 1 {
             self.side_by_side(content)
         } else {
-            self.in_subfigure = false;
             self.blocks_on_same_line(content)
         };
         self.in_subfigure = outer;
@@ -912,7 +911,7 @@ impl<'a> Engine<'a> {
         if has_table {
             return Doc::cr().then(body);
         }
-        if self.in_minipage && !is_subfigure {
+        if self.in_minipage {
             let body = body.above_blank(text);
             let body = if caption.long.is_empty() {
                 body.then(Doc::blank())
@@ -932,7 +931,7 @@ impl<'a> Engine<'a> {
             Doc::from("\\centering").above(body).above(caption)
         };
         if is_subfigure {
-            return body;
+            return body.then(Doc::cr());
         }
         let begin = match attribute(attr, "latex-placement") {
             Some(placement) => format!("\\begin{{figure}}[{placement}]"),
@@ -951,11 +950,7 @@ impl<'a> Engine<'a> {
                 self.features.insert(Feature::Subfigures);
             }
             let name = if is_figure { "subfigure" } else { "minipage" };
-            let body = if is_figure {
-                self.block(block)
-            } else {
-                self.minipage(|engine| engine.block(block))
-            };
+            let body = self.block(block);
             parts.push(
                 Doc::from(format!("\\begin{{{name}}}[t]{{{width}\\linewidth}}"))
                     .above(body.chomp_keeping_line_ends())
@@ -1367,6 +1362,9 @@ impl<'a> Engine<'a> {
         let outer_quote = std::mem::replace(&mut self.in_quote, false);
         let outer_minipage = self.in_minipage;
         let defer_this_note = self.defer_notes || outer_note;
+        // The text below the figure is outside of its float, where `\caption`
+        // does not work.
+        self.in_minipage |= self.in_subfigure && defer_this_note;
         let held = std::mem::take(&mut self.deferred_notes);
         let body = self.blocks(content).chomp_nested_blank();
         let nested = std::mem::take(&mut self.deferred_notes);
