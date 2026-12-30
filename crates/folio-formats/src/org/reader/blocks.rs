@@ -75,6 +75,10 @@ pub(super) fn read_document(
     state.files.report_warnings();
     let mut blocks = blocks?;
     let mut metadata = state.joined_metadata();
+    let mut properties = file_properties(lines).unwrap_or_default();
+    // The first property with a name counts, and before any keyword.
+    properties.reverse();
+    metadata.extend(properties);
     state.name_headings(metadata.get("title"), &mut blocks);
     let mut anchors = HashSet::new();
     collect_anchors(&blocks, &mut anchors);
@@ -216,7 +220,7 @@ pub(super) fn heading(line: &str) -> Option<(usize, &str)> {
 }
 
 /// `#+name: value`, with the name in lower case.
-fn keyword(line: &str) -> Option<(String, &str)> {
+pub(super) fn keyword(line: &str) -> Option<(String, &str)> {
     let rest = line.trim_start().strip_prefix("#+")?;
     let end = rest.find([':', ' ', '\t'])?;
     if !rest[end..].starts_with(':') || end == 0 {
@@ -343,7 +347,7 @@ pub(super) fn drawer_start(line: &str) -> Option<&str> {
     let plain = name
         .chars()
         .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'));
-    (!name.is_empty() && plain && !name.eq_ignore_ascii_case("end")).then_some(name)
+    (!name.is_empty() && plain).then_some(name)
 }
 
 fn is_rule(line: &str) -> bool {
@@ -423,9 +427,18 @@ impl ItemStart {
 
     /// The text beside the marker, or that beside the term.
     pub(super) fn text<'a>(&self, line: &'a str, definitions: bool) -> &'a str {
-        let text = &line[self.offset.min(line.len())..];
+        let (_, text) = self.counted_text(line);
         let after_term = text.split_once(" ::").filter(|_| definitions);
         after_term.map_or(text, |(_, text)| text).trim_start()
+    }
+
+    /// The counter beside the marker, as in `[@3]`, and the text after it.
+    fn counted_text<'a>(&self, line: &'a str) -> (Option<i64>, &'a str) {
+        let text = line[self.offset.min(line.len())..].trim_start();
+        text.strip_prefix("[@")
+            .and_then(|text| text.split_once(']'))
+            .and_then(|(number, rest)| Some((Some(counter(number)?), rest.trim_start())))
+            .unwrap_or((None, text))
     }
 }
 
@@ -450,7 +463,8 @@ fn counter(source: &str) -> Option<i64> {
         [letter] if letter.is_ascii_alphabetic() => {
             Some(i64::from(letter.to_ascii_lowercase() - b'a') + 1)
         }
-        _ => source.parse().ok(),
+        digits if digits.iter().all(u8::is_ascii_digit) => source.parse().ok(),
+        _ => None,
     }
 }
 
@@ -695,9 +709,14 @@ impl State<'_> {
         let closing = match block_start(first) {
             Some((name, arguments)) if name == "example" && !arguments.is_empty() => return None,
             Some((name, _)) => format!("#+end_{name}"),
-            None => drawer_start(first).map(|_| ":end:".to_owned())?,
+            None => return drawer_start(first).and_then(|_| Some(self.drawer_end(lines)? + 1)),
         };
         Some(self.closing_line(lines, &closing)? + 1)
+    }
+
+    /// The line that ends the drawer at the top, which can have the name END.
+    pub(super) fn drawer_end(&mut self, lines: &[&str]) -> Option<usize> {
+        Some(self.closing_line(&lines[1..], ":end:")? + 1)
     }
 
     /// The line after the note that starts at `at` with the text `first`. Two
@@ -885,7 +904,7 @@ impl State<'_> {
         }
     }
 
-    fn reader_options(&mut self, value: &str) {
+    pub(super) fn reader_options(&mut self, value: &str) {
         for (name, setting) in export_options(value) {
             let enabled = setting != "nil";
             match name {
@@ -1363,7 +1382,7 @@ impl State<'_> {
             return Ok(fixed_width(lines, out));
         }
         if let Some(name) = drawer_start(line)
-            && let Some(end) = self.closing_line(lines, ":end:")
+            && let Some(end) = self.drawer_end(lines)
         {
             self.flush(out);
             self.starts_part = true;
@@ -1785,18 +1804,9 @@ impl State<'_> {
             let (length, blocks) = self.item_length(&lines[at..], item.indent);
             let end = at + length;
             let marker_line = lines[at];
-            let text = &marker_line[item.offset.min(marker_line.len())..];
-            let mut text = text.trim_start();
-            if let Some((number, rest)) = text
-                .strip_prefix("[@")
-                .filter(|_| first.ordered)
-                .and_then(|text| text.split_once(']'))
-                && let Some(number) = counter(number)
-            {
-                if at == 0 {
-                    start = number;
-                }
-                text = rest.trim_start();
+            let (number, mut text) = item.counted_text(marker_line);
+            if at == 0 {
+                start = number.unwrap_or(start);
             }
             let mut term = Vec::new();
             if definitions {
@@ -2130,6 +2140,27 @@ fn set_heading_names(blocks: &mut [Block], names: &[String]) {
     edit_inline_lists(blocks, &mut |inlines| in_inlines(inlines, names));
 }
 
+/// The properties of the file, which only comments may come before. One line
+/// that is no property makes all of them void.
+fn file_properties(lines: &[&str]) -> Option<Vec<(String, MetaValue)>> {
+    let mut lines = lines.iter().map(|line| line.trim_start());
+    let start = lines.find(|line| !line.starts_with("# ") && line.trim() != "#")?;
+    if !start.trim().eq_ignore_ascii_case(":properties:") {
+        return None;
+    }
+    let mut found = Vec::new();
+    for line in lines {
+        if line.trim().eq_ignore_ascii_case(":end:") {
+            return Some(found);
+        }
+        let (name, value) = line.strip_prefix(':')?.split_once(char::is_whitespace)?;
+        let name = name.strip_suffix(':').filter(|name| !name.is_empty())?;
+        let value = MetaValue::String(value.trim().to_owned());
+        found.push((name.to_lowercase(), value));
+    }
+    None
+}
+
 /// The property drawer and planning lines right below a heading.
 fn properties(lines: &[&str]) -> (Vec<(String, String)>, usize) {
     let mut at = lines
@@ -2291,7 +2322,6 @@ pub(super) fn starts_element(line: &str, extensions: Extensions) -> bool {
         || line.trim_start().starts_with("# ")
         || line.trim() == "#"
         || drawer_start(line).is_some()
-        || line.trim().eq_ignore_ascii_case(":end:")
 }
 
 /// Whether the line starts an environment that is no formula, which ends a

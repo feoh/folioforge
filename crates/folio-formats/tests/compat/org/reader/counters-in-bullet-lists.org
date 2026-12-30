@@ -1,1 +1,10 @@
 - [@3] counter
+- [@b]close
+- [@7] [X] done
+- [@-3] text
+
++ [@2] term :: meaning
+
+1. [@4] one=two
+   # three=
+2. [@9] next
