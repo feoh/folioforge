@@ -1061,7 +1061,6 @@ impl<'a> Engine<'a> {
 
     pub fn inlines(&mut self, inlines: &[Inline]) -> Doc {
         let mut result = Doc::empty();
-        let mut line_is_empty = true;
         let mut leading = true;
         for (index, inline) in inlines.iter().enumerate() {
             match inline {
@@ -1079,10 +1078,13 @@ impl<'a> Engine<'a> {
                         result.push(Doc::cr());
                         self.line_has_text = false;
                     }
-                    line_is_empty = true;
                     continue;
                 }
-                Inline::Str(text) if line_is_empty && !leading && text.starts_with('\u{a0}') => {
+                Inline::Str(text)
+                    if !leading
+                        && inlines[index - 1] == Inline::LineBreak
+                        && text.starts_with('\u{a0}') =>
+                {
                     result.push("\\strut ");
                 }
                 _ => {}
@@ -1093,7 +1095,6 @@ impl<'a> Engine<'a> {
                 _ => false,
             };
             if !shows_nothing {
-                line_is_empty = false;
                 self.line_has_text |= self.writes_text(inline);
             }
             leading = false;

@@ -1135,7 +1135,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A line that starts with an empty span and then a no-break space: Pandoc writes {}~, Folioforge {}\\strut ~. Only a no-break space right after the break (or after spaces) seems to need the \\strut. Not tried: found while breaks after notes were fixed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+    "expected_warnings": []
   }
 ]
