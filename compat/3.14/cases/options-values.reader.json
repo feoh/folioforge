@@ -961,6 +961,20 @@
     "known_gap": "deliberate: Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc loses text here: an environment that holds a `{` before a blank line and an `\\egroup` after it disappears without an error, and only `low` is left of the document. The words `quay`, `tide` and `ebb` are lost. Folioforge stops with an error that names the place."
   },
   {
+    "id": "latex-reader-citation-keys-at-spaces",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/citation-keys-at-spaces.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/citation-keys-at-spaces.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "citations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "latex-reader-command-before-heading",
     "reader": "latex+raw_tex",
     "writer": "json",

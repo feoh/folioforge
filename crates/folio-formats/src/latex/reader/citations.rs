@@ -182,12 +182,11 @@ impl Parser<'_> {
         };
         let keys = self.citation_keys()?;
         let mut citations: Vec<Citation> = keys
-            .split(',')
-            .map(str::trim)
+            .split(|ch: char| ch == ',' || ch.is_whitespace())
             .filter(|key| !key.is_empty())
             .enumerate()
             .map(|(index, key)| Citation {
-                id: key.split_whitespace().collect::<Vec<_>>().join(" "),
+                id: key.to_owned(),
                 mode: if index == 0 || mode == CitationMode::SuppressAuthor {
                     mode
                 } else {
