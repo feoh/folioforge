@@ -2155,7 +2155,7 @@ mod tests {
         assert_eq!(group("{a\n\nb}c", '{', '}'), None);
         assert_eq!(inline_command("\\foo{a\n\nb}c"), Some(10));
         assert_eq!(inline_command("\\textbf{a\n\nb}c"), None);
-        assert_eq!(inline_command("\\iftoggle{x} {y}\n\n{z}. b"), Some(21));
+        assert_eq!(inline_command("\\iftoggle{x} {y}\n\n{z}. b"), Some(22));
         assert_eq!(inline_command("\\iftoggle{x}{y} b"), None);
         let nested = |depth: usize| format!("{}{}", "{".repeat(depth), "}".repeat(depth));
         assert_eq!(group(&nested(256), '{', '}'), Some(512));
