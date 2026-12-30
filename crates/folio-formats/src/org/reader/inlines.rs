@@ -1,12 +1,13 @@
 //! Org objects: markup, links, notes, entities and citations.
 
 use super::Extensions;
+use super::blocks::{note_start, starts_element, starts_raw_environment};
 use crate::dokuwiki::builder::{Inlines, text};
 use crate::layout::blocks::stringify;
 use crate::md::parser::InlineCommands;
 use crate::repetition;
 use crate::rst::is_uri;
-use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
+use folio_core::model::{Attr, Block, Citation, CitationMode, Inline, MathType, QuoteType, Target};
 use std::cell::{Cell, OnceCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -47,6 +48,8 @@ pub(super) struct Beyond<'a> {
     pub(super) chars: &'a [char],
     /// Where each closing mark is.
     pub(super) ends: &'a HashMap<String, Vec<usize>>,
+    /// Where the bracket of each citation closes.
+    pub(super) citation_ends: &'a HashMap<usize, usize>,
     /// Where the text ends if an object in it ends at this place.
     pub(super) end_of: &'a dyn Fn(usize) -> usize,
     /// The text is one line unless something takes in more.
@@ -120,6 +123,19 @@ fn parse_nested(source: &str, extensions: Extensions, notes: &Notes<'_>, depth: 
     out
 }
 
+/// Text before or after the key of a citation. Pandoc reads it like a paragraph
+/// and leaves out what comes after the end of that.
+fn parse_affix(source: &str, extensions: Extensions, notes: &Notes<'_>, depth: usize) -> Inlines {
+    let chars: Vec<char> = source.chars().collect();
+    let mut parser = Parser::new(&chars, extensions, notes, depth);
+    parser.is_affix = true;
+    let mut out = Inlines::default();
+    while let Some(object) = parser.object() {
+        out.append(object);
+    }
+    out
+}
+
 /// Where the parser is and what came directly before.
 #[derive(Clone, Debug, Default)]
 struct Place {
@@ -153,6 +169,8 @@ struct Parser<'a> {
     source: OnceCell<Source>,
     /// The text that may be taken in, with the place in it where this one starts.
     beyond: Option<(&'a Beyond<'a>, usize)>,
+    /// The text ends where a paragraph would.
+    is_affix: bool,
 }
 
 /// The text of a parser as a string.
@@ -199,6 +217,7 @@ impl<'a> Parser<'a> {
             note_depth: 0,
             source: OnceCell::new(),
             beyond: None,
+            is_affix: false,
         }
     }
 
@@ -394,6 +413,9 @@ impl<'a> Parser<'a> {
         let ch = self.peek(0)?;
         self.spend(1);
         if ch == '\n' {
+            if self.is_affix && self.ends_paragraph() {
+                return None;
+            }
             self.place.lines += 1;
             if !self.place.open.is_empty() && self.place.lines > 1 {
                 self.place = start;
@@ -455,6 +477,20 @@ impl<'a> Parser<'a> {
             return Some(Inlines::str("’"));
         }
         Some(Inlines::str(ch))
+    }
+
+    /// Whether a paragraph would end at the line end here.
+    fn ends_paragraph(&self) -> bool {
+        let below = &self.chars[self.place.at + 1..];
+        let length = below.iter().position(|ch| *ch == '\n');
+        let line: String = below[..length.unwrap_or(below.len())].iter().collect();
+        self.spend(line.len() / SCAN);
+        if length.is_none() && line.trim().is_empty() {
+            return false;
+        }
+        starts_element(&line, self.extensions)
+            || starts_raw_environment(&line)
+            || note_start(&line).is_some()
     }
 
     fn markup_object(&mut self, ch: char) -> Option<Inlines> {
@@ -748,19 +784,34 @@ impl<'a> Parser<'a> {
 
     /// Citations keep their source text until a citation processor runs.
     fn citation(&mut self) -> Option<Inlines> {
-        if !self.extensions.citations {
+        if !self.extensions.citations || self.depth >= MAX_DEPTH {
             return None;
         }
         if !self.starts("[cite:") && !self.starts("[cite/") {
             return None;
         }
-        let close = self.closing_bracket(self.place.at)?;
+        let close = self.citation_end()?;
         let source = self.slice(self.place.at, close + 1);
-        let citations = citations(&source, self.extensions, self.notes)?;
+        let citations = citations(&source, self.extensions, self.notes, self.depth + 1)?;
         let cite = Inline::Cite(citations, text(&source).0);
         self.place.at = close + 1;
         self.place.after_opening = self.place.at;
         Some(Inlines::one(cite))
+    }
+
+    /// The bracket that closes the citation here, also below this text.
+    fn citation_end(&mut self) -> Option<usize> {
+        let at = self.place.at;
+        if let Some(close) = self.closing_bracket(at) {
+            return Some(close);
+        }
+        let (beyond, start) = self.beyond?;
+        let close = *beyond.citation_ends.get(&(start + at))?;
+        if self.is_exhausted() || close >= beyond.chars.len() {
+            return None;
+        }
+        self.go_on_to(close);
+        Some(close - start)
     }
 
     /// The bracket that closes the one at `from`.
@@ -786,26 +837,37 @@ impl<'a> Parser<'a> {
         {
             return None;
         }
-        let end = self.chars[self.place.at..]
+        let length = self.chars[self.place.at..]
             .iter()
-            .position(|ch| is_space(*ch) || "[]()".contains(*ch))
-            .map_or(self.chars.len(), |offset| self.place.at + offset);
-        let source = self.slice(self.place.at, end);
-        let (command, keys) = source.split_once(':')?;
-        let mode = match command {
-            "citep" => folio_core::model::CitationMode::NormalCitation,
-            "cite" | "citet" => folio_core::model::CitationMode::AuthorInText,
-            _ => return None,
+            .position(|ch| *ch == ':')?;
+        let mode = if self.starts("citep:") {
+            CitationMode::NormalCitation
+        } else {
+            CitationMode::AuthorInText
         };
-        let keys = keys.trim_end_matches(['.', ',', ';', ':']);
-        if keys.is_empty() {
+        let is_mark = |ch: char| "-_:\\./".contains(ch);
+        let mut citations = Vec::new();
+        let mut end = self.place.at + length;
+        // A colon or a comma comes before each key.
+        while citations.is_empty() || self.chars.get(end) == Some(&',') {
+            let from = end + 1 + usize::from(self.chars.get(end + 1) == Some(&'&'));
+            let key: String = self.chars[from.min(self.chars.len())..]
+                .iter()
+                .take_while(|ch| ch.is_alphanumeric() || is_mark(**ch))
+                .collect();
+            let key = key.trim_end_matches(is_mark);
+            if key.is_empty() {
+                break;
+            }
+            citations.push(citation_for(key, mode));
+            end = from + key.chars().count();
+        }
+        if citations.is_empty() {
             return None;
         }
-        let citations = keys.split(',').map(|key| citation_for(key, mode)).collect();
-        let source = format!("{command}:{keys}");
-        self.place.at += source.chars().count();
-        let cite = Inline::Cite(citations, text(&source).0);
-        Some(Inlines::one(cite))
+        let source = self.slice(self.place.at, end);
+        self.place.at = end;
+        Some(Inlines::one(Inline::Cite(citations, text(&source).0)))
     }
 
     /// The text of a link target or label up to its closing bracket. A label
@@ -1252,8 +1314,8 @@ fn anchor_name(name: &str) -> String {
         .collect()
 }
 
-fn citation_for(key: &str, mode: folio_core::model::CitationMode) -> folio_core::model::Citation {
-    folio_core::model::Citation {
+fn citation_for(key: &str, mode: CitationMode) -> Citation {
+    Citation {
         id: key.trim().to_owned(),
         mode,
         prefix: Vec::new(),
@@ -1267,8 +1329,8 @@ fn citations(
     source: &str,
     extensions: Extensions,
     notes: &Notes<'_>,
-) -> Option<Vec<folio_core::model::Citation>> {
-    use folio_core::model::CitationMode;
+    depth: usize,
+) -> Option<Vec<Citation>> {
     let (style, rest) = source
         .strip_prefix("[cite")?
         .strip_suffix(']')?
@@ -1281,24 +1343,44 @@ fn citations(
     if style.trim_start_matches('/').contains('/') {
         return None;
     }
-    let mut result: Vec<folio_core::model::Citation> = Vec::new();
+    let start = rest.len() - rest.trim_start_matches(is_space).len();
+    if rest[..start].matches('\n').count() > 1 {
+        return None;
+    }
+    let parts: Vec<(&str, Option<&str>)> = rest
+        .split(';')
+        .map(|part| match part.split_once('@') {
+            Some((prefix, key)) => (prefix, Some(key)),
+            None => (part, None),
+        })
+        .collect();
+    // Text without a key belongs to all citations, before or after them.
+    let last = parts.len() - 1;
+    let is_valid = parts
+        .iter()
+        .enumerate()
+        .all(|(index, (text, key))| match key {
+            Some(key) => !key.is_empty() && !key.starts_with(is_space),
+            None => !text.is_empty() && (index == 0 || index == last),
+        });
+    if !is_valid || parts.iter().all(|(_, key)| key.is_none()) {
+        return None;
+    }
+    let affix = |text: &str| parse_affix(text, extensions, notes, depth);
+    let mut result: Vec<Citation> = Vec::new();
     let mut common_prefix = Vec::new();
-    let last = rest.matches(';').count();
-    for (index, part) in rest.split(';').enumerate() {
-        let Some((prefix, key)) = part.split_once('@') else {
-            // Text without a key belongs to all citations, before or after them.
-            if part.is_empty() || (index > 0 && index < last) {
-                return None;
-            }
-            let mut text = parse(part, extensions, notes);
+    for (index, (mut prefix, key)) in parts.into_iter().enumerate() {
+        if index == 0 {
+            prefix = prefix.trim_start_matches(is_space);
+        }
+        let Some(key) = key else {
             match result.last_mut() {
                 Some(last) => {
-                    if part.starts_with(is_space) {
-                        last.suffix.push(Inline::Space);
-                    }
-                    last.suffix.append(&mut text);
+                    let mut suffix = Inlines(std::mem::take(&mut last.suffix));
+                    suffix.append(affix(prefix));
+                    last.suffix = suffix.0;
                 }
-                None => common_prefix = text,
+                None => common_prefix = affix(prefix).trimmed().0,
             }
             continue;
         };
@@ -1313,16 +1395,14 @@ fn citations(
         };
         let mut citation = citation_for(key, mode);
         citation.prefix = std::mem::take(&mut common_prefix);
-        citation
-            .prefix
-            .extend(parse(prefix.trim(), extensions, notes));
-        citation.suffix = parse(suffix, extensions, notes);
-        if suffix.starts_with(is_space) && mode != CitationMode::AuthorInText {
-            citation.suffix.insert(0, Inline::Space);
+        citation.prefix.extend(affix(prefix).trimmed().0);
+        citation.suffix = affix(suffix).0;
+        if mode == CitationMode::AuthorInText && citation.suffix.first() == Some(&Inline::Space) {
+            citation.suffix.remove(0);
         }
         result.push(citation);
     }
-    (!result.is_empty()).then_some(result)
+    Some(result)
 }
 
 /// The Unicode text of an Org entity.
