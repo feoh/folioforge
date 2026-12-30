@@ -26,8 +26,8 @@ pub enum Notice {
     LeftOutImage(Box<Inline>),
     /// The address of an image that the writer looks for.
     Image(String),
-    /// A file that an option names.
-    File(String),
+    /// A file that an option names, and where it is.
+    File(String, String),
     /// A file or an archive that media is written to.
     Extracted(String),
     NoLanguage,

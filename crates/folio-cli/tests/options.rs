@@ -1046,3 +1046,234 @@ fn pages_embed_a_stylesheet_from_a_pipe_that_the_user_names() {
     let output = run(&["b.html"], redirected.into());
     assert!(!String::from_utf8_lossy(&output.stdout).contains("teal"));
 }
+
+/// The `file:` address of a path; one of Windows starts with a drive letter.
+fn file_address(path: &Path) -> String {
+    let path = path.to_str().unwrap().replace('\\', "/");
+    format!("file:///{}", path.trim_start_matches('/'))
+}
+
+/// A bibliography in JSON with one book, as a `data:` address holds it.
+const QUAY: &str = "%5B%7B%22id%22:%22a%22,%22type%22:%22book%22,%22title%22:%22Quay%22%7D%5D";
+const STYLE: &str = r#"<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><info><title>A</title><id>x</id></info><citation><layout prefix="{" suffix="}"><text variable="title"/></layout></citation></style>"#;
+
+#[test]
+fn templates_and_included_files_can_be_named_by_address() {
+    let files = Workspace::new(
+        "option-addresses",
+        &[
+            ("in.md", "text\n"),
+            ("sub/quay.html", "quay"),
+            ("sub/page.html", "$include-before$|$body$"),
+            (
+                "d.yaml",
+                "include-before-body: ['data:,one ', 'file:sub/quay.html']\n\
+                 template: 'data:,$include-before$|$body$'\n",
+            ),
+        ],
+    );
+    let address = |name: &str| file_address(&files.path(name));
+    let quay = address("sub/quay.html");
+    let page = address("sub/page.html");
+    let with_host = quay.replacen("file://", "file://elsewhere", 1);
+    for name in [&quay, &with_host, &format!("{quay}?a#b")] {
+        let text = files.text(&["--template", &page, "-B", name, "in.md"]);
+        assert_eq!(text, "quay|<p>text</p>", "{name}");
+    }
+    // These come after what the defaults file names.
+    let text = files.text(&["-d", "d.yaml", "-B", &quay, "in.md"]);
+    assert_eq!(text, "one quayquay|<p>text</p>");
+
+    let status = |arguments: &[&str]| {
+        let output = files.run(&[arguments, &["in.md"]].concat());
+        output.status.code()
+    };
+    for (option, name, expected) in [
+        ("-B", address("sub/none.html"), 1),
+        ("-A", address("sub"), 1),
+        ("-H", "file:none.html".to_owned(), 99),
+        ("-H", "file:sub".to_owned(), 99),
+        ("-B", address("sub/%zz.html"), 99),
+        ("-A", "data:,%zz".to_owned(), 99),
+        ("-A", "data:,%E9".to_owned(), 92),
+        ("--template", address("sub/none.html"), 97),
+        ("--template", "data:text/x.y,$if(".to_owned(), 5),
+        ("--template", "data:,%zz".to_owned(), 97),
+        ("--metadata-file", "data:,x".to_owned(), 98),
+        ("--metadata-file", address("d.yaml"), 98),
+    ] {
+        assert_eq!(status(&[option, &name]), Some(expected), "{option} {name}");
+    }
+    // The first file that is wrong counts.
+    let arguments = ["-B", "none.html", "-A", "data:,%E9"];
+    assert_eq!(status(&arguments), Some(99));
+}
+
+#[test]
+fn a_name_without_an_extension_is_tried_as_it_is_first() {
+    let files = Workspace::new(
+        "template-names",
+        &[
+            ("in.md", "text\n"),
+            ("page", "own"),
+            ("page.html", "extended"),
+            ("broken", "$if("),
+            ("broken.html", "extended"),
+        ],
+    );
+    assert_eq!(files.text(&["--template", "page", "in.md"]), "own");
+    assert_eq!(files.text(&["--template", "broken", "in.md"]), "extended");
+}
+
+#[test]
+fn styles_and_bibliographies_can_be_named_by_address() {
+    let files = Workspace::new(
+        "citation-addresses",
+        &[
+            ("in.md", "[@a]\n"),
+            ("sub/style.csl", STYLE),
+            ("sub/a.bib", "@book{a, title={Knots}}\n"),
+        ],
+    );
+    let address = |name: &str| file_address(&files.path(name));
+    let run = |options: &[&str]| files.run(&[&["-C", "-t", "plain"], options, &["in.md"]].concat());
+    let data = format!("data:application/json,{QUAY}");
+    let style = address("sub/style.csl");
+    for (bibliography, expected) in [
+        (data.as_str(), "{Quay}"),
+        (&address("sub/a.bib"), "{Knots}"),
+    ] {
+        // Without its extension the style is found too.
+        for style in [style.as_str(), style.trim_end_matches(".csl")] {
+            let output = run(&["--csl", style, "--bibliography", bibliography]);
+            let text = String::from_utf8(output.stdout).unwrap();
+            assert!(text.starts_with(expected), "{style} {bibliography}: {text}");
+        }
+    }
+    for (option, name, expected) in [
+        ("--csl", address("sub/none.csl"), 1),
+        ("--csl", "file:none.csl".to_owned(), 99),
+        ("--csl", "data:,x".to_owned(), 4),
+        ("--csl", "data:,%E9".to_owned(), 92),
+        ("--bibliography", address("sub/none.bib"), 1),
+        ("--bibliography", "file:none.bib".to_owned(), 99),
+        ("--bibliography", "data:application/json,x".to_owned(), 25),
+        ("--bibliography", format!("data:text/plain,{QUAY}"), 4),
+        ("--bibliography", "data:,%zz".to_owned(), 99),
+        ("--citation-abbreviations", "data:,x".to_owned(), 24),
+    ] {
+        let status = run(&[option, &name]).status.code();
+        assert_eq!(status, Some(expected), "{option} {name}");
+    }
+}
+
+/// The user may name any file. An address gives a document no such right.
+#[test]
+fn a_document_cannot_name_files_outside_its_directories_by_address() {
+    let files = Workspace::new(
+        "document-addresses",
+        &[
+            ("doc/in.md", "[@a]\n"),
+            ("doc/own.bib", "@book{a, title={Quay}}\n"),
+            ("outside/a.bib", "@book{a, title={Hidden}}\n"),
+            ("outside/style.csl", STYLE),
+            ("outside/a.png", "hidden"),
+        ],
+    );
+    let directory = files.path("doc");
+    let outside = file_address(&files.path("outside/a.bib"));
+    let own = file_address(&files.path("doc/own.bib"));
+    let write = |field: &str, name: &str| {
+        let text = format!("---\n{field}: \"{name}\"\nnocite: '@*'\n---\n\n[@a]\n");
+        fs::write(directory.join("named.md"), text).unwrap();
+    };
+    let named_input = file_address(&files.path("doc/named.md"));
+    for name in [
+        outside.as_str(),
+        "file:../outside/a.bib",
+        "%2e%2e/outside/a.bib",
+    ] {
+        write("bibliography", name);
+        // The address of the document itself changes nothing.
+        for input in ["named.md", &named_input] {
+            let (status, page, messages) = run_in(&directory, &["-C", input]);
+            assert_eq!(status, Some(1), "{name}: {messages}");
+            assert!(messages.contains("outside"), "{name}: {messages}");
+            assert!(!page.contains("Hidden"), "{name}");
+        }
+    }
+    write("csl", &file_address(&files.path("outside/style.csl")));
+    assert_eq!(run_in(&directory, &["-C", "named.md"]).0, Some(1));
+
+    // What lies in its own directory, and what the user names, is read.
+    let data = format!("data:application/json,{QUAY}");
+    for name in [own, data] {
+        write("bibliography", &name);
+        let (status, page, messages) = run_in(&directory, &["-C", "named.md"]);
+        assert_eq!(status, Some(0), "{name}: {messages}");
+        assert!(page.contains("Quay"), "{name}: {page}");
+    }
+    let (_, page, _) = run_in(&directory, &["-C", "--bibliography", &outside, "in.md"]);
+    assert!(page.contains("Hidden"), "{page}");
+
+    let image = file_address(&files.path("outside/a.png"));
+    fs::write(directory.join("image.md"), format!("![x]({image})\n")).unwrap();
+    let input = file_address(&directory.join("image.md"));
+    let (_, page, messages) = run_in(&directory, &["--embed-resources", &input]);
+    assert!(page.contains(&image), "{page}");
+    assert!(messages.contains("Could not fetch"), "{messages}");
+}
+
+#[test]
+fn an_input_can_be_a_file_address_but_not_data() {
+    let files = Workspace::new(
+        "input-addresses",
+        &[
+            ("sub/in.md", "*text*\n"),
+            ("sub/page.html", "<b>text</b>\n"),
+            ("sub/outer.rst", ".. include:: inner.rst\n"),
+            ("sub/inner.rst", "beside\n"),
+            ("inner.rst", "elsewhere\n"),
+            ("a b.md", "text\n"),
+            ("d.yaml", "input-files: ['file:sub/in.md']\n"),
+        ],
+    );
+    let address = |name: &str| file_address(&files.path(name));
+    let markdown = address("sub/in.md");
+    for name in [
+        markdown.as_str(),
+        "file:sub/in.md",
+        &markdown.replacen("file://", "FILE://elsewhere", 1),
+        &format!("{markdown}?a.html"),
+    ] {
+        assert_eq!(files.text(&[name]), "<p><em>text</em></p>\n", "{name}");
+    }
+    assert_eq!(files.text(&["-d", "d.yaml"]), "<p><em>text</em></p>\n");
+    // The format comes from the path.
+    let page = files.text(&[&address("sub/page.html")]);
+    assert_eq!(page, "<strong>text</strong>\n");
+    // The document keeps the name that was given.
+    let name = files.text(&["--template=data:,$sourcefile$", &markdown]);
+    assert_eq!(name, markdown);
+
+    // The reference finds no files beside such an input, nor takes others.
+    let output = files.run(&[&address("sub/outer.rst")]);
+    assert_eq!(output.status.code(), Some(0));
+    let page = String::from_utf8(output.stdout).unwrap();
+    assert!(!page.contains("beside") && !page.contains("elsewhere"));
+    let messages = String::from_utf8(output.stderr).unwrap();
+    assert!(messages.contains("Could not load include file inner.rst"));
+
+    for (name, expected) in [
+        (address("sub/none.md"), 1),
+        (address("sub"), 1),
+        ("file:none.md".to_owned(), 1),
+        ("file:a%20b.md".to_owned(), 1),
+        ("file:a b.md".to_owned(), 1),
+        ("data:text/markdown,text".to_owned(), 1),
+        ("http://localhost/in.md".to_owned(), 61),
+    ] {
+        let status = files.run(&[&name]).status.code();
+        assert_eq!(status, Some(expected), "{name}");
+    }
+}

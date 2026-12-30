@@ -10,6 +10,7 @@ mod options;
 mod repeated_keys;
 
 use failure::Failure;
+use folio_core::named_file::{self, NamedFile, input_path};
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
 use folio_formats::notices::{self, ImageFiles, Notice};
 use folio_formats::registry::{
@@ -68,6 +69,7 @@ fn check_template_files(cli: &options::Cli, format: &str) -> Result<Option<Strin
         in_header: cli.include_in_header.clone(),
         before_body: cli.include_before_body.clone(),
         after_body: cli.include_after_body.clone(),
+        resource_paths: cli.resource_paths.clone().unwrap_or_default(),
         ..TemplateOptions::default()
     };
     options
@@ -76,6 +78,7 @@ fn check_template_files(cli: &options::Cli, format: &str) -> Result<Option<Strin
         .map_err(|error| match error.fault {
             TemplateFault::Encoding => Failure::new(92, error.message),
             TemplateFault::Missing => Failure::new(97, error.message),
+            TemplateFault::MissingInclude => Failure::new(99, error.message),
             TemplateFault::Remote => Failure::new(61, error.message),
             TemplateFault::Syntax => {
                 let name = match &cli.template {
@@ -86,18 +89,19 @@ fn check_template_files(cli: &options::Cli, format: &str) -> Result<Option<Strin
             }
             TemplateFault::Other => Failure::new(1, error.message),
         })?;
-    let included = cli
-        .include_before_body
-        .iter()
-        .chain(&cli.include_after_body)
-        .chain(&cli.include_in_header);
-    match included
-        .into_iter()
-        .find(|path| !path.exists() || path.is_dir())
-    {
-        Some(path) => Err(failure::not_found(&path.to_string_lossy())),
-        None => Ok(options.piped_template),
-    }
+    Ok(options.piped_template)
+}
+
+/// What Pandoc says about a file that an option names, if one was read.
+fn option_file(name: &Path, directories: &Option<Vec<PathBuf>>) -> Option<Notice> {
+    let NamedFile::Path(path) = NamedFile::of_option(name) else {
+        return None;
+    };
+    let found = named_file::locate(&path, directories.as_deref().unwrap_or_default())?;
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    found
+        .is_file()
+        .then(|| Notice::File(text(&path), text(&found)))
 }
 
 fn load_syntax_definition(
@@ -578,11 +582,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             .iter()
             .chain(&cli.include_before_body)
             .chain(&cli.include_after_body)
-            .chain(&cli.include_in_header)
-            .filter(|path| path.is_file());
-        for path in files {
-            let file = Notice::File(path.to_string_lossy().into_owned());
-            notice(file.into(), &mut warnings, &messages);
+            .chain(&cli.include_in_header);
+        for name in files {
+            if let Some(file) = option_file(name, &cli.resource_paths) {
+                notice(file.into(), &mut warnings, &messages);
+            }
         }
     }
     let mut metadata = BTreeMap::new();
@@ -626,6 +630,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     to.1.template.in_header = cli.include_in_header;
     to.1.template.before_body = cli.include_before_body;
     to.1.template.after_body = cli.include_after_body;
+    to.1.template.resource_paths = cli.resource_paths.clone().unwrap_or_default();
     to.1.template.language = cli.language;
 
     // Project the CLI's shared format syntax onto direction-specific adapter
@@ -703,7 +708,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     writer_adapter_options.email_obfuscation = cli.email_obfuscation;
     writer_adapter_options.html_q_tags = cli.html_q_tags;
 
-    let source_base = input::directory(cli.inputs.first().map(PathBuf::as_path))?;
+    let source_base = input::directory(cli.inputs.first().map(|name| input_path(name)).as_deref())?;
     let current_directory = env::current_dir()
         .map_err(|error| format!("cannot determine current directory: {error}"))?;
     let mut image_files = ImageFiles {
@@ -713,8 +718,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             .unwrap_or_else(|| vec![PathBuf::from(".")]),
         ..ImageFiles::default()
     };
-    let search_paths = cli
-        .resource_paths
+    let resource_paths = cli.resource_paths;
+    let search_paths = resource_paths
+        .clone()
         .unwrap_or_default()
         .into_iter()
         .filter(|path| path.is_dir())
@@ -734,6 +740,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     })
     .and_then(|context| context.with_resource_base(&current_directory))
     .map_err(|error| error.to_string())?;
+    if let Some(first) = cli.inputs.first() {
+        input::set_include_base(&mut context, first);
+    }
     if cli.sandbox {
         context.deny_local_files();
         image_files.directories.clear();
@@ -880,10 +889,11 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         );
         if let Some(path) = &cli.reference_doc
             && writer_adapter_options.reference_doc.is_some()
+            && let Some(file) = option_file(path, &resource_paths)
         {
             let is_image = |notice: &&Notice| matches!(notice, Notice::Image(_));
             let images = notices.iter().take_while(is_image).count();
-            notices.insert(images, Notice::File(path.to_string_lossy().into_owned()));
+            notices.insert(images, file);
         }
         notices
     } else {

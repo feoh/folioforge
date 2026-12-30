@@ -335,7 +335,8 @@ impl From<Notice> for Warning {
                     &plain,
                 )
             }
-            Notice::Image(name) | Notice::File(name) => Self::loaded(&name, &name),
+            Notice::Image(name) => Self::loaded(&name, &name),
+            Notice::File(name, path) => Self::loaded(&name, &path),
             Notice::Extracted(path) => {
                 let plain = format!("Extracting {path}...");
                 Self::notice("Extracting", vec![("path", path.into())], &plain)

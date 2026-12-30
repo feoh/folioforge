@@ -1,5 +1,8 @@
 //! Reasons a conversion stops, with the exit status Pandoc 3.14 gives them.
 
+use folio_core::named_file::FetchError;
+use std::path::Path;
+
 /// A message and an exit status.
 #[derive(Debug)]
 pub(crate) struct Failure {
@@ -54,27 +57,35 @@ pub(crate) fn lua_format(name: &str) -> Failure {
     )
 }
 
-/// Whether Pandoc would fetch a file with this name. Drive letters are no
-/// schemes.
-pub(crate) fn is_address(name: &str) -> bool {
-    name.starts_with("//")
-        || name.split_once(':').is_some_and(|(scheme, _)| {
-            scheme.len() > 1
-                && scheme.starts_with(|first: char| first.is_ascii_alphabetic())
-                && scheme
-                    .chars()
-                    .all(|character| character.is_ascii_alphanumeric() || "+-.".contains(character))
-                && !scheme.eq_ignore_ascii_case("file")
-        })
+/// A file that an option or the document names cannot be read.
+pub(crate) fn fetch(name: &Path, kind: &str, error: FetchError) -> Failure {
+    let name = name.display();
+    match error {
+        FetchError::Remote => remote(&name.to_string()),
+        FetchError::Missing(path) => not_found(&path),
+        FetchError::TooLarge => {
+            Failure::new(1, format!("{kind} {name} exceeds the limit for its size"))
+        }
+        FetchError::Unreadable(error) => {
+            Failure::new(1, format!("cannot read {kind} {name}: {error}"))
+        }
+    }
 }
 
-/// A file the conversion needs is not where it was looked for.
-pub(crate) fn not_found(name: &str) -> Failure {
-    if is_address(name) {
-        return Failure::new(
-            61,
-            format!("Could not fetch {name}: only local files are read"),
-        );
+/// A file would have to be fetched.
+pub(crate) fn remote(name: &str) -> Failure {
+    Failure::new(
+        61,
+        format!("Could not fetch {name}: only local files are read"),
+    )
+}
+
+/// A file the conversion needs is not where it was looked for. Pandoc opens an
+/// absolute path itself, so its absence is an ordinary failure.
+pub(crate) fn not_found(path: &Path) -> Failure {
+    let name = path.display();
+    if path.is_absolute() || path.starts_with("/") {
+        return Failure::new(1, format!("{name}: there is no such file"));
     }
     Failure::new(99, format!("File '{name}' not found in resource path"))
 }

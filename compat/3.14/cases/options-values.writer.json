@@ -952,5 +952,482 @@
       "Could not fetch ftp://127.0.0.1/quay"
     ],
     "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:,$for(include-before)$$include-before$|$endfor$$body$$for(include-after)$|$include-after$$endfor$",
+      "--include-before-body=data:text/html,%3Cb%3Equay%3C/b%3E a{b\\c?d",
+      "--include-before-body=before.html",
+      "--include-after-body=data:text/html;charset=iso-8859-1;base64,Y2Fmw6k=#x"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-data-address-not-utf-8",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-in-header=data:text/html;charset=iso-8859-1,caf%E9"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 92,
+    "expected_errors": [
+      "UTF-8 decoding error in 'data:text/html;charset=iso-8859-1,caf%E9' at byte offset 3 (e9)."
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-broken-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-before-body=data:text/html,50%"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File 'data:text/html,50%' not found in resource path"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-file-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-before-body=file:before.html",
+      "--include-after-body=file://quay/dev/null",
+      "--include-in-header=file:after.html?a#b"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-file-address-with-escape",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-before-body=file:before%2Ehtml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File 'before%2Ehtml' not found in resource path"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-path-with-escape",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--include-before-body=before%2Ehtml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-include-from-resource-path",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--resource-path=data/defaults",
+      "--include-before-body=port-inner.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:text/html;base64,PGk+JGJvZHkkPC9pPg0K"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-data-address-with-mistake",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:text/html,$if("
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 5,
+    "expected_errors": [
+      "Error compiling template"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-data-address-with-partial",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:,<${styles.citations.html()}>"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-broken-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=data:text/html,50%"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 97,
+    "expected_errors": [
+      "Could not find data file 'templates/html,50%.html'"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-template-from-file-address-with-query",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--template=file:nowrap-body.template?a"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-citation-style-from-data-address",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=data:application/xml;base64,PHN0eWxlIHhtbG5zPSJodHRwOi8vcHVybC5vcmcvbmV0L3hiaWJsaW8vY3NsIiBjbGFzcz0iaW4tdGV4dCIgdmVyc2lvbj0iMS4wIj48aW5mbz48dGl0bGU+QTwvdGl0bGU+PGlkPng8L2lkPjwvaW5mbz48Y2l0YXRpb24+PGxheW91dCBwcmVmaXg9InsiIHN1ZmZpeD0ifSI+PHRleHQgdmFyaWFibGU9InRpdGxlIi8+PC9sYXlvdXQ+PC9jaXRhdGlvbj48YmlibGlvZ3JhcGh5PjxsYXlvdXQ+PHRleHQgdmFyaWFibGU9InRpdGxlIiBzdWZmaXg9Ii4iLz48L2xheW91dD48L2JpYmxpb2dyYXBoeT48L3N0eWxlPg=="
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-citation-style-from-data-address-with-mistake",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=data:application/xml,quay"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 4,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-citation-style-from-file-address",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=file:harbour-short.csl"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-bibliography-from-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "json_document": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=data:application/json;charset=utf-8,%5B%7B%22id%22%3A%22smith%22%2C%22type%22%3A%22book%22%2C%22title%22%3A%22Quay%22%2C%22author%22%3A%5B%7B%22family%22%3A%22Lund%22%7D%5D%7D%5D"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-bibliography-from-data-address-biblatex",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "json_document": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=data:application/x-bibtex;base64,QGJvb2t7c21pdGgsIHRpdGxlPXtRdWF5fSwgYXV0aG9yPXtMdW5kLCBJZGF9LCBkYXRlPXsxOTk5LTAyLTAzfX0="
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-bibliography-from-data-address-by-suffix",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "json_document": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=data:application/json,%40book%7Bsmith%2C%20title%3D%7BQuay%7D%2C%20author%3D%7BLund%2C%20Ida%7D%2C%20date%3D%7B1999-02-03%7D%7D#.bib"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-bibliography-from-data-address-of-other-type",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "json_document": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=data:text/json,%5B%7B%22id%22%3A%22smith%22%2C%22type%22%3A%22book%22%2C%22title%22%3A%22Quay%22%2C%22author%22%3A%5B%7B%22family%22%3A%22Lund%22%7D%5D%7D%5D"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 4,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-bibliography-from-file-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "json_document": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=file:harbour.bib"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-bibliography-from-file-address-with-query",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "json_document": "crates/folio-formats/tests/compat/options/data-bibliography.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=file:harbour.bib?a"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 4,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-bibliography-of-document-from-data-address",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/document-data-bibliography.md",
+    "json_document": "crates/folio-formats/tests/compat/options/document-data-bibliography.md",
+    "writer_options": [
+      "--citeproc"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-citation-abbreviations-from-data-address",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=harbour-short.csl",
+      "--citation-abbreviations=data:,%7B%22default%22%3A%7B%22container-title%22%3A%7B%22Journal%20of%20Harbour%20Studies%22%3A%22J.%20Harb.%22%7D%7D%7D"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-citation-abbreviations-from-data-address-malformed",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--citation-abbreviations=data:,quay"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 24,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-docx-reference-document-from-file-address",
+    "reader": "markdown",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--reference-doc",
+      "file:../../../../../tests/compat/docx/writer/reference.docx"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "options-docx-reference-document-from-data-address-broken",
+    "reader": "markdown",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--reference-doc",
+      "data:,quay"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "file-address"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [
+      "Could not parse reference-doc"
+    ],
+    "expected_warnings": []
   }
 ]

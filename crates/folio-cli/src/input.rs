@@ -1,9 +1,10 @@
 //! Reading the inputs of a conversion into one document.
 
 use crate::MAX_INPUT_BYTES;
-use crate::failure::Failure;
+use crate::failure::{self, Failure};
 use folio_core::model::DiagnosticCode;
 use folio_core::model::{Attr, Document, Inline};
+use folio_core::named_file::{NamedFile, input_path};
 use folio_formats::ConversionContext;
 use folio_formats::passes::name_identifier;
 use folio_formats::registry::{FormatOptions, FormatRegistry};
@@ -94,6 +95,28 @@ pub(crate) fn directory(input: Option<&Path>) -> Result<PathBuf, String> {
     env::current_dir().map_err(|error| format!("cannot determine current directory: {error}"))
 }
 
+/// Go on with this input.
+fn set_source(context: &mut ConversionContext, name: &Path) -> Result<(), String> {
+    context
+        .set_source(
+            &directory(Some(&input_path(name)))?,
+            &name.to_string_lossy(),
+        )
+        .map_err(|error| error.to_string())?;
+    set_include_base(context, name);
+    Ok(())
+}
+
+/// Pandoc puts the names of included files after the directory in the address of
+/// an input, and finds none there, because it takes that for a path.
+pub(crate) fn set_include_base(context: &mut ConversionContext, name: &Path) {
+    if let Some(base) = name.parent().filter(|base| !base.as_os_str().is_empty())
+        && *name != *input_path(name)
+    {
+        context.set_include_base(base);
+    }
+}
+
 fn read_bounded(reader: impl Read) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     reader
@@ -106,10 +129,15 @@ fn read_bounded(reader: impl Read) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Read a file, `-` for standard input.
-fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
+/// Read a file or its `file:` address, `-` for standard input.
+fn read_bytes(name: &Path) -> Result<Vec<u8>, Failure> {
+    let path = match NamedFile::of_input(name) {
+        NamedFile::Remote => return Err(failure::remote(&name.to_string_lossy())),
+        NamedFile::Path(path) => path,
+        NamedFile::Data(_) => name.to_owned(),
+    };
     if path.as_os_str() != "-" {
-        return File::open(path)
+        return Ok(File::open(&path)
             .and_then(|file| {
                 if file.metadata()?.is_dir() {
                     return Err(io::Error::other("is a directory"));
@@ -117,12 +145,15 @@ fn read_bytes(path: &Path) -> Result<Vec<u8>, String> {
                 Ok(file)
             })
             .map_err(|error| format!("cannot open input {}: {error}", path.display()))
-            .and_then(read_bounded);
+            .and_then(read_bounded)?);
     }
     if io::stdin().is_terminal() {
-        return Err("stdin is a terminal; provide an input file or pipe bytes".into());
+        return Err(Failure::new(
+            1,
+            "stdin is a terminal; provide an input file or pipe bytes",
+        ));
     }
-    read_bounded(io::stdin().lock())
+    Ok(read_bounded(io::stdin().lock())?)
 }
 
 fn is_binary(format: &str) -> bool {
@@ -181,9 +212,7 @@ pub(crate) fn read(
     if is_binary(format) {
         let mut documents = Vec::new();
         for path in inputs {
-            context
-                .set_source(&directory(Some(path))?, &path.to_string_lossy())
-                .map_err(|error| error.to_string())?;
+            set_source(context, path)?;
             let bytes = read_bytes(path)?;
             documents.push(parse(registry, format, &bytes, options, context)?);
         }
@@ -201,9 +230,7 @@ pub(crate) fn read(
     if file_scope && inputs.len() > 1 {
         let mut documents = Vec::new();
         for (path, text) in inputs.iter().zip(texts) {
-            context
-                .set_source(&directory(Some(path))?, &path.to_string_lossy())
-                .map_err(|error| error.to_string())?;
+            set_source(context, path)?;
             let mut document = parse(registry, format, text.as_bytes(), options, context)?;
             let scope_name = |path: &Path| {
                 let path = path.to_string_lossy();
