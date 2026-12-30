@@ -812,5 +812,150 @@
       "Unknown highlight-style none"
     ],
     "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-withdrawn",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--self-contained",
+      "--self-contained=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-without-embedding",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--self-contained",
+      "--embed-resources=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-without-page",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--self-contained",
+      "--standalone=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-after-both-off",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--embed-resources=false",
+      "--standalone=false",
+      "--self-contained"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-off-after-embedding",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--embed-resources",
+      "--self-contained=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-of-defaults-file-withdrawn",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--defaults=defaults-self-contained.yaml",
+      "--self-contained=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-of-defaults-file-without-embedding",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--defaults=defaults-self-contained.yaml",
+      "--embed-resources=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-of-defaults-file-without-page",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--defaults=defaults-self-contained.yaml",
+      "--standalone=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

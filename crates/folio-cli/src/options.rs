@@ -65,6 +65,8 @@ pub(crate) struct Cli {
     pub resource_paths: Option<Vec<PathBuf>>,
     pub extract_media: Option<PathBuf>,
     pub embed_resources: bool,
+    /// Turns `embed_resources` and `standalone` on, whatever they are set to.
+    pub self_contained: bool,
     pub link_images: bool,
     pub sandbox: bool,
     pub list: Option<Direction>,
@@ -1018,8 +1020,7 @@ impl Cli {
             }
             "self-contained" => {
                 self.deprecated(name, "--embed-resources --standalone");
-                self.embed_resources = on;
-                self.standalone |= on;
+                self.self_contained = on;
                 return Ok(());
             }
             _ => return Err(failure::usage(format!("Unknown option --{name}."))),

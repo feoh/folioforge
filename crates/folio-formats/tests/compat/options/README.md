@@ -68,3 +68,5 @@ same file at that moment would find it empty.
 `defaults-unknown-style.yaml` was written for Folioforge. It names a highlighting style that does not exist.
 
 `raised-and-lowered-digits.json` was made from Markdown written for Folioforge and stored as the pinned Pandoc JSON.
+
+`defaults-self-contained.yaml` was written for Folioforge.

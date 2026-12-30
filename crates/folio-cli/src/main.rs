@@ -459,6 +459,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             sink.write_main(text.as_bytes())
         });
     }
+    cli.embed_resources |= cli.self_contained;
+    cli.standalone |= cli.self_contained;
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
         for name in registry.names(direction) {
