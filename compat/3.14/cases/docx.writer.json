@@ -2401,5 +2401,25 @@
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
     ]
+  },
+  {
+    "id": "docx-writer-math-scripts-on-scripts",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/known-gaps/math-scripts-on-scripts.json",
+    "json_document": "crates/folio-formats/tests/compat/known-gaps/math-scripts-on-scripts.json",
+    "feature_ids": [
+      "docx-writer-math-scripts-on-scripts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "compare_as": "zip",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
   }
 ]

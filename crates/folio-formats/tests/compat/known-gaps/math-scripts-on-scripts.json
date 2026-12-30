@@ -1,0 +1,81 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "^2^2"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "^2^3^4"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "a+_1^2_3=b"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "x^{^2'}"
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "^2\\limits^3"
+     ]
+    }
+   ]
+  }
+ ]
+}

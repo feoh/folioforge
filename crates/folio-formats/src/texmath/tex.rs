@@ -399,17 +399,22 @@ impl Parser {
 
     /// Read one nucleus with its scripts and append it.
     fn item(&mut self, sequence: &mut Vec<Expr>) -> Parsed<()> {
+        let is_bare = matches!(self.peek(), Some('^' | '_'));
         let base = if self.peek() == Some('\'') {
             // Primes after nothing stand for themselves.
             let mark = self.primes();
             Some(Nucleus::plain(Expr::Identifier(mark.into())))
-        } else if matches!(self.peek(), Some('^' | '_')) {
+        } else if is_bare {
             Some(Nucleus::plain(Expr::Identifier(String::new())))
         } else {
             self.nucleus()?
         };
         if let Some(base) = base {
-            let expression = self.scripts(base)?;
+            let mut expression = self.scripts(base)?;
+            // Scripts on nothing are the base of those after them, once.
+            if is_bare {
+                expression = self.scripts(Nucleus::plain(expression))?;
+            }
             sequence.push(expression);
         }
         Ok(())
