@@ -1305,7 +1305,7 @@ pub(crate) fn block(text: &str) -> Option<usize> {
         return Some(end);
     }
     let (following, _) = command(rest)?;
-    let is_block = BLOCK_COMMANDS.contains(&following)
+    let is_block = BLOCK_COMMANDS.contains(&following) && following != "documentclass"
         || LEADING_COMMANDS.contains(&following)
         || matches!(
             following,
@@ -1316,6 +1316,30 @@ pub(crate) fn block(text: &str) -> Option<usize> {
         .then(|| block(rest))
         .flatten()
         .map(|length| next + length)
+}
+
+/// Whether the rest of the document belongs to the command at the start of `text`.
+pub(super) fn starts_document(text: &str) -> bool {
+    command(text).is_some_and(|(name, _)| name == "documentclass")
+}
+
+/// The last opening brace in `text` that no other closes.
+pub(super) fn last_open_brace(text: &str) -> Option<usize> {
+    let mut open = Vec::new();
+    let mut at = 0;
+    while let Some(offset) = text[at..].find(['\\', '%', '{', '}']) {
+        at += offset;
+        match text.as_bytes()[at] {
+            b'\\' => at += text[at + 1..].chars().next().map_or(0, char::len_utf8),
+            b'%' => at += text[at..].find('\n').unwrap_or(text.len() - at - 1),
+            b'{' => open.push(at),
+            _ => {
+                open.pop();
+            }
+        }
+        at += 1;
+    }
+    open.pop()
 }
 
 /// Where a raw TeX block can start after one that ends at `end`.
@@ -1447,13 +1471,31 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
     out
 }
 
-/// Expand macros in a raw block, leaving definitions themselves as written.
+/// Expand macros in a raw block, leaving definitions as written.
 pub(super) fn expand_uses(text: &str, macros: &Macros) -> String {
-    let defines = ["newcommand", "renewcommand", "providecommand", "def"];
-    if command(text).is_some_and(|(name, _)| defines.contains(&name)) {
+    if macros.is_empty() {
         return text.to_owned();
     }
-    expand(text, macros)
+    let mut out = String::with_capacity(text.len());
+    let mut from = 0;
+    let mut at = 0;
+    while let Some(offset) = text[at..].find('\\') {
+        at += offset;
+        let Some((name, length)) = command(&text[at..]) else {
+            at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8);
+            continue;
+        };
+        if let Some((.., end)) = macro_definition(name, &text[at + length..]) {
+            out.push_str(&expand(&text[from..at], macros));
+            from = at + length + end;
+            out.push_str(&text[at..from]);
+            at = from;
+        } else {
+            at += length;
+        }
+    }
+    out.push_str(&expand(&text[from..], macros));
+    out
 }
 
 fn substitute(definition: &Macro, text: &str) -> Option<String> {

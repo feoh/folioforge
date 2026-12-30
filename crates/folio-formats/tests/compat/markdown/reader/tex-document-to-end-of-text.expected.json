@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Header","c":[1,["moor",[],[]],[{"t":"Str","c":"Moor"}]]},{"t":"RawBlock","c":["tex","\\newcommand{\\a}{slack}"]},{"t":"Plain","c":[{"t":"Str","c":"High"}]},{"t":"RawBlock","c":["tex","\\documentclass{x} *tide*\n\n- \\newcommand{\\b}{c} [slack](tide)\n\n\\begin{document}\n\nslack{}\n\n\\end{document}\n\nEnd."]}]}

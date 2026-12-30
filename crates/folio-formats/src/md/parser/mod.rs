@@ -181,6 +181,8 @@ struct Source {
     next_marks: RefCell<HashMap<&'static str, (usize, Option<usize>)>>,
     /// Where TeX environments begin, and how each of them ends.
     environments: OnceCell<HashMap<usize, tex::EnvironmentEnd>>,
+    /// The last brace that no other closes.
+    open_brace: OnceCell<Option<usize>>,
     /// Where the last search for the end of a paragraph began, and that end.
     paragraph_end: Cell<Option<(usize, usize)>>,
     /// Where the lines end.
@@ -325,6 +327,7 @@ impl Source {
             last_marks: RefCell::default(),
             next_marks: RefCell::default(),
             environments: OnceCell::new(),
+            open_brace: OnceCell::new(),
             paragraph_end: Cell::new(None),
             line_ends: OnceCell::new(),
             unbroken: Cell::new(None),
@@ -447,11 +450,41 @@ impl Source {
             }
             _ => tex::markdown_block(&self.text[at..]).map(|length| at + length),
         };
+        let block = |at: usize| {
+            let end = block(at)?;
+            if tex::starts_document(&self.text[at..]) {
+                return self.document_end(end);
+            }
+            Some(end)
+        };
         let mut end = block(at)?;
         while let Some(next) = block(tex::after_block(&self.text, end)) {
             end = next;
         }
         Some(end)
+    }
+
+    /// The end of the TeX document whose class ends at `start`: all of the text, or
+    /// up to a body that has no end. A brace that stays open leaves the class
+    /// unread.
+    fn document_end(&self, start: usize) -> Option<usize> {
+        let last = self
+            .open_brace
+            .get_or_init(|| tex::last_open_brace(&self.text));
+        if last.is_some_and(|last| last >= start) {
+            return None;
+        }
+        let body = self.text[start..]
+            .match_indices("\\begin")
+            .map(|(offset, begin)| (start + offset, start + offset + begin.len()))
+            .find(|(_, name)| {
+                let name = &self.text[*name + scan::spaces(&self.text[*name..])..];
+                name.starts_with("{document}")
+            });
+        Some(match body {
+            Some((at, _)) if !self.has_mark_after("\\end{document}", at) => at,
+            _ => self.text.len(),
+        })
     }
 
     /// The HTML tag, comment or declaration at `at`.
