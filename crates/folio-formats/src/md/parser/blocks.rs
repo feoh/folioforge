@@ -267,6 +267,11 @@ impl Parser<'_> {
         let mut close = content;
         while close < text.len() {
             let end = self.line_end(close);
+            // Pandoc wants the end of the line, which only a string in the
+            // metadata can lack.
+            if end == text.len() {
+                break;
+            }
             let line = text[close..end].trim_start_matches(' ');
             let run = line.chars().take_while(|ch| *ch == fence).count();
             if end - close - line.len() < self.options.tab_stop
@@ -364,9 +369,12 @@ impl Parser<'_> {
         let mut end = at;
         while at < text.len() {
             let next = self.next_line(at);
+            // Without an indentation, code is a line with an end, which only
+            // the last one of a string in the metadata lacks.
+            let is_code = self.options.tab_stop > 0 || text[..next].ends_with('\n');
             if self.blank_at(at) {
                 code.push('\n');
-            } else if let Some(start) = self.after_indent(at) {
+            } else if let Some(start) = self.after_indent(at).filter(|_| is_code) {
                 code.push_str(&text[start..next]);
                 end = next;
             } else {
