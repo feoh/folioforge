@@ -143,24 +143,63 @@ fn parse_on_dedicated_stack(
         std::thread::Builder::new()
             .name("latex-reader".into())
             .stack_size(PARSER_STACK_BYTES)
-            .spawn_scoped(scope, || {
-                budgets.within(|| parse(text, extensions, context))
-            })
+            .spawn_scoped(scope, || parse(&text, extensions, &budgets, context))
             .map_err(|e| error(format!("cannot start the parser thread: {e}")))?
             .join()
             .map_err(|_| error("internal error: the parser thread panicked"))?
     })
 }
 
+/// For Pandoc `\bgroup` is the same as `{`, and `\egroup` as `}`. Where that
+/// leaves something that cannot be read, such as `{a \egroup b}`, the text is
+/// read again with each mark for itself, so that none of it is lost.
 fn parse(
-    text: String,
+    text: &str,
     extensions: Extensions,
+    budgets: &repetition::Budgets,
     context: &mut ConversionContext,
 ) -> Result<Parsed, FormatError> {
+    let mut read = |mixes_marks| {
+        let text = text.to_owned();
+        budgets
+            .clone()
+            .within(|| read_once(text, extensions, mixes_marks, context))
+    };
+    let mut reading = read(true);
+    if reading.met_marks && (reading.result.is_err() || reading.left_out) {
+        let other = read(false);
+        if reading.result.is_err() || other.result.is_ok() && !other.left_out {
+            reading = other;
+        }
+    }
+    for finding in reading.findings {
+        match finding {
+            Finding::Warning(warning) => context.warn_of_mistake(warning),
+            Finding::Information(message) => context.inform(message),
+            Finding::Skipped(markup, place) => context.record_skipped(&markup, &place),
+        }
+    }
+    reading.result
+}
+
+struct Reading {
+    result: Result<Parsed, FormatError>,
+    findings: Vec<Finding>,
+    met_marks: bool,
+    left_out: bool,
+}
+
+fn read_once(
+    text: String,
+    extensions: Extensions,
+    mixes_marks: bool,
+    context: &mut ConversionContext,
+) -> Reading {
     let input = SourceName::of_input(context);
     let wants_information = context.wants_information();
     let mut parser = Parser::new(text, extensions, Box::new(|path| include(path, context)));
     parser.notes_skipped = wants_information;
+    parser.mixes_marks = mixes_marks;
     let blocks = parser.blocks();
     let complete = blocks.is_ok() && matches!(parser.peek(), Ok(None));
     let result = match blocks {
@@ -171,16 +210,12 @@ fn parse(
         Err(Miss::Fatal(failure)) => Err(failure),
         _ => Err(parser.failure()),
     };
-    let findings = parser.findings(&input);
-    drop(parser);
-    for finding in findings {
-        match finding {
-            Finding::Warning(warning) => context.warn_of_mistake(warning),
-            Finding::Information(message) => context.inform(message),
-            Finding::Skipped(markup, place) => context.record_skipped(&markup, &place),
-        }
+    Reading {
+        result,
+        findings: parser.findings(&input),
+        met_marks: parser.met_marks,
+        left_out: parser.left_out,
     }
-    result
 }
 
 /// The text of a file included by the document, if a granted root holds it.

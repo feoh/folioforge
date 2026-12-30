@@ -61,6 +61,7 @@ impl Parser<'_> {
         let name = self.name(token).to_owned();
         match name.as_str() {
             "end" => return Ok(false),
+            "egroup" if self.scope.marked_blocks => return Ok(false),
             "item" if self.scope.list => return Ok(false),
             "begin" => {
                 if let Some(blocks) = self.attempt(Self::environment)? {
@@ -132,11 +133,11 @@ impl Parser<'_> {
         }
         self.next_raw()?;
         let scope = Scope {
-            list: false,
+            marked_blocks: self.mixes_marks,
             ..self.group_scope()
         };
         let blocks = self.with_local_macros(|parser| parser.scoped(scope, |p| p.blocks()))?;
-        self.expect('}')?;
+        self.close_group()?;
         out.extend(blocks);
         Ok(true)
     }
@@ -321,12 +322,15 @@ impl Parser<'_> {
     /// The content of a `{...}` group as blocks.
     pub(super) fn block_argument(&mut self) -> Parsed<Vec<Block>> {
         self.skip_spaces()?;
-        self.expect('{')?;
-        let doubled = self.peek_is('{')?;
-        let scope = self.group_scope();
+        self.open_group()?;
+        let doubled = self.peek_is('{')? || self.peek_mark("bgroup")?;
+        let scope = Scope {
+            marked_blocks: self.mixes_marks,
+            ..self.group_scope()
+        };
         let mut blocks = self.with_local_macros(|parser| parser.scoped(scope, |p| p.blocks()))?;
         let doubled = doubled && self.after_brace;
-        self.expect('}')?;
+        self.close_group()?;
         if doubled
             && let [Block::Para(inlines)] = blocks.as_mut_slice()
             && let [Inline::Span(attr, children)] = inlines.as_mut_slice()
@@ -957,6 +961,7 @@ impl Parser<'_> {
         })?;
         if division.is_none() {
             // What cannot be read is left out with its environment.
+            self.left_out = true;
             let ((), tokens) = self.recorded_tokens(|parser| {
                 parser.with_local_macros(|parser| parser.tokens_to_end(&name, false).map(drop))
             })?;
