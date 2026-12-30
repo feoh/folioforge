@@ -2038,5 +2038,19 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: a note in the caption of a figure whose content is a Div, quotation or list: Pandoc writes \\pandocfootnotetext after the first block in it, inside the float. That is before the mark it belongs to and in a float: pdflatex stops with \"Undefined control sequence\", and pdftotext shows the mark but not the text of the note. Folioforge writes the text after the figure, where it is printed. Beamer prints both forms, so there Folioforge writes what Pandoc writes. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+  },
+  {
+    "id": "latex-writer-addresses-and-their-texts",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-addresses-and-their-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

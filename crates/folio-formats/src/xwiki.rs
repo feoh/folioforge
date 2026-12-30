@@ -1,11 +1,12 @@
 //! Writer for XWiki 2.0 syntax.
 
+use crate::layout::blocks::is_uri;
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::wiki::grid::{has_head, unspanned_body, unspanned_head};
 use crate::wiki::languages::highlighted_language;
-use crate::wiki::{curly_quotes, is_autolink, is_uri};
+use crate::wiki::{curly_quotes, is_autolink};
 use folio_core::model::{Attr, Block, Cell, Document, Inline, Table};
 use folio_core::resource::ConversionContext;
 

@@ -567,7 +567,11 @@ impl Renderer {
             _ if url.is_empty() => {
                 self.wrapped(&format!("[{tag}]"), label, &format!("[/{tag}]"));
             }
-            [Inline::Str(text)] if is_autolink(label, address) => {
+            // A mail address counts as written, any other after encoding.
+            [Inline::Str(text)]
+                if (tag == "email" && text == address)
+                    || (tag == "url" && is_autolink(label, address)) =>
+            {
                 self.out.text(&format!("[{tag}]{text}[/{tag}]"));
             }
             label => self.wrapped(&format!("[{tag}={address}]"), label, &format!("[/{tag}]")),

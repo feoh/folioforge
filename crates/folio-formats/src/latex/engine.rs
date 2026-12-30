@@ -1374,16 +1374,12 @@ impl<'a> Engine<'a> {
             };
         }
         if let [Inline::Str(text)] = children {
-            let decoded_target = escape::percent_decode(target);
-            if target.is_ascii()
-                && (text.as_str() == target
-                    || (decoded_target.is_ascii() && text.as_str() == decoded_target.as_str()))
-            {
+            if text.is_ascii() && escape::is_same_address(text, target) {
                 return format!("\\url{{{}}}", escape::url(target)).into();
             }
-            if [target, decoded_target.as_str()]
-                .iter()
-                .any(|address| address.strip_prefix("mailto:") == Some(text.as_str()))
+            if target
+                .strip_prefix("mailto:")
+                .is_some_and(|address| escape::is_same_address(text, address))
             {
                 self.line_has_text = true;
                 return format!(

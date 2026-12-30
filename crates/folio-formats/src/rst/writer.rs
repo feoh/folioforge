@@ -8,7 +8,7 @@ use super::reader::escape_uri;
 use crate::extensions::Extensions;
 use crate::layout::blocks::{
     Dimension, all_rows, children, children_mut, edit_inline_lists, ends_with_plain, full_rows,
-    is_punctuation, list_markers, soft_break, trim_inlines,
+    is_punctuation, is_uri, list_markers, soft_break, trim_inlines,
 };
 use crate::layout::grid::{GridOptions, grid_table};
 use crate::layout::{
@@ -20,7 +20,6 @@ use crate::template::{self, FragmentWriter};
 use crate::tiki::identifiers::{
     IdentifierOptions, haskell_is_space, inline_list_to_identifier, is_alpha_num,
 };
-use crate::vimwiki::uri::is_uri;
 use crate::writer::WrapMode;
 use folio_core::model::{
     Attr, Block, Document, Inline, ListNumberDelimiter, ListNumberStyle, MathType, QuoteType,
