@@ -1200,7 +1200,11 @@ impl Parser<'_> {
                             return parser.unexpected();
                         }
                         parser.skip_spaces()?;
-                        parser.skip_length()
+                        if parser.skip_length()? {
+                            Ok(())
+                        } else {
+                            parser.unexpected()
+                        }
                     })?;
                 }
             }
@@ -1209,7 +1213,8 @@ impl Parser<'_> {
     }
 
     /// Consume `=`, a number and a unit where TeX would read an assignment.
-    fn skip_length(&mut self) -> Parsed<()> {
+    /// Returns whether there is one.
+    fn skip_length(&mut self) -> Parsed<bool> {
         let found = self.attempt(|parser| {
             parser.skip_spaces()?;
             parser.accept('=')?;
@@ -1217,15 +1222,36 @@ impl Parser<'_> {
             let mut length = String::new();
             while let Some(token) = parser.peek_raw() {
                 let text = token.text(&parser.text);
-                if token.kind != Kind::Word && text != "." {
+                let is_point = text == ".";
+                if token.kind != Kind::Word && !is_point {
+                    break;
+                }
+                let has_unit = length.ends_with(|ch: char| ch.is_ascii_alphabetic());
+                if is_point && !has_unit && length.contains('.') {
                     break;
                 }
                 length.push_str(text);
+                let before = parser.save();
                 parser.next_raw()?;
+                // A point that no digit or unit follows ends the sentence.
+                if is_point && parser.peek_raw().is_none_or(|next| next.kind != Kind::Word) {
+                    parser.restore(before);
+                    length.pop();
+                    break;
+                }
+                if is_point && has_unit {
+                    if length.contains(|ch: char| ch.is_ascii_digit()) {
+                        // More of the word follows, so it is no length.
+                        return parser.miss("expected a length");
+                    }
+                    parser.restore(before);
+                    length.pop();
+                    break;
+                }
             }
             let number = length.trim_end_matches(|ch: char| ch.is_ascii_alphabetic());
             let unit = &length[number.len()..];
-            let valid = number.chars().any(|ch| ch.is_ascii_digit())
+            let valid = !number.is_empty()
                 && number.chars().all(|ch| ch.is_ascii_digit() || ch == '.')
                 && matches!(
                     unit,
@@ -1251,7 +1277,7 @@ impl Parser<'_> {
         while found.is_some() && self.peek_is('{')? {
             self.group_tokens()?;
         }
-        Ok(())
+        Ok(found.is_some())
     }
 }
 
