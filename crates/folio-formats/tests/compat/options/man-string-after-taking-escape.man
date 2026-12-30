@@ -1,2 +1,12 @@
 .SH TIDE
+.ds k kay
+.ds q '3n'
 low\z\*x tide
+.PP
+high\n\*k sea
+.PP
+wide\h\*q shore
+.de zz
+in\\z\*k side
+..
+.zz
