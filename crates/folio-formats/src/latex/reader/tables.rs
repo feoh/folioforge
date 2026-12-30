@@ -1,5 +1,6 @@
 //! `tabular` and its relatives.
 use super::error;
+use super::input::Input;
 use super::parser::{Miss, Parsed, Parser, Scope};
 use super::tokens::{Kind, Token};
 use folio_core::model::{
@@ -262,8 +263,10 @@ impl Parser<'_> {
         }
         let mut cells: Vec<Cell> = Vec::new();
         for column in columns {
+            let start = self.next_place();
             let tokens = self.cell_tokens()?;
-            cells.push(self.cell(tokens, column)?);
+            let place = (start, self.next_place());
+            cells.push(self.cell(tokens, place, column)?);
             if !self.accept('&')? {
                 break;
             }
@@ -274,7 +277,8 @@ impl Parser<'_> {
             }
             // Column text also appears in cells that the row leaves out.
             if cells.iter().all(|cell| cell.column_span == 1) {
-                cells.push(self.cell(Vec::new(), column)?);
+                let end = self.next_place();
+                cells.push(self.cell(Vec::new(), (end, end), column)?);
             }
         }
         if !self.row_end()? && !self.at_end()? {
@@ -372,7 +376,13 @@ impl Parser<'_> {
         self.text[token.end().min(self.text.len())..].starts_with('{')
     }
 
-    fn cell(&mut self, mut tokens: Vec<Token>, column: &Column) -> Parsed<Cell> {
+    /// A cell of `tokens`, which start and end at `place`.
+    fn cell(
+        &mut self,
+        mut tokens: Vec<Token>,
+        place: (usize, usize),
+        column: &Column,
+    ) -> Parsed<Cell> {
         let scope = Scope {
             cell: true,
             ..self.group_scope()
@@ -400,13 +410,20 @@ impl Parser<'_> {
                 }
             }
         }
-        let mut all = around.0;
-        all.extend(tokens);
-        all.extend(around.1);
         let mistakes = self.mistakes.len();
-        let holds_environment = all.iter().any(|token| self.name(*token) == "begin");
+        let holds_environment = [&around.0, &tokens, &around.1]
+            .into_iter()
+            .flatten()
+            .any(|token| self.name(*token) == "begin");
+        // The tokens of the column come from before the cell.
+        self.last_expansion = self.last_expansion.max(place.0);
+        let last = tokens.last().filter(|_| around.1.is_empty()).copied();
+        let mut input = Input::cell(around, tokens, place);
+        if let Some(last) = last {
+            input.set_end(self.place(last) + last.end() - last.start());
+        }
         // Whatever a cell holds after its readable part is dropped.
-        let blocks = self.parse_tokens(all, scope, |parser| {
+        let blocks = self.parse_input(input, scope, |parser| {
             let blocks = parser.blocks()?;
             while parser.next_raw()?.is_some() {}
             Ok(blocks)

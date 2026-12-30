@@ -9,6 +9,11 @@ pub(super) struct Input {
     at: usize,
     /// Where the macro is used that `tokens` come from.
     expansion: Option<usize>,
+    /// Where the text after the last token counts as being, if not after it in
+    /// the source.
+    end: Option<usize>,
+    /// Where the table cell starts that the tokens come from.
+    cell_start: Option<usize>,
     rest: Option<Rc<Frame>>,
 }
 
@@ -36,8 +41,32 @@ impl Input {
             tokens: tokens.into(),
             at: 0,
             expansion: None,
+            end: None,
+            cell_start: None,
             rest: None,
         }
+    }
+
+    /// The tokens of a table cell between those of its column. These count as
+    /// being where the cell starts and ends.
+    pub(super) fn cell(
+        around: (Vec<Token>, Vec<Token>),
+        tokens: Vec<Token>,
+        (start, end): (usize, usize),
+    ) -> Self {
+        let (before, after) = around;
+        let mut input = Self::new(Vec::new());
+        if let Some(last) = after.last().or(before.last()) {
+            input.end = Some(end + last.end() - last.start());
+        }
+        input.cell_start = Some(start);
+        input.push_expansion(after, Some(end));
+        let mut tokens = tokens.into_iter();
+        let first: Vec<_> = tokens.next().into_iter().collect();
+        input.push(tokens.collect());
+        input.push_expansion(first, (!before.is_empty()).then_some(start));
+        input.push_expansion(before, Some(start));
+        input
     }
 
     pub(super) fn peek(&mut self) -> Option<Token> {
@@ -62,6 +91,19 @@ impl Input {
     /// Where the macro is used that the next token comes from.
     pub(super) fn expansion(&mut self) -> Option<usize> {
         self.peek().and(self.expansion)
+    }
+
+    /// Where the text after the last token counts as being, if that is known.
+    pub(super) fn end(&self) -> Option<usize> {
+        self.end
+    }
+
+    pub(super) fn cell_start(&self) -> Option<usize> {
+        self.cell_start
+    }
+
+    pub(super) fn set_end(&mut self, end: usize) {
+        self.end = Some(end);
     }
 
     /// Whether a control symbol such as `\{` comes after any white space.
@@ -108,6 +150,8 @@ impl Input {
             tokens: tokens.into(),
             at: 0,
             expansion,
+            end: self.end,
+            cell_start: self.cell_start,
             rest,
         };
     }

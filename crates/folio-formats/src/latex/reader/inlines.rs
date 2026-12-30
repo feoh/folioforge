@@ -631,11 +631,20 @@ impl Parser<'_> {
             "textcolor" | "colorbox" => {
                 let attr = self.color(name)?;
                 let place = self.reading_place();
-                if self.colored_blocks.contains(&place) {
+                if self.colored_blocks.contains_key(&place) {
                     return self.unexpected();
                 }
-                let Some(inlines) = self.attempt(Self::argument)? else {
-                    self.colored_blocks.insert(place);
+                let noted = self.mistakes.len();
+                let mut notes = Vec::new();
+                let inlines = self.attempt(|parser| {
+                    let inlines = parser.argument();
+                    if inlines.is_err() {
+                        notes = parser.take_skipped(noted);
+                    }
+                    inlines
+                })?;
+                let Some(inlines) = inlines else {
+                    self.colored_blocks.insert(place, notes);
                     return self.unexpected();
                 };
                 out.push(Inline::Span(attr, inlines));

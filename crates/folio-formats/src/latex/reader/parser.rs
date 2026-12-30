@@ -220,8 +220,8 @@ pub(super) struct Parser<'a> {
     pub(super) hopeless_quotes: HashSet<(usize, bool)>,
     pub(super) hopeless_groups: HashSet<ReadingPlace>,
     /// Where the content of `\textcolor` or `\colorbox` is not inline text, as
-    /// reading places.
-    pub(super) colored_blocks: HashSet<ReadingPlace>,
+    /// reading places, with what the try to read it so recorded.
+    pub(super) colored_blocks: HashMap<ReadingPlace, Vec<(usize, Mistake)>>,
     /// Braces that nothing closes up to the end of the text, by their start and
     /// their place.
     unclosed_braces: HashSet<(usize, usize)>,
@@ -249,8 +249,8 @@ pub(super) struct Parser<'a> {
     /// Whether the mistakes include the commands that are passed over.
     pub(super) notes_skipped: bool,
     /// The notes of the commands that Pandoc reads as blocks before it finds
-    /// that they start a paragraph, by the start of the first one.
-    pub(super) read_twice: HashMap<usize, Vec<(usize, Mistake)>>,
+    /// that they start a paragraph, by the reading place of the first one.
+    pub(super) read_twice: HashMap<ReadingPlace, Vec<(usize, Mistake)>>,
     /// How many more notes may be repeated. Pandoc doubles them at each level of
     /// some commands inside each other; here they stay in proportion to the text.
     repeated_notes: usize,
@@ -301,7 +301,7 @@ impl<'a> Parser<'a> {
             failure: None,
             hopeless_quotes: HashSet::new(),
             hopeless_groups: HashSet::new(),
-            colored_blocks: HashSet::new(),
+            colored_blocks: HashMap::new(),
             unclosed_braces: HashSet::new(),
             last_bracket: usize::MAX,
             raw_blocks: HashMap::new(),
@@ -469,11 +469,18 @@ impl<'a> Parser<'a> {
     /// of a macro is before its use.
     pub(super) fn place(&self, token: Token) -> usize {
         let start = token.start();
-        if start < self.source_len {
+        if start < self.source_len && start < self.written_from() {
             start.max(self.last_expansion)
         } else {
             start
         }
+    }
+
+    /// From where on tokens are no longer from the text of a macro. The macros in
+    /// a table cell are all expanded before it is read.
+    fn written_from(&self) -> usize {
+        let cell_start = self.input.cell_start().unwrap_or(usize::MAX);
+        self.last_expansion.min(cell_start)
     }
 
     pub(super) fn is_source(&self, token: Token) -> bool {
@@ -487,7 +494,7 @@ impl<'a> Parser<'a> {
         }
         match self.input.peek() {
             Some(token) => self.place(token),
-            None => self.last_end,
+            None => self.input.end().unwrap_or(self.last_end),
         }
     }
 
@@ -510,7 +517,7 @@ impl<'a> Parser<'a> {
             return;
         }
         let at = match last {
-            Some(last) if self.is_source(last) && last.start() >= self.last_expansion => last.end(),
+            Some(last) if self.is_source(last) && last.start() >= self.written_from() => last.end(),
             Some(_) => self.next_place(),
             None => self.last_end,
         };
@@ -532,8 +539,8 @@ impl<'a> Parser<'a> {
 
     /// Repeat what the first reading of the markup at the next token recorded.
     pub(super) fn recall_first_reading(&mut self) {
-        let start = self.input.peek().map(|token| token.start());
-        if let Some(notes) = start.and_then(|start| self.read_twice.get(&start)) {
+        let place = self.reading_place();
+        if let Some(notes) = self.read_twice.get(&place) {
             if let Some(left) = self.repeated_notes.checked_sub(notes.len()) {
                 self.repeated_notes = left;
                 self.mistakes.extend(notes.iter().cloned());
@@ -1047,7 +1054,17 @@ impl<'a> Parser<'a> {
         scope: Scope,
         parse: impl FnOnce(&mut Self) -> Parsed<T>,
     ) -> Parsed<T> {
-        let outer = std::mem::replace(&mut self.input, Input::new(tokens));
+        self.parse_input(Input::new(tokens), scope, parse)
+    }
+
+    /// Parse `input` on its own with `parse`, which must consume all of it.
+    pub(super) fn parse_input<T>(
+        &mut self,
+        input: Input,
+        scope: Scope,
+        parse: impl FnOnce(&mut Self) -> Parsed<T>,
+    ) -> Parsed<T> {
+        let outer = std::mem::replace(&mut self.input, input);
         let recording = std::mem::take(&mut self.recording);
         let detached = std::mem::replace(&mut self.detached, true);
         let result = self.scoped(scope, |parser| {

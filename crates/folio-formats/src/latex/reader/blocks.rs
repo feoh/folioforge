@@ -156,6 +156,11 @@ impl Parser<'_> {
     fn colored_division(&mut self, name: &str) -> Parsed<Block> {
         self.next_raw()?;
         let attr = self.color(name)?;
+        // Pandoc says what is in it before it finds that it is no text.
+        let place = self.reading_place();
+        if let Some(notes) = self.colored_blocks.get_mut(&place).map(std::mem::take) {
+            self.keep_notes(notes);
+        }
         Ok(Block::Div(attr, self.block_argument()?))
     }
 
@@ -188,14 +193,14 @@ impl Parser<'_> {
         let noted = self.mistakes.len();
         loop {
             let name = self.peek_name()?;
-            let start = self.peek_raw().map_or(0, |token| token.start());
+            let start = self.reading_place();
             if !self.is_noted_before_text(&name) || self.read_twice.contains_key(&start) {
                 break;
             }
             let forms_block = names::is_leading_raw_block(&name) || self.starts_raw_block()?;
             loop {
                 let name = self.peek_name()?;
-                let next = self.peek_raw().map_or(0, |token| token.start());
+                let next = self.reading_place();
                 if next != start {
                     // The text that follows goes on from here.
                     self.read_twice.entry(next).or_default();
@@ -227,7 +232,7 @@ impl Parser<'_> {
             }
             // The next line can start with commands before a text.
             self.skip_spaces()?;
-            if self.peek_raw().map(|token| token.start()) == Some(start) {
+            if self.reading_place() == start {
                 break;
             }
         }

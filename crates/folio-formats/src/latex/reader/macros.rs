@@ -270,6 +270,9 @@ impl Parser<'_> {
             return Ok(false);
         };
         self.count_expansion("begin")?;
+        if self.is_source(token) {
+            self.last_expansion = self.place(token);
+        }
         let mut tokens = Vec::new();
         if begins {
             let recording = std::mem::take(&mut self.recording);

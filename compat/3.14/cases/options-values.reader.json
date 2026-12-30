@@ -1106,6 +1106,55 @@
       "Skipped '\\newcommand{\\x}{y}' at",
       "Skipped '\\x' at"
     ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A line of unknown commands and definitions that no text follows is one block to Pandoc: it names each once, makes no definition, and so loses the text of `\\x` below. Folioforge makes the definition and writes `y`, and names `\\drift` twice. Two more places differ: a command in the `>{...}` of a table column, and a `\\bgroup` from a user-defined environment, get the place in the definition instead of that of their use. In groups without an end inside each other Pandoc repeats its messages at each level; Folioforge repeats at most as many as the text has bytes. Looked at again: the documents can only match if the text of `\\x` is lost, so Folioforge keeps making the definition. Pandoc also reads a `\\textcolor` with several paragraphs as inline text first and keeps the messages of that try: in `\\textcolor{red}{\\drift low`, a blank line and `tide}` it names `\\drift` three times, Folioforge twice. The cases compare which messages there are, not how often."
+    "known_gap": "deliberate: Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc loses text here. It takes `\\drift\\newcommand{\\x}{y}` at the end of a paragraph for one block of commands, passes over the definition with them, and then does not know the `\\x` below: it writes an empty document and names `\\x` as skipped. The word `y` is lost. Folioforge makes the definition and writes `y`."
+  },
+  {
+    "id": "options-latex-reader-verbose-columns-and-environments",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-in-columns-and-environments.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-in-columns-and-environments.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\drift' at",
+      "line 2 column 30",
+      "line 2 column 42",
+      "Skipped '\\wane' at",
+      "line 4 column 51",
+      "Skipped '\\tow ' at",
+      "line 7 column 16",
+      "Skipped '\\drift ' at",
+      "line 10 column 15",
+      "line 10 column 44"
+    ]
+  },
+  {
+    "id": "options-latex-reader-verbose-macros-in-cell",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-macros-in-cell.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-macros-in-cell.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\drift ' at",
+      "line 2 column 23",
+      "line 2 column 30"
+    ]
   }
 ]
