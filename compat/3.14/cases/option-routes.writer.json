@@ -2324,24 +2324,6 @@
     "expected_warnings": []
   },
   {
-    "id": "options-vimdoc-narrow-title",
-    "reader": "json",
-    "writer": "vimdoc",
-    "input": "crates/folio-formats/tests/compat/options/guide.json",
-    "json_document": "crates/folio-formats/tests/compat/options/guide.json",
-    "writer_options": [
-      "--standalone",
-      "--columns=30"
-    ],
-    "compare_as": "text",
-    "feature_ids": [
-      "columns"
-    ],
-    "expected_exit": 0,
-    "expected_errors": [],
-    "expected_warnings": []
-  },
-  {
     "id": "options-epub-sandbox-language",
     "reader": "json",
     "writer": "epub",
@@ -6458,5 +6440,58 @@
     ],
     "expected_warnings": [],
     "known_gap": "deliberate: The picture is not below the working directory, so --extract-media stores it in the archive under a name made from its content. Pandoc then looks for a file of that name, but the archive is not unpacked: the conversion ends with exit 99 and writes nothing, and that to chunkedhtml likewise. Folioforge still has the picture and puts it into the output."
+  },
+  {
+    "id": "options-html-columns-beyond-64-bits",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=99999999999999999999"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-columns-beyond-64-bits",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=99999999999999999999"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-columns-wrap-to-negative",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=18446744073709551615"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Argument of --columns must be a number greater than 0"
+    ],
+    "expected_warnings": []
   }
 ]

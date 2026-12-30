@@ -956,8 +956,16 @@ fn integer(text: &str) -> Option<i64> {
     if !digits.starts_with(|digit: char| digit.is_digit(base)) {
         return None;
     }
-    let magnitude = i64::from_str_radix(digits, base).ok()?;
-    Some(sign * magnitude)
+    // A number of more than 64 bits keeps the last 64, as in Haskell.
+    let magnitude = digits.chars().try_fold(0_i64, |number, digit| {
+        let digit = digit.to_digit(base)?;
+        Some(
+            number
+                .wrapping_mul(i64::from(base))
+                .wrapping_add(i64::from(digit)),
+        )
+    })?;
+    Some(magnitude.wrapping_mul(sign))
 }
 
 impl Cli {
@@ -1151,7 +1159,11 @@ impl Cli {
                     ],
                 )?
             }
-            "columns" => self.columns = Some(number(name, value, 1.., POSITIVE)?),
+            "columns" => {
+                const WIDEST: usize = i32::MAX as usize;
+                let columns: usize = number(name, value, 1.., POSITIVE)?;
+                self.columns = Some(columns.min(WIDEST));
+            }
             "tab-stop" => {
                 self.tab_stop = Some(number(name, value, 1.., POSITIVE)?);
                 self.drop_tabs = false;
