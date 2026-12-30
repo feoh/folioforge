@@ -5,25 +5,54 @@ use std::collections::HashMap;
 
 /// Commands that end a paragraph wherever they appear.
 const BLOCK_COMMANDS: &[&str] = &[
+    "ExplSyntaxOff",
+    "ExplSyntaxOn",
+    "ProcessKeyOptions",
+    "addbibresource",
     "addcontentsline",
-    "addtocounter",
     "address",
+    "addtocontents",
+    "addtocounter",
     "author",
     "bibliography",
     "bibliographystyle",
+    "blockcquote",
+    "blockquote",
     "caption",
+    "centerline",
     "chapter",
     "closing",
     "date",
+    "dedication",
     "documentclass",
+    "endinput",
+    "epigraph",
+    "extratitle",
+    "fancybreak",
+    "foreignblockcquote",
+    "foreignblockquote",
+    "framesubtitle",
+    "frametitle",
+    "frontispiece",
     "hrule",
+    "hyperdef",
+    "hyphenblockcquote",
+    "hyphenblockquote",
+    "ignore",
     "include",
+    "inputminted",
     "item",
     "listoffigures",
     "listoftables",
+    "lowertitleback",
+    "lstinputlisting",
+    "makeglossary",
+    "makeindex",
     "maketitle",
     "markboth",
+    "markleft",
     "markright",
+    "minisec",
     "newcommand",
     "newenvironment",
     "newtheorem",
@@ -32,29 +61,48 @@ const BLOCK_COMMANDS: &[&str] = &[
     "paragraph",
     "parbox",
     "part",
+    "pdfannot",
+    "pdfstringdef",
+    "pfbreak",
+    "plainbreak",
     "providecommand",
+    "publishers",
     "raggedright",
     "renewcommand",
     "renewenvironment",
+    "rule",
     "section",
+    "setdefaultlanguage",
+    "setmainlanguage",
     "signature",
+    "special",
     "strut",
     "subfile",
+    "subject",
     "subparagraph",
     "subsection",
     "subsubsection",
     "subtitle",
+    "theoremstyle",
     "title",
+    "titlehead",
+    "uppertitleback",
     "usepackage",
+    "write",
 ];
 
 /// Commands that form a block even when text follows on the same line.
 const LEADING_COMMANDS: &[&str] = &[
     "clearpage",
+    "expandableinput",
     "hspace",
+    "hypertarget",
     "input",
     "newpage",
+    "newtoggle",
     "pagebreak",
+    "togglefalse",
+    "toggletrue",
     "vspace",
 ];
 
@@ -79,12 +127,14 @@ const INLINE_COMMANDS: &[&str] = &[
     "footnotemark",
     "hbox",
     "i",
+    "index",
     "it",
     "itshape",
     "j",
     "l",
     "label",
     "ldots",
+    "lettrine",
     "mbox",
     "newline",
     "noindent",
@@ -108,196 +158,134 @@ const INLINE_COMMANDS: &[&str] = &[
     "vref",
 ];
 
-/// Commands whose last argument, without braces, is all the text that follows.
-const QUANTITY_COMMANDS: &[&str] = &["SI", "qty", "si", "unit"];
+/// A part of the arguments of a command, in the order in which Pandoc reads them.
+#[derive(Clone, Copy)]
+enum Part {
+    /// A specification of slides in angle brackets, if there is one.
+    Overlay,
+    /// Any number of options in brackets and specifications of slides.
+    Options,
+    /// Options in brackets, once at most.
+    Option,
+    /// The same, but not on the next line.
+    SameLineOption(GroupText),
+    /// Options in brackets that have to be there.
+    RequiredOption,
+    /// An argument in braces.
+    Group(GroupText),
+    /// An argument in braces, or a single character or command.
+    Token(GroupText),
+    /// An argument in braces, or a character or command without its arguments, if
+    /// one follows.
+    RawToken,
+    /// An argument in braces, or all the text that follows.
+    Quantity,
+    /// An argument in braces, or between two of the same character.
+    Verbatim,
+    /// The punctuation mark that ends a quotation, if there is one.
+    Punctuation,
+    /// A number, with its unit if it has one.
+    Length,
+    /// All parts so far, as often as they follow again.
+    Repeat,
+    /// Pandoc never reads this command here.
+    Unreadable,
+}
 
-/// Commands that need this many arguments; they are inline unless listed above.
-const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
-    ("DeclareMathOperator", 2),
-    ("ac", 1),
-    ("acs", 1),
-    ("addtocounter", 2),
-    ("author", 1),
-    ("autocite", 1),
-    ("bibliography", 1),
-    ("blockquote", 1),
-    ("caption", 1),
-    ("chapter", 1),
-    ("cite", 1),
-    ("citealp", 1),
-    ("citealt", 1),
-    ("citeauthor", 1),
-    ("citep", 1),
-    ("cites", 1),
-    ("citet", 1),
-    ("citeyear", 1),
-    ("citeyearpar", 1),
-    ("colorbox", 2),
-    ("date", 1),
-    ("documentclass", 1),
-    ("emph", 1),
-    ("enquote", 1),
-    ("ensuremath", 1),
-    ("footcite", 1),
-    ("footcitetext", 1),
-    ("footnote", 1),
-    ("footnotetext", 1),
-    ("gls", 1),
-    ("hl", 1),
-    ("href", 2),
-    ("hyperlink", 2),
-    ("hyperref", 1),
-    ("hypertarget", 2),
-    ("includegraphics", 1),
-    ("newenvironment", 3),
-    ("newtheorem", 1),
-    ("nocite", 1),
-    ("num", 1),
-    ("qty", 2),
-    ("paragraph", 1),
-    ("parbox", 2),
-    ("parencite", 1),
-    ("parencites", 1),
-    ("part", 1),
-    ("renewenvironment", 3),
-    ("section", 1),
-    ("si", 1),
-    ("smartcite", 1),
-    ("SI", 2),
-    ("Cite", 1),
-    ("Textcite", 1),
-    ("sout", 1),
-    ("st", 1),
-    ("subparagraph", 1),
-    ("subsection", 1),
-    ("subsubsection", 1),
-    ("subtitle", 1),
-    ("supercite", 1),
-    ("textbf", 1),
-    ("textcite", 1),
-    ("textcolor", 2),
-    ("textit", 1),
-    ("textrm", 1),
-    ("textsc", 1),
-    ("textsf", 1),
-    ("textsubscript", 1),
-    ("textsuperscript", 1),
-    ("texttt", 1),
-    ("thanks", 1),
-    ("title", 1),
-    ("underline", 1),
-    ("unit", 1),
-    ("url", 1),
-];
+/// The commands that Pandoc knows to need arguments, by the parts of these. A
+/// command is text if one of them is missing. No other command needs an argument.
+#[rustfmt::skip]
+const SIGNATURES: &[(&[Part], &[&str])] = &{
+    use GroupText::{Any, Keys, Paragraphs, Prose};
+    use Part::*;
+    [
+        (&[Overlay, Group(Any)], &["Ac", "Acf", "Acfp", "Acl", "Aclp", "Acp", "Acrfull", "Acrlong", "Acrshort", "Acs", "Acsp", "GLSdesc", "GLSdescplural", "Gls", "Glsdesc", "Glsdescplural", "Glspl", "ac", "acf", "acfp", "acl", "aclp", "acp", "acrfull", "acrlong", "acrshort", "acs", "acsp", "bibstring", "ensuremath", "gls", "glsdesc", "glsdescplural", "glspl", "newtoggle", "nolinkurl", "togglefalse", "toggletrue", "url"]),
+        (&[Group(Any)], &["fancybreak", "plainbreak", "theoremstyle", "write"]),
+        (&[Options, Group(Any)], &["addbibresource", "ang", "bibliography", "documentclass", "num", "numlist"]),
+        (&[Overlay, SameLineOption(Any), Group(Any)], &["includegraphics", "includesvg"]),
+        (&[SameLineOption(Any), Group(Any)], &["lstinputlisting", "setdefaultlanguage", "setmainlanguage"]),
+        (&[Overlay, Group(Any), Group(Any)], &["addtocounter"]),
+        (&[SameLineOption(Any), Group(Any), Group(Any)], &["inputminted"]),
+        (&[Options, Group(Any), Options, Group(Any), Options], &["numrange"]),
+        (&[Overlay, Group(Any), Token(Prose)], &["foreignlanguage", "href", "hyperlink"]),
+        (&[Overlay, Option, Group(Any), Verbatim], &["mintinline"]),
+        (&[Overlay, Group(Any), Token(Paragraphs)], &["hypertarget"]),
+        (&[Options, Group(Any), Token(Paragraphs)], &["colorbox", "textcolor"]),
+        (&[Overlay, Group(Any), Options, Token(Prose)], &["foreignquote", "hyphenquote"]),
+        (&[Overlay, RequiredOption, Token(Prose)], &["hyperref"]),
+        (&[Group(Any), Option, RawToken, Option], &["newtheorem"]),
+        (&[Options, Group(Keys)], &["Autocite", "Cite", "Footcite", "Parencite", "Smartcite", "Textcite", "autocite", "cite", "citealp", "citealt", "citeauthor", "citep", "citet", "citeyear", "citeyearpar", "footcite", "footcitetext", "nocite", "parencite", "smartcite", "supercite", "textcite"]),
+        (&[Overlay, Group(Any), Group(Any), Group(Any), Token(Prose)], &["hyperref"]),
+        (&[Options, Group(Keys), Repeat], &["Autocites", "Cites", "Footcites", "Parencites", "Textcites", "autocites", "cites", "footcites", "footcitetexts", "parencites", "supercites", "textcites"]),
+        (&[Overlay, Token(Prose)], &["NoCaseChange", "autocap", "emph", "hl", "mkbibbold", "mkbibbrackets", "mkbibemph", "mkbibitalic", "mkbibparens", "mkbibquote", "nhttfamily", "nohyphens", "pandocbounded", "sout", "st", "textbf", "textit", "textmd", "textnhtt", "textnormal", "textrm", "textsc", "textsf", "textsl", "textsubscript", "textsuperscript", "texttt", "textup", "ul", "uline", "underline"]),
+        (&[Overlay, Option, Token(Prose)], &["textgreek", "textlatin"]),
+        (&[Overlay, SameLineOption(Prose), Token(Prose)], &["MakeLowercase", "MakeTextLowercase", "MakeTextUppercase", "MakeTitlecase", "MakeUppercase", "lowercase", "uppercase"]),
+        (&[Options, Token(Prose)], &["address", "alert", "centerline", "closing", "date", "dedication", "enquote", "extratitle", "frontispiece", "lowertitleback", "opening", "publishers", "subject", "subtitle", "titlehead", "uppertitleback"]),
+        (&[SameLineOption(Prose), Token(Prose)], &["caption"]),
+        (&[Options, Token(Prose), Token(Prose)], &["rule"]),
+        (&[Overlay, Token(Prose), Token(Prose)], &["texorpdfstring"]),
+        (&[Options, Group(Prose)], &["chapter", "framesubtitle", "frametitle", "minisec", "paragraph", "part", "section", "subparagraph", "subsection", "subsubsection"]),
+        (&[Options, Group(Paragraphs)], &["author", "footnote", "signature", "thanks", "title"]),
+        (&[SameLineOption(Prose), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["blockquote"]),
+        (&[Overlay, SameLineOption(Any), Group(Paragraphs)], &["footnotetext"]),
+        (&[Group(Paragraphs), Group(Paragraphs)], &["epigraph"]),
+        (&[Overlay, Option, Group(Any), Group(Paragraphs)], &["parbox"]),
+        (&[Group(Any), SameLineOption(Prose), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockquote", "hyphenblockquote"]),
+        (&[Option, Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["blockcquote"]),
+        (&[Overlay, SameLineOption(Any), Quantity], &["si", "unit"]),
+        (&[Group(Any), Option, Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockcquote", "hyphenblockcquote"]),
+        (&[Options, Group(Any), Options, Quantity], &["SI", "qty"]),
+        (&[Overlay, SameLineOption(Any), Group(Any), Quantity], &["SIlist", "qtylist"]),
+        (&[Options, Group(Any), Options, Group(Any), Options, Quantity], &["SIrange", "qtyrange"]),
+        (&[Length], &["hskip", "mskip", "vskip"]),
+        (&[Unreadable], &["and"]),
+    ]
+};
 
-/// Commands whose argument is a list of citation keys.
-const CITATION_COMMANDS: &[&str] = &[
-    "Cite",
-    "Textcite",
-    "autocite",
-    "cite",
-    "citealp",
-    "citealt",
-    "citeauthor",
-    "citep",
-    "cites",
-    "citet",
-    "citeyear",
-    "citeyearpar",
-    "footcite",
-    "footcitetext",
-    "nocite",
-    "parencite",
-    "parencites",
-    "smartcite",
-    "supercite",
-    "textcite",
-];
-
-/// Commands whose last argument is text without a blank line or a block.
-const PROSE_COMMANDS: &[&str] = &[
-    "MakeUppercase",
-    "SI",
-    "address",
-    "caption",
-    "chapter",
-    "closing",
-    "date",
-    "emph",
-    "enquote",
-    "hl",
-    "href",
-    "hyperlink",
-    "hyperref",
-    "lowercase",
-    "opening",
-    "paragraph",
-    "part",
-    "qty",
-    "section",
-    "si",
-    "signature",
-    "sout",
-    "st",
-    "subparagraph",
-    "subsection",
-    "subsubsection",
-    "subtitle",
-    "textbf",
-    "textgreek",
-    "textit",
-    "textmd",
-    "textnormal",
-    "textrm",
-    "textsc",
-    "textsf",
-    "textsl",
-    "textsubscript",
-    "textsuperscript",
-    "texttt",
-    "textup",
-    "uline",
-    "underline",
-    "unit",
-    "uppercase",
-];
-
-/// Commands whose last argument is text that can hold paragraphs and blocks.
-const PARAGRAPH_COMMANDS: &[&str] = &[
-    "author",
-    "blockquote",
-    "colorbox",
-    "footnote",
-    "footnotetext",
-    "hypertarget",
-    "parbox",
-    "textcolor",
-    "thanks",
-    "title",
-];
-
-/// Commands whose arguments are not read, but cannot hold a blank line.
-const LINE_COMMANDS: &[&str] = &["addtocounter", "documentclass", "newtheorem"];
+/// Commands that take one group at most, and need none.
+const OPTIONAL_ARGUMENT: &[&str] = &["include", "input", "subfile", "usepackage"];
 
 /// Commands that switch the font for the text after them, which belongs to them.
 const FONT_SWITCHES: &[&str] = &[
     "bf", "bfseries", "em", "it", "itshape", "rm", "scshape", "sl", "slshape", "tt", "ttfamily",
 ];
 
-/// Commands that set an accent on the character after them, if there is one.
-const ACCENTS: &[&str] = &["H", "b", "c", "d", "k", "r", "t", "u", "v"];
+/// Commands that take only options.
+const OPTION_COMMANDS: &[&str] = &["ProcessKeyOptions", "item", "par"];
 
-/// Commands that stay text unless braces follow, though others like them take a
-/// single character too.
-const BRACED_COMMANDS: &[&str] = &[
+/// Commands that a label can follow, which belongs to them.
+const LABELED_COMMANDS: &[&str] = &[
+    "caption",
     "chapter",
+    "framesubtitle",
+    "frametitle",
+    "minisec",
     "paragraph",
     "part",
     "section",
-    "signature",
     "subparagraph",
     "subsection",
     "subsubsection",
+];
+
+/// Commands that set an accent on the character after them, if there is one.
+const ACCENTS: &[&str] = &[
+    "G",
+    "H",
+    "U",
+    "b",
+    "c",
+    "d",
+    "f",
+    "h",
+    "k",
+    "newtie",
+    "r",
+    "t",
+    "textcircled",
+    "textogonekcentered",
+    "u",
+    "v",
 ];
 
 /// Commands that take everything up to the next use of the character after them.
@@ -307,6 +295,8 @@ const VERBATIM_COMMANDS: &[&str] = &["Verb", "lstinline", "verb"];
 const SWITCHES: &[&str] = &[
     "BooleanFalse",
     "BooleanTrue",
+    "ExplSyntaxOff",
+    "ExplSyntaxOn",
     "Huge",
     "LARGE",
     "Large",
@@ -321,6 +311,7 @@ const SWITCHES: &[&str] = &[
     "newline",
     "normalsize",
     "par",
+    "pfbreak",
     "ps",
     "raggedright",
     "scriptsize",
@@ -338,19 +329,32 @@ const UNITS: &[&str] = &[
     "bp", "cc", "cm", "dd", "em", "ex", "in", "mm", "mu", "pc", "pt", "px", "sp",
 ];
 
-fn required_arguments(name: &str) -> usize {
-    REQUIRED_ARGUMENTS
+/// The signatures of a command. There is more than one if it has several forms.
+fn signatures(name: &str) -> impl Iterator<Item = &'static [Part]> {
+    SIGNATURES
         .iter()
-        .find(|(command, _)| *command == name)
-        .map_or_else(
-            || usize::from(PROSE_COMMANDS.contains(&name)),
-            |(_, count)| *count,
-        )
+        .filter(move |(_, names)| names.contains(&name))
+        .map(|(parts, _)| *parts)
+}
+
+fn needs_argument(name: &str) -> bool {
+    signatures(name).next().is_some()
+}
+
+/// What the argument of a command holds if a single character can stand for it.
+fn only_token(name: &str) -> Option<GroupText> {
+    let parts = signatures(name).next()?;
+    let mut needed = parts.iter().filter(|part| part.is_needed());
+    match (needed.next(), needed.next()) {
+        (Some(Part::Token(holds)), None) => Some(*holds),
+        (Some(Part::Quantity), None) => Some(GroupText::Paragraphs),
+        _ => None,
+    }
 }
 
 /// Whether the braces after a command hold text, which TeX goes on reading.
 pub(super) fn reads_argument(name: &str) -> bool {
-    GroupText::of(name).is_read()
+    signatures(name).flatten().any(|part| part.is_read())
         || SWITCHES.contains(&name)
         || FONT_SWITCHES.contains(&name)
         || ACCENTS.contains(&name)
@@ -363,20 +367,10 @@ pub(super) fn verbatim_command(text: &str) -> Option<usize> {
     Groups::new(text).verbatim(name, length)
 }
 
-/// Whether the last argument of a command can be a single character or command.
-fn takes_token(name: &str) -> bool {
-    name == "textcolor" || (PROSE_COMMANDS.contains(&name) && !BRACED_COMMANDS.contains(&name))
-}
-
-/// Whether empty lines can come before the last argument of a command.
-fn crosses_blank_lines(name: &str) -> bool {
-    takes_token(name) || matches!(name, "colorbox" | "hypertarget")
-}
-
 /// Whether a number or a length can be the first argument of a command. It cannot
 /// if the command needs an argument or stands for a character of text.
 fn takes_number(name: &str) -> bool {
-    required_arguments(name) == 0
+    !needs_argument(name)
         && !SWITCHES.contains(&name)
         && !(INLINE_COMMANDS.contains(&name) && crate::latex::is_symbol(name))
 }
@@ -450,23 +444,33 @@ enum GroupText {
 }
 
 impl GroupText {
-    /// What the last argument of a command holds.
-    fn of(name: &str) -> Self {
-        if CITATION_COMMANDS.contains(&name) {
-            Self::Keys
-        } else if PROSE_COMMANDS.contains(&name) {
-            Self::Prose
-        } else if PARAGRAPH_COMMANDS.contains(&name) {
-            Self::Paragraphs
-        } else if LINE_COMMANDS.contains(&name) {
-            Self::Lines
-        } else {
-            Self::Any
-        }
-    }
-
     fn is_read(self) -> bool {
         matches!(self, Self::Keys | Self::Prose | Self::Paragraphs)
+    }
+}
+
+impl Part {
+    /// Whether a command is text without this part.
+    fn is_needed(self) -> bool {
+        !matches!(
+            self,
+            Self::Overlay
+                | Self::Options
+                | Self::Option
+                | Self::SameLineOption(_)
+                | Self::RawToken
+                | Self::Punctuation
+                | Self::Repeat
+        )
+    }
+
+    /// Whether this part is text, which TeX goes on reading.
+    fn is_read(self) -> bool {
+        match self {
+            Self::Group(holds) | Self::Token(holds) => holds.is_read(),
+            Self::Quantity => true,
+            _ => false,
+        }
     }
 }
 
@@ -615,7 +619,7 @@ impl<'a> Groups<'a> {
             GroupText::Keys => self.keys(at + 1),
             GroupText::Prose | GroupText::Paragraphs => {
                 self.enter()?;
-                let end = self.inlines(at + 1, holds)?;
+                let end = self.inlines(at + 1, '}', holds)?;
                 self.depth -= 1;
                 Some(end)
             }
@@ -657,6 +661,13 @@ impl<'a> Groups<'a> {
                     at = end.unwrap_or(at + 1);
                     blank = false;
                     continue;
+                }
+                // The first bracket closes options, whatever opened inside them.
+                '[' if open == '[' && self.depth > around => {
+                    self.skipped += 1;
+                    if self.skipped > MAX_GROUP_DEPTH {
+                        return None;
+                    }
                 }
                 _ if ch == open => self.enter()?,
                 _ if ch == close => {
@@ -713,12 +724,13 @@ impl<'a> Groups<'a> {
         None
     }
 
-    /// The place after the brace that ends the text from `at` on.
-    fn inlines(&mut self, mut at: usize, holds: GroupText) -> Option<usize> {
+    /// The place after the brace or bracket that ends the text from `at` on.
+    fn inlines(&mut self, mut at: usize, close: char, holds: GroupText) -> Option<usize> {
         let mut blank = false;
         while let Some(ch) = self.at(at) {
             at = match ch {
-                '}' => return Some(at + 1),
+                _ if ch == close => return Some(at + 1),
+                '}' => return None,
                 '{' => self.group(at, holds)?,
                 '%' => self.comment(at)?,
                 '$' => self.dollar_math(at)?,
@@ -859,11 +871,17 @@ impl<'a> Groups<'a> {
         if name == "lstinline" {
             if self.text[start..].starts_with('[') {
                 start = self.balanced(start, '[', ']', GroupText::Lines)?;
+                start = self.skip_comments(start);
             }
             if self.text[start..].starts_with('{') {
                 return self.group(start, GroupText::Any);
             }
         }
+        self.between_marks(start)
+    }
+
+    /// The end of the text between two of the character at `start`.
+    fn between_marks(&mut self, start: usize) -> Option<usize> {
         let mark = self
             .at(start)
             .filter(|ch| !matches!(ch, '\n' | '%' | '\\') && !ch.is_alphabetic())?;
@@ -914,14 +932,13 @@ impl<'a> Groups<'a> {
         {
             return Some(end);
         }
-        let argument = GroupText::of(name);
-        if argument.is_read() && argument != GroupText::Keys && required_arguments(name) <= 1 {
+        if let Some(holds) = only_token(name) {
             // In text a single character can be the argument, and options are read
             // like the text around them.
             let next = end + self.text[end..].find(|ch: char| !super::scan::is_space(ch))?;
             return match self.at(next)? {
                 '}' => None,
-                '{' => self.group(next, argument),
+                '{' => self.group(next, holds),
                 _ => Some(next),
             };
         }
@@ -948,7 +965,7 @@ impl<'a> Groups<'a> {
 
     /// The end of the accent whose name, with its star, ends at `end`.
     fn accent(&mut self, end: usize) -> usize {
-        let next = skip_blank_lines(self.text, end);
+        let next = self.skip_to_token(self.overlay(end).unwrap_or(end));
         let argument = self.attempt(|groups| groups.group(next, GroupText::Prose));
         argument.or_else(|| self.token(next)).unwrap_or(end)
     }
@@ -1065,103 +1082,172 @@ impl<'a> Groups<'a> {
         next
     }
 
-    /// The end of the arguments from `at` on. Once a command has the `expected`
-    /// groups, only more groups can follow, with no space before them. A command
-    /// whose argument is read takes no more than it expects.
-    fn arguments(
-        &mut self,
-        name: &str,
-        mut at: usize,
-        last: GroupText,
-        takes_more: bool,
-    ) -> (usize, usize, bool) {
+    /// The place after blanks, empty lines and comments.
+    fn skip_to_token(&self, at: usize) -> usize {
+        let mut next = skip_blank_lines(self.text, at);
+        while self.text[next..].starts_with('%')
+            && let Some(length) = self.text[next..].find('\n')
+        {
+            next = skip_blank_lines(self.text, next + length);
+        }
+        next
+    }
+
+    /// The end of the options at `at`.
+    fn option(&mut self, at: usize, holds: GroupText) -> Option<usize> {
+        self.attempt(|reader| match holds {
+            GroupText::Prose if reader.text[at..].starts_with('[') => {
+                reader.inlines(at + 1, ']', holds)
+            }
+            _ => reader.balanced(at, '[', ']', holds),
+        })
+    }
+
+    /// The end of what a command with these parts takes from `at` on.
+    fn signed(&mut self, parts: &[Part], mut at: usize) -> Option<usize> {
+        // Whether the last thing read is options, after which any argument can be
+        // on the next line.
+        let mut after_option = false;
+        for (index, part) in parts.iter().enumerate() {
+            let near = if after_option {
+                self.skip_comments(at)
+            } else {
+                at
+            };
+            let end = match *part {
+                Part::Overlay => self.overlay(at),
+                Part::Options => self.options(at),
+                Part::Option | Part::RequiredOption => {
+                    self.option(self.skip_comments(at), GroupText::Any)
+                }
+                Part::SameLineOption(holds) => self.option(at, holds),
+                Part::Group(holds) if holds.is_read() => self.group(self.skip_comments(at), holds),
+                Part::Group(holds) => self.group(near, holds),
+                Part::Token(holds) => {
+                    let next = self.skip_to_token(at);
+                    self.attempt(|reader| reader.group(next, holds))
+                        .or_else(|| self.token(next))
+                }
+                Part::RawToken => {
+                    let next = self.skip_comments(at);
+                    self.attempt(|reader| reader.group(next, GroupText::Any))
+                        .or_else(|| match command(&self.text[next..]) {
+                            Some((_, length)) => Some(next + length),
+                            None => self.token(next),
+                        })
+                }
+                Part::Quantity => {
+                    let next = self.skip_comments(at);
+                    self.attempt(|reader| reader.group(next, GroupText::Paragraphs))
+                        .or_else(|| self.quantity(skip_blank_lines(self.text, at)))
+                }
+                Part::Verbatim => match self.at(near) {
+                    Some('{') => self.group(near, GroupText::Any),
+                    Some(' ' | '\t') => None,
+                    _ => self.between_marks(near),
+                },
+                Part::Punctuation => self
+                    .at(at)
+                    .filter(|ch| matches!(ch, '.' | ';' | ':' | '!' | '?'))
+                    .map(|_| at + 1),
+                Part::Length => {
+                    let next = self.skip_line_end(at);
+                    number(&self.text[next..]).map(|length| next + length)
+                }
+                Part::Repeat => {
+                    let mut last = at;
+                    while let Some(end) =
+                        self.attempt(|reader| reader.signed(&parts[..index], last))
+                    {
+                        last = end;
+                    }
+                    Some(last)
+                }
+                Part::Unreadable => None,
+            };
+            match end {
+                Some(end) => {
+                    after_option = !part.is_needed() && self.text[..end].ends_with(']');
+                    at = end;
+                }
+                None if part.is_needed() => return None,
+                None => {}
+            }
+        }
+        Some(at)
+    }
+
+    /// The end of all options and specifications of slides from `at` on.
+    fn options(&mut self, at: usize) -> Option<usize> {
+        let mut last = None;
+        while let Some(end) = self.overlay(last.unwrap_or(at)).or_else(|| {
+            let next = self.skip_comments(last.unwrap_or(at));
+            self.option(next, GroupText::Any)
+        }) {
+            last = Some(end);
+        }
+        last
+    }
+
+    /// The end of the arguments of an unknown command from `at` on, how many groups
+    /// there are and whether it has options. After the first group only more groups
+    /// can follow, with no space before them.
+    fn arguments(&mut self, mut at: usize, takes_more: bool) -> (usize, usize, bool) {
         let start = at;
-        let expected = required_arguments(name);
         let mut groups = 0;
         let mut has_options = false;
         // Whether the last thing read is an overlay specification.
         let mut after_overlay = false;
-        let options = match last {
-            GroupText::Any => GroupText::Any,
-            _ => GroupText::Lines,
-        };
-        loop {
-            let is_open = groups < expected.max(1);
-            if !is_open && !takes_more {
-                return (at, groups, has_options);
-            }
-            let next = match (is_open, last.is_read()) {
-                (false, _) => at,
-                (true, false) => skip_spaces(self.text, at),
-                (true, true) if groups + 1 == expected && crosses_blank_lines(name) => {
-                    skip_blank_lines(self.text, at)
-                }
-                (true, true) => self.skip_line_end(at),
-            };
-            let holds = if last.is_read() && groups + 1 < expected {
-                GroupText::Any
-            } else {
-                last
-            };
-            let bracket = if groups == 0 && !last.is_read() {
-                self.skip_comments(at)
-            } else {
-                next
-            };
+        while groups == 0 {
+            let next = skip_spaces(self.text, at);
+            let bracket = self.skip_comments(at);
             // Only after options the argument can be on the next line.
             let group = match (after_overlay, has_options) {
                 (true, _) => at,
                 (false, true) => bracket,
                 (false, false) => next,
             };
-            if let Some(end) = self.attempt(|reader| reader.group(group, holds)) {
+            if let Some(end) = self.attempt(|reader| reader.group(group, GroupText::Any)) {
                 groups += 1;
                 at = end;
-            } else if groups == 0
-                && !after_overlay
-                && let Some(end) = self.overlay(next)
-            {
+            } else if !after_overlay && let Some(end) = self.overlay(next) {
                 after_overlay = true;
                 at = end;
-            } else if QUANTITY_COMMANDS.contains(&name)
-                && let Some(end) = self.attempt(|reader| reader.balanced(next, '[', ']', options))
-            {
-                has_options = true;
-                at = end;
-            } else if groups + 1 == expected
-                && QUANTITY_COMMANDS.contains(&name)
-                && let Some(end) = self.quantity(skip_blank_lines(self.text, at))
-            {
-                groups += 1;
-                at = end;
-            } else if groups + 1 == expected
-                && takes_token(name)
-                && (name != "hyperref" || has_options)
-                && let Some(end) = self.token(next)
-            {
-                groups += 1;
-                at = end;
-            } else if is_open
-                && let Some(end) =
-                    self.attempt(|reader| reader.balanced(bracket, '[', ']', options))
+            } else if let Some(end) =
+                self.attempt(|reader| reader.balanced(bracket, '[', ']', GroupText::Any))
             {
                 has_options = true;
                 after_overlay = false;
                 at = end;
-            } else if groups == 0 && at > start && !after_overlay {
+            } else if at > start && !after_overlay {
                 // Options without a group take the space after them.
                 return (next, groups, has_options);
             } else {
                 return (at, groups, has_options);
             }
         }
+        while takes_more && let Some(end) = self.attempt(|reader| reader.group(at, GroupText::Any))
+        {
+            groups += 1;
+            at = end;
+        }
+        (at, groups, has_options)
     }
 
     /// The arguments of the command `name`, which start at `at`, if complete.
     fn invocation(&mut self, name: &str, at: usize) -> Option<Invocation> {
-        let holds = GroupText::of(name);
-        let takes_more = !holds.is_read() || matches!(name, "cites" | "parencites");
-        let (mut end, groups, has_options) = self.arguments(name, at, holds, takes_more);
+        if needs_argument(name) {
+            // The blanks after its name belong to a command.
+            let start = skip_spaces(self.text, at);
+            let end = signatures(name)
+                .find_map(|parts| self.attempt(|reader| reader.signed(parts, start)))?;
+            return (self.skipped <= MAX_GROUP_DEPTH).then_some(Invocation {
+                end,
+                joins_next_line: false,
+            });
+        }
+        let takes_more = !OPTIONAL_ARGUMENT.contains(&name) || self.text[..at].ends_with('*');
+        let (mut end, groups, has_options) = self.arguments(at, takes_more);
         let mut joins_next_line = groups == 0 && has_options;
         let mut has_number = false;
         if groups == 0 && takes_number(name) {
@@ -1170,7 +1256,7 @@ impl<'a> Groups<'a> {
                 joins_next_line = false;
                 has_number = true;
                 end = next + length;
-                while let Some(next) = self.attempt(|groups| groups.group(end, holds)) {
+                while let Some(next) = self.attempt(|groups| groups.group(end, GroupText::Any)) {
                     end = next;
                 }
             }
@@ -1183,11 +1269,7 @@ impl<'a> Groups<'a> {
             end
         }..];
         let unclosed = rest.starts_with('{') && (takes_more || groups == 0);
-        let is_complete = groups >= required_arguments(name)
-            && !unclosed
-            && self.skipped <= MAX_GROUP_DEPTH
-            // Without the label in brackets, this command is unknown.
-            && (name != "hyperref" || has_options);
+        let is_complete = !unclosed && self.skipped <= MAX_GROUP_DEPTH;
         is_complete.then_some(Invocation {
             end,
             joins_next_line,
@@ -1197,7 +1279,17 @@ impl<'a> Groups<'a> {
     /// The command `name` with its arguments, if complete. Its name ends at `at`.
     fn command(&mut self, name: &str, at: usize) -> Option<Invocation> {
         let starred = self.after_star(at);
-        let end = if SWITCHES.contains(&name) || crate::latex::is_symbol(name) {
+        let end = if OPTION_COMMANDS.contains(&name) {
+            self.options(starred).unwrap_or(starred)
+        } else if name == "footnotemark" && !self.text[starred..].starts_with("{}") {
+            let parts = [Part::Overlay, Part::SameLineOption(GroupText::Any)];
+            let start = skip_spaces(self.text, starred);
+            self.signed(&parts, start)
+                .filter(|end| *end > start)
+                .unwrap_or(starred)
+        } else if SWITCHES.contains(&name) && BLOCK_COMMANDS.contains(&name) {
+            starred
+        } else if SWITCHES.contains(&name) || crate::latex::is_symbol(name) {
             let next = self.skip_line_end(starred);
             if self.text[starred..].starts_with("{}") {
                 starred + 2
@@ -1214,16 +1306,6 @@ impl<'a> Groups<'a> {
             self.accent(starred)
         } else if VERBATIM_COMMANDS.contains(&name) {
             self.verbatim(name, at)?
-        } else if name == "item" {
-            // A group after an item is its text.
-            let mut end = self.overlay(starred).unwrap_or(starred);
-            while let Some(next) = {
-                let next = self.skip_line_end(end);
-                self.attempt(|groups| groups.balanced(next, '[', ']', GroupText::Any))
-            } {
-                end = next;
-            }
-            end
         } else {
             return self.invocation(name, starred);
         };
@@ -1422,7 +1504,8 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
     if is_definition(name) {
         return None;
     }
-    if !BLOCK_COMMANDS.contains(&name) && required_arguments(name) > 0 {
+    if !BLOCK_COMMANDS.contains(&name) && !LEADING_COMMANDS.contains(&name) && needs_argument(name)
+    {
         return None;
     }
     let mut at = length;
@@ -1433,9 +1516,9 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
     }
     let end = Groups::within(text, searches).command(name, at)?.end;
     // A label belongs to the heading or caption it follows.
-    let tail = skip_spaces(text, end);
+    let tail = Groups::new(text).skip_line_end(end);
     let end = match command(&text[tail..]) {
-        Some(("label", length)) if BLOCK_COMMANDS.contains(&name) => {
+        Some(("label", length)) if LABELED_COMMANDS.contains(&name) => {
             let label = Groups::within(text, searches).command("label", tail + length);
             label
                 .map(|parsed| parsed.end)
@@ -1472,7 +1555,7 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
 
 /// Whether the rest of the document belongs to the command at the start of `text`.
 pub(super) fn starts_document(text: &str) -> bool {
-    command(text).is_some_and(|(name, _)| name == "documentclass")
+    command(text).is_some_and(|(name, _)| matches!(name, "documentclass" | "endinput"))
 }
 
 /// Whether the body of a document begins at the start of `text`.

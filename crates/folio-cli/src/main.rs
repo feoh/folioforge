@@ -11,7 +11,7 @@ mod repeated_keys;
 
 use failure::Failure;
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
-use folio_formats::notices::Notice;
+use folio_formats::notices::{self, Notice};
 use folio_formats::registry::{
     ArtifactSink, BufferedOutput, Direction, ExtensionOverride, FormatError, FormatOptions,
     FormatRegistry, MarkupOptions, MathMethod, OutputKind, ReadingOptions,
@@ -441,6 +441,15 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         }
         return Ok(());
     }
+    if let Some((format, output)) = &cli.print_template {
+        let is_writer = registry.names(Direction::Output).contains(&format.as_str());
+        let template = folio_formats::template::default_template(format, is_writer)
+            .map_err(|error| Failure::new(97, error.message))?;
+        let output = output.as_deref().filter(|path| path.as_os_str() != "-");
+        return deliver(output, "template", |sink| {
+            sink.write_main(template.as_bytes())
+        });
+    }
     if cli.dump_args {
         println!(
             "{}",
@@ -484,6 +493,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         &registry,
         &mut warnings,
     )?;
+    warnings.extend(cli.metadata.get("lang").and_then(notices::invalid_language));
     for warning in &warnings {
         report(cli.verbosity, warning);
     }
@@ -788,11 +798,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         || embed_resources
         || (cli.line_ending == LineEnding::CrLf && output_kind == OutputKind::Text);
     let unpack = destination.filter(|path| to.0 == "chunkedhtml" && !is_archive_name(path));
-    let notices = if messages.wants_notices() {
-        // What the reader found comes before what the writer says.
+    // What the reader found comes before what the writer says.
+    let languages = notices::language_warnings(&document, &to.0, &writer_adapter_options);
+    if messages.wants_notices() || !languages.is_empty() {
         take_warnings(&mut context, &mut warnings, &messages);
-        let mut notices =
-            folio_formats::notices::of_writer(&document, &to.0, &writer_adapter_options, &context);
+    }
+    for warning in languages {
+        report(messages.verbosity, &warning);
+        warnings.push(warning.into());
+    }
+    let notices = if messages.wants_notices() {
+        let mut notices = notices::of_writer(&document, &to.0, &writer_adapter_options, &context);
         if let Some(path) = &cli.reference_doc
             && writer_adapter_options.reference_doc.is_some()
         {
@@ -996,7 +1012,7 @@ fn notice(notice: Warning, warnings: &mut Vec<Warning>, options: &MessageOptions
 /// Put the notices of the writer and its warnings in Pandoc's order.
 fn add_notices(
     context: &mut ConversionContext,
-    notices: Vec<Notice>,
+    mut notices: Vec<Notice>,
     directories: &[PathBuf],
     warnings: &mut Vec<Warning>,
     options: &MessageOptions,
@@ -1006,7 +1022,13 @@ fn add_notices(
         .into_iter()
         .map(Warning::from)
         .collect();
-    let mut last = Vec::new();
+    // What a page lacks is said at its end, after the warnings.
+    let is_of_page = |entry: &Notice| matches!(entry, Notice::NoLanguage | Notice::NoTitle(_));
+    let end = notices
+        .iter()
+        .rposition(|entry| !is_of_page(entry))
+        .map_or(0, |last| last + 1);
+    let last = notices.split_off(end);
     for entry in notices {
         match entry {
             Notice::Image(address) => {
@@ -1026,10 +1048,7 @@ fn add_notices(
                     warnings.push(warning);
                 }
             }
-            Notice::NoLanguage | Notice::NoTitle(_) => last.push(entry),
-            Notice::File(_) | Notice::RawBlock(..) | Notice::RawInline(..) => {
-                notice(entry.into(), warnings, options);
-            }
+            entry => notice(entry.into(), warnings, options),
         }
     }
     for warning in waiting {

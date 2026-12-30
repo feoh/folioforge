@@ -245,6 +245,22 @@ fn what_a_writer_leaves_out_is_shown_on_request_and_always_logged() {
 }
 
 #[test]
+fn the_default_template_goes_to_the_output_named_before_it() {
+    let files = Workspace::new("print-template", &[]);
+    let template = include_str!("../../folio-formats/templates/default.latex");
+    assert_eq!(files.text(&["-D", "latex", "-o", "a.tex"]), template);
+    assert!(!files.path("a.tex").exists());
+    assert_eq!(files.text(&["-o", "a.tex", "-Dlatex", "-D", "html"]), "");
+    assert_eq!(fs::read_to_string(files.path("a.tex")).unwrap(), template);
+    let output = files.run(&["-D", "pptx"]);
+    assert_eq!(output.status.code(), Some(97));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "folioforge: Could not find data file 'templates/default.pptx'\n"
+    );
+}
+
+#[test]
 fn line_endings_follow_the_option() {
     let files = Workspace::new("eol", &[("a.md", "# A\n\nb\n")]);
     assert_eq!(
