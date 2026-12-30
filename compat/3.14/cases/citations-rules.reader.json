@@ -2698,8 +2698,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "`quotes=\"true\"` on the `<layout>` of a bibliography, which CSL does not allow: Pandoc puts the prefix and the suffix of the layout inside the quotation marks (“(T;”), Folioforge outside: (“T”; with a full stop and a semicolon, in en-US and en-GB. From there Pandoc moves a comma or full stop into a quotation inside as usual (“‘T.’”). Found by hand beside the commas in nested quotes; the build from before that fix does the same. No fix tried."
+    "expected_warnings": []
   },
   {
     "id": "citations-words-with-letters-without-case",
@@ -2791,6 +2790,82 @@
     "feature_ids": [
       "citeproc",
       "citations-last-name-that-vanishes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-suffix-behind-displayed-parts",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-behind-displayed-parts.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-behind-displayed-parts.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=suffix-behind-displayed-parts.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-suffix-behind-displayed-parts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-suffix-behind-displayed-parts-with-a-margin",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-behind-displayed-parts-with-a-margin.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-behind-displayed-parts-with-a-margin.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=suffix-behind-displayed-parts-with-a-margin.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-suffix-behind-displayed-parts-with-a-margin"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-suffix-of-an-entry-that-would-be-all-link",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-of-an-entry-that-would-be-all-link.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-of-an-entry-that-would-be-all-link.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=suffix-of-an-entry-that-would-be-all-link.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-suffix-of-an-entry-that-would-be-all-link"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-margin-of-an-entry-that-is-all-link",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/margin-of-an-entry-that-is-all-link.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/margin-of-an-entry-that-is-all-link.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=margin-of-an-entry-that-is-all-link.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-margin-of-an-entry-that-is-all-link"
     ],
     "expected_exit": 0,
     "expected_errors": [],
