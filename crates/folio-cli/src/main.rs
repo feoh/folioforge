@@ -513,14 +513,14 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     to.1.tab_stop = cli.tab_stop;
     to.1.slide_level = cli.slide_level;
     to.1.math_method = cli.math_method.clone();
-    if let Some(highlighting) = cli.syntax_highlighting.take() {
-        to.1.syntax_highlighting = highlighting;
-    }
     to.1.syntax_definition = cli
         .syntax_definition
         .iter()
         .map(|path| load_syntax_definition(path))
         .collect::<Result<Vec<_>, _>>()?;
+    if let Some(highlighting) = &cli.syntax_highlighting {
+        to.1.syntax_highlighting = options::parse_syntax_highlighting(highlighting)?;
+    }
     to.1.table_of_contents = cli.table_of_contents;
     if let Some(depth) = cli.toc_depth {
         to.1.toc_depth = depth;

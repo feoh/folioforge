@@ -131,10 +131,7 @@ fn apply_file(
         added.retain(|warning| warning.starts_with(UNDEFINED));
         cli.warnings.append(&mut added);
         applied.map_err(|failure| {
-            // A style is only looked up once the file is read.
-            let is_style = matches!(key, "highlight-style" | "syntax-highlighting")
-                && failure.message.starts_with("Unknown");
-            if failure.status == 6 && !is_style {
+            if failure.status == 6 {
                 invalid(failure.message)
             } else {
                 failure

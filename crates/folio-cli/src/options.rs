@@ -58,7 +58,8 @@ pub(crate) struct Cli {
     pub include_before_body: Vec<PathBuf>,
     pub include_after_body: Vec<PathBuf>,
     pub language: Option<String>,
-    pub syntax_highlighting: Option<SyntaxHighlighting>,
+    /// As given: a style is looked up when all options are known.
+    pub syntax_highlighting: Option<String>,
     pub syntax_definition: Vec<PathBuf>,
     pub resource_paths: Option<Vec<PathBuf>>,
     pub extract_media: Option<PathBuf>,
@@ -958,8 +959,8 @@ impl Cli {
             "listings" => {
                 self.deprecated(name, "--syntax-highlighting=idiomatic");
                 if on {
-                    self.syntax_highlighting = Some(SyntaxHighlighting::Idiomatic);
-                } else if self.syntax_highlighting == Some(SyntaxHighlighting::Idiomatic) {
+                    self.syntax_highlighting = Some("idiomatic".to_owned());
+                } else if self.syntax_highlighting.as_deref() == Some("idiomatic") {
                     self.syntax_highlighting = None;
                 }
                 return Ok(());
@@ -985,7 +986,7 @@ impl Cli {
         match name {
             "no-highlight" => {
                 self.deprecated(name, "--syntax-highlighting=none");
-                self.syntax_highlighting = Some(SyntaxHighlighting::None);
+                self.syntax_highlighting = Some("none".to_owned());
             }
             "citeproc" => self.citations.citeproc += 1,
             "natbib" => self.citations.method = Some(CiteMethod::Natbib),
@@ -1097,10 +1098,10 @@ impl Cli {
             "include-after-body" => self.include_after_body.push(path()),
             "highlight-style" => {
                 self.deprecated(name, "--syntax-highlighting");
-                self.syntax_highlighting = Some(parse_syntax_highlighting(value)?);
+                self.syntax_highlighting = Some(value.to_owned());
             }
             "syntax-highlighting" => {
-                self.syntax_highlighting = Some(parse_syntax_highlighting(value)?);
+                self.syntax_highlighting = Some(value.to_owned());
             }
             "syntax-definition" => {
                 const LIMIT: usize = folio_formats::highlight::MAX_SYNTAX_DEFINITIONS;
@@ -1347,7 +1348,7 @@ pub(crate) fn math_method(name: &str, url: Option<&str>) -> Result<MathMethod, F
     }
 }
 
-fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, Failure> {
+pub(crate) fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, Failure> {
     match value {
         "default" => return Ok(SyntaxHighlighting::Default),
         "none" => return Ok(SyntaxHighlighting::None),
@@ -1427,9 +1428,7 @@ mod tests {
     use super::{Cli, LineEnding, Verbosity, parse_args, parse_pdf_engine_option};
     use crate::failure::Failure;
     use folio_formats::MetaValue;
-    use folio_formats::registry::{
-        EmailObfuscation, MathMethod, SyntaxHighlighting, TopLevelDivision,
-    };
+    use folio_formats::registry::{EmailObfuscation, MathMethod, TopLevelDivision};
     use serde_json::json;
     use std::ffi::OsString;
     use std::path::PathBuf;
@@ -1485,7 +1484,6 @@ mod tests {
             "--email-obfuscation=rot13",
             "--html-q-tags=maybe",
             "--top-level-division=nonesuch",
-            "--syntax-highlighting=nonesuch",
             "--pdf-engine=nonesuch",
             "--variable-json=a:[1",
         ] {
@@ -1559,7 +1557,7 @@ mod tests {
         assert!(cli.number_sections);
         assert_eq!(cli.top_level_division, Some(TopLevelDivision::Chapter));
         assert_eq!(cli.shift_heading_level_by, Some(1));
-        assert_eq!(cli.syntax_highlighting, Some(SyntaxHighlighting::Idiomatic));
+        assert_eq!(cli.syntax_highlighting.as_deref(), Some("idiomatic"));
         assert_eq!(cli.line_ending, LineEnding::CrLf);
         assert_eq!(cli.pdf_engine_options, ["-synctex=1"]);
         assert!(parse_pdf_engine_option("-synctex=1").is_ok());
