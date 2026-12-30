@@ -1,6 +1,7 @@
 mod blocks;
 mod includes;
 mod inlines;
+mod run_on;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use folio_core::model::{Block, Document, Inline, MediaReference, MetaValue};

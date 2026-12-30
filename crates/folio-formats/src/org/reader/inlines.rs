@@ -9,6 +9,7 @@ use crate::rst::is_uri;
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
 use std::cell::{Cell, OnceCell};
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 /// Markup nested deeper than this is read as text.
 const MAX_DEPTH: usize = 48;
@@ -16,6 +17,9 @@ const MAX_DEPTH: usize = 48;
 const SCAN: usize = 16;
 /// The same for a search for the end of a line.
 const COMMENT_SCAN: usize = 256;
+/// The arguments of a command are looked for below its paragraph in this many
+/// characters.
+const MAX_ARGUMENTS: usize = 1 << 16;
 /// Macros can use other macros, and themselves, this often.
 const MAX_MACRO_DEPTH: usize = 16;
 
@@ -32,6 +36,42 @@ pub(super) struct Notes<'a> {
 
 pub(super) fn parse(source: &str, extensions: Extensions, notes: &Notes<'_>) -> Vec<Inline> {
     parse_nested(source, extensions, notes, 0).trimmed().0
+}
+
+/// The text after a paragraph, a heading or a table row, in which its objects
+/// may end.
+pub(super) struct Beyond<'a> {
+    /// All text up to the end of the item, block or document.
+    pub(super) chars: &'a [char],
+    /// Where each closing mark is.
+    pub(super) ends: &'a HashMap<String, Vec<usize>>,
+    /// Where the text ends if an object in it ends at this place.
+    pub(super) end_of: &'a dyn Fn(usize) -> usize,
+}
+
+/// Where the text in `own` ends with all of its objects.
+pub(super) fn end_of_text(
+    beyond: &Beyond<'_>,
+    own: Range<usize>,
+    is_row: bool,
+    extensions: Extensions,
+    notes: &Notes<'_>,
+) -> usize {
+    let mut parser = Parser::new(&beyond.chars[own.clone()], extensions, notes, 0);
+    parser.beyond = Some((beyond, own.start));
+    let mut out = Inlines::default();
+    while parser.place.at < parser.chars.len() {
+        if is_row && parser.peek(0) == Some('|') {
+            parser.place.at += 1;
+            parser.place.after_opening = parser.place.at;
+            continue;
+        }
+        parser.advance(&mut out);
+    }
+    if parser.is_exhausted() {
+        return own.end;
+    }
+    own.start + parser.chars.len()
 }
 
 /// The cells of a table row. A bar inside other markup is part of the cell.
@@ -99,10 +139,15 @@ struct Parser<'a> {
     unended_code: HashMap<(char, Vec<char>), usize>,
     note_depth: usize,
     source: OnceCell<Source>,
+    /// The text that may be taken in, with the place in it where this one starts.
+    beyond: Option<(&'a Beyond<'a>, usize)>,
 }
 
 /// The text of a parser as a string.
 struct Source {
+    /// The character that it starts with. Text that grows is not copied again
+    /// from its start.
+    from: usize,
     text: String,
     /// Where each character is in it.
     places: Vec<usize>,
@@ -141,13 +186,106 @@ impl<'a> Parser<'a> {
             unended_code: HashMap::new(),
             note_depth: 0,
             source: OnceCell::new(),
+            beyond: None,
+        }
+    }
+
+    /// Give up an object, and with it the text that it took in.
+    fn go_back(&mut self, place: Place, chars: &'a [char]) {
+        self.place = place;
+        if self.chars.len() != chars.len() {
+            self.chars = chars;
+            self.source = OnceCell::new();
+        }
+    }
+
+    /// Take in the text below up to an object's end at `place`.
+    fn go_on_to(&mut self, place: usize) {
+        let Some((beyond, start)) = self.beyond else {
+            return;
+        };
+        let end = (beyond.end_of)(place);
+        self.spend((end - start - self.chars.len()) / SCAN + 1);
+        self.chars = &beyond.chars[start..end];
+        self.source = OnceCell::new();
+        self.absent.clear();
+        self.unended_code.clear();
+    }
+
+    /// Find the end of an object, also below this text.
+    fn find_end(&mut self, from: usize, mark: &str) -> Option<usize> {
+        if let Some(found) = self.find(from, mark) {
+            return Some(found);
+        }
+        let (beyond, start) = self.beyond?;
+        let places = beyond.ends.get(mark)?;
+        let own_end = start + self.chars.len();
+        let place = *places.get(places.partition_point(|place| *place < own_end))?;
+        if self.is_exhausted() || place + mark.len() > beyond.chars.len() {
+            return None;
+        }
+        self.go_on_to(place);
+        self.find(from, mark)
+    }
+
+    /// Take in the next line if it can end code that this mark opened.
+    fn take_line_with(&mut self, mark: char) {
+        let Some((beyond, start)) = self.beyond else {
+            return;
+        };
+        let below = &beyond.chars[start + self.chars.len()..];
+        let end = below
+            .iter()
+            .skip(1)
+            .position(|ch| *ch == mark || *ch == '\n')
+            .map(|length| length + 1);
+        self.spend(end.unwrap_or(below.len()) / SCAN);
+        if let Some(end) = end.filter(|end| below[*end] == mark)
+            && !self.is_exhausted()
+        {
+            self.go_on_to(start + self.chars.len() + end);
+        }
+    }
+
+    /// Take in the lines below that have the arguments of the command here.
+    fn take_arguments(&mut self) {
+        let Some((beyond, start)) = self.beyond else {
+            return;
+        };
+        let at = self.place.at;
+        let own = &self.chars[at..];
+        let is_open = |open: char, close: char| {
+            let count = |mark| own.iter().filter(|ch| **ch == mark).count();
+            count(open) > count(close)
+        };
+        self.spend(own.len() / SCAN);
+        let own_end = start + self.chars.len();
+        let closes_below = beyond
+            .ends
+            .get("}")
+            .and_then(|places| places.last())
+            .is_some_and(|last| *last >= own_end);
+        if self.is_exhausted() || !closes_below || !is_open('{', '}') && !is_open('[', ']') {
+            return;
+        }
+        let below = &beyond.chars[start + at..];
+        let text: String = below[..below.len().min(MAX_ARGUMENTS)].iter().collect();
+        self.spend(text.len() / 4);
+        if let Some(length) = InlineCommands::new(&text).length(&text, 0) {
+            let command = text[..length].trim_end_matches(is_space);
+            let length = command.chars().count();
+            if length > own.len() {
+                self.go_on_to(start + at + length - 1);
+            }
         }
     }
 
     fn source_text(&self) -> &Source {
         self.source.get_or_init(|| {
-            let text: String = self.chars.iter().collect();
+            let from = self.place.at;
+            let text: String = self.chars[from..].iter().collect();
             Source {
+                from,
                 places: text.char_indices().map(|(place, _)| place).collect(),
                 has_comments: text.contains('%'),
                 commands: InlineCommands::new(&text),
@@ -226,6 +364,7 @@ impl<'a> Parser<'a> {
         let ch = self.peek(0)?;
         self.spend(1);
         let start = self.place.clone();
+        let chars = self.chars;
         if ch == '\n' {
             self.place.lines += 1;
             if !self.place.open.is_empty() && self.place.lines > 1 {
@@ -261,7 +400,7 @@ impl<'a> Parser<'a> {
         {
             return Some(object);
         }
-        self.place = start;
+        self.go_back(start, chars);
         if !is_special(ch) {
             let from = self.place.at;
             while self
@@ -296,12 +435,13 @@ impl<'a> Parser<'a> {
             '=' | '~' if self.extensions.emphasis => self.verbatim(ch),
             '_' => {
                 let start = self.place.clone();
+                let chars = self.chars;
                 if self.extensions.emphasis
                     && let Some(object) = self.emphasis(ch)
                 {
                     return Some(object);
                 }
-                self.place = start;
+                self.go_back(start, chars);
                 self.script(ch)
             }
             '^' => self.script(ch),
@@ -410,6 +550,9 @@ impl<'a> Parser<'a> {
         let mut content = String::new();
         let mut line_end = None;
         loop {
+            if self.peek(0).is_none() && line_end.is_none() {
+                self.take_line_with(mark);
+            }
             let ch = self.peek(0);
             if ch.is_none() || ch == Some('\n') && line_end.is_some() {
                 self.unended_code
@@ -819,7 +962,7 @@ impl<'a> Parser<'a> {
             ("\\[", "\\]", MathType::DisplayMath),
         ] {
             if self.starts(open)
-                && let Some(end) = self.find(self.place.at + 2, close)
+                && let Some(end) = self.find_end(self.place.at + 2, close)
             {
                 let found = Inline::Math(kind, self.slice(self.place.at + 2, end));
                 self.place.at = end + 2;
@@ -837,7 +980,7 @@ impl<'a> Parser<'a> {
             let name = self.slice(self.place.at + 7, name_end);
             let closing = format!("\\end{{{name}}}");
             if crate::texmath::is_math_environment(&name)
-                && let Some(end) = self.find(name_end, &closing)
+                && let Some(end) = self.find_end(name_end, &closing)
             {
                 let end = end + closing.chars().count();
                 let found = Inline::RawInline("latex".into(), self.slice(self.place.at, end));
@@ -852,13 +995,22 @@ impl<'a> Parser<'a> {
         if self.starts("\\begin{") || !self.peek(1).is_some_and(char::is_alphabetic) {
             return None;
         }
+        self.take_arguments();
+        if self
+            .source
+            .get()
+            .is_some_and(|source| self.place.at < source.from)
+        {
+            self.source = OnceCell::new();
+        }
         let Source {
+            from,
             text,
             places,
             has_comments,
             commands,
         } = self.source_text();
-        let start = places[self.place.at];
+        let start = places[self.place.at - from];
         let length = commands.length(text, start);
         if length.is_none() && *has_comments {
             self.spend((text.len() - start) / COMMENT_SCAN);
@@ -868,7 +1020,7 @@ impl<'a> Parser<'a> {
         let mut source = text[start..start + length]
             .trim_end_matches(is_space)
             .to_owned();
-        self.place.at = places.partition_point(|place| *place < start + source.len());
+        self.place.at = from + places.partition_point(|place| *place < start + source.len());
         // The whole command can name an entity, as `\frac12` does.
         let entity_name = source[1..].trim_end_matches("{}");
         // Empty braces after a symbol that is no named entity count in the formula.
@@ -900,7 +1052,7 @@ impl<'a> Parser<'a> {
     fn dollar_math(&mut self) -> Option<Inlines> {
         let start = self.place.at;
         if self.starts("$$") {
-            let end = self.find(start + 2, "$$")?;
+            let end = self.find_end(start + 2, "$$")?;
             self.place.at = end + 2;
             let source = self.slice(start + 2, end);
             return Some(Inlines::one(Inline::Math(MathType::DisplayMath, source)));
@@ -908,7 +1060,7 @@ impl<'a> Parser<'a> {
         if is_blank(self.peek(1)) || self.peek(1).is_some_and(|ch| ".,;$".contains(ch)) {
             return None;
         }
-        let end = self.find(start + 1, "$")?;
+        let end = self.find_end(start + 1, "$")?;
         let last = self.chars[end - 1];
         let after = self.chars.get(end + 1).copied();
         let source = self.slice(start + 1, end);
@@ -927,7 +1079,7 @@ impl<'a> Parser<'a> {
         if !self.starts("@@") {
             return None;
         }
-        let end = self.find(self.place.at + 2, "@@")?;
+        let end = self.find_end(self.place.at + 2, "@@")?;
         let source = self.slice(self.place.at + 2, end);
         let (format, contents) = source.split_once(':')?;
         let is_name = |ch: char| ch.is_alphanumeric() || matches!(ch, '-' | '_');
