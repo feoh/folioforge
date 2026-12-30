@@ -370,5 +370,7 @@
     "known_gap": "deliberate: Pandoc writes the address of a missing image into the RTF text without escapes, so a brace or backslash in it breaks the file: {\\cf1 [image: }]\\cf0} closes the group early. Folioforge escapes it.",
     "reader": "json",
     "writer": "rtf"
-  }
+  },
+  {"id": "rtf-writer-mislabelled-images", "reader": "json", "writer": "rtf", "input": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json", "json_document": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json", "compare_as": "text", "feature_ids": ["rtf-writer", "images"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "rtf-writer-broken-gif-image", "reader": "json", "writer": "rtf", "input": "crates/folio-formats/tests/compat/rtf/writer/broken-gif-image.json", "json_document": "crates/folio-formats/tests/compat/rtf/writer/broken-gif-image.json", "compare_as": "text", "feature_ids": ["rtf-writer", "images"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "Pandoc writes no size for a GIF without image data, because it cannot decode it; Folioforge takes the size from the header. It takes a file that no program can show. The data is the same. Task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."}
 ]
