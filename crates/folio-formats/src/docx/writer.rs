@@ -22,6 +22,7 @@ use folio_core::{
     model::{Attr, Block, Document, Inline, MathType, Table},
     resource::ConversionContext,
 };
+use inlines::splits;
 use numbering::{Marker, NumberedLists};
 use package::{Reference, StyleKind, folded};
 use pictures::Picture;
@@ -854,7 +855,14 @@ impl DocumentWriter<'_> {
                 let compact = self.paragraph_style("Compact");
                 output.push(self.paragraph(&[], Some(&compact), &inner, run));
             }
+            let start = output.len();
             output.append(&mut self.blocks(item, &inner, run));
+            if matches!(marker, Marker::Task(_)) && (self.item_starts || is_box_before_list(item)) {
+                // No paragraph shows the box, which says whether the task is done.
+                self.item_starts = true;
+                let compact = self.paragraph_style("Compact");
+                output.insert(start, self.paragraph(&[], Some(&compact), &inner, run));
+            }
         }
         self.item_starts = false;
         self.first_paragraph = true;
@@ -1010,17 +1018,31 @@ fn is_display(inline: &Inline) -> bool {
     }
 }
 
+/// Whether an item without its box has only empty paragraphs before a list.
+fn is_box_before_list(item: &[Block]) -> bool {
+    item.iter()
+        .find(|block| !matches!(block, Block::Plain(text) | Block::Para(text) if text.is_empty()))
+        .is_some_and(|block| matches!(block, Block::BulletList(_) | Block::OrderedList(..)))
+}
+
 /// Whether the task of a list item is done, and the item without its box.
+/// A paragraph that displayed math splits starts no task.
 fn task(item: &[Block]) -> Option<(bool, Vec<Block>)> {
     let (first, rest) = item.split_first()?;
+    let task = |content: &[Inline]| match content {
+        [Inline::Str(mark)] if mark == "☐" => Some((false, Vec::new())),
+        [Inline::Str(mark)] if mark == "☒" => Some((true, Vec::new())),
+        _ if splits(content) => None,
+        _ => task_item(content).map(|(is_done, content)| (is_done, content.to_vec())),
+    };
     let (is_done, first) = match first {
         Block::Plain(content) => {
-            let (is_done, content) = task_item(content)?;
-            (is_done, Block::Plain(content.to_vec()))
+            let (is_done, content) = task(content)?;
+            (is_done, Block::Plain(content))
         }
         Block::Para(content) => {
-            let (is_done, content) = task_item(content)?;
-            (is_done, Block::Para(content.to_vec()))
+            let (is_done, content) = task(content)?;
+            (is_done, Block::Para(content))
         }
         _ => return None,
     };

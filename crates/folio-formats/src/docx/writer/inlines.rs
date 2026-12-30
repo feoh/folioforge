@@ -361,7 +361,7 @@ fn quotation_marks(kind: QuoteType) -> (&'static str, &'static str) {
 }
 
 /// Whether a paragraph falls apart around its displayed formulas.
-fn splits(content: &[Inline]) -> bool {
+pub(super) fn splits(content: &[Inline]) -> bool {
     let displayed = content
         .iter()
         .filter(|inline| matches!(inline, Inline::Math(MathType::DisplayMath, _)))
