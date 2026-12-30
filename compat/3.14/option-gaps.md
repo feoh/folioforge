@@ -1,6 +1,6 @@
 # Conversion option gaps
 
-Differences from the pinned Pandoc 3.14 that probes of every option on every text and package writer found on 2026-12-23, and that are still open. `P` stands for both programs. Commands run in `crates/folio-formats/tests/compat/options`; `guide.json` and `skipped-levels.json` are there, and other inputs are given in full. Office output is compared with a shared `--reference-doc`. Differences that have a case are not repeated here: they carry `known_gap` in `cases`, and `xtask next` lists them.
+How Folioforge's options differ from those of the pinned Pandoc 3.14 on purpose. Differences that have a case are not all repeated here: in the source repository they carry `known_gap` in `compat/3.14/cases`, and `xtask next` lists those that are still open.
 
 ## Folioforge differs
 

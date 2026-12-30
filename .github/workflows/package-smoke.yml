@@ -57,7 +57,7 @@ jobs:
           cp README.md LICENSE LICENSE-APACHE LICENSE-MIT LICENSE-LGPL-2.0 LICENSE-LGPL-2.1 LICENSES.md package/
           cp -R docs benchmarks package/
           mkdir -p package/compat/3.14
-          cp compat/3.14/CONFORMANCE.md package/compat/3.14/
+          cp compat/3.14/CONFORMANCE.md compat/3.14/option-gaps.md package/compat/3.14/
           if command -v gtar >/dev/null 2>&1; then tar_cmd=gtar; else tar_cmd=tar; fi
           "$tar_cmd" --sort=name --mtime='UTC 2000-01-01' --owner=0 --group=0 --numeric-owner \
             -cf - -C package . | gzip -n > "folioforge-${{ matrix.name }}.tar.gz"
@@ -100,7 +100,7 @@ jobs:
           Copy-Item "target/release/${{ matrix.binary }}", README.md, LICENSE, LICENSE-APACHE, LICENSE-MIT, LICENSE-LGPL-2.0, LICENSE-LGPL-2.1, LICENSES.md package/
           Copy-Item docs, benchmarks package -Recurse
           New-Item -ItemType Directory -Force package/compat/3.14 | Out-Null
-          Copy-Item compat/3.14/CONFORMANCE.md package/compat/3.14/
+          Copy-Item compat/3.14/CONFORMANCE.md, compat/3.14/option-gaps.md package/compat/3.14/
           cargo run --locked --offline -p xtask -- package-zip --input-dir package --output "folioforge-${{ matrix.name }}.zip"
           Copy-Item package/folioforge.cdx.json "folioforge-${{ matrix.name }}.cdx.json"
           $sbomHash = (Get-FileHash "folioforge-${{ matrix.name }}.cdx.json" -Algorithm SHA256).Hash.ToLower()
