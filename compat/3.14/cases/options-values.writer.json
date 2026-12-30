@@ -603,6 +603,24 @@
     "expected_warnings": []
   },
   {
+    "id": "options-html-list-before-wrong-value",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--list-output-formats",
+      "--columns=0"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "options-html-quiet-base-header-level",
     "reader": "markdown",
     "writer": "html",
