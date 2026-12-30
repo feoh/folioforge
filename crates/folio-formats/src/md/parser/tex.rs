@@ -1323,6 +1323,22 @@ pub(super) fn starts_document(text: &str) -> bool {
     command(text).is_some_and(|(name, _)| name == "documentclass")
 }
 
+/// Whether the body of a document begins at the start of `text`.
+pub(super) fn begins_document(text: &str) -> bool {
+    text.strip_prefix("\\begin")
+        .is_some_and(|name| name[skip_spaces(name, 0)..].starts_with("{document}"))
+}
+
+/// The place after the brace at `at`, or after the backslash there and the
+/// character that it escapes.
+pub(super) fn after_mark(text: &str, at: usize) -> usize {
+    if text[at..].starts_with('\\') {
+        Groups::new(text).after_escape(at)
+    } else {
+        at + 1
+    }
+}
+
 /// The last opening brace in `text` that no other closes.
 pub(super) fn last_open_brace(text: &str) -> Option<usize> {
     let mut open = Vec::new();
