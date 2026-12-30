@@ -1402,5 +1402,22 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "ms-writer-title-string-with-line-feeds",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ms-writer-title-string-with-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

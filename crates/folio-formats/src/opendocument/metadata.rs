@@ -95,9 +95,19 @@ fn nested_text(value: &MetaValue) -> String {
     }
 }
 
-/// Pandoc's pretty-printed `meta.xml` indents every continuation line by four spaces.
+/// Pandoc's pretty-printed `meta.xml` indents every continuation line by four
+/// spaces, unless it is empty. The end tag follows the last line.
 fn indent_metadata_lines(text: &str) -> String {
-    text.replace('\n', "\n    ")
+    let mut lines = text.split('\n').peekable();
+    let mut output = lines.next().unwrap_or_default().to_owned();
+    while let Some(line) = lines.next() {
+        output.push('\n');
+        if !line.is_empty() || lines.peek().is_none() {
+            output.push_str("    ");
+        }
+        output.push_str(line);
+    }
+    output
 }
 
 /// A language and a country.

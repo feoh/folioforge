@@ -101,9 +101,14 @@ fn title_block(document: &Document, state: &mut State) -> Doc {
             return Doc::default();
         }
         let title = state.inlines(&title);
-        let border = mark.repeat(title.offset());
-        let line = title.nowrap().render(None);
-        cat![&border, cr(), text(line.trim()), cr(), &border]
+        let width = title.offset();
+        // Line feeds alone make no title.
+        if width == 0 {
+            return Doc::default();
+        }
+        let border = mark.repeat(width);
+        let lines = cat![&border, cr(), title, cr(), &border];
+        text(&lines.render(None))
     };
     let title = ruled("title", "=");
     if title.is_empty() {

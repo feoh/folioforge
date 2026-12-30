@@ -920,5 +920,22 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-writer-title-string-with-line-feeds",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "org-writer-title-string-with-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -554,7 +554,8 @@ pub(crate) fn author_values(value: &MetaValue) -> Vec<&MetaValue> {
 
 fn value_line(value: &MetaValue) -> Option<Vec<Inline>> {
     match value {
-        MetaValue::String(text) => Some(words(text)),
+        // Pandoc takes the string for a single word, with its spaces.
+        MetaValue::String(text) => Some(vec![Inline::Str(text.clone())]),
         MetaValue::Inlines(inlines) => Some(inlines.clone()),
         MetaValue::Blocks(blocks) => match blocks.as_slice() {
             [Block::Plain(inlines) | Block::Para(inlines)] => Some(inlines.clone()),

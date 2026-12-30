@@ -677,7 +677,8 @@ impl<'a> Engine<'a> {
             heading.push(self.inlines(&listed).inside("[", "]"));
         }
         // PDF bookmarks cannot hold markup, so give them the plain title.
-        if rendered.render(None) == plain {
+        // Laid out by itself, a title that ends in line feeds loses the last.
+        if crate::layout::Doc::from(rendered.clone()).render(None) == plain {
             heading.push(braces(rendered));
         } else {
             heading.push(rendered.inside("{\\texorpdfstring{", format!("}}{{{plain}}}}}")));

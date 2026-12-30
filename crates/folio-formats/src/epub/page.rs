@@ -53,6 +53,13 @@ impl<'a> PageStyle<'a> {
         out.render(WrapMode::None, 0)
     }
 
+    /// Like [`Self::inlines`], with the line feeds that end the text.
+    pub(super) fn inlines_with_last_line_feeds(&self, inlines: &[Inline]) -> String {
+        let mut out = Markup::default();
+        self.renderer().inlines(inlines, &mut out);
+        out.render_with_last_line_feeds(WrapMode::None, 0)
+    }
+
     /// Start a page that shows the metadata of the book.
     pub(super) fn page(&self, document: &Document, root: &str) -> Result<Page<'a>, FormatError> {
         let metadata = Document {

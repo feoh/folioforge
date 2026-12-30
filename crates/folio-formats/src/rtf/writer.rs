@@ -56,6 +56,7 @@ impl Writer for RtfWriter {
                         [Block::Para(text)] => text.clone(),
                         _ => continue,
                     },
+                    Some(MetaValue::String(_)) => continue,
                     _ if name == "author" => continue,
                     _ => template::line_field(document, name),
                 };

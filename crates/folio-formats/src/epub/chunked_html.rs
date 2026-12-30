@@ -130,7 +130,7 @@ impl Writer for ChunkedHtmlWriter {
         let index_page = site.page(&renderer, variables, index_page)?;
         let map = json!({
             "section": {
-                "id": "", "level": "0", "number": null, "path": INDEX, "title": text_of(&title),
+                "id": "", "level": "0", "number": null, "path": INDEX, "title": site_map_title(&title),
             },
             "subsections": site_map(&entries, &index),
         });
@@ -288,6 +288,12 @@ fn chunk_file(
     file
 }
 
+/// The text of a title, laid out by itself: of the line feeds at its end one
+/// goes, but not the only one.
+fn site_map_title(title: &[Inline]) -> String {
+    text(&text_of(title)).render(None)
+}
+
 fn site_map(entries: &[Entry], index: &FileIndex) -> Vec<Value> {
     entries
         .iter()
@@ -298,7 +304,7 @@ fn site_map(entries: &[Entry], index: &FileIndex) -> Vec<Value> {
                     "level": entry.level.to_string(),
                     "number": entry.number,
                     "path": format!("{}#{}", index.entry_file(entry), entry.identifier),
-                    "title": text_of(&entry.title),
+                    "title": site_map_title(&entry.title),
                 },
                 "subsections": site_map(&entry.children, index),
             })
@@ -558,7 +564,7 @@ impl<'a> Site<'a> {
             MetaValue::Inlines(template::words(&title)),
         );
         let mut variables = template::context(&page, self.options, &mut renderer)?;
-        if title.is_empty() && !self.options.template.variables.is_set("pagetitle") {
+        if title.trim().is_empty() && !self.options.template.variables.is_set("pagetitle") {
             variables.insert("pagetitle", escape_text(&self.source_name));
         }
         // The scripts are the same on every page.
@@ -573,7 +579,8 @@ impl<'a> Site<'a> {
         let mut out = Markup::default();
         renderer.inlines(title, &mut out);
         renderer.append_footnotes(&mut out);
-        let title = out.render(self.options.wrap, self.options.columns);
+        let title = out.render_with_last_line_feeds(self.options.wrap, self.options.columns);
+        let title = text(&title).render(None);
         // The template drops one line end in front of the text, but not two.
         match title.strip_prefix('\n') {
             Some(rest) if !rest.starts_with('\n') => text(rest),

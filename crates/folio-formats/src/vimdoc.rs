@@ -115,13 +115,15 @@ impl Renderer {
             }
             authors.push(crate::layout::Doc::from(self.inlines(author)).nowrap());
         }
-        if !authors.is_empty() {
+        // Line feeds alone are no name.
+        if authors.offset() > 0 {
             authors = crate::layout::hsep(["by".into(), authors]);
+        } else {
+            authors = crate::layout::Doc::default();
         }
         if !(title.is_empty() && authors.is_empty()) {
             let title = crate::layout::hsep([title, authors]);
-            let wrapped = crate::layout::text(&title.render(Some(columns)));
-            let centered = line(Justify::Center, wrapped).render(None);
+            let centered = line(Justify::Center, title).render(None);
             variables.define("combined-title", crate::layout::text(&centered));
         }
         let reminder = template::words("Type |gO| to see the table of contents.");

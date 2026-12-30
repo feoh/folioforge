@@ -446,20 +446,19 @@ impl Renderer<'_> {
         } else {
             self.styled(Change::Italic, date)
         };
-        let columns = self.options.columns;
-        let mut lines = Vec::new();
-        for part in [title.above(subtitle), authors, date] {
-            if part.is_empty() {
-                continue;
-            }
-            let marked = part.render_marked(wrap_columns(self.options));
-            lines.extend(marked.trim_end_matches('\n').split('\n').map(str::to_owned));
-            lines.push(String::new());
-        }
-        if lines.is_empty() {
+        // Laid out as one text: the line feeds that end the title or the date
+        // stay within its style, while others merge with the blank line below.
+        let parts = [title.above(subtitle), authors, date];
+        let block = crate::layout::vsep(parts.map(crate::layout::Doc::from));
+        let marked = block.render(None);
+        if marked.chars().all(|ch| matches!(ch, ' ' | '\n')) {
             return crate::layout::Doc::default();
         }
-        lines.push("─".repeat(RULE_WIDTH));
+        let rule = "─".repeat(RULE_WIDTH);
+        let block = crate::layout::cat![block, crate::layout::blankline(), rule];
+        let marked = block.render(wrap_columns(self.options));
+        let mut lines: Vec<String> = marked.split('\n').map(str::to_owned).collect();
+        let columns = self.options.columns;
         if self.options.wrap != WrapMode::Auto {
             return title_lines(&lines);
         }
