@@ -197,13 +197,36 @@ pub(crate) fn fragment(
     options: &FormatOptions,
     context: &mut ConversionContext,
 ) -> Result<String, FormatError> {
+    laid_out_fragment(format, blocks, options, context, Doc::chomp)
+}
+
+/// Like [`fragment`], with the line feeds that end the text of the last block.
+pub(crate) fn fragment_with_line_ends(
+    format: &str,
+    blocks: &[Block],
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+) -> Result<String, FormatError> {
+    laid_out_fragment(format, blocks, options, context, |body| body)
+}
+
+fn laid_out_fragment(
+    format: &str,
+    blocks: &[Block],
+    options: &FormatOptions,
+    context: &mut ConversionContext,
+    end: fn(Doc) -> Doc,
+) -> Result<String, FormatError> {
     let writer = MarkdownWriter::new(format)
         .ok_or_else(|| FormatError::new(format, "unknown Markdown profile"))?;
     let extensions = MarkdownOptions::for_writer_format(writer.format)
         .and_then(|extensions| extensions.apply_overrides(&options.extensions))
         .map_err(|failure| FormatError::new(format, failure.to_string()))?;
     let options = &effective_options(options, &extensions);
-    Renderer::new(&writer, options, extensions, context).body(blocks)
+    let body = Renderer::new(&writer, options, extensions, context).blocks_and_notes(blocks)?;
+    Ok(end(body)
+        .trim_start_blanks()
+        .render(crate::layout::blocks::wrap_columns(options)))
 }
 
 /// With `hard_line_breaks` a line break added by wrapping would be a hard one.
@@ -356,15 +379,6 @@ impl<'a> Renderer<'a> {
     }
 
     /// The blocks and the notes they collected.
-    fn body(&mut self, blocks: &[Block]) -> Result<String, FormatError> {
-        let body = self
-            .blocks_and_notes(blocks)?
-            .chomp()
-            .trim_start_blanks()
-            .render(crate::layout::blocks::wrap_columns(self.options));
-        Ok(body)
-    }
-
     fn blocks_and_notes(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let mut body = Doc::default();
         let position = self.options.markup.reference_location;
