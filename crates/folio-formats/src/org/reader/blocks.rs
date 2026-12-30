@@ -347,7 +347,7 @@ pub(super) fn drawer_start(line: &str) -> Option<&str> {
     let plain = name
         .chars()
         .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'));
-    (!name.is_empty() && plain && !name.eq_ignore_ascii_case("end")).then_some(name)
+    (!name.is_empty() && plain).then_some(name)
 }
 
 fn is_rule(line: &str) -> bool {
@@ -709,9 +709,14 @@ impl State<'_> {
         let closing = match block_start(first) {
             Some((name, arguments)) if name == "example" && !arguments.is_empty() => return None,
             Some((name, _)) => format!("#+end_{name}"),
-            None => drawer_start(first).map(|_| ":end:".to_owned())?,
+            None => return drawer_start(first).and_then(|_| Some(self.drawer_end(lines)? + 1)),
         };
         Some(self.closing_line(lines, &closing)? + 1)
+    }
+
+    /// The line that ends the drawer at the top, which can have the name END.
+    pub(super) fn drawer_end(&mut self, lines: &[&str]) -> Option<usize> {
+        Some(self.closing_line(&lines[1..], ":end:")? + 1)
     }
 
     /// The line after the note that starts at `at` with the text `first`. Two
@@ -1377,7 +1382,7 @@ impl State<'_> {
             return Ok(fixed_width(lines, out));
         }
         if let Some(name) = drawer_start(line)
-            && let Some(end) = self.closing_line(lines, ":end:")
+            && let Some(end) = self.drawer_end(lines)
         {
             self.flush(out);
             self.starts_part = true;
@@ -2317,7 +2322,6 @@ pub(super) fn starts_element(line: &str, extensions: Extensions) -> bool {
         || line.trim_start().starts_with("# ")
         || line.trim() == "#"
         || drawer_start(line).is_some()
-        || line.trim().eq_ignore_ascii_case(":end:")
 }
 
 /// Whether the line starts an environment that is no formula, which ends a

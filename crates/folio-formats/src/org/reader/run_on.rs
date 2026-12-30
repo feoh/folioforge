@@ -252,7 +252,7 @@ impl State<'_> {
             return self.list_length(rest, source, depth);
         }
         if let Some(name) = drawer_start(line)
-            && let Some(end) = self.closing_line(rest, ":end:")
+            && let Some(end) = self.drawer_end(rest)
         {
             if !is_hidden_drawer(name) {
                 self.starts_part = true;
