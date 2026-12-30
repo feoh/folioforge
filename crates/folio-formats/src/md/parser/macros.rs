@@ -588,15 +588,13 @@ fn built_in(name: &str, text: &str, length: usize) -> Option<(String, usize)> {
             };
             Some((space.into(), next))
         }
+        "UseName" => {
+            let (used, end) = braced(text, length)?;
+            Some((format!("\\{used} "), end))
+        }
         _ => {
             let end = group(rest, '{', '}')?;
-            let argument = &rest[1..end - 1];
-            let value = if name == "UseName" {
-                format!("\\{argument} ")
-            } else {
-                evaluated(argument)?
-            };
-            Some((value, next + end))
+            Some((evaluated(&rest[1..end - 1])?, next + end))
         }
     }
 }

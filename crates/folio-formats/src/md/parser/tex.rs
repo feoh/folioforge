@@ -1617,6 +1617,53 @@ impl<'a> Groups<'a> {
         }
     }
 
+    /// The end of the group after `\UseName` at `at`, and the name in it.
+    fn used_name(&mut self, at: usize) -> Option<(&'a str, usize)> {
+        let start = self.skip_to_token(at);
+        let end = self.attempt(|reader| reader.group(start, GroupText::Any))?;
+        Some((&self.text[start + 1..end - 1], end))
+    }
+
+    /// The command `name` whose name `\UseName` made and that ends at `at`, with its
+    /// arguments, if complete. Blanks after it are not part of it.
+    fn used_command(&mut self, name: &str, at: usize) -> Option<Invocation> {
+        let is_block = is_listed(BLOCK_COMMANDS, name);
+        if needs_argument(name) && !is_block {
+            let end = signatures(name)
+                .iter()
+                .find_map(|parts| self.attempt(|reader| reader.signed(parts, at)))?;
+            return Some(Invocation {
+                end,
+                joins_next_line: false,
+            });
+        }
+        let is_apart = self.text[at..].starts_with([' ', '\t']);
+        if VERBATIM_COMMANDS.contains(&name) && is_apart {
+            return None;
+        }
+        let next = skip_spaces(self.text, at);
+        let takes_text = is_listed(FONT_SWITCHES, name) || is_listed(ACCENTS, name);
+        if is_apart && !takes_text && self.text[next..].starts_with(['{', '<', '*']) {
+            return Some(Invocation {
+                end: at,
+                joins_next_line: false,
+            });
+        }
+        if !is_block && !PREFIXES.contains(&name) && name != "UseName" {
+            let mut parsed = self.command(name, at)?;
+            if parsed.end == at + 1 && self.text[at..].starts_with('*') {
+                parsed.joins_next_line = true;
+                parsed.end = skip_spaces(self.text, parsed.end);
+            }
+            return Some(parsed);
+        }
+        let (end, groups, has_options) = self.arguments(at);
+        Some(Invocation {
+            end,
+            joins_next_line: groups == 0 && has_options,
+        })
+    }
+
     /// The end of the arguments of an unknown command from `at` on, how many groups
     /// there are and whether it has options. After the first group only more groups
     /// can follow, with no space before them.
@@ -1747,6 +1794,12 @@ impl<'a> Groups<'a> {
 
     /// The command `name` with its arguments, if complete. Its name ends at `at`.
     fn command(&mut self, name: &str, at: usize) -> Option<Invocation> {
+        if name == "UseName"
+            && self.dialect != Dialect::Org
+            && let Some((used, end)) = self.used_name(at)
+        {
+            return self.used_command(used, end);
+        }
         let starred = self.after_star(at);
         let end = if OPTION_COMMANDS.contains(&name) {
             let start = skip_spaces(self.text, starred);
@@ -2089,7 +2142,17 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
         return Some(length);
     }
     let (name, length) = command(text)?;
+    let is_inline_name = name == "UseName"
+        && Groups::within(text, searches)
+            .used_name(length)
+            .is_some_and(|(used, _)| {
+                is_listed(INLINE_COMMANDS, used)
+                    || needs_argument(used)
+                        && !is_listed(BLOCK_COMMANDS, used)
+                        && !is_listed(LEADING_COMMANDS, used)
+            });
     if matches!(name, "begin" | "end")
+        || is_inline_name
         || is_listed(INLINE_COMMANDS, name)
         || is_listed(ACCENTS, name)
         || crate::latex::is_symbol(name)
@@ -2281,6 +2344,16 @@ mod tests {
             "\\lstinline{",
             "\\lstinline[a=[",
             "\\inteval{",
+            "\\inteval{}",
+            "\\UseName{",
+            "\\UseName{x}",
+            "\\UseName{it}",
+            "\\UseName{UseName}",
+            "\\UseName %a\n",
+            "\\newenvironment\n",
+            "\\newtheorem{x}{",
+            "\\item[a]%b\n",
+            "\\footnotemark[",
             "\\xspace",
             "\\ifdim ",
             "\\emph%a\n",
