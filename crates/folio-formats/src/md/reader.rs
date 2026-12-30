@@ -101,7 +101,7 @@ impl Reader for MarkdownReader {
             FormatError::new(self.format, format!("input is not valid UTF-8: {error}"))
         })?;
         let tab_stop = options.tab_stop.unwrap_or(4);
-        if tab_stop == 0 {
+        if tab_stop == 0 && !options.preserve_tabs {
             return Err(FormatError::new(
                 self.format,
                 "tab stop must be greater than zero",
@@ -124,8 +124,12 @@ impl Reader for MarkdownReader {
                 .map(|(directory, _)| directory.to_owned())
                 .filter(|directory| directory != ".");
         }
+        markdown_options.inputs = context.named_inputs();
         let parsed = parse(&source, &markdown_options)
             .map_err(|error| FormatError::new(self.format, error.to_string()))?;
+        for warning in parsed.warnings {
+            context.warn_of_mistake(warning.message);
+        }
         let mut document = parsed.document;
         crate::walk::add_image_extension(
             &mut document.blocks,

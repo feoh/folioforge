@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["tex","\\newcommand{\\be}{\\begin{equation}}\n\\newcommand{\\ee}{\\end{equation}}"]},{"t":"Para","c":[{"t":"Str","c":"Moor"},{"t":"Space"},{"t":"RawInline","c":["tex"," "]},{"t":"Str","c":"x"},{"t":"Space"},{"t":"RawInline","c":["tex"," "]},{"t":"Str","c":"tide."}]}]}

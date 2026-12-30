@@ -6,7 +6,9 @@
 
 pub mod blocks;
 pub mod grid;
+mod punctuation;
 pub(crate) mod references;
+pub(crate) mod styles;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -52,6 +54,8 @@ pub enum Node {
     Lines(String),
     /// Text without line breaks that counts as this many columns.
     Sized(usize, String),
+    /// The start of the style of this number, or the end of the last one.
+    Style(Option<usize>),
     /// A rectangle placed beside neighbouring rectangles.
     Rect(usize, Vec<String>),
     /// A string repeated down the height of the neighbouring rectangles.
@@ -212,16 +216,21 @@ pub fn rect(justify: Justify, columns: usize, contents: &Doc) -> Doc {
     if source.last().is_some_and(|line| line.is_empty()) {
         source.pop();
     }
-    for line in source {
-        for piece in chop(columns, line) {
-            let missing = columns.saturating_sub(width(piece));
-            let pad = match justify {
-                Justify::Left => 0,
-                Justify::Right => missing,
-                Justify::Center => missing / 2,
-            };
-            lines.push(format!("{}{piece}", " ".repeat(pad)));
-        }
+    let pieces = source.into_iter().flat_map(|line| chop(columns, line));
+    let pieces = if contents.has_styles() {
+        // Styles end with each piece, so that the padding stays plain.
+        styles::balanced_lines(pieces)
+    } else {
+        pieces.map(str::to_owned).collect()
+    };
+    for piece in pieces {
+        let missing = columns.saturating_sub(width(&piece));
+        let pad = match justify {
+            Justify::Left => 0,
+            Justify::Right => missing,
+            Justify::Center => missing / 2,
+        };
+        lines.push(format!("{}{piece}", " ".repeat(pad)));
     }
     Node::Rect(columns, lines).into()
 }
@@ -402,9 +411,12 @@ impl Doc {
             nodes.iter().all(|node| match node {
                 Node::Text(text) => !text.contains('\n'),
                 Node::Prefixed(_, inner) => is_settled(&inner.0, wrapped),
-                Node::Lines(_) | Node::Sized(..) | Node::Cr | Node::NewLine | Node::Blank(_) => {
-                    true
-                }
+                Node::Lines(_)
+                | Node::Sized(..)
+                | Node::Style(_)
+                | Node::Cr
+                | Node::NewLine
+                | Node::Blank(_) => true,
                 Node::Rect(..)
                 | Node::Fill(_)
                 | Node::BeforeNonBlank(_)
@@ -465,6 +477,29 @@ impl Doc {
         measure.widest
     }
 
+    /// The text itself, laid out without wrapping and without marks of styles.
+    pub(crate) fn plain_text(&self) -> String {
+        let text = self.render(None);
+        if self.has_styles() {
+            styles::without_marks(&text)
+        } else {
+            text
+        }
+    }
+
+    /// Whether the text has marks. Otherwise its control characters are its own.
+    fn has_styles(&self) -> bool {
+        self.0.iter().any(|node| match node {
+            Node::Style(_) => true,
+            Node::Sized(_, text) => styles::is_mark(text),
+            Node::Rect(_, lines) => lines.iter().any(|line| styles::has_style(line)),
+            Node::Prefixed(_, inner) | Node::BeforeNonBlank(inner) | Node::Flush(inner) => {
+                inner.has_styles()
+            }
+            _ => false,
+        })
+    }
+
     /// Lay the document out, wrapping at `columns` when given.
     pub fn render(&self, columns: Option<usize>) -> String {
         let mut state = Layout {
@@ -475,6 +510,8 @@ impl Doc {
             column: 0,
             newlines: 2,
             line_has_text: false,
+            styles: Vec::new(),
+            styles_on: 0,
         };
         let leading = self
             .0
@@ -525,7 +562,7 @@ impl Measure {
                     self.run(&inner.0);
                     self.prefix = outer;
                 }
-                Node::BeforeNonBlank(_) | Node::AfterBreak(_) => {}
+                Node::BeforeNonBlank(_) | Node::AfterBreak(_) | Node::Style(_) => {}
             }
         }
     }
@@ -549,6 +586,9 @@ struct Layout {
     newlines: usize,
     /// Whether text was emitted on the current line, including zero-width text.
     line_has_text: bool,
+    /// The open styles, and how many of them this line has turned on.
+    styles: Vec<usize>,
+    styles_on: usize,
 }
 
 /// Merge each run of breaks and spaces into the break that wins. The nodes are
@@ -594,6 +634,7 @@ fn starts_blank(node: &Node) -> bool {
         Node::Prefixed(_, inner) | Node::BeforeNonBlank(inner) | Node::Flush(inner) => {
             inner.0.first().is_some_and(starts_blank)
         }
+        Node::Style(_) => false,
         Node::Space | Node::Cr | Node::NewLine | Node::Blank(_) => true,
     }
 }
@@ -611,13 +652,13 @@ fn leading_width(nodes: &[&Node]) -> usize {
                     break;
                 }
             }
-            Node::Rect(_, lines) => {
-                total += lines.first().map_or(0, |line| width(line));
-                break;
-            }
-            Node::Fill(_) => break,
-            Node::Prefixed(..) | Node::BeforeNonBlank(_) | Node::Flush(_) | Node::AfterBreak(_) => {
-            }
+            Node::Rect(size, _) => total += size,
+            Node::Fill(border) => total += width(border),
+            Node::Prefixed(..)
+            | Node::BeforeNonBlank(_)
+            | Node::Flush(_)
+            | Node::AfterBreak(_)
+            | Node::Style(_) => {}
         }
     }
     total
@@ -631,7 +672,11 @@ impl Layout {
             let rest = &nodes[index + 1..];
             match nodes[index] {
                 Node::Text(text) => self.text(text),
+                // The marks around a prefix are nothing to see: a line with
+                // nothing else in it is still empty.
+                Node::Sized(0, text) if styles::is_prefix_mark(text) => self.output.push_str(text),
                 Node::Sized(size, text) => self.sized_text(*size, text),
+                Node::Style(number) => self.style(*number),
                 Node::Lines(text) => {
                     for (index, line) in text.split('\n').enumerate() {
                         if index > 0 {
@@ -759,13 +804,32 @@ impl Layout {
             self.output.push_str(&self.prefix);
             self.column += width(&self.prefix);
         }
+        for number in &self.styles[self.styles_on..] {
+            self.output.push_str(&styles::start(*number));
+        }
+        self.styles_on = self.styles.len();
         self.output.push_str(text);
         self.column += size;
         self.newlines = 0;
         self.line_has_text |= holds_line(text);
     }
 
+    fn style(&mut self, number: Option<usize>) {
+        if let Some(number) = number {
+            self.styles.push(number);
+            return;
+        }
+        self.styles.pop();
+        while self.styles_on > self.styles.len() {
+            self.output.push_str(styles::STYLE_END);
+            self.styles_on -= 1;
+        }
+    }
+
     fn newline(&mut self) {
+        for _ in 0..std::mem::take(&mut self.styles_on) {
+            self.output.push_str(styles::STYLE_END);
+        }
         if self.column == 0 && self.use_prefix {
             self.output.push_str(self.prefix.trim_end());
         }
@@ -905,5 +969,23 @@ mod tests {
             doc.render(Some(30)),
             "How to read the\ngauge.          Tide gauge"
         );
+    }
+
+    #[test]
+    fn the_whole_block_and_its_borders_count_before_a_line_breaks() {
+        let doc = |end: &str| {
+            cat![
+                "a",
+                space(),
+                "b",
+                fill("|"),
+                rect(Justify::Left, 4, &"c".into()),
+                fill("|"),
+                end,
+            ]
+        };
+        assert_eq!(doc("").render(Some(9)), "a b|c   |");
+        assert_eq!(doc("").render(Some(8)), "a\nb|c   |");
+        assert_eq!(doc("d").render(Some(9)), "a\nb|c   |d");
     }
 }

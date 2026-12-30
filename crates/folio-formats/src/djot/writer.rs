@@ -47,7 +47,11 @@ impl Writer for DjotWriter {
         collect_generated_ids(&document.blocks, &mut state.generated_ids);
         state.outermost = true;
         let body = state.blocks(&document.blocks);
-        let body = vsep([body, state.definitions()]);
+        let mut body = vsep([body, state.definitions()]);
+        if document.blocks.is_empty() {
+            // The template takes one of them away.
+            body = cat![cr(), cr()];
+        }
         let output = template::finish("djot", options, variables, body)?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("djot", format!("failed writing output: {error}")))

@@ -76,13 +76,14 @@ pub struct Slide {
 
 /// Determine Pandoc's implicit slide level: the shallowest header level that
 /// is followed by a non-header content block, also inside Divs. Defaults to level 6 if no such
-/// header exists. An explicit level, including zero, takes precedence.
-pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> u8 {
+/// header exists. A document can have levels of zero and less, which count too.
+/// An explicit level, including zero, takes precedence.
+pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> i64 {
     fn shallowest_with_content(blocks: &[Block], mut least: i64) -> i64 {
         let mut blocks = blocks.iter().peekable();
         while let Some(block) = blocks.next() {
             match block {
-                Block::Header(level, _, _) if (1..least).contains(level) => {
+                Block::Header(level, _, _) if *level < least => {
                     let is_content =
                         |next: &&Block| !matches!(next, Block::Header(..) | Block::HorizontalRule);
                     // Pandoc does not look into the content that it finds.
@@ -96,7 +97,7 @@ pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> u8 {
         }
         least
     }
-    explicit.unwrap_or_else(|| shallowest_with_content(&document.blocks, 6) as u8)
+    explicit.map_or_else(|| shallowest_with_content(&document.blocks, 6), i64::from)
 }
 
 /// Split top-level AST blocks into writer-facing slides without mutating the
@@ -746,6 +747,15 @@ mod tests {
         assert_eq!(effective_slide_level(&document, None), 2);
         assert_eq!(effective_slide_level(&document, Some(0)), 0);
         assert_eq!(effective_slide_level(&Document::empty(), None), 6);
+
+        for level in [0, -1] {
+            let mut document = document.clone();
+            document.blocks.extend([
+                Block::Header(level, Attr::empty(), vec![Inline::Str("Top".into())]),
+                Block::Para(vec![Inline::Str("Content".into())]),
+            ]);
+            assert_eq!(effective_slide_level(&document, None), level);
+        }
     }
 
     #[test]

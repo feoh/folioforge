@@ -66,6 +66,84 @@ fn deliberate(writer: &str, signature: &str) -> Result<Option<String>, String> {
         .and_then(|row| row["reason"].as_str().map(str::to_owned)))
 }
 
+/// Documents whose difference has the cause that a case records, by writer. Two
+/// documents of one shape can differ for two reasons, so a person compares the
+/// whole output before a document goes in here.
+const SAME_CAUSE: &str = "compat/3.14/sweep-same-cause.json";
+
+/// The ids of the cases that together explain a whole difference, by writer and
+/// by input. Most documents need one.
+type SameCause = BTreeMap<String, BTreeMap<String, Vec<String>>>;
+
+fn read_same_cause(root: &Path, cases: &[Case]) -> Result<SameCause, String> {
+    let text = fs::read_to_string(root.join(SAME_CAUSE))
+        .map_err(|error| format!("cannot read {SAME_CAUSE}: {error}"))?;
+    let rows =
+        serde_json::from_str(&text).map_err(|error| format!("invalid {SAME_CAUSE}: {error}"))?;
+    check_same_cause(&rows, cases)?;
+    Ok(rows)
+}
+
+/// Every entry must name a case that still records a gap.
+fn check_same_cause(rows: &SameCause, cases: &[Case]) -> Result<(), String> {
+    for (writer, inputs) in rows {
+        for (input, ids) in inputs {
+            if ids.is_empty() {
+                return Err(format!("{SAME_CAUSE}: {writer} {input} names no case"));
+            }
+            for id in ids {
+                let problem = match cases.iter().find(|case| case.id == *id) {
+                    None => "does not exist",
+                    Some(case) if case.known_gap.is_none() => "has no known_gap",
+                    Some(_) => continue,
+                };
+                return Err(format!(
+                    "{SAME_CAUSE}: {writer} {input}: the case {id} {problem}"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The entries for the swept writers that hold nothing: the sweep has no such
+/// document, or `differs` says that it matches Pandoc now.
+fn stale_same_cause(
+    rows: &SameCause,
+    writers: &BTreeSet<&str>,
+    documents: &BTreeSet<String>,
+    differs: impl Fn(&str, &str) -> bool,
+) -> Vec<String> {
+    rows.iter()
+        .filter(|(writer, _)| writers.contains(writer.as_str()))
+        .flat_map(|(writer, inputs)| inputs.keys().map(move |input| (writer, input)))
+        .filter_map(|(writer, input)| {
+            let problem = if !documents.contains(input) {
+                "is no document of the sweep"
+            } else if !differs(writer, input) {
+                "does not differ any more"
+            } else {
+                return None;
+            };
+            Some(format!("{writer} {input} {problem}"))
+        })
+        .collect()
+}
+
+/// Whether a group is pinned, and which of its members only the shape of
+/// another case holds. NAMED members are the input of a case, CONFIRMED ones
+/// have an entry in `sweep-same-cause.json`.
+fn judge_group(members: &[(bool, bool)], shape_is_held: bool) -> (bool, Vec<bool>) {
+    let pinned = shape_is_held
+        || members.iter().any(|(named, _)| *named)
+        || members.iter().all(|(_, confirmed)| *confirmed);
+    let by_shape = members
+        .iter()
+        .map(|(named, confirmed)| pinned && !named && !confirmed)
+        .collect();
+    (pinned, by_shape)
+}
+
 /// The format whose adapter this one shares. A shape that differs in both is
 /// pinned for that format only.
 fn main_name(name: &str) -> &str {
@@ -132,6 +210,8 @@ pub(super) struct Runner<'a> {
     /// Route and document of the conversions that Pandoc did not finish.
     unanswered: Mutex<Vec<(String, PathBuf)>>,
     both_failed: AtomicU64,
+    /// Why Folioforge could not be started, the first time.
+    not_started: Mutex<Option<String>>,
 }
 
 impl<'a> Runner<'a> {
@@ -152,6 +232,7 @@ impl<'a> Runner<'a> {
             next: AtomicU64::new(0),
             unanswered: Mutex::default(),
             both_failed: AtomicU64::new(0),
+            not_started: Mutex::default(),
         }
     }
 
@@ -196,6 +277,17 @@ impl Runner<'_> {
         (args, exceptions)
     }
 
+    /// An error if Folioforge could not be started for some conversion, which
+    /// was then not compared. A build replaces the program for a moment.
+    pub(super) fn check_started(&self) -> Result<(), String> {
+        match &*self.not_started.lock().expect("no panic holds it") {
+            None => Ok(()),
+            Some(error) => Err(format!(
+                "{error}\nThe results are void. Run no cargo command meanwhile, or pass a copy of the program with --folioforge."
+            )),
+        }
+    }
+
     /// How the programs differ on INPUT, or `None` when they agree.
     pub(super) fn difference(&self, reader: &str, writer: &str, input: &Path) -> Option<String> {
         self.difference_as(self.standalone, reader, writer, input)
@@ -228,6 +320,11 @@ impl Runner<'_> {
         };
         let candidate = match run_candidate(&config.folioforge, self.home, &[], &args, input, &[]) {
             Ok(output) => output,
+            Err(error) if error.starts_with(super::CANNOT_START) => {
+                let mut first = self.not_started.lock().expect("no panic holds it");
+                first.get_or_insert(error);
+                return None;
+            }
             Err(error) => return Some(error),
         };
         let label = format!(
@@ -752,12 +849,13 @@ fn can_hold(case: &Case, standalone: bool, standalone_only: bool) -> bool {
         }
 }
 
-/// The shapes that cases with `known_gap` already hold, by reader and writer.
+/// The shapes that cases with `known_gap` already hold, by reader and writer,
+/// each with the id of such a case.
 fn pinned_shapes(
     cases: &[Case],
     standalone: bool,
     standalone_only: bool,
-) -> BTreeSet<(String, String, String)> {
+) -> BTreeMap<(String, String, String), String> {
     cases
         .iter()
         .filter(|case| can_hold(case, standalone, standalone_only))
@@ -770,7 +868,7 @@ fn pinned_shapes(
             };
             let names = [&case.reader, &case.writer].map(|name| base_format(name).to_owned());
             let [reader, writer] = names;
-            Some((reader, writer, signature))
+            Some(((reader, writer, signature), case.id.clone()))
         })
         .collect()
 }
@@ -839,8 +937,8 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
         let standalone_only = group["standalone_only"] == true;
         let held = &held[usize::from(standalone_only)];
         if group["pinned"] == true
-            || held.contains(&own)
-            || held.contains(&shared)
+            || held.contains_key(&own)
+            || held.contains_key(&shared)
             || (shared != own
                 && in_report.contains(&(
                     shared.0.clone(),
@@ -989,6 +1087,7 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
             .or_default()
             .push(row);
     }
+    runner.check_started()?;
     let mut total = 0;
     for (file, rows) in &files {
         println!("{file}: {} pinned", rows.len());
@@ -1208,6 +1307,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     let home = scratch.0.join("home");
     verify_config(&config, &home)?;
     let cases = parse_cases()?;
+    let same_cause = read_same_cause(&root, &cases)?;
     let mut runner = Runner::new(&config, &home, &scratch, standalone);
     if let Some(report) = pin_report {
         return pin(&root, &mut runner, &cases, &report);
@@ -1250,6 +1350,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         .filter_map(|(job, detail)| Some((job, detail?)))
         .enumerate()
         .collect::<Vec<_>>();
+    runner.check_started()?;
     let unanswered = runner.unanswered.lock().expect("no panic holds it").clone();
     if !unanswered.is_empty() {
         println!(
@@ -1290,6 +1391,34 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         (signature, smallest, standalone_only)
     });
 
+    let name = |path: &Path| {
+        path.strip_prefix(&root)
+            .unwrap_or(path)
+            .display()
+            .to_string()
+    };
+    let swept = work
+        .iter()
+        .filter(|job| job.reader == "json")
+        .map(|job| job.writer.as_str())
+        .collect::<BTreeSet<_>>();
+    let differs = |writer: &str, input: &str| {
+        let is_it = |job: &Job| job.writer == writer && name(&job.input) == input;
+        // An entry holds for both modes, and one of them can match alone.
+        differing
+            .iter()
+            .any(|(_, (job, _))| job.reader == "json" && is_it(job))
+            || unanswered
+                .iter()
+                .any(|(route, path)| *route == format!("json>{writer}") && name(path) == input)
+            || runner
+                .difference_as(!standalone, "json", writer, &root.join(input))
+                .is_some()
+    };
+    let names = documents.iter().map(|path| name(path)).collect();
+    let stale = stale_same_cause(&same_cause, &swept, &names, differs);
+    runner.check_started()?;
+
     let known = [false, true].map(|standalone_only| {
         cases
             .iter()
@@ -1298,20 +1427,29 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
                 let writer = base_format(&case.writer).to_owned();
                 [&case.input, &case.json_document].map(|path| {
                     (
-                        writer.clone(),
-                        fs::canonicalize(path).unwrap_or_else(|_| path.clone()),
+                        (
+                            writer.clone(),
+                            fs::canonicalize(path).unwrap_or_else(|_| path.clone()),
+                        ),
+                        case.id.clone(),
                     )
                 })
             })
-            .collect::<BTreeSet<_>>()
+            .collect::<BTreeMap<_, _>>()
     });
     let held =
         [false, true].map(|standalone_only| pinned_shapes(&cases, standalone, standalone_only));
     let mut groups = BTreeMap::<(String, String, String, bool), Vec<Value>>::new();
     for ((_, (job, detail)), (signature, smallest, standalone_only)) in differing.iter().zip(shrunk)
     {
-        let input = job.input.strip_prefix(&root).unwrap_or(&job.input);
-        let signature = signature.unwrap_or_else(|| input.display().to_string());
+        let input = name(&job.input);
+        let signature = signature.unwrap_or_else(|| input.clone());
+        let case =
+            known[usize::from(standalone_only)].get(&(job.writer.clone(), job.input.clone()));
+        let confirmed = same_cause
+            .get(&job.writer)
+            .filter(|_| job.reader == "json")
+            .and_then(|inputs| inputs.get(&input));
         groups
             .entry((
                 job.reader.clone(),
@@ -1321,37 +1459,55 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
             ))
             .or_default()
             .push(json!({
-                "input": input.display().to_string(),
+                "input": input,
                 "detail": detail,
                 "smallest": smallest,
-                "pinned": known[usize::from(standalone_only)].contains(&(job.writer.clone(), job.input.clone())),
+                "pinned": case.is_some(),
+                "case": case,
+                "same_cause": confirmed,
             }));
     }
     let mut rows = Vec::new();
-    let mut counts = BTreeMap::<(String, String), [usize; 3]>::new();
-    for ((reader, writer, signature, standalone_only), members) in groups {
+    let mut counts = BTreeMap::<(String, String), [usize; 4]>::new();
+    for ((reader, writer, signature, standalone_only), mut members) in groups {
         let holds = |reader: &str, writer: &str| {
-            held[usize::from(standalone_only)].contains(&(
+            held[usize::from(standalone_only)].get(&(
                 reader.to_owned(),
                 writer.to_owned(),
                 signature.clone(),
             ))
         };
-        let pinned = members.iter().any(|member| member["pinned"] == true)
-            || holds(&reader, &writer)
-            || holds(main_name(&reader), main_name(&writer));
+        let holder =
+            holds(&reader, &writer).or_else(|| holds(main_name(&reader), main_name(&writer)));
+        let states = members
+            .iter()
+            .map(|member| (member["pinned"] == true, !member["same_cause"].is_null()))
+            .collect::<Vec<_>>();
+        let (pinned, by_shape) = judge_group(&states, holder.is_some());
+        let shape_case = holder.map(|id| json!(id)).or_else(|| {
+            let named = members.iter().find(|member| member["pinned"] == true)?;
+            Some(named["case"].clone())
+        });
+        for (member, by_shape) in members.iter_mut().zip(&by_shape) {
+            member["held_only_by_shape"] = json!(by_shape);
+        }
         let count = counts.entry((reader.clone(), writer.clone())).or_default();
         count[0] += members.len();
         count[1] += 1;
         count[2] += usize::from(!pinned);
+        count[3] += by_shape.iter().filter(|by_shape| **by_shape).count();
         rows.push(json!({
             "reader": reader, "writer": writer, "shape": signature,
-            "standalone_only": standalone_only, "pinned": pinned, "members": members,
+            "standalone_only": standalone_only, "pinned": pinned,
+            "shape_case": shape_case, "members": members,
         }));
     }
     let open = rows.iter().filter(|row| row["pinned"] == false).count();
-    for ((reader, writer), [documents, shapes, new]) in &counts {
-        println!("{reader}→{writer}: {documents} differ, {shapes} shapes, {new} not pinned");
+    let held_by_shape = counts.values().map(|count| count[3]).sum::<usize>();
+    for ((reader, writer), [documents, shapes, new, by_shape]) in &counts {
+        println!(
+            "{reader}→{writer}: {documents} differ, {shapes} shapes, {new} not pinned, {by_shape} held only by the shape of another case"
+        );
         let example = rows.iter().find(|row| {
             row["reader"] == reader.as_str()
                 && row["writer"] == writer.as_str()
@@ -1365,9 +1521,22 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
                 member["detail"].as_str().unwrap_or_default()
             );
         }
+        let of_route =
+            |row: &&Value| row["reader"] == reader.as_str() && row["writer"] == writer.as_str();
+        for row in rows.iter().filter(of_route) {
+            for member in row["members"].as_array().into_iter().flatten() {
+                if member["held_only_by_shape"] == true {
+                    println!(
+                        "  SHAPE ONLY {} (shape of {})",
+                        member["input"].as_str().unwrap_or_default(),
+                        row["shape_case"].as_str().unwrap_or_default()
+                    );
+                }
+            }
+        }
     }
     println!(
-        "SWEEP {} conversions: {} differ, {} shapes, {open} not pinned",
+        "SWEEP {} conversions: {} differ, {} shapes, {open} not pinned, {held_by_shape} documents held only by the shape of another case",
         work.len(),
         differing.len(),
         rows.len()
@@ -1378,6 +1547,12 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
             &json!({"schema_version": 1, "standalone": standalone, "conversions": work.len(), "groups": rows}),
         )?;
     }
+    if !stale.is_empty() {
+        return Err(format!(
+            "remove these entries from {SAME_CAUSE}:\n  {}",
+            stale.join("\n  ")
+        ));
+    }
     Ok(())
 }
 
@@ -1387,6 +1562,7 @@ mod tests {
         collect_words, compare_with_baseline, missing_words, shape, shrink_document, shrink_text,
     };
     use serde_json::{Value, json};
+    use std::collections::BTreeSet;
 
     fn document(blocks: Value) -> Value {
         json!({"pandoc-api-version": [1, 23, 1, 2], "meta": {"title": {"t": "MetaString", "c": "x"}}, "blocks": blocks})
@@ -1406,6 +1582,107 @@ mod tests {
         assert!(super::can_hold(&case, true, true));
         case.known_gap = None;
         assert!(!super::can_hold(&case, true, true));
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_started_is_an_error() {
+        let scratch = super::Scratch::new().unwrap();
+        let input = scratch.0.join("input.json");
+        std::fs::write(&input, "{}").unwrap();
+        let run = |name: &str| {
+            let missing = scratch.0.join(name);
+            super::run_candidate(&missing, &scratch.0, &[], &[], &input, &[])
+        };
+        let error = run("no-such-program").unwrap_err();
+        assert!(error.starts_with(super::super::CANNOT_START), "{error}");
+    }
+
+    /// The shell stands in for Pandoc: it starts and refuses the options. Linux
+    /// and macOS both have it at this path, which is not so for "true".
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_cannot_be_started_is_no_difference() {
+        let scratch = super::Scratch::new().unwrap();
+        let input = scratch.0.join("input.json");
+        std::fs::write(&input, "{}").unwrap();
+        let config = super::Config {
+            pandoc: "/bin/sh".into(),
+            archive: "/bin/sh".into(),
+            folioforge: scratch.0.join("no-such-program"),
+            pdf_engine: None,
+            pdf_tools_dir: None,
+        };
+        let runner = super::Runner::new(&config, &scratch.0, &scratch, false);
+        assert!(runner.check_started().is_ok());
+        assert_eq!(runner.difference("json", "rst", &input), None);
+        let error = runner.check_started().unwrap_err();
+        assert!(error.contains("The results are void"), "{error}");
+    }
+
+    fn same_cause(id: &str) -> super::SameCause {
+        serde_json::from_value(json!({"rst": {"a.json": [id]}})).unwrap()
+    }
+
+    #[test]
+    fn a_document_that_only_a_shape_holds_is_not_pinned_silently() {
+        let (named, confirmed, neither) = ((true, false), (false, true), (false, false));
+        assert_eq!(
+            super::judge_group(&[named, confirmed, neither], false),
+            (true, vec![false, false, true])
+        );
+        assert_eq!(super::judge_group(&[neither], true), (true, vec![true]));
+        assert_eq!(super::judge_group(&[neither], false), (false, vec![false]));
+        assert_eq!(super::judge_group(&[confirmed], false), (true, vec![false]));
+        // A confirmation is for one document, not for its shape.
+        assert_eq!(
+            super::judge_group(&[confirmed, neither], false),
+            (false, vec![false, false])
+        );
+    }
+
+    #[test]
+    fn a_same_cause_entry_names_a_case_with_a_gap() {
+        let mut case = super::parse_cases().unwrap().remove(0);
+        case.id = "gap".into();
+        case.known_gap = Some("cause".into());
+        let mut cases = vec![case];
+        assert!(super::check_same_cause(&same_cause("gap"), &cases).is_ok());
+        let error = super::check_same_cause(&same_cause("other"), &cases).unwrap_err();
+        assert!(error.contains("other does not exist"), "{error}");
+        cases[0].known_gap = None;
+        let error = super::check_same_cause(&same_cause("gap"), &cases).unwrap_err();
+        assert!(error.contains("gap has no known_gap"), "{error}");
+        let rows = serde_json::from_value(json!({"rst": {"a.json": []}})).unwrap();
+        assert!(super::check_same_cause(&rows, &cases).is_err());
+    }
+
+    #[test]
+    fn a_same_cause_entry_that_holds_nothing_is_stale() {
+        let rows = same_cause("gap");
+        let documents = ["a.json".to_owned()].into();
+        let no_documents = BTreeSet::new();
+        let stale = |writer, documents, differs: bool| {
+            super::stale_same_cause(&rows, &[writer].into(), documents, |_, _| differs)
+        };
+        assert!(stale("rst", &documents, true).is_empty());
+        assert_eq!(
+            stale("rst", &documents, false),
+            ["rst a.json does not differ any more"]
+        );
+        assert_eq!(
+            stale("rst", &no_documents, true),
+            ["rst a.json is no document of the sweep"]
+        );
+        assert!(stale("org", &documents, false).is_empty());
+    }
+
+    #[test]
+    fn the_same_cause_file_names_documents_and_open_gaps() {
+        let root = std::fs::canonicalize(std::path::Path::new(super::ROOT).join("../..")).unwrap();
+        let rows = super::read_same_cause(&root, &super::parse_cases().unwrap()).unwrap();
+        for input in rows.values().flat_map(|inputs| inputs.keys()) {
+            assert!(root.join(input).is_file(), "{input}");
+        }
     }
 
     #[test]

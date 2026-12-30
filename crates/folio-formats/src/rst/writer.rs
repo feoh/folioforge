@@ -460,7 +460,7 @@ impl State<'_> {
         }
         let (head, empty_container_classes) = match attr.classes.first() {
             Some(class) if ADMONITIONS.contains(&class.as_str()) => {
-                (format!(".. {class}::"), false)
+                (Doc::from(format!(".. {class}::")), false)
             }
             _ => {
                 let classes = attr
@@ -470,9 +470,10 @@ impl State<'_> {
                     .cloned()
                     .collect::<Vec<_>>();
                 if classes.is_empty() {
-                    (".. container::".to_owned(), true)
+                    (".. container::".into(), true)
                 } else {
-                    (format!(".. container:: {}", classes.join(" ")), false)
+                    let classes = text(&classes.join(" "));
+                    (cat![".. container::", space(), classes], false)
                 }
             }
         };
@@ -515,7 +516,7 @@ impl State<'_> {
                 if blank_alt {
                     lines.push(text(":alt:"));
                 } else {
-                    lines.push(cat![":alt: ", alternative]);
+                    lines.push(cat![":alt:", space(), alternative]);
                 }
             } else if !target.title.is_empty() {
                 lines.push(text(&format!(":alt: {}", target.title)));
@@ -709,7 +710,15 @@ impl State<'_> {
 
     fn written(&mut self, inlines: &[Inline]) -> Doc {
         let mut whole = Doc::default();
-        for inline in inlines {
+        for (index, inline) in inlines.iter().enumerate() {
+            // A text that starts with "* " or "| " would be a list or a line
+            // block. Pandoc leaves the mark bare there.
+            let starts_block = index == 0
+                && matches!(inline, Inline::Str(source)
+                    if source.starts_with(['*', '|']) && has_blank_second(source));
+            if starts_block {
+                whole.push(text("\\"));
+            }
             whole.push(self.inline(inline));
         }
         whole
@@ -761,9 +770,14 @@ impl State<'_> {
                 {
                     return text(&format!(":{role}:`{code}`"));
                 }
-                let code = code.trim_matches(haskell_is_space);
+                // Other spaces, such as a no-break space, belong to the code.
+                let code = code.trim_matches([' ', '\t', '\n', '\r']);
                 text(&if code.contains('`') {
-                    format!(":literal:`{}`", escape(code, self.smart))
+                    // Pandoc leaves a leading backtick bare before a space, which
+                    // ends the role: :literal:`` x`.
+                    let bare = code.starts_with('`') && has_blank_second(code);
+                    let mark = if bare { "\\" } else { "" };
+                    format!(":literal:`{mark}{}`", escape(code, self.smart))
                 } else {
                     format!("``{code}``")
                 })
@@ -1226,18 +1240,54 @@ fn same_link(outer: &Inline, inner: &Inline) -> bool {
     }
 }
 
+/// Whether the second character is a blank of ASCII.
+fn has_blank_second(source: &str) -> bool {
+    source
+        .chars()
+        .nth(1)
+        .is_some_and(|ch| ch.is_ascii_whitespace())
+}
+
+/// Brackets outside ASCII (Unicode categories Ps and Pe) and connectors (Pc).
+/// Pandoc counts an opening one as the end of markup and a closing one as the
+/// start, and a connector as neither.
+const OPENING: &str = "\
+    \u{f3a}\u{f3c}\u{169b}\u{201a}\u{201e}\u{2045}\u{207d}\u{208d}\u{2308}\u{230a}\u{2329}\
+    \u{2768}\u{276a}\u{276c}\u{276e}\u{2770}\u{2772}\u{2774}\u{27c5}\u{27e6}\u{27e8}\
+    \u{27ea}\u{27ec}\u{27ee}\u{2983}\u{2985}\u{2987}\u{2989}\u{298b}\u{298d}\u{298f}\
+    \u{2991}\u{2993}\u{2995}\u{2997}\u{29d8}\u{29da}\u{29fc}\u{2e22}\u{2e24}\u{2e26}\
+    \u{2e28}\u{2e42}\u{2e55}\u{2e57}\u{2e59}\u{2e5b}\u{3008}\u{300a}\u{300c}\u{300e}\
+    \u{3010}\u{3014}\u{3016}\u{3018}\u{301a}\u{301d}\u{fd3f}\u{fe17}\u{fe35}\u{fe37}\
+    \u{fe39}\u{fe3b}\u{fe3d}\u{fe3f}\u{fe41}\u{fe43}\u{fe47}\u{fe59}\u{fe5b}\u{fe5d}\
+    \u{ff08}\u{ff3b}\u{ff5b}\u{ff5f}\u{ff62}";
+const CLOSING: &str = "\
+    \u{f3b}\u{f3d}\u{169c}\u{2046}\u{207e}\u{208e}\u{2309}\u{230b}\u{232a}\u{2769}\u{276b}\
+    \u{276d}\u{276f}\u{2771}\u{2773}\u{2775}\u{27c6}\u{27e7}\u{27e9}\u{27eb}\u{27ed}\
+    \u{27ef}\u{2984}\u{2986}\u{2988}\u{298a}\u{298c}\u{298e}\u{2990}\u{2992}\u{2994}\
+    \u{2996}\u{2998}\u{29d9}\u{29db}\u{29fd}\u{2e23}\u{2e25}\u{2e27}\u{2e29}\u{2e56}\
+    \u{2e58}\u{2e5a}\u{2e5c}\u{3009}\u{300b}\u{300d}\u{300f}\u{3011}\u{3015}\u{3017}\
+    \u{3019}\u{301b}\u{301e}\u{301f}\u{fd3e}\u{fe18}\u{fe36}\u{fe38}\u{fe3a}\u{fe3c}\
+    \u{fe3e}\u{fe40}\u{fe42}\u{fe44}\u{fe48}\u{fe5a}\u{fe5c}\u{fe5e}\u{ff09}\u{ff3d}\
+    \u{ff5d}\u{ff60}\u{ff63}";
+const CONNECTORS: &str = "\u{203f}\u{2040}\u{2054}\u{fe33}\u{fe34}\u{fe4d}\u{fe4e}\u{fe4f}\u{ff3f}";
+
 /// Whether inline markup may start after `before`.
 fn opens_after(before: Option<char>) -> bool {
     before.is_none_or(|ch| {
-        haskell_is_space(ch) || "\"'(-/:<[{".contains(ch) || (!ch.is_ascii() && is_punctuation(ch))
+        haskell_is_space(ch) || "\"'(-/:<[{".contains(ch) || is_wide_mark(ch, OPENING)
     })
 }
 
 /// Whether inline markup may end before `after`.
 fn closes_before(after: Option<char>) -> bool {
     after.is_none_or(|ch| {
-        ch == ' ' || "!\"'),-.:;>?]}".contains(ch) || (!ch.is_ascii() && is_punctuation(ch))
+        haskell_is_space(ch) || "!\"'),-.:;>?]}".contains(ch) || is_wide_mark(ch, CLOSING)
     })
+}
+
+/// Punctuation outside ASCII, apart from connectors and the characters of EXCEPT.
+fn is_wide_mark(ch: char, except: &str) -> bool {
+    !ch.is_ascii() && is_punctuation(ch) && !except.contains(ch) && !CONNECTORS.contains(ch)
 }
 
 fn escape(source: &str, smart: bool) -> String {
@@ -1248,11 +1298,10 @@ fn escape(source: &str, smart: bool) -> String {
         let after = chars.get(index + 1).copied();
         let special = match ch {
             '\\' => true,
-            '*' | '`' | '|' => opens_after(before) || closes_before(after),
-            '_' => {
-                opens_after(before)
-                    || after.is_none_or(|ch| !is_alpha_num(ch) && !haskell_is_space(ch))
-            }
+            // Markup that opens touches its text.
+            '*' | '`' | '|' if opens_after(before) => !after.is_some_and(haskell_is_space),
+            '*' | '`' | '|' => closes_before(after),
+            '_' => opens_after(before) || after.is_none_or(|ch| !is_alpha_num(ch)),
             '\'' | '"' => smart,
             '-' => smart && after == Some('-'),
             '.' => smart && after == Some('.') && chars.get(index + 2) == Some(&'.'),
@@ -1415,6 +1464,12 @@ mod tests {
     fn only_characters_that_could_delimit_markup_are_escaped() {
         assert_eq!(escape("a_b a*b", false), "a_b a*b");
         assert_eq!(escape("(*x*)_", false), "(\\*x\\*)\\_");
+        assert_eq!(escape("a * b | c ` d", false), "a * b | c ` d");
+        assert_eq!(
+            escape("a* b*\u{202f}c *\u{202f}d", false),
+            "a\\* b\\*\u{202f}c *\u{202f}d"
+        );
+        assert_eq!(escape("a_ b _ c__ d", false), "a\\_ b \\_ c\\_\\_ d");
     }
 
     #[test]

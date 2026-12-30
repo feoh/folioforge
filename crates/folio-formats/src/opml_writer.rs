@@ -44,7 +44,12 @@ impl Writer for OpmlWriter {
         }
         let mut output = outlines.output;
         if let Some(variables) = variables {
-            output = template::fill("opml", options, variables, text(&output))?;
+            output = template::fill(
+                "opml",
+                options,
+                variables,
+                text(output.strip_suffix('\n').unwrap_or(&output)),
+            )?;
         } else if output.is_empty() {
             output.push('\n');
         }

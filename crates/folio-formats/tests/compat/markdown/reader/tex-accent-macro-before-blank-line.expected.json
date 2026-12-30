@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["tex","\\newcommand{\\c}{slack}"]},{"t":"Para","c":[{"t":"Str","c":"Moor"},{"t":"Space"},{"t":"RawInline","c":["tex","slack"]},{"t":"Str","c":"ide"},{"t":"Space"},{"t":"Emph","c":[{"t":"Str","c":"ebb"}]},{"t":"Space"},{"t":"Str","c":"fen"}]}]}

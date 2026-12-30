@@ -368,6 +368,22 @@ impl ConversionContext {
         warning.cause = cause;
         self.warnings.push(warning);
     }
+    /// Record a warning about the document whose message names the place.
+    pub fn warn_of_mistake(&mut self, message: impl Into<String>) {
+        self.warnings
+            .push(Diagnostic::new(DiagnosticCode::SourceMistake, message));
+    }
+    /// The first line, from 0, and the name of each input. Standard input has
+    /// none.
+    pub fn named_inputs(&self) -> Vec<(usize, String)> {
+        let inputs = if self.input_lines.is_empty() {
+            vec![(0, self.source.clone().unwrap_or_default())]
+        } else {
+            self.input_lines.clone()
+        };
+        let named = |(line, name)| (line, if name == "-" { String::new() } else { name });
+        inputs.into_iter().map(named).collect()
+    }
     /// Drain warnings emitted during this conversion.
     pub fn take_warnings(&mut self) -> Vec<Diagnostic> {
         std::mem::take(&mut self.warnings)
@@ -565,7 +581,7 @@ impl ConversionContext {
         let mut is_file_uri = false;
         if let Some((scheme, _)) = uri.split_once(':') {
             is_file_uri = scheme.eq_ignore_ascii_case("file");
-            if !looks_like_path_prefix(uri, scheme) && !is_file_uri {
+            if is_scheme(scheme) && !is_file_uri {
                 let (_, fragment) = split_fragment(uri);
                 return Ok(ResolvedResource::Remote(RemoteReference {
                     uri: uri.to_owned(),
@@ -586,14 +602,19 @@ impl ConversionContext {
                 fragment,
             }));
         }
-        let decoded = percent_decode(path_part).map_err(|e| {
-            diag(
-                DiagnosticCode::InvalidResourceUri,
-                "invalid percent escape or non-UTF-8 path",
-                self.source.as_deref(),
-                Some(e),
-            )
-        })?;
+        let decoded = match percent_decode(path_part) {
+            Ok(decoded) => decoded,
+            // In the name of a file, a percent sign may also be just that.
+            Err(_) if !is_file_uri => path_part.to_owned(),
+            Err(e) => {
+                return Err(diag(
+                    DiagnosticCode::InvalidResourceUri,
+                    "invalid percent escape or non-UTF-8 path",
+                    self.source.as_deref(),
+                    Some(e),
+                ));
+            }
+        };
         let path = if is_file_uri {
             file_uri_path(&decoded).map_err(|e| {
                 diag(
@@ -802,7 +823,9 @@ impl ConversionContext {
                     None,
                 )
             })?
-            .replace('\\', "/");
+            .replace('\\', "/")
+            // Other systems do not allow a colon in the name of a file.
+            .replace(':', "_");
         validate_media_name(&text).map_err(|e| {
             diag(
                 DiagnosticCode::InvalidMediaPath,
@@ -985,14 +1008,16 @@ fn split_fragment(uri: &str) -> (&str, Option<String>) {
         None => (uri, None),
     }
 }
-fn looks_like_path_prefix(uri: &str, scheme: &str) -> bool {
-    scheme.len() == 1
-        && scheme.as_bytes()[0].is_ascii_alphabetic()
-        && uri
-            .as_bytes()
-            .get(2)
-            .is_some_and(|b| *b == b'/' || *b == b'\\')
+/// Whether the text before a colon is a URI scheme. One letter is a Windows
+/// drive, and text with other characters is part of a file name.
+fn is_scheme(text: &str) -> bool {
+    text.len() > 1
+        && text.starts_with(|first: char| first.is_ascii_alphabetic())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
 }
+
 fn file_uri_path(value: &str) -> Result<PathBuf, String> {
     let remainder = if value
         .get(..5)

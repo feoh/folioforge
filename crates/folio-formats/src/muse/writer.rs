@@ -57,7 +57,15 @@ impl Writer for MuseWriter {
         if !notes.is_empty() {
             notes.push(blankline());
         }
-        let body = vsep([body, notes]);
+        let has_notes = !notes.is_empty();
+        let mut body = vsep([body, notes]);
+        let ends_tight = matches!(
+            document.blocks.last(),
+            Some(Block::Plain(_) | Block::Figure(..))
+        );
+        if variables.is_some() && !has_notes && ends_tight {
+            body.push(blanklines(0));
+        }
         state.unconverted_math.warn(context);
         let has_data_template = options
             .template

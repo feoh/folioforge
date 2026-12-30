@@ -4,7 +4,7 @@
 //! an item that does not is written with HTML tags, together with everything
 //! nested in it.
 
-use crate::layout::{Doc, text};
+use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::wiki::grid::{SectionGrid, column_alignment};
@@ -43,9 +43,8 @@ impl Writer for MediaWikiWriter {
             renderer.out.line();
             renderer.out.text("<references />");
         }
-        let mut output = renderer.out.finish_raw();
-        if let Some(variables) = variables {
-            let mut body = text(&output);
+        let output = if let Some(variables) = variables {
+            let mut body = renderer.out.finish_raw_doc();
             // Other blocks end with a blank line, which merges with line ends of
             // the template and of what it includes.
             let ends_tight = matches!(
@@ -60,8 +59,9 @@ impl Writer for MediaWikiWriter {
             if !renderer.has_notes && !ends_tight {
                 body.push(crate::layout::blankline());
             }
-            output = template::fill("mediawiki", options, variables, body)?;
+            template::fill("mediawiki", options, variables, body)?
         } else {
+            let mut output = renderer.out.finish_raw();
             // The end of the output takes in the last line end of raw text.
             if output.ends_with("\n\n") {
                 output.pop();
@@ -69,7 +69,8 @@ impl Writer for MediaWikiWriter {
             if !output.ends_with('\n') {
                 output.push('\n');
             }
-        }
+            output
+        };
         sink.write_main(output.as_bytes()).map_err(|error| {
             FormatError::new("mediawiki", format!("failed writing output: {error}"))
         })
@@ -80,12 +81,27 @@ impl template::FragmentWriter for Renderer {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let outer = std::mem::take(&mut self.out);
         Renderer::inlines(self, inlines);
-        Ok(text(&std::mem::replace(&mut self.out, outer).finish()))
+        Ok(std::mem::replace(&mut self.out, outer).finish_doc())
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let outer = std::mem::take(&mut self.out);
         Renderer::blocks(self, blocks);
-        Ok(text(&std::mem::replace(&mut self.out, outer).finish()))
+        Ok(std::mem::replace(&mut self.out, outer).finish_doc())
+    }
+}
+
+/// The label without the spaces around it. Raw text of another format, which is
+/// left out, does not keep them.
+fn trim_label(mut label: &[Inline]) -> &[Inline] {
+    let is_omitted =
+        |inline: &Inline| matches!(inline, Inline::RawInline(format, _) if !passes_through(format));
+    loop {
+        label = trim_spaces(label);
+        match label {
+            [first, rest @ ..] if is_omitted(first) => label = rest,
+            [rest @ .., last] if is_omitted(last) => label = rest,
+            _ => return label,
+        }
     }
 }
 
@@ -233,7 +249,17 @@ impl Renderer {
     }
 
     fn division(&mut self, attr: &Attr, children: &[Block]) {
-        self.out.text(&format!("<div{}>", attributes(attr)));
+        // A line can be broken between the attributes.
+        for (index, attribute) in attributes(attr).split("\" ").enumerate() {
+            if index == 0 {
+                self.out.text("<div");
+            } else {
+                self.out.text("\"");
+                self.out.space();
+            }
+            self.out.text(attribute);
+        }
+        self.out.text(">");
         self.out.line();
         self.blocks(children);
         self.out.line();
@@ -522,15 +548,23 @@ impl Renderer {
             }
             Inline::Link(_, label, target) => {
                 self.in_link = true;
+                let outer = std::mem::replace(&mut self.out.keeps_lines, true);
                 self.link(label, &target.url);
+                self.out.keeps_lines = outer;
                 self.in_link = false;
             }
-            Inline::Image(attr, label, target) => self.image(attr, label, target, None),
+            Inline::Image(attr, label, target) => {
+                let outer = std::mem::replace(&mut self.out.keeps_lines, true);
+                self.image(attr, label, target, None);
+                self.out.keeps_lines = outer;
+            }
             Inline::Note(blocks) => {
                 self.has_notes = true;
                 self.out.text("<ref>");
                 let start = self.out.open();
+                let outer = std::mem::replace(&mut self.out.keeps_lines, true);
                 self.blocks(blocks);
+                self.out.keeps_lines = outer;
                 self.out.chomp(start);
                 self.out.text("</ref>");
             }
@@ -540,7 +574,7 @@ impl Renderer {
     fn link(&mut self, label: &[Inline], url: &str) {
         // A space around the address already makes it a label of its own.
         let is_autolink = is_autolink(label, url);
-        let label = trim_spaces(label);
+        let label = trim_label(label);
         if is_uri(url) {
             if is_autolink && !url.chars().any(|character| matches!(character, '\\' | '|')) {
                 self.out.text(url);
@@ -565,7 +599,7 @@ impl Renderer {
         target: &Target,
         figure_title: Option<&str>,
     ) {
-        let label = trim_spaces(label);
+        let label = trim_label(label);
         let has_label = !unformatted_label(label).is_some_and(|label| label.is_empty());
         if is_uri(&target.url) {
             self.has_notes |= contains_note(label);

@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"RawBlock","c":["tex","\\newcommand{\\a}[1]{\\##1 ##1 \\\\#1 #1 #}\n\\newcommand{\\b}[1]{\\foo#1}"]},{"t":"Para","c":[{"t":"Str","c":"Moor"},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"\\#slack ##1 \\\\slack slack #y + \\foo tide + \\foo 1"]},{"t":"Space"},{"t":"Str","c":"here."}]}]}

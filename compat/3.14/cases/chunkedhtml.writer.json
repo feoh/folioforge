@@ -664,5 +664,77 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "chunkedhtml-writer-image-drive-letter-address",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-drive-letter-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-drive-letter-address.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer-image-drive-letter-address"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-image-unregistered-scheme-address",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-unregistered-scheme-address.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-unregistered-scheme-address.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer-image-unregistered-scheme-address"
+    ],
+    "expected_exit": 61,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-image-addresses-with-two-dots",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-addresses-with-two-dots.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-addresses-with-two-dots.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer-image-addresses-with-two-dots"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "chunkedhtml-writer-image-name-with-two-dots",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-name-with-two-dots.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-name-with-two-dots.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer-image-name-with-two-dots"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc takes any address with two dots in a row, also the plain file name `two..dots.png`, for one outside of the directory and does not copy the file, so `src=\"two..dots.png\"` in the page points at nothing. Folioforge copies the file. Addresses with a real `..` part are left alone in both."
+  },
+  {
+    "id": "chunkedhtml-writer-image-data-address-with-space",
+    "reader": "json",
+    "writer": "chunkedhtml",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "chunkedhtml-writer-image-data-address-with-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: `data:a b` is no valid URI. Pandoc still reads it and puts an empty file named after the SHA-1 of nothing (da39a3ee...) into the archive, to which no page refers; the page keeps the address. Folioforge writes the same page without the stray file."
   }
 ]

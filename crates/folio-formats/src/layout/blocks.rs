@@ -496,14 +496,8 @@ pub fn task_item(inlines: &[Inline]) -> Option<(bool, &[Inline])> {
 pub fn is_punctuation(ch: char) -> bool {
     match ch {
         '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~' => false,
-        '\u{2044}' | '\u{2052}' | '\u{ff04}' | '\u{ff0b}' | '\u{ff1c}'..='\u{ff1e}' => false,
         _ if ch.is_ascii() => ch.is_ascii_punctuation(),
-        '\u{a1}' | '\u{a7}' | '\u{ab}' | '\u{b6}' | '\u{b7}' | '\u{bb}' | '\u{bf}' => true,
-        '\u{2010}'..='\u{2027}' | '\u{2030}'..='\u{205e}' => true,
-        '\u{3001}'..='\u{3003}' | '\u{3008}'..='\u{3011}' | '\u{3014}'..='\u{301f}' => true,
-        '\u{ff01}'..='\u{ff0f}' | '\u{ff1a}'..='\u{ff20}' => true,
-        '\u{ff3b}'..='\u{ff3d}' | '\u{ff5b}' | '\u{ff5d}' | '\u{ff5f}'..='\u{ff65}' => true,
-        _ => false,
+        _ => super::punctuation::contains(ch),
     }
 }
 

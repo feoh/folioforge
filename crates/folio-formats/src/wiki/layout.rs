@@ -4,7 +4,7 @@
 //! written once more text follows, so neighbouring requests never add up and
 //! nothing is left dangling at a boundary.
 
-use crate::layout::holds_line;
+use crate::layout::{Doc, Node, holds_line, text};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 enum Gap {
@@ -25,11 +25,19 @@ pub(crate) struct Mark {
 #[derive(Debug, Default)]
 pub(crate) struct Layout {
     output: String,
+    /// Where the output has a space at which a line can be broken.
+    spaces: Vec<usize>,
+    /// Spaces are text: no line is broken at them.
+    pub(crate) keeps_lines: bool,
+    /// Whether the space of the gap was requested as text.
+    gap_keeps_line: bool,
     gap: Gap,
     /// The first text followed a requested line end.
     starts_with_break: bool,
     /// Drop the breaks and spaces requested before the next text.
     at_opening: bool,
+    /// Where the text last opened starts, which is laid out by itself.
+    opening: usize,
 }
 
 impl Layout {
@@ -50,13 +58,18 @@ impl Layout {
                 // A space before a line end, also one in the text, goes away.
                 let ends_line = self.output.ends_with('\n') || text.starts_with('\n');
                 if !ends_line && !self.line_is_empty() {
+                    if !self.gap_keeps_line {
+                        self.spaces.push(self.output.len());
+                    }
                     self.output.push(' ');
                 }
             }
             Gap::Line => self.end_with_newlines(1),
             Gap::Blank => {
                 // The blank line takes in the last line end of the text.
-                let only_line_ends = self.output.bytes().all(|byte| byte == b'\n');
+                let only_line_ends = self.output[self.opening..]
+                    .bytes()
+                    .all(|byte| byte == b'\n');
                 if only_line_ends || self.output.ends_with("\n\n\n") {
                     self.output.pop();
                 }
@@ -66,6 +79,15 @@ impl Layout {
             }
         }
         self.output.push_str(text);
+    }
+
+    /// The text of another output, without the breaks after it.
+    pub(crate) fn append(&mut self, mut other: Self) {
+        other.chomp(Mark::default());
+        self.text(&other.output);
+        let start = self.output.len() - other.output.len();
+        let spaces = other.spaces.iter().map(|place| start + place);
+        self.spaces.extend(spaces);
     }
 
     /// Whether the last line has no text that keeps a space after it.
@@ -78,6 +100,9 @@ impl Layout {
     }
 
     pub(crate) fn space(&mut self) {
+        if self.gap == Gap::None {
+            self.gap_keeps_line = self.keeps_lines;
+        }
         self.gap = self.gap.max(Gap::Space);
     }
 
@@ -105,6 +130,7 @@ impl Layout {
     /// Like [`Self::mark`]; breaks and spaces before the next text are dropped.
     pub(crate) fn open(&mut self) -> Mark {
         self.at_opening = true;
+        self.opening = self.output.len();
         self.mark()
     }
 
@@ -145,18 +171,39 @@ impl Layout {
     }
 
     /// The output with a space requested after the last text.
-    pub(crate) fn finish_inlines(self) -> String {
+    pub(crate) fn finish_inlines(self) -> Doc {
         let has_space = self.gap == Gap::Space && !self.output.is_empty();
-        let mut output = self.finish();
+        let mut output = self.finish_doc();
         if has_space {
-            output.push(' ');
+            output.push(" ");
         }
         output
     }
 
-    pub(crate) fn finish(mut self) -> String {
+    /// The output as a document that can be broken at its spaces.
+    pub(crate) fn finish_doc(mut self) -> Doc {
         self.chomp(Mark::default());
-        self.output
+        self.finish_raw_doc()
+    }
+
+    /// Like [`Self::finish_doc`], with the line ends that the last text wrote.
+    pub(crate) fn finish_raw_doc(self) -> Doc {
+        let mut doc = Doc::default();
+        let mut start = 0;
+        for place in self.spaces {
+            doc.push(text(&self.output[start..place]));
+            // A break would go after text that does not count as the start of
+            // the line.
+            let line = self.output[..place].rsplit('\n').next();
+            if line.is_some_and(holds_line) {
+                doc.push(Node::Space);
+            } else {
+                doc.push(" ");
+            }
+            start = place + 1;
+        }
+        doc.push(text(&self.output[start..]));
+        doc
     }
 
     /// The output with the line ends that the last text wrote.
@@ -201,7 +248,7 @@ mod tests {
         layout.space();
         layout.text("d");
         layout.blank();
-        assert_eq!(layout.finish(), "a\n\nb c\nd");
+        assert_eq!(layout.finish_doc().render(None), "a\n\nb c\nd");
     }
 
     #[test]
@@ -214,7 +261,35 @@ mod tests {
         layout.text("\u{301}");
         layout.space();
         layout.text("c");
-        assert_eq!(layout.finish(), "\u{ad}b\n\u{200b}\u{301} c");
+        assert_eq!(
+            layout.finish_doc().render(None),
+            "\u{ad}b\n\u{200b}\u{301} c"
+        );
+    }
+
+    #[test]
+    fn only_requested_spaces_can_break() {
+        let mut inner = Layout::default();
+        inner.text("c d");
+        inner.space();
+        inner.text("e");
+        inner.blank();
+        let mut layout = Layout::default();
+        layout.text("a b");
+        layout.space();
+        layout.append(inner);
+        assert_eq!(layout.finish_doc().render(Some(1)), "a b\nc d\ne");
+    }
+
+    #[test]
+    fn a_blank_line_takes_in_only_line_ends_that_open_a_text() {
+        let mut layout = Layout::default();
+        layout.text("x<");
+        layout.open();
+        layout.text("\n\n");
+        layout.blank();
+        layout.text("y>");
+        assert_eq!(layout.finish_doc().render(None), "x<\ny>");
     }
 
     #[test]
@@ -231,6 +306,6 @@ mod tests {
         layout.blank();
         layout.chomp(empty);
         layout.text("w");
-        assert_eq!(layout.finish(), "x\nyz w");
+        assert_eq!(layout.finish_doc().render(None), "x\nyz w");
     }
 }

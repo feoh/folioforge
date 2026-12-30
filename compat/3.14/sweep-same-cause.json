@@ -1,0 +1,358 @@
+{
+  "ansi": {
+    "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json": [
+      "plain-writer-control-character"
+    ],
+    "crates/folio-formats/tests/compat/latex/reader/latin-1.expected.json": [
+      "plain-writer-control-character"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json": [
+      "plain-writer-control-character"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/whitespace.expected.json": [
+      "plain-writer-sweep-b2c7fe98"
+    ],
+    "crates/folio-formats/tests/compat/native/writer/unicode-control-probe.json": [
+      "plain-writer-control-character"
+    ],
+    "crates/folio-formats/tests/compat/options/control-characters.json": [
+      "plain-writer-sweep-80acc123"
+    ]
+  },
+  "asciidoc": {
+    "crates/folio-formats/tests/compat/xml-family/tables.json": [
+      "asciidoc-writer-sweep-506fc491"
+    ]
+  },
+  "asciidoc_legacy": {
+    "crates/folio-formats/tests/compat/xml-family/tables.json": [
+      "asciidoc-writer-sweep-506fc491"
+    ]
+  },
+  "asciidoctor": {
+    "crates/folio-formats/tests/compat/xml-family/tables.json": [
+      "asciidoc-writer-sweep-506fc491"
+    ]
+  },
+  "beamer": {
+    "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json": [
+      "latex-writer-sweep-22a3a9e6"
+    ],
+    "crates/folio-formats/tests/compat/odf/reader/paragraph-styles.expected.json": [
+      "latex-writer-sweep-22a3a9e6"
+    ],
+    "crates/folio-formats/tests/compat/odf/writer/block-structure.json": [
+      "latex-writer-sweep-f15e0006"
+    ],
+    "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json": [
+      "latex-writer-sweep-22a3a9e6"
+    ],
+    "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json": [
+      "latex-writer-sweep-22a3a9e6",
+      "beamer-writer-sweep-b2167d92"
+    ]
+  },
+  "chunkedhtml": {
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "chunkedhtml-writer-attribute-name-with-space"
+    ]
+  },
+  "context": {
+    "crates/folio-formats/tests/compat/epub/reader/links-and-identifiers.expected.json": [
+      "context-writer-sweep-2150bac4"
+    ]
+  },
+  "docx": {
+    "crates/folio-formats/tests/compat/line-layout/rich-cells.json": [
+      "docx-writer-sweep-3278d75c"
+    ],
+    "crates/folio-formats/tests/compat/muse/reader/notes-emacs-dialect.expected.json": [
+      "docx-writer-note-inside-note"
+    ],
+    "crates/folio-formats/tests/compat/odf/writer/block-structure.json": [
+      "docx-writer-note-inside-note"
+    ],
+    "crates/folio-formats/tests/compat/options/control-characters.json": [
+      "docx-writer-sweep-d97973a4"
+    ],
+    "crates/folio-formats/tests/compat/robustness/reader/notes-in-notes.djot.expected.json": [
+      "docx-writer-note-inside-note"
+    ],
+    "crates/folio-formats/tests/compat/robustness/reader/notes-in-notes.muse.expected.json": [
+      "docx-writer-note-inside-note"
+    ],
+    "crates/folio-formats/tests/compat/templates/html/untitled.json": [
+      "docx-writer-sweep-5a8f4a56"
+    ],
+    "crates/folio-formats/tests/compat/templates/standalone/rich.json": [
+      "docx-writer-sweep-5a8f4a56"
+    ]
+  },
+  "dzslides": {
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "dzslides-writer-attribute-name-with-space"
+    ]
+  },
+  "epub": {
+    "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json": [
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "crates/folio-formats/tests/compat/options/control-characters.json": [
+      "epub-writer-sweep-d97973a4"
+    ],
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "epub-writer-attribute-name-with-space"
+    ]
+  },
+  "epub2": {
+    "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json": [
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "crates/folio-formats/tests/compat/options/control-characters.json": [
+      "epub-writer-sweep-d97973a4"
+    ]
+  },
+  "epub3": {
+    "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json": [
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
+      "epub-writer-sweep-0c2ac8da"
+    ],
+    "crates/folio-formats/tests/compat/options/control-characters.json": [
+      "epub-writer-sweep-d97973a4"
+    ],
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "epub3-writer-attribute-name-with-space"
+    ]
+  },
+  "fb2": {
+    "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json": [
+      "fb2-writer-sweep-2ada62fc"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json": [
+      "fb2-writer-sweep-2ada62fc"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/whitespace.expected.json": [
+      "fb2-writer-sweep-b2c7fe98"
+    ],
+    "crates/folio-formats/tests/compat/native/writer/unicode-control-probe.json": [
+      "fb2-writer-sweep-2ada62fc"
+    ],
+    "crates/folio-formats/tests/compat/options/control-characters.json": [
+      "fb2-writer-sweep-d97973a4"
+    ]
+  },
+  "fodt": {
+    "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json": [
+      "fodt-writer-formula-joined-accents-in-table"
+    ],
+    "crates/folio-formats/tests/compat/math/writer/office-math-operands.json": [
+      "fodt-writer-formula-joined-words"
+    ],
+    "crates/folio-formats/tests/compat/math/writer/starmath-limits-and-spaces.json": [
+      "fodt-writer-formula-joined-words"
+    ],
+    "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json": [
+      "fodt-writer-formula-joined-words"
+    ],
+    "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json": [
+      "fodt-writer-formula-joined-words",
+      "fodt-writer-formula-lost-braces"
+    ],
+    "crates/folio-formats/tests/compat/typst/reader/math.expected.json": [
+      "fodt-writer-formula-joined-words"
+    ],
+    "tests/compat/docx/reader/math.expected.json": [
+      "fodt-writer-formula-joined-words"
+    ]
+  },
+  "html": {
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "html-writer-attribute-name-with-space"
+    ]
+  },
+  "html4": {
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "html4-writer-attribute-name-with-space"
+    ]
+  },
+  "html5": {
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "html5-writer-attribute-name-with-space"
+    ]
+  },
+  "latex": {
+    "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json": [
+      "latex-writer-sweep-22a3a9e6"
+    ],
+    "crates/folio-formats/tests/compat/odf/reader/paragraph-styles.expected.json": [
+      "latex-writer-sweep-22a3a9e6"
+    ],
+    "crates/folio-formats/tests/compat/odf/writer/block-structure.json": [
+      "latex-writer-sweep-f15e0006"
+    ],
+    "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json": [
+      "latex-writer-sweep-22a3a9e6"
+    ],
+    "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json": [
+      "latex-writer-sweep-22a3a9e6"
+    ]
+  },
+  "ms": {
+    "crates/folio-formats/tests/compat/html/writer/math-method-greek.json": [
+      "ms-writer-math-omicron"
+    ],
+    "crates/folio-formats/tests/compat/typst/reader/math.expected.json": [
+      "ms-writer-math-prime-after-subscript"
+    ]
+  },
+  "odt": {
+    "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json": [
+      "odt-writer-sweep-8bda4785"
+    ],
+    "crates/folio-formats/tests/compat/math/writer/office-math-operands.json": [
+      "odt-writer-formula-joined-words"
+    ],
+    "crates/folio-formats/tests/compat/math/writer/starmath-limits-and-spaces.json": [
+      "odt-writer-formula-joined-words"
+    ],
+    "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json": [
+      "odt-writer-formula-joined-words"
+    ],
+    "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json": [
+      "odt-writer-formula-joined-words",
+      "odt-writer-formula-lost-braces"
+    ],
+    "crates/folio-formats/tests/compat/typst/reader/math.expected.json": [
+      "odt-writer-formula-joined-words"
+    ],
+    "tests/compat/docx/reader/math.expected.json": [
+      "odt-writer-formula-joined-words"
+    ]
+  },
+  "plain": {
+    "crates/folio-formats/tests/compat/latex/reader/latin-1.expected.json": [
+      "plain-writer-control-character"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json": [
+      "plain-writer-control-character"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/whitespace.expected.json": [
+      "plain-writer-sweep-b2c7fe98"
+    ],
+    "crates/folio-formats/tests/compat/native/writer/unicode-control-probe.json": [
+      "plain-writer-control-character"
+    ],
+    "crates/folio-formats/tests/compat/options/control-characters.json": [
+      "plain-writer-sweep-80acc123"
+    ]
+  },
+  "pptx": {
+    "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json": [
+      "pptx-writer-sweep-2ada62fc"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json": [
+      "pptx-writer-sweep-2ada62fc"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/whitespace.expected.json": [
+      "pptx-writer-sweep-966a4b85"
+    ],
+    "crates/folio-formats/tests/compat/native/writer/unicode-control-probe.json": [
+      "pptx-writer-sweep-2ada62fc"
+    ],
+    "crates/folio-formats/tests/compat/options/control-characters.json": [
+      "pptx-writer-sweep-d97973a4"
+    ]
+  },
+  "revealjs": {
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "revealjs-writer-attribute-name-with-space"
+    ]
+  },
+  "rst": {
+    "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json": [
+      "rst-writer-sweep-22a3a9e6"
+    ],
+    "crates/folio-formats/tests/compat/odf/reader/paragraph-styles.expected.json": [
+      "rst-writer-sweep-22a3a9e6"
+    ],
+    "crates/folio-formats/tests/compat/odf/writer/inline-formatting.json": [
+      "rst-writer-sweep-22a3a9e6"
+    ],
+    "crates/folio-formats/tests/compat/t2t/reader/inline-marks.expected.json": [
+      "rst-writer-sweep-afece801"
+    ],
+    "crates/folio-formats/tests/compat/wiki/writer/edge-cases.json": [
+      "rst-writer-sweep-22a3a9e6"
+    ]
+  },
+  "rtf": {
+    "crates/folio-formats/tests/compat/line-layout/figures.json": [
+      "rtf-writer-sweep-19a2e604-2"
+    ],
+    "crates/folio-formats/tests/compat/markdown/reader/tex-command-over-closing-bracket.expected.json": [
+      "rtf-writer-sweep-19a2e604-2"
+    ]
+  },
+  "s5": {
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "s5-writer-attribute-name-with-space"
+    ]
+  },
+  "slideous": {
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "slideous-writer-attribute-name-with-space"
+    ]
+  },
+  "slidy": {
+    "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
+      "slidy-writer-attribute-name-with-space"
+    ]
+  },
+  "texinfo": {
+    "crates/folio-formats/tests/compat/twiki/reader/links.expected.json": [
+      "texinfo-writer-sweep-0622d609-2"
+    ]
+  },
+  "typst": {
+    "crates/folio-formats/tests/compat/latex/writer/image-units.json": [
+      "typst-writer-sweep-19a2e604-2"
+    ],
+    "crates/folio-formats/tests/compat/odf/writer/images.json": [
+      "typst-writer-sweep-19a2e604-2"
+    ]
+  },
+  "xml": {
+    "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json": [
+      "xml-writer-sweep-2ada62fc"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/string-escapes.expected.json": [
+      "xml-writer-sweep-2ada62fc"
+    ],
+    "crates/folio-formats/tests/compat/native/reader/whitespace.expected.json": [
+      "xml-writer-sweep-b2c7fe98"
+    ],
+    "crates/folio-formats/tests/compat/native/writer/unicode-control-probe.json": [
+      "xml-writer-sweep-2ada62fc"
+    ],
+    "crates/folio-formats/tests/compat/options/control-characters.json": [
+      "xml-writer-sweep-80acc123"
+    ]
+  }
+}

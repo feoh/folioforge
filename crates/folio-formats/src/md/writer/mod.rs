@@ -102,13 +102,16 @@ impl Writer for MarkdownWriter {
         let blocks = renderer.without_bibliography(&document.blocks);
         let body = renderer.blocks_and_notes(blocks)?;
         let columns = crate::layout::blocks::wrap_columns(options);
-        let body_columns = options.template.body_columns(self.format, columns);
-        let body = if body_columns == columns {
-            body
-        } else {
-            body.nowrap_nested()
-        };
-        let mut body = laid_out_between_breaks(body, body_columns);
+        // Another template can put text before the body or edit it with pipes.
+        let is_settled = options.template.template.is_none();
+        let mut body = with_settled_breaks(body, |contents| {
+            if is_settled {
+                // Many small nodes take several times the memory.
+                Node::Lines(contents.render(columns)).into()
+            } else {
+                contents
+            }
+        });
         if options.markup.reference_location == BlockPosition::Document {
             if renderer.ends_with_links {
                 body = body.chomp();
@@ -126,31 +129,15 @@ impl Writer for MarkdownWriter {
             && matches!(blocks.first(), Some(Block::Header(..)))
         {
             body = cat![blankline(), body];
-        } else if matches!(body.nodes().first(), Some(Node::Blank(_))) {
+        } else if variables.is_none() && matches!(body.nodes().first(), Some(Node::Blank(_))) {
             // Other blank lines before the contents are dropped, not merged.
             body = body.nestle();
         }
         let output = match variables {
             Some(variables) => {
-                // Link targets end without a line end, and notes with one that
-                // does not merge with those of the template.
-                let at_end = options.markup.reference_location == BlockPosition::Document;
-                let body = if at_end && renderer.ends_with_links {
-                    body.chomp()
-                } else if at_end
-                    && renderer.ends_with_notes
-                    && (renderer.on("footnotes") || renderer.variant == Variant::Markua)
-                {
-                    let notes = body.chomp();
-                    if matches!(notes.nodes().last(), Some(Node::Lines(text)) if text.ends_with('\n'))
-                    {
-                        notes
-                    } else {
-                        cat![notes, Node::Lines("\n".into())]
-                    }
-                } else {
-                    body
-                };
+                if matches!(blocks.last(), Some(Block::Plain(_))) {
+                    body.push(blankline());
+                }
                 template::fill(self.format, options, variables, body)?
             }
             None => {
@@ -166,9 +153,9 @@ impl Writer for MarkdownWriter {
     }
 }
 
-/// Lay a body out except for the line ends around it, which a template can merge
-/// with its own. Many small nodes take several times the memory.
-fn laid_out_between_breaks(mut body: Doc, columns: Option<usize>) -> Doc {
+/// Edit a body except for the line ends around it, which a template can merge
+/// with its own.
+fn with_settled_breaks(mut body: Doc, edit: impl Fn(Doc) -> Doc) -> Doc {
     let is_break = |node: &Node| match node {
         Node::Text(text) => text.is_empty(),
         node => matches!(node, Node::Cr | Node::NewLine | Node::Blank(_)),
@@ -189,7 +176,7 @@ fn laid_out_between_breaks(mut body: Doc, columns: Option<usize>) -> Doc {
         let mut middle = Doc::default();
         contents.into_iter().for_each(|node| middle.push(node));
         // Even empty text keeps the line ends around it apart.
-        body.push(Node::Lines(middle.render(columns)));
+        body.push(edit(middle));
     }
     for node in after {
         match node {
@@ -439,7 +426,7 @@ impl<'a> Renderer<'a> {
 
     fn tab_stop(&self) -> usize {
         let widest = crate::writer::MAX_TAB_STOP;
-        self.options.tab_stop.unwrap_or(4).clamp(1, widest)
+        self.options.tab_stop.unwrap_or(4).min(widest)
     }
 
     /// A blank line would end an HTML block in CommonMark; write it as a

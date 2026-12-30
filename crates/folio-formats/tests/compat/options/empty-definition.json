@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"a"}]},{"t":"DefinitionList","c":[[[],[[]]],[[{"t":"Str","c":"b"}],[[{"t":"Para","c":[{"t":"Str","c":"c"}]}]]]]},{"t":"Para","c":[{"t":"Str","c":"d"}]}]}

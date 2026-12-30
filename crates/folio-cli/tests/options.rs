@@ -267,6 +267,8 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
         ("syntax-highlighting: zz", 6),
         ("columns: zz", 64),
         ("columns: -1", 0),
+        ("tab-stop: 0", 0),
+        ("tab-stop: -4", 0),
         ("toc-depth: 0", 0),
         ("slide-level: -1", 0),
         ("metadata: zz", 0),

@@ -1,6 +1,6 @@
 //! Heading identifiers for the `auto_identifiers`, `gfm_auto_identifiers`
 //! and `ascii_identifiers` reader extensions.
-use super::categories::{LETTER, MARK, NUMBER};
+use super::categories::{LATER, LETTER, MARK, NUMBER};
 use super::nfd_ascii::NFD_ASCII;
 use folio_core::model::Inline;
 use std::collections::{HashMap, HashSet};
@@ -21,9 +21,9 @@ pub(crate) struct IdentifierRegistry {
 }
 
 impl IdentifierRegistry {
-    /// Marks an explicit identifier as used.
-    pub(crate) fn reserve(&mut self, identifier: &str) {
-        self.used.insert(identifier.to_owned());
+    /// Marks an explicit identifier as used. Returns whether it was free.
+    pub(crate) fn reserve(&mut self, identifier: &str) -> bool {
+        self.used.insert(identifier.to_owned())
     }
 
     /// Returns the identifier for a heading without an explicit one, or an
@@ -164,6 +164,12 @@ pub(crate) fn is_alpha_num(ch: char) -> bool {
         return ch.is_ascii_alphanumeric();
     }
     in_ranges(LETTER, ch) || in_ranges(NUMBER, ch)
+}
+
+/// A letter, number or mark that Unicode has only since the version whose
+/// categories the other functions here follow.
+pub(crate) fn is_later_letter(ch: char) -> bool {
+    in_ranges(LATER, ch)
 }
 
 /// Unicode combining-mark categories M*.

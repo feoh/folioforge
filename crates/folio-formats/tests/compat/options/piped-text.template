@@ -1,0 +1,7 @@
+$title/length$ $title/reverse$
+$title/center 20 "<" ">"$
+$summary/right 16 "|" "|"$
+$summary/length$ $summary/uppercase$
+$body/left 24 "|" "|"$
+$title$|$body$|$body/length$|$body/chomp$|
+$body/reverse$

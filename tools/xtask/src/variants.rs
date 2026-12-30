@@ -308,6 +308,9 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         }
         Ok::<_, String>((matched_before, detail, lost))
     });
+    for runner in earlier.iter().chain([&runner]) {
+        runner.check_started()?;
+    }
     let mut differing = Vec::new();
     let mut before_count = 0;
     let mut losing = 0;

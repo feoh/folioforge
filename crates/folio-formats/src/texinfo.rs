@@ -37,9 +37,8 @@ impl Writer for TexinfoWriter {
         } else {
             "Top".into()
         };
-        let body = Doc::from("@node Top\n@top ")
-            .then(top)
-            .above_blank(writer.section(&document.blocks, Some(1)));
+        let mut body = Doc::from("@node Top\n@top ").then(top).then(Doc::blank());
+        body.push(writer.section(&document.blocks, Some(1)));
         if let Some(variables) = &mut variables {
             let has_title_page =
                 is_given("title") || is_given("date") || !template::authors(document).is_empty();
@@ -216,13 +215,18 @@ impl Renderer {
             }
             Block::LineBlock(lines) => self.inlines(&lines.join(&Inline::LineBreak)),
             Block::Header(level, _, title) => self.heading(*level, title),
-            Block::CodeBlock(_, text) => Doc::blank()
-                .then("@verbatim")
-                .then(Doc::cr())
-                .then(Doc::text(text.strip_suffix('\n').unwrap_or(text)))
-                .then(Doc::cr())
-                .then("@end verbatim")
-                .then(Doc::blank()),
+            Block::CodeBlock(_, text) => {
+                let text = text.strip_suffix('\n').unwrap_or(text);
+                let lines = text.trim_end_matches('\n');
+                Doc::blank()
+                    .then("@verbatim")
+                    .then(Doc::cr())
+                    .then(Doc::text(lines).flush())
+                    .then(Doc::text(&text[lines.len()..]))
+                    .then(Doc::cr())
+                    .then("@end verbatim")
+                    .then(Doc::blank())
+            }
             Block::RawBlock(format, text) => raw(format, text),
             Block::BlockQuote(children) => Doc::from("@quotation")
                 .above(self.blocks(children))

@@ -2,7 +2,7 @@
 use super::attributes::attributes;
 use super::metadata::plain_cell;
 use super::scan;
-use super::{Parser, sequence};
+use super::{Origin, Parser, sequence};
 use crate::table_fill::{may_fill, row_width};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, Row, Table, TableBody, TableFoot,
@@ -217,13 +217,17 @@ impl Parser<'_> {
 
     fn table_body(&mut self) -> Option<Table> {
         let start = self.source.pos;
-        if self.at_end() || self.blank_at(start) || !self.table_shape_near(start) {
+        if self.at_end() || self.blank_at(start) {
             return None;
         }
+        // Its first row can go on after the line, so its shape shows only then.
         if self.ext.pipe_tables
             && let Some(table) = self.pipe_table()
         {
             return Some(table);
+        }
+        if !self.table_shape_near(start) {
+            return None;
         }
         let table = self.drawn_table();
         table.filter(|_| self.source.text[..self.source.pos].ends_with('\n'))
@@ -311,17 +315,21 @@ impl Parser<'_> {
         if text.trim_matches(scan::BLANK).is_empty() {
             return Vec::new();
         }
-        self.nested(text.trim_matches(scan::BLANK).to_owned(), |parser| {
-            let mut blocks = Vec::new();
-            loop {
-                let mut inlines = Vec::new();
-                while parser.inline(&mut inlines) {}
-                if inlines.is_empty() {
-                    return blocks;
+        self.nested(
+            text.trim_matches(scan::BLANK).to_owned(),
+            Origin::Unknown,
+            |parser| {
+                let mut blocks = Vec::new();
+                loop {
+                    let mut inlines = Vec::new();
+                    while parser.inline(&mut inlines) {}
+                    if inlines.is_empty() {
+                        return blocks;
+                    }
+                    blocks.push(Block::Plain(sequence::trim(inlines)));
                 }
-                blocks.push(Block::Plain(sequence::trim(inlines)));
-            }
-        })
+            },
+        )
     }
 
     // Pipe tables
@@ -332,10 +340,9 @@ impl Parser<'_> {
         if scan::spaces(&text[start..]) >= self.options.tab_stop {
             return None;
         }
-        let separator = self.next_line(start);
+        let (head, separator) = self.pipe_cells(start)?;
         let columns = pipe_break(&text[separator..self.line_end(separator)])
             .filter(|_| self.is_ended(separator))?;
-        let (head, _) = self.pipe_cells(start)?;
         let count = columns.len();
         let mut at = self.next_line(separator);
         let mut rows = Vec::new();
@@ -347,10 +354,11 @@ impl Parser<'_> {
             at = end;
         }
         self.source.pos = at;
+        let head_lines = text[start..separator].lines().count();
         let longest = text[start..at]
             .lines()
             .enumerate()
-            .filter(|(index, _)| *index != 1)
+            .filter(|(index, _)| *index != head_lines)
             .map(|(_, line)| line.trim_end_matches(scan::BLANK).width())
             .max()
             .unwrap_or(0);
@@ -384,7 +392,7 @@ impl Parser<'_> {
     }
 
     fn pipe_cell(&mut self, text: String) -> Vec<Block> {
-        let (inlines, complete) = self.nested(text, |parser| {
+        let (inlines, complete) = self.nested(text, Origin::Unknown, |parser| {
             let inlines = parser.all_inlines();
             (inlines, parser.at_end())
         });
@@ -650,7 +658,11 @@ impl Parser<'_> {
         let mut contents: Vec<Vec<Block>> = grid
             .cells
             .iter()
-            .map(|cell| self.nested_blocks(cell.text.clone()))
+            .map(|cell| {
+                let lines = cell.text.trim_end_matches('\n').matches('\n').count();
+                let origin = self.source.origin_from(start, lines + 2);
+                self.nested_blocks(cell.text.clone(), origin)
+            })
             .collect();
         // One structured cell keeps every cell's paragraphs.
         if contents

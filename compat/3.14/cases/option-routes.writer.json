@@ -4121,8 +4121,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The pipe `reverse` on the whole body: Pandoc's body ends with a line end, which comes first when the text is reversed. The RTF writer hands over its text without that last line end, so the output starts with the closing brace. Keeping it for every body breaks latex, where bodies that end with a figure have none."
+    "expected_warnings": []
   },
   {
     "id": "options-typst-reversed-body",
@@ -4913,8 +4912,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The pipe `chomp` on a body that ends with notes: Pandoc also takes the line end of the last note away, so that the text after the body follows it. The Markdown writer keeps that line end apart from those of the template, because it stays with `$body$`; rst has the same kind of line end after its last substitution, and there Pandoc keeps it under `chomp`."
+    "expected_warnings": []
   },
   {
     "id": "options-mediawiki-boxed-title",
@@ -4932,8 +4930,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A block pipe (left, right, center) on a field whose line is too long: Pandoc breaks it at a space. The mediawiki and ansi writers hand over the text with fixed spaces or with style marks that count as characters, so the line is cut where the block ends."
+    "expected_warnings": []
   },
   {
     "id": "options-ansi-boxed-title",
@@ -4951,7 +4948,1067 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-piped-text",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-asciidoc-piped-text",
+    "reader": "json",
+    "writer": "asciidoc",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-bbcode-piped-text",
+    "reader": "json",
+    "writer": "bbcode",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-beamer-piped-text",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-commonmark_x-piped-text",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-context-piped-text",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-djot-piped-text",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-docbook-piped-text",
+    "reader": "json",
+    "writer": "docbook",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-dokuwiki-piped-text",
+    "reader": "json",
+    "writer": "dokuwiki",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-haddock-piped-text",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-piped-text",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-jira-piped-text",
+    "reader": "json",
+    "writer": "jira",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-piped-text",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-man-piped-text",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-piped-text",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markua-piped-text",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-mediawiki-piped-text",
+    "reader": "json",
+    "writer": "mediawiki",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ms-piped-text",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-muse-piped-text",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-opml-piped-text",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-org-piped-text",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-piped-text",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-piped-text",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rtf-piped-text",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-t2t-piped-text",
+    "reader": "json",
+    "writer": "t2t",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-tei-piped-text",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-texinfo-piped-text",
+    "reader": "json",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-textile-piped-text",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-typst-piped-text",
+    "reader": "json",
+    "writer": "typst",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-vimdoc-piped-text",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-xwiki-piped-text",
+    "reader": "json",
+    "writer": "xwiki",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-zimwiki-piped-text",
+    "reader": "json",
+    "writer": "zimwiki",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--template=piped-text.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-ending-figure-in-pipes",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/ending-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-figure.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-beamer-ending-figure-in-pipes",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/options/ending-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-figure.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-muse-ending-figure-in-pipes",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/options/ending-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-figure.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-ending-code-in-pipes",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-context-ending-code-in-pipes",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-vimdoc-ending-code-in-pipes",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-ending-code-in-pipes",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-org-ending-heading-in-pipes",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/ending-heading.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-heading.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-opml-ending-heading-in-pipes",
+    "reader": "json",
+    "writer": "opml",
+    "input": "crates/folio-formats/tests/compat/options/ending-heading.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-heading.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-ending-heading-in-pipes",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/ending-heading.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-heading.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-ending-plain-in-pipes",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-gfm-ending-plain-in-pipes",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-ending-plain-in-pipes",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-muse-ending-plain-in-pipes",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-vimdoc-ending-plain-in-pipes",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-haddock-ending-plain-in-pipes",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-plain.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-ending-quote-in-pipes",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/ending-quote.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-quote.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rtf-ending-quote-in-pipes",
+    "reader": "json",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/options/ending-quote.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-quote.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ms-ending-notes-in-pipes",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/ending-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-notes.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-gfm-ending-notes-in-pipes",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/options/ending-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-notes.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markua-ending-notes-in-pipes",
+    "reader": "json",
+    "writer": "markua",
+    "input": "crates/folio-formats/tests/compat/options/ending-notes.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-notes.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-ending-rule-in-pipes",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/ending-rule.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-rule.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-djot-no-blocks-in-pipes",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/options/no-blocks.json",
+    "json_document": "crates/folio-formats/tests/compat/options/no-blocks.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-texinfo-ending-code-in-pipes",
+    "reader": "json",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "json_document": "crates/folio-formats/tests/compat/options/ending-code.json",
+    "writer_options": [
+      "--template=piped-ends.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-texinfo-body-before-block",
+    "reader": "json",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/options/body-before-block.json",
+    "json_document": "crates/folio-formats/tests/compat/options/body-before-block.json",
+    "writer_options": [
+      "--template=body-before-block.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-haddock-defaults-no-tab-stop",
+    "reader": "json",
+    "writer": "haddock",
+    "input": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "json_document": "crates/folio-formats/tests/compat/options/piped-text.json",
+    "writer_options": [
+      "--defaults=no-tab-stop.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file",
+      "tab-stop"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-defaults-repeated-json-keys",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/short-note.json",
+    "json_document": "crates/folio-formats/tests/compat/options/short-note.json",
+    "writer_options": [
+      "--defaults=repeated-keys.json"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-defaults-verbosity-info",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/raw-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-texts.json",
+    "writer_options": [
+      "--defaults=verbosity-info.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults-file",
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Not rendering RawBlock (Format \"foo\") \"x\""
+    ],
+    "known_gap": "With `verbosity: INFO` Pandoc says which raw text the writer leaves out, which resources it loads and which title it assumes. Our writers do not record this, and each leaves out raw text by its own rules."
+  },
+  {
+    "id": "options-ansi-standalone-empty-definition",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/empty-definition.json",
+    "json_document": "crates/folio-formats/tests/compat/options/empty-definition.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "definition-list"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-block-after-line-feed",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/title-after-line-feed.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-after-line-feed.json",
+    "writer_options": [
+      "--template=title-block-first.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A block pipe (left, right, center) on a field whose line is too long: Pandoc breaks it at a space. The mediawiki and ansi writers hand over the text with fixed spaces or with style marks that count as characters, so the line is cut where the block ends."
+    "known_gap": "A title whose text starts with a line feed, in a block pipe at the start of the output: Pandoc writes no empty line before the text, Folioforge does. Seen the same with latex, plain and texinfo; html also drops the line feed when text or a border comes before the block, and when the title has no pipe. Two line feeds are dropped in the block too, but one empty line stays before a title without a pipe."
   }
 ]

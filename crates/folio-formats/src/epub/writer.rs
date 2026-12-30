@@ -11,10 +11,7 @@ use super::{
     xml::{Node, element},
 };
 use crate::{
-    html::{
-        flow::{Flow, FlowBuilder, Source},
-        markup::escape_text,
-    },
+    html::flow::{Flow, FlowBuilder, Source},
     image_size::ImageSize,
     package::write_deterministic_with_first_stored,
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
@@ -211,12 +208,10 @@ impl Writer for EpubWriter {
         let mut package = PackageFiles::new(options.book.directory.as_deref().unwrap_or("EPUB"));
         let mut pages = Vec::new();
 
-        let page_title = escape_text(if title.is_empty() {
-            &source_name
-        } else {
-            title
-        })
-        .replace('"', "&quot;");
+        // Characters that XML forbids are not a title.
+        let page_title = Some(crate::xml_doc::escape(title))
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| crate::xml_doc::escape(&source_name));
         let mut front = Document::empty();
         front.metadata.clone_from(&document.metadata);
         if self.version == Version::Epub2 {

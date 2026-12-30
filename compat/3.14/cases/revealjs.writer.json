@@ -382,5 +382,19 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<div id=\"b\" class=\"l\" data-wrapper=\"1\" data-pos=\"1\" id=\"a\" class=\"k\" data-q=\"r\">`. The same attribute twice is a parse error in HTML. Folioforge keeps the first value, as HTML parsers do."
+  },
+  {
+    "id": "revealjs-writer-slide-level-zero",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/sweep/revealjs-writer-slide-level-zero.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/revealjs-writer-slide-level-zero.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "revealjs-writer-slide-level-zero"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

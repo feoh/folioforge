@@ -70,8 +70,9 @@ fn render(expression: &Expr, display: bool) -> String {
             _ => text.chars().map(symbol).collect(),
         },
         Expr::Space(width) => match width {
-            111 | 167 => "^".into(),
-            222 | 278 => "~".into(),
+            // Up to three and up to five eighteenths of an em.
+            1..=221 => "^".into(),
+            222..=332 => "~".into(),
             0.. => format!("fwd {}", width / 10),
             _ => format!("back {}", -width / 10),
         },
@@ -92,11 +93,11 @@ fn render(expression: &Expr, display: bool) -> String {
             )
         }
         Expr::Script { base, sub, sup } => {
+            // After a subscript, `'` would become a part of it.
             if sub.is_none()
-                && let Some(Expr::Symbol(Class::Ordinary | Class::Operator, mark)) = sup.as_deref()
-                && let Some(count) = "′″‴⁗".chars().position(|prime| mark.starts_with(prime))
+                && let Some(marks) = primes(sup.as_deref())
             {
-                return format!("{}{}", braced(base, display), "'".repeat(count + 1));
+                return format!("{}{marks}", braced(base, display));
             }
             attached(
                 display,
@@ -110,12 +111,15 @@ fn render(expression: &Expr, display: bool) -> String {
             base,
             under,
             over,
-        } if !display => attached(
-            display,
-            base,
-            (" sub ", under.as_deref()),
-            (" sup ", over.as_deref()),
-        ),
+        } if !display => match primes(over.as_deref()) {
+            Some(marks) if under.is_none() => format!("{}{marks}", braced(base, display)),
+            _ => attached(
+                display,
+                base,
+                (" sub ", under.as_deref()),
+                (" sup ", over.as_deref()),
+            ),
+        },
         Expr::Stacked {
             base, under, over, ..
         } => attached(
@@ -174,6 +178,15 @@ fn render(expression: &Expr, display: bool) -> String {
             format!("{prefix}{{{}}}", sequence(content, display))
         }
     }
+}
+
+/// The apostrophes for a superscript that is a prime mark.
+fn primes(sup: Option<&Expr>) -> Option<String> {
+    let Some(Expr::Symbol(Class::Ordinary | Class::Operator, mark)) = sup else {
+        return None;
+    };
+    let count = "′″‴⁗".chars().position(|prime| mark.starts_with(prime))?;
+    Some("'".repeat(count + 1))
 }
 
 fn array(content: &Array, display: bool) -> String {
@@ -296,4 +309,26 @@ fn attached(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tex_to_eqn;
+
+    #[test]
+    fn small_spaces_are_thin_or_medium() {
+        let eqn = |source: &str| tex_to_eqn(source, false).unwrap();
+        for (width, expected) in [(1, "^"), (3, "^"), (4, "~"), (5, "~"), (6, "fwd 33")] {
+            assert_eq!(eqn(&format!("\\mspace{{{width}mu}}")), expected);
+        }
+        assert_eq!(eqn("\\hspace{0.22em}"), "^");
+        assert_eq!(eqn("\\hspace{0.33em}"), "~");
+    }
+
+    #[test]
+    fn a_prime_stays_out_of_the_subscript() {
+        assert_eq!(tex_to_eqn("\\sum'", false).unwrap(), "sum'");
+        assert_eq!(tex_to_eqn("\\sum'", true).unwrap(), "sum to prime");
+        assert_eq!(tex_to_eqn("x_1'", false).unwrap(), "x sub 1 sup prime");
+    }
 }

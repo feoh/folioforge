@@ -43,6 +43,22 @@ impl<T: Into<TemplateValue>> From<Vec<T>> for TemplateValue {
 }
 
 impl TemplateValue {
+    /// Edit every text in the value.
+    pub(super) fn map_text(self, edit: &dyn Fn(Doc) -> Doc) -> Self {
+        match self {
+            Self::Text(doc) => Self::Text(edit(doc)),
+            Self::List(values) => {
+                let values = values.into_iter();
+                Self::List(values.map(|value| value.map_text(edit)).collect())
+            }
+            Self::Map(fields) => {
+                let fields = fields.into_iter();
+                Self::Map(fields.map(|(k, value)| (k, value.map_text(edit))).collect())
+            }
+            value => value,
+        }
+    }
+
     pub(super) fn is_truthy(&self) -> bool {
         match self {
             Self::Null => false,
@@ -64,7 +80,7 @@ impl TemplateValue {
         match self {
             Self::Null => serde_json::Value::Null,
             Self::Bool(value) => (*value).into(),
-            Self::Text(doc) => doc.render(None).into(),
+            Self::Text(doc) => doc.plain_text().into(),
             Self::List(values) => values.iter().map(Self::to_json).collect(),
             Self::Map(fields) => fields
                 .iter()
@@ -143,6 +159,12 @@ impl TemplateContext {
     /// Take over all variables of another context.
     pub fn replace(&mut self, other: Self) {
         self.0.extend(other.0);
+    }
+
+    /// Edit every text of the variables.
+    pub(super) fn map_text(self, edit: &dyn Fn(Doc) -> Doc) -> Self {
+        let fields = self.0.into_iter();
+        Self(fields.map(|(k, value)| (k, value.map_text(edit))).collect())
     }
 
     pub fn is_empty(&self) -> bool {

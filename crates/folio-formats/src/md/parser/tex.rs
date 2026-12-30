@@ -1,13 +1,12 @@
 //! Raw TeX recognition and expansion of macros defined in the document.
+use super::macros::{definition_length, is_definition};
+use std::cell::Cell;
 use std::collections::HashMap;
-
-/// Total macro replacements allowed for one expansion.
-const MAX_REPLACEMENTS: usize = 2000;
-const MAX_EXPANDED_BYTES: usize = 1024 * 1024;
 
 /// Commands that end a paragraph wherever they appear.
 const BLOCK_COMMANDS: &[&str] = &[
     "addcontentsline",
+    "addtocounter",
     "address",
     "author",
     "bibliography",
@@ -84,6 +83,7 @@ const INLINE_COMMANDS: &[&str] = &[
     "itshape",
     "j",
     "l",
+    "label",
     "ldots",
     "mbox",
     "newline",
@@ -107,6 +107,9 @@ const INLINE_COMMANDS: &[&str] = &[
     "vbox",
     "vref",
 ];
+
+/// Commands whose last argument, without braces, is all the text that follows.
+const QUANTITY_COMMANDS: &[&str] = &["SI", "qty", "si", "unit"];
 
 /// Commands that need this many arguments; they are inline unless listed above.
 const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
@@ -146,11 +149,11 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("hyperref", 1),
     ("hypertarget", 2),
     ("includegraphics", 1),
-    ("label", 1),
     ("newenvironment", 3),
     ("newtheorem", 1),
     ("nocite", 1),
     ("num", 1),
+    ("qty", 2),
     ("paragraph", 1),
     ("parbox", 2),
     ("parencite", 1),
@@ -183,6 +186,7 @@ const REQUIRED_ARGUMENTS: &[(&str, usize)] = &[
     ("thanks", 1),
     ("title", 1),
     ("underline", 1),
+    ("unit", 1),
     ("url", 1),
 ];
 
@@ -229,6 +233,7 @@ const PROSE_COMMANDS: &[&str] = &[
     "opening",
     "paragraph",
     "part",
+    "qty",
     "section",
     "si",
     "signature",
@@ -253,6 +258,7 @@ const PROSE_COMMANDS: &[&str] = &[
     "textup",
     "uline",
     "underline",
+    "unit",
     "uppercase",
 ];
 
@@ -327,6 +333,11 @@ const SWITCHES: &[&str] = &[
     "vfilneg",
 ];
 
+/// Units of a length in TeX.
+const UNITS: &[&str] = &[
+    "bp", "cc", "cm", "dd", "em", "ex", "in", "mm", "mu", "pc", "pt", "px", "sp",
+];
+
 fn required_arguments(name: &str) -> usize {
     REQUIRED_ARGUMENTS
         .iter()
@@ -337,29 +348,74 @@ fn required_arguments(name: &str) -> usize {
         )
 }
 
+/// Whether the braces after a command hold text, which TeX goes on reading.
+pub(super) fn reads_argument(name: &str) -> bool {
+    GroupText::of(name).is_read()
+        || SWITCHES.contains(&name)
+        || FONT_SWITCHES.contains(&name)
+        || ACCENTS.contains(&name)
+        || crate::latex::is_symbol(name)
+}
+
+/// The end of a command such as `\\verb` at the start of `text`.
+pub(super) fn verbatim_command(text: &str) -> Option<usize> {
+    let (name, length) = command(text).filter(|(name, _)| VERBATIM_COMMANDS.contains(name))?;
+    Groups::new(text).verbatim(name, length)
+}
+
 /// Whether the last argument of a command can be a single character or command.
 fn takes_token(name: &str) -> bool {
     name == "textcolor" || (PROSE_COMMANDS.contains(&name) && !BRACED_COMMANDS.contains(&name))
 }
 
-/// How many groups can follow a command with spaces between them.
-fn expected_arguments(name: &str) -> usize {
-    match name {
-        "newcommand" | "renewcommand" | "providecommand" => 2,
-        _ => required_arguments(name),
+/// Whether empty lines can come before the last argument of a command.
+fn crosses_blank_lines(name: &str) -> bool {
+    takes_token(name) || matches!(name, "colorbox" | "hypertarget")
+}
+
+/// Whether a number or a length can be the first argument of a command. It cannot
+/// if the command needs an argument or stands for a character of text.
+fn takes_number(name: &str) -> bool {
+    required_arguments(name) == 0
+        && !SWITCHES.contains(&name)
+        && !(INLINE_COMMANDS.contains(&name) && crate::latex::is_symbol(name))
+}
+
+/// The length of the number at the start of `text`, with its unit.
+fn number(text: &str) -> Option<usize> {
+    let digits = |at: usize| {
+        let rest = &text[at..];
+        at + rest.len()
+            - rest
+                .trim_start_matches(|ch: char| ch.is_ascii_digit())
+                .len()
+    };
+    let sign = usize::from(text.starts_with('='));
+    let sign = sign + usize::from(text[sign..].starts_with('-'));
+    let whole = digits(sign);
+    let point = whole + usize::from(text[whole..].starts_with('.'));
+    let fraction = digits(point);
+    if whole == sign && fraction == point {
+        return None;
     }
+    let unit = UNITS
+        .iter()
+        .find(|unit| text[fraction..].starts_with(*unit));
+    let end = match unit {
+        Some(unit) => fraction + unit.len(),
+        // Without digits after it, a full stop ends the sentence.
+        None if fraction == point => whole,
+        None => fraction,
+    };
+    (!text[end..].starts_with(char::is_alphanumeric)).then_some(end)
 }
 
-#[derive(Clone, Debug)]
-pub(super) struct Macro {
-    arguments: usize,
-    default: Option<String>,
-    body: String,
+/// The place after spaces and line ends, also if they make empty lines.
+fn skip_blank_lines(text: &str, at: usize) -> usize {
+    at + (text[at..].len() - text[at..].trim_start_matches([' ', '\t', '\n']).len())
 }
 
-pub(super) type Macros = HashMap<String, Macro>;
-
-fn skip_spaces(text: &str, at: usize) -> usize {
+pub(super) fn skip_spaces(text: &str, at: usize) -> usize {
     at + (text[at..].len() - text[at..].trim_start_matches([' ', '\t']).len())
 }
 
@@ -368,9 +424,13 @@ fn skip_spaces(text: &str, at: usize) -> usize {
 /// with the square of their number.
 const MAX_GROUP_DEPTH: usize = 256;
 
+/// Commands that are the argument of each other without braces, for the same
+/// reason.
+const MAX_COMMAND_DEPTH: usize = 32;
+
 /// Length of a balanced `open`...`close` group without a blank line at the start
 /// of `text`.
-fn group(text: &str, open: char, close: char) -> Option<usize> {
+pub(super) fn group(text: &str, open: char, close: char) -> Option<usize> {
     balanced(text, open, close, GroupText::Lines)
 }
 
@@ -414,11 +474,67 @@ fn balanced(text: &str, open: char, close: char, holds: GroupText) -> Option<usi
     Groups::new(text).balanced(0, open, close, holds)
 }
 
+/// How many searches for the end of an environment can go in vain through the
+/// same text. Each of them can take all of it.
+const MAX_REPEATED_SEARCHES: usize = 256;
+
+/// What the searches for the ends of environments found in one text.
+#[derive(Default)]
+pub(super) struct EnvironmentSearches {
+    /// Where the last end with each name in braces is.
+    last_ends: HashMap<String, usize>,
+    searched_to: Cell<usize>,
+    repeated: Cell<usize>,
+}
+
+impl EnvironmentSearches {
+    pub(super) fn new(text: &str) -> Self {
+        let last_ends = text
+            .match_indices("\\end{")
+            .filter_map(|(at, mark)| {
+                let name = at + mark.len() - 1;
+                let bytes = text.as_bytes()[name..].iter().take(MAX_NAME_LENGTH);
+                let length = bytes.clone().position(|byte| *byte == b'}')? + 1;
+                Some((text[name..name + length].to_owned(), at))
+            })
+            .collect();
+        Self {
+            last_ends,
+            ..Self::default()
+        }
+    }
+
+    fn can_start(&self, name: &str, at: usize) -> bool {
+        self.last_ends.get(name).is_some_and(|end| *end > at)
+            && (at >= self.searched_to.get() || self.repeated.get() < MAX_REPEATED_SEARCHES)
+    }
+
+    fn fail(&self, start: usize, end: usize) {
+        let is_repeated = start < self.searched_to.get();
+        let repeated = if is_repeated { self.repeated.get() } else { 0 };
+        self.repeated.set(repeated + 1);
+        self.searched_to.set(self.searched_to.get().max(end));
+    }
+}
+
+/// Bytes of the name of an environment with its braces.
+const MAX_NAME_LENGTH: usize = 256;
+
+/// The searches in a text that goes on at `from`.
+#[derive(Clone, Copy)]
+pub(super) struct SearchesFrom<'a> {
+    pub searches: &'a EnvironmentSearches,
+    pub from: usize,
+}
+
 /// Finds where groups end, in one pass. Positions are offsets in `text`.
-struct Groups<'a> {
+pub(super) struct Groups<'a> {
     text: &'a str,
+    searches: Option<SearchesFrom<'a>>,
     /// Groups open around the current place.
     depth: usize,
+    /// Commands without braces around the current place.
+    commands: usize,
     /// Braces that open no group, as in a comment, and those of groups that were
     /// tried in vain. They count against [`MAX_GROUP_DEPTH`] too, since the
     /// search can start again at each of them.
@@ -426,11 +542,20 @@ struct Groups<'a> {
 }
 
 impl<'a> Groups<'a> {
-    fn new(text: &'a str) -> Self {
+    pub(super) fn new(text: &'a str) -> Self {
         Self {
             text,
+            searches: None,
             depth: 0,
+            commands: 0,
             skipped: 0,
+        }
+    }
+
+    fn within(text: &'a str, searches: Option<SearchesFrom<'a>>) -> Self {
+        Self {
+            searches,
+            ..Self::new(text)
         }
     }
 
@@ -664,11 +789,26 @@ impl<'a> Groups<'a> {
         let name_start = at + "\\begin".len();
         let name_end = self.balanced(name_start, '{', '}', GroupText::Lines)?;
         let name = &self.text[name_start..name_end];
+        let Some(SearchesFrom { searches, from }) = self.searches else {
+            return self.environment_end(name, name_end).0;
+        };
+        if !searches.can_start(name, from + at) {
+            return None;
+        }
+        let (end, searched_to) = self.environment_end(name, name_end);
+        if end.is_none() {
+            searches.fail(from + at, from + searched_to);
+        }
+        end
+    }
+
+    /// The end of the environment `name` with the text from `at` on, and how far
+    /// the search for it went.
+    fn environment_end(&mut self, name: &str, mut at: usize) -> (Option<usize>, usize) {
         let around = self.depth;
         let mut open = 1usize;
         // Where it ends if too few ends follow for those inside it.
         let mut first = None;
-        let mut at = name_end;
         while let Some(ch) = self.at(at) {
             let rest = &self.text[at..];
             at = match ch {
@@ -679,10 +819,10 @@ impl<'a> Groups<'a> {
                     open -= 1;
                     let end = at + "\\end".len() + name.len();
                     if self.depth != around {
-                        return None;
+                        return (None, end);
                     }
                     if open == 0 {
-                        return Some(end);
+                        return (Some(end), end);
                     }
                     first = first.or(Some(end));
                     end
@@ -696,10 +836,12 @@ impl<'a> Groups<'a> {
                 }
                 '\\' => self.after_escape(at),
                 '{' => {
-                    self.enter()?;
+                    if self.enter().is_none() {
+                        return (None, at);
+                    }
                     at + 1
                 }
-                '}' if self.depth == around => return first,
+                '}' if self.depth == around => return (first, at),
                 '}' => {
                     self.depth -= 1;
                     at + 1
@@ -707,14 +849,13 @@ impl<'a> Groups<'a> {
                 _ => at + ch.len_utf8(),
             };
         }
-        first.filter(|_| self.depth == around)
+        (first.filter(|_| self.depth == around), at)
     }
 
     /// The end of the text between two of the same character on one line, which
     /// follows the name of a command.
     fn verbatim(&mut self, name: &str, at: usize) -> Option<usize> {
-        let at = at + usize::from(self.text[at..].starts_with('*'));
-        let mut start = skip_spaces(self.text, at);
+        let mut start = skip_spaces(self.text, self.after_star(at));
         if name == "lstinline" {
             if self.text[start..].starts_with('[') {
                 start = self.balanced(start, '[', ']', GroupText::Lines)?;
@@ -725,7 +866,7 @@ impl<'a> Groups<'a> {
         }
         let mark = self
             .at(start)
-            .filter(|ch| !matches!(ch, '\n' | '%' | '\\'))?;
+            .filter(|ch| !matches!(ch, '\n' | '%' | '\\') && !ch.is_alphabetic())?;
         let start = start + mark.len_utf8();
         let length = self.text[start..].find([mark, '\n', '%'])?;
         let end = self.skip(start, length)?;
@@ -743,11 +884,7 @@ impl<'a> Groups<'a> {
                 Some('(') => self.delimited_math(at + 2, "\\)"),
                 Some('[') => self.delimited_math(at + 2, "\\]"),
                 // This line break takes in the empty lines after it.
-                Some('\\') => {
-                    let next = &self.text[at + 2..];
-                    let blanks = next.len() - next.trim_start_matches([' ', '\t', '\n']).len();
-                    Some(at + 2 + blanks)
-                }
+                Some('\\') => Some(skip_blank_lines(self.text, at + 2)),
                 // The line end counts for an empty line.
                 Some('\n') => Some(at + 1),
                 _ => Some(self.after_escape(at)),
@@ -759,19 +896,7 @@ impl<'a> Groups<'a> {
                 return self.environment(at);
             }
             "begin" | "end" => return None,
-            "def" => return macro_definition(name, &rest[length..]).map(|(.., used)| end + used),
-            "newcommand" | "renewcommand" | "providecommand" => {
-                return new_command(&rest[length..]).map(|(.., used)| end + used);
-            }
-            "let" => {
-                let (_, target) = command(&rest[length..])?;
-                let value = skip_spaces(self.text, end + target);
-                let value = value + usize::from(self.text[value..].starts_with('='));
-                return match self.at(value)? {
-                    '$' | '}' => None,
-                    _ => Some(value),
-                };
-            }
+            _ if is_definition(name) => return definition_length(rest).map(|used| at + used),
             // Outside a group, a label needs its argument.
             "label" => return Some(self.optional_group(end)),
             _ => {}
@@ -790,7 +915,7 @@ impl<'a> Groups<'a> {
             return Some(end);
         }
         let argument = GroupText::of(name);
-        if argument.is_read() && argument != GroupText::Keys && expected_arguments(name) <= 1 {
+        if argument.is_read() && argument != GroupText::Keys && required_arguments(name) <= 1 {
             // In text a single character can be the argument, and options are read
             // like the text around them.
             let next = end + self.text[end..].find(|ch: char| !super::scan::is_space(ch))?;
@@ -800,8 +925,19 @@ impl<'a> Groups<'a> {
                 _ => Some(next),
             };
         }
-        let starred = end + usize::from(self.text[end..].starts_with('*'));
-        self.invocation(name, starred).map(|parsed| parsed.end)
+        self.invocation(name, self.after_star(end))
+            .map(|parsed| parsed.end)
+    }
+
+    /// The place after the star of the command whose name ends at `at`, if it has
+    /// one. Spaces can come before it.
+    pub(super) fn after_star(&self, at: usize) -> usize {
+        let next = skip_spaces(self.text, at);
+        if self.text[next..].starts_with('*') {
+            next + 1
+        } else {
+            at
+        }
     }
 
     fn optional_group(&mut self, at: usize) -> usize {
@@ -810,9 +946,9 @@ impl<'a> Groups<'a> {
             .unwrap_or(at)
     }
 
-    /// The end of the accent whose name ends at `end`.
+    /// The end of the accent whose name, with its star, ends at `end`.
     fn accent(&mut self, end: usize) -> usize {
-        let next = self.skip_line_end(end);
+        let next = skip_blank_lines(self.text, end);
         let argument = self.attempt(|groups| groups.group(next, GroupText::Prose));
         argument.or_else(|| self.token(next)).unwrap_or(end)
     }
@@ -857,13 +993,76 @@ impl<'a> Groups<'a> {
         }
     }
 
-    /// The end of an argument without braces: a character or a command.
+    /// The end of an argument without braces: a character, or a command with the
+    /// arguments and spaces that belong to it.
     fn token(&mut self, at: usize) -> Option<usize> {
         match self.at(at)? {
-            '\\' => self.attempt(|groups| groups.control(at, GroupText::Prose)),
+            '\\' if self.commands == MAX_COMMAND_DEPTH => None,
+            '\\' => {
+                self.commands += 1;
+                let end = self.attempt(|groups| match command(&groups.text[at..]) {
+                    Some(("begin" | "end", _)) | None => groups.control(at, GroupText::Prose),
+                    Some((name, _)) if is_definition(name) => groups.control(at, GroupText::Prose),
+                    Some(_) => groups.inline_invocation(at).map(|parsed| parsed.end),
+                });
+                self.commands -= 1;
+                let end = end?;
+                // The space after a line break goes with it.
+                let options = if self.text[at..].starts_with("\\\\") {
+                    self.attempt(|groups| groups.balanced(end, '[', ']', GroupText::Lines))
+                } else {
+                    None
+                };
+                Some(options.map_or(end, |options| self.skip_line_end(options)))
+            }
             '\n' | '#' | '$' | '%' | '&' | '^' | '_' | '{' | '}' | '~' => None,
             ch => Some(at + ch.len_utf8()),
         }
+    }
+
+    /// The end of the quantity or unit from `at` on, which has no braces: all up
+    /// to something that cannot be read, also after empty lines.
+    fn quantity(&mut self, mut at: usize) -> Option<usize> {
+        let mut last = None;
+        while let Some(ch) = self.at(at) {
+            let end = match ch {
+                '}' | '$' | '&' | '#' => None,
+                '{' => self.attempt(|groups| groups.group(at, GroupText::Paragraphs)),
+                '\\' => self.attempt(|groups| groups.control(at, GroupText::Paragraphs)),
+                '%' => self.comment(at),
+                _ => Some(at + ch.len_utf8()),
+            };
+            match end {
+                Some(end) if self.skipped <= MAX_GROUP_DEPTH => at = end,
+                _ => break,
+            }
+            if !super::scan::is_space(ch) {
+                last = Some(at);
+            }
+        }
+        last
+    }
+
+    /// The end of a specification of slides in angle brackets.
+    fn overlay(&self, at: usize) -> Option<usize> {
+        let text = self.text[at..].strip_prefix('<')?;
+        let length =
+            text.find(|ch: char| !ch.is_ascii_alphanumeric() && !" +-,@|:".contains(ch))?;
+        let is_tag = text[..length]
+            .bytes()
+            .all(|byte| byte.is_ascii_alphabetic());
+        (text[length..].starts_with('>') && !is_tag).then_some(at + length + 2)
+    }
+
+    /// The place after spaces, comments and line ends, but no empty line.
+    fn skip_comments(&self, at: usize) -> usize {
+        let mut next = self.skip_line_end(at);
+        while self.text[next..].starts_with('%')
+            && let Some(length) = self.text[next..].find('\n')
+        {
+            next = self.skip_line_end(next + length);
+        }
+        next
     }
 
     /// The end of the arguments from `at` on. Once a command has the `expected`
@@ -877,9 +1076,11 @@ impl<'a> Groups<'a> {
         takes_more: bool,
     ) -> (usize, usize, bool) {
         let start = at;
-        let expected = expected_arguments(name);
+        let expected = required_arguments(name);
         let mut groups = 0;
         let mut has_options = false;
+        // Whether the last thing read is an overlay specification.
+        let mut after_overlay = false;
         let options = match last {
             GroupText::Any => GroupText::Any,
             _ => GroupText::Lines,
@@ -892,6 +1093,9 @@ impl<'a> Groups<'a> {
             let next = match (is_open, last.is_read()) {
                 (false, _) => at,
                 (true, false) => skip_spaces(self.text, at),
+                (true, true) if groups + 1 == expected && crosses_blank_lines(name) => {
+                    skip_blank_lines(self.text, at)
+                }
                 (true, true) => self.skip_line_end(at),
             };
             let holds = if last.is_read() && groups + 1 < expected {
@@ -899,7 +1103,35 @@ impl<'a> Groups<'a> {
             } else {
                 last
             };
-            if let Some(end) = self.attempt(|reader| reader.group(next, holds)) {
+            let bracket = if groups == 0 && !last.is_read() {
+                self.skip_comments(at)
+            } else {
+                next
+            };
+            // Only after options the argument can be on the next line.
+            let group = match (after_overlay, has_options) {
+                (true, _) => at,
+                (false, true) => bracket,
+                (false, false) => next,
+            };
+            if let Some(end) = self.attempt(|reader| reader.group(group, holds)) {
+                groups += 1;
+                at = end;
+            } else if groups == 0
+                && !after_overlay
+                && let Some(end) = self.overlay(next)
+            {
+                after_overlay = true;
+                at = end;
+            } else if QUANTITY_COMMANDS.contains(&name)
+                && let Some(end) = self.attempt(|reader| reader.balanced(next, '[', ']', options))
+            {
+                has_options = true;
+                at = end;
+            } else if groups + 1 == expected
+                && QUANTITY_COMMANDS.contains(&name)
+                && let Some(end) = self.quantity(skip_blank_lines(self.text, at))
+            {
                 groups += 1;
                 at = end;
             } else if groups + 1 == expected
@@ -910,11 +1142,13 @@ impl<'a> Groups<'a> {
                 groups += 1;
                 at = end;
             } else if is_open
-                && let Some(end) = self.attempt(|reader| reader.balanced(next, '[', ']', options))
+                && let Some(end) =
+                    self.attempt(|reader| reader.balanced(bracket, '[', ']', options))
             {
                 has_options = true;
+                after_overlay = false;
                 at = end;
-            } else if groups == 0 && at > start {
+            } else if groups == 0 && at > start && !after_overlay {
                 // Options without a group take the space after them.
                 return (next, groups, has_options);
             } else {
@@ -927,8 +1161,23 @@ impl<'a> Groups<'a> {
     fn invocation(&mut self, name: &str, at: usize) -> Option<Invocation> {
         let holds = GroupText::of(name);
         let takes_more = !holds.is_read() || matches!(name, "cites" | "parencites");
-        let (end, groups, has_options) = self.arguments(name, at, holds, takes_more);
-        let rest = &self.text[if groups == 0 {
+        let (mut end, groups, has_options) = self.arguments(name, at, holds, takes_more);
+        let mut joins_next_line = groups == 0 && has_options;
+        let mut has_number = false;
+        if groups == 0 && takes_number(name) {
+            let next = self.skip_line_end(end);
+            if let Some(length) = number(&self.text[next..]) {
+                joins_next_line = false;
+                has_number = true;
+                end = next + length;
+                while let Some(next) = self.attempt(|groups| groups.group(end, holds)) {
+                    end = next;
+                }
+            }
+        }
+        // An overlay specification or a number comes right before the argument.
+        let is_adjacent = has_number || self.text[at..end].ends_with('>');
+        let rest = &self.text[if groups == 0 && !is_adjacent {
             skip_spaces(self.text, end)
         } else {
             end
@@ -941,13 +1190,76 @@ impl<'a> Groups<'a> {
             && (name != "hyperref" || has_options);
         is_complete.then_some(Invocation {
             end,
-            options_only: groups == 0 && has_options,
+            joins_next_line,
         })
+    }
+
+    /// The command `name` with its arguments, if complete. Its name ends at `at`.
+    fn command(&mut self, name: &str, at: usize) -> Option<Invocation> {
+        let starred = self.after_star(at);
+        let end = if SWITCHES.contains(&name) || crate::latex::is_symbol(name) {
+            let next = self.skip_line_end(starred);
+            if self.text[starred..].starts_with("{}") {
+                starred + 2
+            } else if takes_number(name)
+                && let Some(length) = number(&self.text[next..])
+            {
+                next + length
+            } else {
+                self.overlay(starred).unwrap_or(starred)
+            }
+        } else if FONT_SWITCHES.contains(&name) {
+            self.switched_text(at)?
+        } else if ACCENTS.contains(&name) {
+            self.accent(starred)
+        } else if VERBATIM_COMMANDS.contains(&name) {
+            self.verbatim(name, at)?
+        } else if name == "item" {
+            // A group after an item is its text.
+            let mut end = self.overlay(starred).unwrap_or(starred);
+            while let Some(next) = {
+                let next = self.skip_line_end(end);
+                self.attempt(|groups| groups.balanced(next, '[', ']', GroupText::Any))
+            } {
+                end = next;
+            }
+            end
+        } else {
+            return self.invocation(name, starred);
+        };
+        Some(Invocation {
+            end,
+            joins_next_line: false,
+        })
+    }
+
+    /// The command at `at` that can be used inside a paragraph.
+    fn inline_invocation(&mut self, at: usize) -> Option<Invocation> {
+        let text = &self.text[at..];
+        if is_math_environment(text) {
+            return Some(Invocation {
+                end: at + environment(text)?,
+                joins_next_line: false,
+            });
+        }
+        let (name, length) = command(text)?;
+        if matches!(name, "begin" | "end") || is_definition(name) || BLOCK_COMMANDS.contains(&name)
+        {
+            return None;
+        }
+        let mut parsed = self.command(name, at + length)?;
+        // Without arguments, blanks after a control word belong to it.
+        let starred = self.after_star(at + length);
+        if parsed.end == starred {
+            parsed.joins_next_line = starred > at + length;
+            parsed.end = skip_spaces(self.text, parsed.end);
+        }
+        Some(parsed)
     }
 }
 
 /// Name of the control sequence at the start of `text`, and its length.
-fn command(text: &str) -> Option<(&str, usize)> {
+pub(super) fn command(text: &str) -> Option<(&str, usize)> {
     let rest = text.strip_prefix('\\')?;
     let length = rest
         .find(|ch: char| !ch.is_alphabetic())
@@ -1049,78 +1361,26 @@ pub(super) fn is_math_environment(text: &str) -> bool {
 
 struct Invocation {
     end: usize,
-    options_only: bool,
-}
-
-/// Length of the control sequence with its arguments, when complete.
-fn invocation(text: &str, name: &str, length: usize) -> Option<Invocation> {
-    let starred = length + usize::from(text[length..].starts_with('*'));
-    if SWITCHES.contains(&name) || crate::latex::is_symbol(name) {
-        let empty_group = text[starred..].starts_with("{}");
-        return Some(Invocation {
-            end: starred + if empty_group { 2 } else { 0 },
-            options_only: false,
-        });
-    }
-    if FONT_SWITCHES.contains(&name) || ACCENTS.contains(&name) {
-        let mut groups = Groups::new(text);
-        let end = if ACCENTS.contains(&name) {
-            groups.accent(length)
-        } else {
-            groups.switched_text(length)?
-        };
-        return Some(Invocation {
-            end,
-            options_only: false,
-        });
-    }
-    if VERBATIM_COMMANDS.contains(&name) {
-        return Some(Invocation {
-            end: Groups::new(text).verbatim(name, length)?,
-            options_only: false,
-        });
-    }
-    Groups::new(text).invocation(name, starred)
+    /// It ends in options or a star, which take in the line end after them.
+    joins_next_line: bool,
 }
 
 /// A command usable inside a paragraph, with its arguments.
 pub(crate) fn inline_command(text: &str) -> Option<usize> {
-    inline_invocation(text).map(|parsed| parsed.end)
+    Groups::new(text)
+        .inline_invocation(0)
+        .map(|parsed| parsed.end)
 }
 
-fn inline_invocation(text: &str) -> Option<Invocation> {
-    if is_math_environment(text) {
-        return Some(Invocation {
-            end: environment(text)?,
-            options_only: false,
-        });
-    }
-    let (name, length) = command(text)?;
-    if matches!(name, "begin" | "end" | "def" | "let") || BLOCK_COMMANDS.contains(&name) {
-        return None;
-    }
-    let mut parsed = invocation(text, name, length)?;
-    let end = parsed.end;
-    let digits = text[end..].bytes().take_while(u8::is_ascii_digit).count();
-    // Without arguments, blanks after a control word belong to it.
-    if digits > 0 && end == length {
-        parsed.end += if text[end..].starts_with('0') {
-            1
-        } else {
-            digits
-        };
-    } else if end == length + usize::from(text[length..].starts_with('*')) {
-        parsed.end = skip_spaces(text, end);
-    }
-    Some(parsed)
-}
-
-/// Return the raw span and consumed length. After options, a single newline
+/// Return the raw span and consumed length. After options or a star, a single newline
 /// joins the command to the next line. Keep it in the raw span if indentation
 /// follows it.
-pub(super) fn markdown_inline_command(text: &str) -> Option<(usize, usize)> {
-    let parsed = inline_invocation(text)?;
-    if parsed.options_only
+pub(super) fn markdown_inline_command(
+    text: &str,
+    searches: SearchesFrom<'_>,
+) -> Option<(usize, usize)> {
+    let parsed = Groups::within(text, Some(searches)).inline_invocation(0)?;
+    if parsed.joins_next_line
         && let Some(next) = option_continuation(text, parsed.end)
     {
         let raw_end = if next == parsed.end + 1 {
@@ -1139,16 +1399,12 @@ fn option_continuation(text: &str, end: usize) -> Option<usize> {
     (!text[next..].is_empty() && !text[next..].starts_with('\n')).then_some(next)
 }
 
-/// A definition can occur in an existing Markdown paragraph even though the
-/// same command starts a raw block when it opens a paragraph.
-pub(super) fn macro_definition_length(text: &str) -> Option<usize> {
-    let (name, length) = command(text)?;
-    let (_, _, consumed) = macro_definition(name, &text[length..])?;
-    Some(length + consumed)
-}
-
 /// One environment or stand-alone command.
 pub(crate) fn block(text: &str) -> Option<usize> {
+    block_within(text, None)
+}
+
+fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize> {
     if is_math_environment(text) {
         return None;
     }
@@ -1156,15 +1412,15 @@ pub(crate) fn block(text: &str) -> Option<usize> {
         return Some(length);
     }
     let (name, length) = command(text)?;
-    if matches!(name, "begin" | "end" | "let") || INLINE_COMMANDS.contains(&name) {
+    if matches!(name, "begin" | "end") || INLINE_COMMANDS.contains(&name) || ACCENTS.contains(&name)
+    {
         return None;
     }
-    if name == "def" {
-        let open = length + text[length..].find(['{', '\n'])?;
-        return Some(open + group(&text[open..], '{', '}')?);
+    if let Some(length) = definition_length(text) {
+        return Some(length);
     }
-    if matches!(name, "newcommand" | "renewcommand" | "providecommand") {
-        return new_command(&text[length..]).map(|(_, _, end)| length + end);
+    if is_definition(name) {
+        return None;
     }
     if !BLOCK_COMMANDS.contains(&name) && required_arguments(name) > 0 {
         return None;
@@ -1175,12 +1431,16 @@ pub(crate) fn block(text: &str) -> Option<usize> {
     {
         at += target;
     }
-    let end = invocation(text, name, at)?.end;
+    let end = Groups::within(text, searches).command(name, at)?.end;
     // A label belongs to the heading or caption it follows.
     let tail = skip_spaces(text, end);
     let end = match command(&text[tail..]) {
         Some(("label", length)) if BLOCK_COMMANDS.contains(&name) => {
-            tail + invocation(&text[tail..], "label", length)?.end
+            let label = Groups::within(text, searches).command("label", tail + length);
+            label
+                .map(|parsed| parsed.end)
+                .filter(|label| text[..*label].ends_with('}'))
+                .unwrap_or(end)
         }
         _ => end,
     };
@@ -1194,17 +1454,60 @@ pub(crate) fn block(text: &str) -> Option<usize> {
         return Some(end);
     }
     let (following, _) = command(rest)?;
-    let is_block = BLOCK_COMMANDS.contains(&following)
+    let is_block = BLOCK_COMMANDS.contains(&following) && following != "documentclass"
         || LEADING_COMMANDS.contains(&following)
-        || matches!(
-            following,
-            "def" | "newcommand" | "renewcommand" | "providecommand"
-        );
+        || is_definition(following) && !matches!(following, "global" | "let");
     // Look at the next command only then: there can be any number of others.
     is_block
-        .then(|| block(rest))
+        .then(|| {
+            let searches = searches.map(|searches| SearchesFrom {
+                from: searches.from + next,
+                ..searches
+            });
+            block_within(rest, searches)
+        })
         .flatten()
         .map(|length| next + length)
+}
+
+/// Whether the rest of the document belongs to the command at the start of `text`.
+pub(super) fn starts_document(text: &str) -> bool {
+    command(text).is_some_and(|(name, _)| name == "documentclass")
+}
+
+/// Whether the body of a document begins at the start of `text`.
+pub(super) fn begins_document(text: &str) -> bool {
+    text.strip_prefix("\\begin")
+        .is_some_and(|name| name[skip_spaces(name, 0)..].starts_with("{document}"))
+}
+
+/// The place after the brace at `at`, or after the backslash there and the
+/// character that it escapes.
+pub(super) fn after_mark(text: &str, at: usize) -> usize {
+    if text[at..].starts_with('\\') {
+        Groups::new(text).after_escape(at)
+    } else {
+        at + 1
+    }
+}
+
+/// The last opening brace in `text` that no other closes.
+pub(super) fn last_open_brace(text: &str) -> Option<usize> {
+    let mut open = Vec::new();
+    let mut at = 0;
+    while let Some(offset) = text[at..].find(['\\', '%', '{', '}']) {
+        at += offset;
+        match text.as_bytes()[at] {
+            b'\\' => at += text[at + 1..].chars().next().map_or(0, char::len_utf8),
+            b'%' => at += text[at..].find('\n').unwrap_or(text.len() - at - 1),
+            b'{' => open.push(at),
+            _ => {
+                open.pop();
+            }
+        }
+        at += 1;
+    }
+    open.pop()
 }
 
 /// Where a raw TeX block can start after one that ends at `end`.
@@ -1217,224 +1520,22 @@ pub(super) fn after_block(text: &str, end: usize) -> usize {
     }
 }
 
-pub(super) fn markdown_block(text: &str) -> Option<usize> {
-    let end = block(text)?;
+pub(super) fn markdown_block(text: &str, searches: SearchesFrom<'_>) -> Option<usize> {
+    let end = block_within(text, Some(searches))?;
     if option_continuation(text, end).is_some()
         && command(text).is_some_and(|(name, _)| !LEADING_COMMANDS.contains(&name))
-        && inline_invocation(text).is_some_and(|parsed| parsed.options_only && parsed.end == end)
+        && Groups::within(text, Some(searches))
+            .inline_invocation(0)
+            .is_some_and(|parsed| parsed.joins_next_line && parsed.end == end)
     {
         return None;
     }
     Some(end)
 }
 
-/// Record the macros defined by raw TeX source.
-pub(super) fn collect_macros(text: &str, macros: &mut Macros) {
-    let mut at = 0;
-    while let Some(offset) = text[at..].find('\\') {
-        at += offset;
-        let Some((name, length)) = command(&text[at..]) else {
-            at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8);
-            continue;
-        };
-        at += length;
-        if let Some((target, definition, end)) = macro_definition(name, &text[at..]) {
-            if name != "providecommand" || !macros.contains_key(&target) {
-                macros.insert(target, definition);
-            }
-            at += end;
-        }
-    }
-}
-
-fn macro_definition(name: &str, text: &str) -> Option<(String, Macro, usize)> {
-    match name {
-        "newcommand" | "renewcommand" | "providecommand" => new_command(text),
-        "def" => {
-            let target_start = skip_spaces(text, 0);
-            let (target, length) = command(&text[target_start..])?;
-            let parameters = target_start + length;
-            let opening = parameters + text[parameters..].find(['{', '\n'])?;
-            let body = group(&text[opening..], '{', '}')?;
-            let definition = Macro {
-                arguments: text[parameters..opening].matches('#').count(),
-                default: None,
-                body: text[opening + 1..opening + body - 1].to_owned(),
-            };
-            Some((target.to_owned(), definition, opening + body))
-        }
-        _ => None,
-    }
-}
-
-fn new_command(text: &str) -> Option<(String, Macro, usize)> {
-    let mut at = skip_spaces(text, usize::from(text.starts_with('*')));
-    let target = if text[at..].starts_with('{') {
-        let length = group(&text[at..], '{', '}')?;
-        let name = text[at + 1..at + length - 1].trim().strip_prefix('\\')?;
-        at += length;
-        name
-    } else {
-        let (name, length) = command(&text[at..])?;
-        at += length;
-        name
-    };
-    let mut arguments = 0;
-    let mut default = None;
-    at = skip_spaces(text, at);
-    if let Some(length) = group(&text[at..], '[', ']') {
-        arguments = text[at + 1..at + length - 1].trim().parse().ok()?;
-        at = skip_spaces(text, at + length);
-        if let Some(length) = group(&text[at..], '[', ']') {
-            default = Some(text[at + 1..at + length - 1].to_owned());
-            at = skip_spaces(text, at + length);
-        }
-    }
-    let length = group(&text[at..], '{', '}')?;
-    let definition = Macro {
-        arguments: arguments.min(9),
-        default,
-        body: text[at + 1..at + length - 1].to_owned(),
-    };
-    Some((target.to_owned(), definition, at + length))
-}
-
-/// Expand document-defined macros in TeX source.
-pub(super) fn expand(text: &str, macros: &Macros) -> String {
-    if macros.is_empty() || !text.contains('\\') {
-        return text.to_owned();
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut pending = text.to_owned();
-    let mut at = 0;
-    let mut replacements = 0;
-    while let Some(offset) = pending[at..].find('\\') {
-        out.push_str(&pending[at..at + offset]);
-        at += offset;
-        let rest = &pending[at..];
-        let (name, length) = command(rest).unwrap_or_else(|| {
-            let escaped = rest[1..].chars().next().map_or(0, char::len_utf8);
-            ("", 1 + escaped)
-        });
-        let Some(definition) = macros
-            .get(name)
-            .filter(|_| replacements < MAX_REPLACEMENTS && out.len() < MAX_EXPANDED_BYTES)
-        else {
-            out.push_str(&rest[..length]);
-            at += length;
-            continue;
-        };
-        replacements += 1;
-        let Some(next) = substitute(definition, &rest[length..]) else {
-            out.push_str(rest);
-            return out;
-        };
-        pending = next;
-        at = 0;
-    }
-    out.push_str(&pending[at..]);
-    out
-}
-
-/// Expand macros in a raw block, leaving definitions themselves as written.
-pub(super) fn expand_uses(text: &str, macros: &Macros) -> String {
-    let defines = ["newcommand", "renewcommand", "providecommand", "def"];
-    if command(text).is_some_and(|(name, _)| defines.contains(&name)) {
-        return text.to_owned();
-    }
-    expand(text, macros)
-}
-
-fn substitute(definition: &Macro, text: &str) -> Option<String> {
-    // Only single-digit argument references are substituted, but all declared
-    // arguments are still consumed.
-    let mut values = [""; 9];
-    let mut count = 0;
-    let mut at = 0;
-    if let Some(default) = &definition.default {
-        values[0] = match group(text, '[', ']') {
-            Some(length) => {
-                at = length;
-                &text[1..length - 1]
-            }
-            None => default,
-        };
-        count = 1;
-    }
-    for index in count..definition.arguments {
-        let next = skip_spaces(text, at);
-        let value = if let Some(length) = group(&text[next..], '{', '}') {
-            at = next + length;
-            &text[next + 1..at - 1]
-        } else if let Some((_, length)) = command(&text[next..]) {
-            at = next + length;
-            &text[next..at]
-        } else if let Some(ch) = text[next..].chars().next() {
-            at = next + ch.len_utf8();
-            &text[next..at]
-        } else {
-            break;
-        };
-        if let Some(slot) = values.get_mut(index) {
-            *slot = value;
-        }
-    }
-    let tail = &text[at..];
-    let pieces = || substitution_pieces(&definition.body, &values);
-    let ascii_letters = |piece: &str| piece.bytes().all(|byte| byte.is_ascii_alphabetic());
-    let limit = MAX_EXPANDED_BYTES.checked_sub(tail.len())?;
-    let mut bytes = 0_usize;
-    let mut separate = tail.starts_with(|ch: char| ch.is_ascii_alphabetic());
-    for piece in pieces().filter(|piece| !piece.is_empty()) {
-        if piece.len() > limit - bytes {
-            return None;
-        }
-        separate = separate
-            && if bytes == 0 {
-                piece.strip_prefix('\\').is_some_and(ascii_letters)
-            } else {
-                ascii_letters(piece)
-            };
-        bytes += piece.len();
-    }
-    // Keep a following letter from joining a control word in the body.
-    let separate = separate && bytes != 0;
-    let bytes = bytes + usize::from(separate);
-    if bytes > limit || !crate::repetition::may_copy(bytes) {
-        return None;
-    }
-    let mut out = String::with_capacity(bytes + tail.len());
-    out.extend(pieces());
-    if separate {
-        out.push(' ');
-    }
-    out.push_str(tail);
-    Some(out)
-}
-
-fn substitution_pieces<'a>(body: &'a str, values: &'a [&str; 9]) -> impl Iterator<Item = &'a str> {
-    let mut chars = body.char_indices().peekable();
-    std::iter::from_fn(move || {
-        let (start, ch) = chars.next()?;
-        if ch == '#'
-            && let Some(index) = chars.peek().and_then(|(_, ch)| ch.to_digit(10))
-        {
-            chars.next();
-            Some(
-                index
-                    .checked_sub(1)
-                    .map_or("", |index| values[index as usize]),
-            )
-        } else {
-            Some(&body[start..start + ch.len_utf8()])
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::repetition::CopyBudget;
 
     #[test]
     fn open_groups_take_linear_time() {
@@ -1454,10 +1555,28 @@ mod tests {
             "\\footnote{\\begin{q}} ",
             "\\foo[{x ",
             "\\emph\\emph",
+            "\\emph\\begin{equation} ",
+            "\\emph\\begin{equation} {",
+            "\\emph\\begin{equation} {\\end{equation} ",
+            "\\footnote{\\begin{q} {\\end{q} ",
+            "\\emph\\begin{equation}{\\end{equation}} ",
+            "\\it\\begin{equation} ",
+            "\\title\\begin{equation}{\\end{equation}}\n\n",
+            "\\emph\\end{",
+            "\\si x {",
+            "\\si x \\foo[",
+            "\\si $",
+            "\\foo<1",
+            "\\foo %a\n",
+            "\\emph\\\\[",
             "\\it {",
             "\\it \\foo[",
             "\\it $x",
             "\\it } ",
+            "\\emph\n\n",
+            "[\\foo{",
+            "[![a](\\it.png) ",
+            "| \\foo{ |\n\n",
         ] {
             let limit = std::time::Duration::from_secs(10);
             crate::linear_time::assert_linear(unit, 20_000, limit, |size| {
@@ -1479,27 +1598,5 @@ mod tests {
         let nested = |depth: usize| format!("{}{}", "{".repeat(depth), "}".repeat(depth));
         assert_eq!(group(&nested(256), '{', '}'), Some(512));
         assert_eq!(group(&nested(257), '{', '}'), None);
-    }
-
-    #[test]
-    fn macro_expansion_checks_substituted_bytes_and_separator_before_copying() {
-        let macros = Macros::from([(
-            "loc".into(),
-            Macro {
-                arguments: 1,
-                default: None,
-                body: r"\#1".into(),
-            },
-        )]);
-        let source = r"\loc{west}quay";
-        let refused = CopyBudget::new(5);
-        assert_eq!(refused.clone().within(|| expand(source, &macros)), source);
-        assert!(refused.is_exceeded(), "the separator also uses a byte");
-        let accepted = CopyBudget::new(6);
-        assert_eq!(
-            accepted.clone().within(|| expand(source, &macros)),
-            r"\west quay"
-        );
-        assert!(!accepted.is_exceeded());
     }
 }

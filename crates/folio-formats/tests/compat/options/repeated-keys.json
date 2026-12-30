@@ -1,0 +1,1 @@
+{"variables": {"a": "first", "a": "second"}, "template": "repeated-keys.template", "metadata": {"b": "one", "b": "two"}, "template": "none"}

@@ -32,6 +32,14 @@ about half an hour; one writer takes a few minutes. `--standalone` adds that opt
 shape to `cases/`, most frequent first, with its input in `crates/folio-formats/tests/compat/sweep`.
 Formats that share an adapter get one case, for the main name. Sweep a task's formats before closing it.
 
+Two documents of one shape can differ for two reasons. A document that no case names, and that only the
+shape of another case holds, is therefore counted apart (`held only by the shape of another case`) and
+listed as `SHAPE ONLY` with that case. Compare its whole output with the cause the case records, not
+only the first line. If the cause explains all of it, enter the document in `sweep-same-cause.json`
+under its writer, with the ids of the cases that explain it; the case of the shape is not always the
+right one. If not, fix the rest or pin a small case for it. The sweep refuses an entry whose case is
+gone or has no `known_gap`, and one whose document matches now.
+
 `sweep --check` is the quick form for a change: it does not shrink, compares with
 `sweep-baseline.json`, which lists the documents that already differed, and fails if a document that
 matched before differs now. `sweep --update-baseline` also removes from that file what matches now;

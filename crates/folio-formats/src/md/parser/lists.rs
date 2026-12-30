@@ -1,6 +1,6 @@
 //! Bullet, ordered, example, task and definition lists.
 use super::scan;
-use super::{Parser, sequence};
+use super::{Origin, Parser, sequence};
 use folio_core::model::{Block, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle};
 use std::collections::hash_map::Entry;
 
@@ -374,9 +374,11 @@ impl Parser<'_> {
         } else {
             marker.width
         };
+        let start = self.source.pos;
         let raw = self.item_text(marker.content, indent);
+        let origin = self.item_origin(start, self.source.pos, &raw);
         let outer = std::mem::replace(&mut self.in_list_item, true);
-        let mut blocks = self.nested_tight_blocks(raw);
+        let mut blocks = self.nested_tight_blocks(raw, origin);
         self.in_list_item = outer;
         if self.ext.task_lists {
             mark_task(&mut blocks);
@@ -510,14 +512,15 @@ impl Parser<'_> {
                 let indent = if self.ext.four_space_rule { 4 } else { width };
                 let (mut raw, end) = self.definition_text(content, indent);
                 end_line(&mut raw);
-                raws.push(raw);
+                let origin = self.item_origin(start, end, &raw);
+                raws.push((raw, origin));
                 at = end;
             }
             let term = sequence::trim(self.nested_inlines(term));
             let mut definitions = Vec::new();
-            for raw in raws {
+            for (raw, origin) in raws {
                 let outer = std::mem::replace(&mut self.in_list_item, true);
-                let mut blocks = self.nested_tight_blocks(raw);
+                let mut blocks = self.nested_tight_blocks(raw, origin);
                 self.in_list_item = outer;
                 if tight {
                     for block in &mut blocks {
@@ -542,8 +545,26 @@ impl Parser<'_> {
     }
 
     /// Text parsed without a guaranteed blank line at its end.
-    fn nested_tight_blocks(&mut self, text: String) -> Vec<Block> {
-        self.nested(text, |parser| parser.blocks())
+    fn nested_tight_blocks(&mut self, text: String, origin: Origin) -> Vec<Block> {
+        self.nested(text, origin, |parser| parser.blocks())
+    }
+
+    /// The origin of the text `raw` of an item from `start` to `end`.
+    fn item_origin(&self, start: usize, end: usize, raw: &str) -> Origin {
+        let lines = raw.matches('\n').count();
+        let origin = self.source.origin_from(start, lines);
+        match (origin, self.source.origin) {
+            (Origin::Input { line, column, .. }, Origin::Input { last_line, .. })
+                if end == self.source.text.len() =>
+            {
+                Origin::Input {
+                    line,
+                    column,
+                    last_line,
+                }
+            }
+            _ => origin,
+        }
     }
 
     fn definition_text(&self, start: usize, indent: usize) -> (String, usize) {

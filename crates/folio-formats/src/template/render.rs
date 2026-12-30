@@ -103,6 +103,7 @@ impl Size {
                     self.add(0, 0);
                     self.add_nodes(inner.nodes());
                 }
+                Node::Style(_) => self.add(0, 0),
                 Node::Space | Node::Cr | Node::NewLine => self.add(0, 1),
                 Node::Blank(count) => self.add(*count, *count),
             }
@@ -385,7 +386,7 @@ fn column_after(nodes: &[Node], start: usize) -> usize {
         Node::Space => column + 1,
         Node::Cr | Node::NewLine | Node::Blank(_) => 0,
         Node::Prefixed(_, inner) | Node::Flush(inner) => column_after(inner.nodes(), column),
-        Node::BeforeNonBlank(_) | Node::AfterBreak(_) => column,
+        Node::BeforeNonBlank(_) | Node::AfterBreak(_) | Node::Style(_) => column,
     })
 }
 
@@ -397,7 +398,7 @@ fn apply(value: TemplateValue, pipe: &Pipe) -> TemplateValue {
         (_, value) => value,
     };
     match (pipe, value) {
-        (Pipe::Length, Text(doc)) => doc.render(None).chars().count().to_string().into(),
+        (Pipe::Length, Text(doc)) => doc.plain_text().chars().count().to_string().into(),
         (Pipe::Length, List(values)) => values.len().to_string().into(),
         (Pipe::Length, Map(fields)) => fields.len().to_string().into(),
         (Pipe::Length, _) => "0".into(),
@@ -425,17 +426,17 @@ fn apply(value: TemplateValue, pipe: &Pipe) -> TemplateValue {
             values.reverse();
             List(values)
         }
-        (Pipe::Uppercase, value) => each_text(value, &|doc| map_text(doc, &str::to_uppercase)),
-        (Pipe::Lowercase, value) => each_text(value, &|doc| map_text(doc, &str::to_lowercase)),
+        (Pipe::Uppercase, value) => value.map_text(&|doc| map_text(doc, &str::to_uppercase)),
+        (Pipe::Lowercase, value) => value.map_text(&|doc| map_text(doc, &str::to_lowercase)),
         // The lines change places too, so the text is laid out first.
         (Pipe::Reverse, Text(doc)) => {
-            let reversed: String = doc.render(None).chars().rev().collect();
+            let reversed: String = doc.plain_text().chars().rev().collect();
             Text(layout::text(&reversed))
         }
-        (Pipe::Chomp, value) => each_text(value, &Doc::chomp),
-        (Pipe::Nowrap, value) => each_text(value, &Doc::nowrap_nested),
-        (Pipe::Alpha, value) => each_text(value, &|doc| numeral(doc, alphabetic)),
-        (Pipe::Roman, value) => each_text(value, &|doc| numeral(doc, roman)),
+        (Pipe::Chomp, value) => value.map_text(&Doc::chomp),
+        (Pipe::Nowrap, value) => value.map_text(&Doc::nowrap_nested),
+        (Pipe::Alpha, value) => value.map_text(&|doc| numeral(doc, alphabetic)),
+        (Pipe::Roman, value) => value.map_text(&|doc| numeral(doc, roman)),
         (Pipe::Block(justify, width, left, right), Text(doc)) => {
             let mut block = Doc::default();
             if !left.is_empty() {
@@ -458,25 +459,6 @@ fn pair(key: String, value: TemplateValue) -> TemplateValue {
     ]))
 }
 
-fn each_text(value: TemplateValue, edit: &dyn Fn(Doc) -> Doc) -> TemplateValue {
-    match value {
-        TemplateValue::Text(doc) => TemplateValue::Text(edit(doc)),
-        TemplateValue::List(values) => TemplateValue::List(
-            values
-                .into_iter()
-                .map(|value| each_text(value, edit))
-                .collect(),
-        ),
-        TemplateValue::Map(fields) => TemplateValue::Map(
-            fields
-                .into_iter()
-                .map(|(name, value)| (name, each_text(value, edit)))
-                .collect(),
-        ),
-        value => value,
-    }
-}
-
 fn map_text(mut doc: Doc, edit: &dyn Fn(&str) -> String) -> Doc {
     for node in doc.nodes_mut() {
         match node {
@@ -492,7 +474,7 @@ fn map_text(mut doc: Doc, edit: &dyn Fn(&str) -> String) -> Doc {
 }
 
 fn numeral(doc: Doc, format: fn(u32) -> Option<String>) -> Doc {
-    match doc.render(None).parse().ok().and_then(format) {
+    match doc.plain_text().parse().ok().and_then(format) {
         Some(numeral) => numeral.into(),
         None => doc,
     }
