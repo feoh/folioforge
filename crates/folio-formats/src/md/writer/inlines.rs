@@ -36,6 +36,10 @@ pub(super) fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
     }
 }
 
+/// How deep contents that Pandoc writes twice are written twice here: every
+/// level doubles the work.
+const MAX_REPEATED_DEPTH: usize = 4;
+
 impl Renderer<'_> {
     pub(super) fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         if self.depth >= MAX_DEPTH {
@@ -188,7 +192,7 @@ impl Renderer<'_> {
                 } else if !markua && self.on("raw_html") {
                     self.tagged("<u>", inner, "</u>")?
                 } else {
-                    self.delimited("*", inner, "*")?
+                    self.underlined_as_emphasis(inner)?
                 }
             }
             Inline::Strikeout(inner) => {
@@ -752,16 +756,29 @@ impl Renderer<'_> {
         ])
     }
 
+    /// Pandoc writes the contents a first time to no purpose, so that notes in
+    /// them are numbered and listed twice.
+    fn underlined_as_emphasis(&mut self, inner: &[Inline]) -> Result<Doc, FormatError> {
+        self.repeated_depth += 1;
+        let unused = if self.repeated_depth <= MAX_REPEATED_DEPTH {
+            self.inlines(inner)
+        } else {
+            Ok(Doc::default())
+        };
+        let written = self.delimited("*", inner, "*");
+        self.repeated_depth -= 1;
+        unused.and(written)
+    }
+
     /// Pandoc writes the label of an image twice and keeps one, so that notes
     /// in it are numbered and listed twice.
     fn image_label(&mut self, label: &[Inline]) -> Result<Doc, FormatError> {
-        const MAX_REPEATED_DEPTH: usize = 4;
         let before = self.notes.len();
-        self.image_depth += 1;
+        self.repeated_depth += 1;
         let first = self.inlines(label);
-        let again = (self.notes.len() > before && self.image_depth <= MAX_REPEATED_DEPTH)
+        let again = (self.notes.len() > before && self.repeated_depth <= MAX_REPEATED_DEPTH)
             .then(|| self.inlines(label));
-        self.image_depth -= 1;
+        self.repeated_depth -= 1;
         match again {
             Some(again) if self.variant == Variant::Markua => again,
             Some(again) => again.and(first),
