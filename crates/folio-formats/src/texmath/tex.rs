@@ -1,4 +1,6 @@
 //! Parser for the math subset of TeX.
+mod siunitx;
+
 use super::{
     Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, MAX_SOURCE_BYTES, Strike,
     Style, classes,
@@ -23,6 +25,7 @@ pub(super) fn parse(source: &str) -> Parsed<Expr> {
         expansions: 0,
         macros: Vec::new(),
         open_norms: BTreeSet::new(),
+        in_range_unit: false,
     };
     let sequence = parser.sequence(End::Input)?;
     Ok(Expr::from_sequence(sequence))
@@ -43,6 +46,8 @@ struct Parser {
     /// How much input follows each `\lVert` that is known to have no `\rVert`.
     /// Expanding a macro moves positions, but not these distances.
     open_norms: BTreeSet<usize>,
+    /// Whether the unit of a range is being read.
+    in_range_unit: bool,
 }
 
 /// Where a sequence stops. The terminator itself is left for the caller.
@@ -50,6 +55,8 @@ struct Parser {
 enum End {
     Input,
     Brace,
+    /// A brace too, in an argument that knows the units of `siunitx`.
+    Unit,
     Right,
     Cell,
     Dollar,
@@ -333,7 +340,7 @@ impl Parser {
                 None => true,
                 // `\substack` ends with the brace that closes its argument.
                 // A `\left` group also ends at whatever ends the group around it.
-                Some('}') => matches!(end, End::Brace | End::Cell | End::Right),
+                Some('}') => matches!(end, End::Brace | End::Unit | End::Cell | End::Right),
                 Some('$') => end == End::Dollar,
                 Some('&') => matches!(end, End::Cell | End::Right),
                 _ => match command.as_deref() {
@@ -354,6 +361,9 @@ impl Parser {
                 }
                 self.position += 1 + name.len();
                 infix = Some((name.to_owned(), std::mem::take(&mut sequence)));
+                continue;
+            }
+            if end == End::Unit && self.unit(&mut sequence)? {
                 continue;
             }
             self.item(&mut sequence)?;
@@ -504,7 +514,11 @@ impl Parser {
 
     /// The rest of a group whose opening brace has been read.
     fn braced(&mut self) -> Parsed<Vec<Expr>> {
-        let mut sequence = self.sequence(End::Brace)?;
+        self.braced_until(End::Brace)
+    }
+
+    fn braced_until(&mut self, end: End) -> Parsed<Vec<Expr>> {
+        let mut sequence = self.sequence(end)?;
         if self.eat('}') {
             // A lone operator in braces still joins its neighbors.
             if let [Expr::Symbol(class @ Class::Ordinary, text)] = sequence.as_mut_slice()
@@ -710,6 +724,9 @@ impl Parser {
         }
         if let Some((text, meaning)) = meaning(&name) {
             return Ok(Some(nucleus(text, meaning)));
+        }
+        if let Some(quantity) = self.quantity(&name)? {
+            return Ok(Some(Nucleus::plain(quantity)));
         }
         let expression = match name.as_str() {
             // Not an accent here: what follows is an expression of its own.
@@ -1297,6 +1314,7 @@ impl Parser {
                         expansions: self.expansions,
                         macros: Vec::new(),
                         open_norms: BTreeSet::new(),
+                        in_range_unit: self.in_range_unit,
                     };
                     parts.push(Expr::from_sequence(inner.sequence(End::Input)?));
                     index += length + 1;

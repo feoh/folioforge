@@ -45,6 +45,16 @@ pub(crate) fn is_quantity(name: &str) -> bool {
     units::is_quantity(name)
 }
 
+/// What a `siunitx` unit or prefix macro prints.
+pub(crate) fn unit_symbol(name: &str) -> Option<&'static str> {
+    units::unit_symbol(name).or_else(|| units::prefix(name))
+}
+
+/// The letter and the index of a physical constant that serves as a unit.
+pub(crate) fn unit_constant(name: &str) -> Option<(&'static str, &'static str)> {
+    units::constant(name)
+}
+
 pub(crate) fn is_math_environment(name: &str) -> bool {
     math::is_math_environment(name)
 }
