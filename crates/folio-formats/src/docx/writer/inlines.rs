@@ -228,6 +228,10 @@ impl DocumentWriter<'_> {
         if is_only("mark") {
             format.highlight = true;
         }
+        // Citation styles take formatting back with these classes.
+        format.not_bold |= has_class("csl-no-strong");
+        format.not_italic |= has_class("csl-no-emph");
+        format.not_small_caps |= has_class("csl-no-smallcaps");
         if is_only("csl-right-inline") {
             // The tab has none of the formatting around it.
             output.push_str(&self.text("\t", &RunFormat::default()));
@@ -357,7 +361,7 @@ fn quotation_marks(kind: QuoteType) -> (&'static str, &'static str) {
 }
 
 /// Whether a paragraph falls apart around its displayed formulas.
-fn splits(content: &[Inline]) -> bool {
+pub(super) fn splits(content: &[Inline]) -> bool {
     let displayed = content
         .iter()
         .filter(|inline| matches!(inline, Inline::Math(MathType::DisplayMath, _)))
