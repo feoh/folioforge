@@ -234,7 +234,7 @@ impl Parser<'_> {
                 let start = self.input.peek().map_or(usize::MAX, Token::start);
                 if self.extensions.smart
                     && self.depth < super::MAX_NESTING / 2
-                    && !self.hopeless_quotes.contains(&start)
+                    && !self.hopeless_quotes.contains(&(start, self.scope.cell))
                 {
                     let scope = Scope {
                         quote: Some(if double { Quote::Double } else { Quote::Single }),
@@ -250,7 +250,7 @@ impl Parser<'_> {
                         out.push(quoted(double, inlines));
                         return Ok(true);
                     }
-                    self.hopeless_quotes.insert(start);
+                    self.hopeless_quotes.insert((start, self.scope.cell));
                 }
                 out.text(match (ch, double, self.extensions.smart) {
                     ('`', true, false) => "``",

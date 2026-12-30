@@ -21,6 +21,11 @@ pub(super) enum Miss {
 
 pub(super) type Parsed<T> = Result<T, Miss>;
 
+/// Where a token is, where the macro or environment that it comes from is used,
+/// and whether a table cell is read: text that has no end in a cell can have one
+/// when the table is read as something else.
+pub(super) type ReadingPlace = (usize, usize, bool);
+
 /// What the user is told about when the document has been read.
 #[derive(Clone)]
 pub(super) enum Mistake {
@@ -212,18 +217,18 @@ pub(super) struct Parser<'a> {
     failure: Option<(usize, String)>,
     /// Positions after an opening quote that is never closed, and reading places
     /// after such a `\bgroup`.
-    pub(super) hopeless_quotes: HashSet<usize>,
-    pub(super) hopeless_groups: HashSet<(usize, usize)>,
+    pub(super) hopeless_quotes: HashSet<(usize, bool)>,
+    pub(super) hopeless_groups: HashSet<ReadingPlace>,
     /// Where the content of `\textcolor` or `\colorbox` is not inline text, as
     /// reading places.
-    pub(super) colored_blocks: HashSet<(usize, usize)>,
+    pub(super) colored_blocks: HashSet<ReadingPlace>,
     /// Braces that nothing closes up to the end of the text, by their start and
     /// their place.
     unclosed_braces: HashSet<(usize, usize)>,
     /// From where on the document holds no `]`.
     last_bracket: usize,
     /// Whether the unknown command at a reading place forms a raw block.
-    pub(super) raw_blocks: HashMap<(usize, usize), bool>,
+    pub(super) raw_blocks: HashMap<ReadingPlace, bool>,
     /// Fields in the order they were set, so that a failed reading can be
     /// undone.
     pub(super) metadata: Vec<(String, MetaValue)>,
@@ -488,9 +493,9 @@ impl<'a> Parser<'a> {
 
     /// Where the next token is and where the macro or environment that it comes
     /// from is used: each use reads the same source with other arguments.
-    pub(super) fn reading_place(&mut self) -> (usize, usize) {
+    pub(super) fn reading_place(&mut self) -> ReadingPlace {
         let start = self.input.peek().map_or(usize::MAX, |token| token.start());
-        (start, self.next_place())
+        (start, self.next_place(), self.scope.cell)
     }
 
     /// Where the last consumed token ends.
