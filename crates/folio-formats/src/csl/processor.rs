@@ -102,8 +102,8 @@ struct Look {
 enum GroupKey {
     /// The variable that is named first and all people in it, shown or not.
     People(String, Vec<usize>),
-    /// Several lists that substitute one, with all people in them, and what
-    /// is shown of them.
+    /// What substitutes one list, with all people in it, where that is more
+    /// than the names of one other list, and how it is shown.
     Lists(Vec<(String, Vec<usize>)>, String),
     /// The names that are shown and who they belong to.
     Shown(String, Vec<usize>, Look),
@@ -378,7 +378,7 @@ impl<'a> Processor<'a> {
                         let lists = named.shown_lists.get(..lists).unwrap_or_default();
                         if let Some((variable, listed)) = lists.first().filter(|_| count > 0) {
                             let text = plain(unit);
-                            if lists.len() > 1 {
+                            if lists.len() > 1 || unit.is_dressed() {
                                 groups.push(GroupKey::Lists(lists.to_vec(), text));
                             } else {
                                 groups.push(GroupKey::People(variable.clone(), listed.clone()));

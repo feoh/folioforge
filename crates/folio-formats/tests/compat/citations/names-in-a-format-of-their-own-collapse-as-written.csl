@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>names-in-a-format-of-their-own-collapse-as-written</title>
+    <id>names-in-a-format-of-their-own-collapse-as-written</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation collapse="year" et-al-subsequent-min="2" et-al-subsequent-use-first="1">
+    <layout delimiter="; ">
+      <group delimiter=" ">
+        <names variable="author">
+          <name form="short"/>
+          <substitute>
+            <names variable="editor translator" delimiter=", "/>
+          </substitute>
+        </names>
+        <date variable="issued">
+          <date-part name="year"/>
+        </date>
+      </group>
+    </layout>
+  </citation>
+</style>

@@ -35,6 +35,8 @@ pub(super) struct Format {
     pub(super) prefix: String,
     pub(super) suffix: String,
     pub(super) delimiter: String,
+    /// Whether the style gives a delimiter, even an empty one.
+    pub(super) has_delimiter: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -704,6 +706,7 @@ pub(super) fn format(source: &Xml) -> Format {
         prefix: source.value("prefix").to_owned(),
         suffix: source.value("suffix").to_owned(),
         delimiter: source.value("delimiter").to_owned(),
+        has_delimiter: source.attribute("delimiter").is_some(),
     }
 }
 
