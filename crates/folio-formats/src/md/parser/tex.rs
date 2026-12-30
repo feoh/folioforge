@@ -256,7 +256,7 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Options, Group(Any), Group(Paragraphs)], &["parbox"]),
         (&[Group(Any), SameLineOption(Prose), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockquote", "hyphenblockquote"]),
         (&[Option(Formulas), Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["blockcquote"]),
-        (&[Overlay, SameLineOption(Formulas), Quantity], &["si", "unit"]),
+        (&[Overlay, SameLineOption(Settings), Quantity], &["si", "unit"]),
         (&[Group(Any), Option(Any), Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockcquote", "hyphenblockcquote"]),
         (&[Options, Group(Any), SameLineOption(Any), SameLineOption(Any), Quantity], &["SI", "qty"]),
         (&[Overlay, SameLineOption(Settings), Group(Any), Quantity], &["SIlist", "qtylist"]),
@@ -1316,6 +1316,12 @@ impl<'a> Groups<'a> {
                 previous = ' ';
                 continue;
             }
+            // These belong to the quantity only if more of it follows.
+            if matches!(ch, '.' | '~' | '%') {
+                before = last;
+                previous = ch;
+                continue;
+            }
             if !(ch.is_alphanumeric() && previous.is_alphanumeric()) {
                 before = last;
             }
@@ -1389,15 +1395,15 @@ impl<'a> Groups<'a> {
         loop {
             at = self.skip_comments(at);
             let start = at;
+            // The words of a key can be on several lines.
             while let Some(ch) = self.at(at)
-                && (ch.is_alphanumeric() || matches!(ch, '-' | '_' | ' ' | '\t'))
+                && (ch.is_alphanumeric() || matches!(ch, '-' | '_'))
             {
-                at += ch.len_utf8();
+                at = self.skip_comments(at + ch.len_utf8());
             }
             if at == start {
                 return None;
             }
-            at = self.skip_comments(at);
             if self.text[at..].starts_with('=') {
                 at = self.setting_value(at + 1)?;
             }
