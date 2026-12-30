@@ -9,4 +9,4 @@ formatted text, truth values and lists, which reach the properties differently.
 
 `build_variant.py` derives `house-style.pptx` from `reference.pptx`: a second slide master, relationship numbers with gaps, media, a font, a table style and moved placeholders. `reference-probe.json` is an original deck that uses every layout.
 
-`unlisted-sections.json` and `given-numbers.json` were written for Folioforge: headings that are not to be listed, and headings with a `number` attribute.
+`unlisted-sections.json` and `given-numbers.json` were written for Folioforge: headings that are not to be listed, and headings with a `number` attribute, here and in contents of other formats. `given-numbers.css` is a style sheet for a book.
