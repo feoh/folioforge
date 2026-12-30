@@ -277,16 +277,24 @@ impl Parser<'_> {
         }
     }
 
-    /// The inlines of a `{...}` group.
+    /// The inlines of a group.
     pub(super) fn group(&mut self) -> Parsed<Vec<Inline>> {
-        self.expect('{')?;
-        let doubled = self.peek_is('{')?;
-        let scope = self.group_scope();
+        self.open_group()?;
+        self.rest_of_braced_group()
+    }
+
+    fn rest_of_braced_group(&mut self) -> Parsed<Vec<Inline>> {
+        let doubled = self.peek_is('{')? || self.peek_mark("bgroup")?;
+        let scope = Scope {
+            marked: self.mixes_marks,
+            grouped: true,
+            ..self.group_scope()
+        };
         self.with_local_macros(|parser| {
             let mut inner = Inlines::default();
             let count = parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
             let doubled = doubled && count == 1;
-            parser.expect('}')?;
+            parser.close_group()?;
             // Doubled braces count as one pair.
             Ok(match inner.0.as_mut_slice() {
                 [Inline::Span(attr, children)] if doubled && *attr == Attr::empty() => {
@@ -297,8 +305,11 @@ impl Parser<'_> {
         })
     }
 
-    /// Inline text up to `\egroup`, after `\bgroup`.
-    pub(super) fn marked_group(&mut self) -> Parsed<Vec<Inline>> {
+    /// Inline text up to the end of the group that `\bgroup` started.
+    fn rest_of_marked_group(&mut self) -> Parsed<Vec<Inline>> {
+        if self.mixes_marks {
+            return self.rest_of_braced_group();
+        }
         let scope = Scope {
             marked: true,
             ..self.group_scope()
@@ -320,6 +331,20 @@ impl Parser<'_> {
         match self.peek()? {
             None => self.unexpected(),
             Some(token) if token.is(&self.text, '{') => self.group(),
+            Some(_) if self.peek_mark("bgroup")? => {
+                if let Some(inlines) = self.attempt(Self::group)? {
+                    return Ok(inlines);
+                }
+                // Without an end it is a command by itself.
+                let position = self.save();
+                self.next_raw()?;
+                let place = self.reading_place();
+                self.hopeless_groups.insert(place);
+                self.restore(position);
+                let mut out = Inlines::default();
+                self.command("bgroup", &mut out)?;
+                Ok(out.0)
+            }
             Some(token) if token.kind == Kind::Control => {
                 let mut out = Inlines::default();
                 let name = self.name(token).to_owned();
@@ -352,10 +377,18 @@ impl Parser<'_> {
         let mut out = Inlines::default();
         let scope = Scope {
             quote: None,
+            // Deep inside other groups it ends at `\egroup` all the same, so that
+            // the text can be read.
+            marked: self.scope.marked && !self.passes_marks(),
             ..self.scope
         };
         self.scoped(scope, |parser| parser.inlines(&mut out))?;
         Ok(out.0)
+    }
+
+    /// Whether a declaration here goes on past `\egroup`.
+    fn passes_marks(&self) -> bool {
+        self.depth < super::MAX_NESTING / 2
     }
 
     /// Skip an overlay specification such as `<1->`.
@@ -391,6 +424,7 @@ impl Parser<'_> {
 
     /// One command inside inline text. Returns false if it ends the text.
     pub(super) fn command(&mut self, name: &str, out: &mut Inlines) -> Parsed<bool> {
+        self.met_marks |= name == "egroup";
         match name {
             "egroup" if self.scope.marked => return Ok(false),
             // For Pandoc a group after it is its argument, whose text is lost.
@@ -455,10 +489,11 @@ impl Parser<'_> {
             return Ok(true);
         }
         // A declaration goes on past `\egroup`, so the group has no end. To say so
-        // here keeps the text after it from being read once for each group. Deep
-        // inside others it ends there instead, so that the text can be read.
+        // here keeps the text after it from being read once for each group, but
+        // a `}` can end it where the marks are the same.
         if self.scope.marked
-            && self.depth < super::MAX_NESTING / 2
+            && !self.mixes_marks
+            && self.passes_marks()
             && (font_declaration(name).is_some() || matches!(name, "tt" | "ttfamily"))
         {
             return self.unexpected();
@@ -781,6 +816,7 @@ impl Parser<'_> {
             }
             "bgroup" => {
                 let mark = self.last_token;
+                self.met_marks = true;
                 let place = self.reading_place();
                 let inlines = if self.hopeless_groups.contains(&place) {
                     None
@@ -788,7 +824,7 @@ impl Parser<'_> {
                     let noted = self.mistakes.len();
                     let mut notes = Vec::new();
                     let group = self.attempt(|parser| {
-                        let group = parser.marked_group();
+                        let group = parser.rest_of_marked_group();
                         if group.is_err() {
                             notes = parser.take_skipped(noted);
                         }
@@ -800,8 +836,13 @@ impl Parser<'_> {
                 };
                 if inlines.is_none() {
                     self.hopeless_groups.insert(place);
+                    // Then what is around it finds no end either.
+                    if self.mixes_marks && self.scope.grouped {
+                        return self.unexpected();
+                    }
                 }
                 match inlines {
+                    Some(inlines) if inlines.is_empty() => {}
                     Some(inlines) => out.push(Inline::Span(Attr::empty(), inlines)),
                     None if self.extensions.raw_tex => {
                         let source = mark.map_or("", |mark| mark.text(&self.text)).to_owned();
