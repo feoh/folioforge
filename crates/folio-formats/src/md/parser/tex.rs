@@ -1,5 +1,5 @@
 //! Raw TeX recognition and expansion of macros defined in the document.
-use super::macros::{definition_length, inline_definition_length, is_definition, needs_definition};
+use super::macros::{definition_length, is_definition, needs_definition};
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -1240,22 +1240,41 @@ impl<'a> Groups<'a> {
     /// The end of the quantity or unit from `at` on, which has no braces: all up
     /// to something that cannot be read, also after empty lines.
     fn quantity(&mut self, mut at: usize) -> Option<usize> {
+        // Where the text ends, and where it ended before its last word or sign.
         let mut last = None;
+        let mut before = None;
+        let mut previous = ' ';
         while let Some(ch) = self.at(at) {
             let end = match ch {
                 '}' | '$' | '&' | '#' => None,
                 '{' => self.attempt(|groups| groups.group(at, GroupText::Unit)),
                 '\\' => self.attempt(|groups| groups.control(at, GroupText::Unit)),
                 '%' => self.comment(at),
+                // A script belongs to the word or the command before it.
+                '_' | '^' => {
+                    let is_repeated = self.text[at + 1..].starts_with(['_', '^']);
+                    let has_base = previous.is_alphanumeric() || previous == '\\';
+                    if is_repeated || !has_base {
+                        let has_lost_base = !matches!(previous, ' ' | '{');
+                        return if has_lost_base { before } else { last };
+                    }
+                    Some(at + 1)
+                }
                 _ => Some(at + ch.len_utf8()),
             };
             match end {
                 Some(end) if self.skipped <= MAX_GROUP_DEPTH => at = end,
                 _ => break,
             }
-            if !super::scan::is_space(ch) {
-                last = Some(at);
+            if super::scan::is_space(ch) {
+                previous = ' ';
+                continue;
             }
+            if !(ch.is_alphanumeric() && previous.is_alphanumeric()) {
+                before = last;
+            }
+            last = Some(at);
+            previous = if matches!(ch, '_' | '^') { 'a' } else { ch };
         }
         last
     }
@@ -1828,13 +1847,19 @@ struct Invocation {
     joins_next_line: bool,
 }
 
-/// A command usable inside a paragraph, with its arguments.
-pub(crate) fn inline_command(text: &str) -> Option<usize> {
+/// The end of a command that a paragraph of Markdown can hold, with its arguments.
+pub(super) fn inline_command(text: &str) -> Option<usize> {
+    let parsed = Groups::new(text).inline_invocation(0);
+    parsed.map(|parsed| parsed.end)
+}
+
+/// The same for Textile.
+pub(super) fn textile_inline_command(text: &str, searches: SearchesFrom<'_>) -> Option<usize> {
     let mut groups = Groups {
         dialect: Dialect::Textile,
-        ..Groups::new(text)
+        ..Groups::within(text, Some(searches))
     };
-    inline_definition_length(text).or_else(|| groups.inline_invocation(0).map(|parsed| parsed.end))
+    groups.inline_invocation(0).map(|parsed| parsed.end)
 }
 
 /// The same for Org. The command can end in white space.
@@ -1874,11 +1899,7 @@ fn option_continuation(text: &str, end: usize) -> Option<usize> {
 }
 
 /// One environment or stand-alone command.
-pub(crate) fn block(text: &str) -> Option<usize> {
-    block_within(text, None)
-}
-
-fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize> {
+pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize> {
     if is_math_environment(text) {
         return None;
     }

@@ -9,6 +9,7 @@ use super::entities;
 use super::html::{self, HtmlTag, TagKind, starts_with};
 use crate::common::entities::reference_end;
 use crate::extensions::Extensions;
+use crate::md::parser::InlineCommands;
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::tiki::identifiers::UniqueNames;
 use folio_core::model::{
@@ -17,6 +18,7 @@ use folio_core::model::{
     Target,
 };
 use folio_core::resource::ConversionContext;
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 const FORMAT: &str = "textile";
@@ -114,7 +116,8 @@ fn read_with(source: &str, extensions: TextileExtensions) -> Result<Document, Fo
         extensions.tab_stop,
         extensions.preserve_tabs,
     )?;
-    text.push_str("\n\n");
+    // The text ends in one empty line, however it was given.
+    text.push_str(if text.ends_with('\n') { "\n" } else { "\n\n" });
     let chars: Vec<char> = text.chars().collect();
     let mut shared = Shared {
         extensions,
@@ -482,8 +485,17 @@ struct Mark {
     identifiers: usize,
 }
 
+/// The text of a parser as a string, for the raw TeX in it.
+struct TexSource {
+    text: String,
+    /// Where each character is in it.
+    places: Vec<usize>,
+    commands: InlineCommands,
+}
+
 struct Parser<'a> {
     s: Vec<char>,
+    tex_source: OnceCell<TexSource>,
     pos: usize,
     /// Position just after the most recent string, for Pandoc's `notAfterString`.
     last_str: Option<usize>,
@@ -532,6 +544,7 @@ impl<'a> Parser<'a> {
     fn new(s: Vec<char>, shared: &'a mut Shared) -> Self {
         Self {
             s,
+            tex_source: OnceCell::new(),
             pos: 0,
             last_str: None,
             quote: QuoteContext::None,
@@ -550,6 +563,7 @@ impl<'a> Parser<'a> {
     fn sub_parse<T>(&mut self, text: &str, parse: impl FnOnce(&mut Parser<'_>) -> T) -> T {
         let mut sub = Parser {
             s: text.chars().collect(),
+            tex_source: OnceCell::new(),
             pos: 0,
             last_str: None,
             quote: self.quote,
@@ -828,40 +842,52 @@ impl<'a> Parser<'a> {
         Ok(None)
     }
 
-    /// The text from a backslash on, as far as TeX there can extend.
-    fn tex_source(&mut self) -> Option<String> {
+    /// The length in characters of what `read` finds at a backslash here, and its
+    /// text.
+    fn raw_tex(
+        &mut self,
+        read: impl FnOnce(&InlineCommands, &str, usize) -> Option<usize>,
+    ) -> Option<(usize, String)> {
         /// Characters looked at per step of the reader's budget.
         const CHARS_PER_STEP: usize = 64;
         if !self.shared.extensions.raw_tex || self.peek() != Some('\\') {
             return None;
         }
-        let rest = &self.s[self.pos..];
-        let end = if starts_with(&self.s, self.pos, "\\begin") {
-            rest.len()
-        } else {
-            rest.windows(2)
-                .position(|pair| pair == ['\n', '\n'])
-                .unwrap_or(rest.len())
-        };
-        let source = rest[..end].iter().collect();
-        self.shared.steps = self.shared.steps.checked_sub(end / CHARS_PER_STEP)?;
-        Some(source)
+        // The end of an environment can be anywhere.
+        if starts_with(&self.s, self.pos, "\\begin") {
+            let steps = (self.s.len() - self.pos) / CHARS_PER_STEP;
+            self.shared.steps = self.shared.steps.checked_sub(steps)?;
+        }
+        let TexSource {
+            text,
+            places,
+            commands,
+        } = self.tex_source.get_or_init(|| {
+            let text: String = self.s.iter().collect();
+            TexSource {
+                places: text.char_indices().map(|(place, _)| place).collect(),
+                commands: InlineCommands::new(&text),
+                text,
+            }
+        });
+        let start = places[self.pos];
+        let length = read(commands, text, start)?;
+        let end = places.partition_point(|place| *place < start + length);
+        Some((end - self.pos, text[start..start + length].to_owned()))
     }
 
     fn raw_tex_block(&mut self) -> Option<Vec<Block>> {
-        let source = self.tex_source()?;
-        let raw = &source[..crate::md::parser::tex::block(&source)?];
-        self.pos += raw.chars().count();
+        let (length, raw) = self.raw_tex(InlineCommands::textile_block_length)?;
+        self.pos += length;
         self.whitespace();
         self.blanklines();
-        Some(vec![Block::RawBlock("latex".into(), raw.to_owned())])
+        Some(vec![Block::RawBlock("latex".into(), raw)])
     }
 
     fn raw_tex_inline(&mut self) -> Option<Vec<Inline>> {
-        let source = self.tex_source()?;
-        let raw = &source[..crate::md::parser::tex::inline_command(&source)?];
-        self.pos += raw.chars().count();
-        Some(vec![Inline::RawInline("latex".into(), raw.to_owned())])
+        let (length, raw) = self.raw_tex(InlineCommands::textile_length)?;
+        self.pos += length;
+        Some(vec![Inline::RawInline("latex".into(), raw)])
     }
 
     fn code_block_textile(&mut self) -> Option<Vec<Block>> {
