@@ -230,6 +230,20 @@
      ]
     }
    ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Math",
+     "c": [
+      {
+       "t": "InlineMath"
+      },
+      "\\si{\\square\\kg\\tothe{4}^2_a \\m}"
+     ]
+    }
+   ]
   }
  ]
 }

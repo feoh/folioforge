@@ -1,6 +1,6 @@
 //! Numbers, units and quantities of `siunitx` in a formula.
 use super::super::TIMES;
-use super::{Class, End, Expr, MAX_DEPTH, Parsed, Parser, Style};
+use super::{Class, End, Expr, MAX_DEPTH, Nucleus, Parsed, Parser, Style};
 use crate::latex::reader::{unit_constant, unit_symbol};
 
 const UNIT_SPACE: Expr = Expr::Space(222);
@@ -308,7 +308,10 @@ impl Parser {
         let exponent = match suffix.as_deref() {
             Some(name @ "squared") if self.eat_command(name) => Some(number("2")),
             Some(name @ "cubed") if self.eat_command(name) => Some(number("3")),
-            Some(name @ "tothe") if self.eat_command(name) => Some(self.argument()?),
+            Some(name @ "tothe") if self.eat_command(name) => {
+                let exponent = Nucleus::plain(self.argument()?);
+                Some(self.scripts(exponent)?)
+            }
             _ => None,
         };
         if let Some(exponent) = exponent {
