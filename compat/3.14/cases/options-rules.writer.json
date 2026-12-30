@@ -278,6 +278,69 @@
     "expected_warnings": []
   },
   {
+    "id": "options-citations-abbreviations-without-extension",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=harbour-short.csl",
+      "--citation-abbreviations=harbour-abbreviations"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "citation-abbreviations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-citations-abbreviations-empty-name",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=harbour-short.csl",
+      "--citation-abbreviations="
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "citation-abbreviations"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File '.json' not found in resource path"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-citations-abbreviations-twice",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=harbour-short.csl",
+      "--citation-abbreviations=harbour-abbreviations-malformed.json",
+      "--citation-abbreviations=harbour-abbreviations.json"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "citation-abbreviations"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "not found in resource path"
+    ],
+    "expected_warnings": [],
+    "known_gap": "deliberate: of two --citation-abbreviations options Pandoc makes one name, `harbour-abbreviations-malformed.json harbour-abbreviations.json`, looks for a file of that name and exits 99, so that repeating the option never works. Folioforge uses the last file, as with --csl. For the same reason the command line wins over `citation-abbreviations` in an earlier defaults file, where Pandoc keeps the file of the defaults file."
+  },
+  {
     "id": "options-html-replaced-unknown-style",
     "reader": "json",
     "writer": "html",

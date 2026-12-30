@@ -77,10 +77,8 @@ impl CitationOptions {
         let bibliographies = sources("bibliography", !self.bibliographies.is_empty());
 
         let style = match style {
-            Some(mut style) => {
-                if style.path.extension().is_none() {
-                    style.path.set_extension("csl");
-                }
+            Some(style) => {
+                let style = style.with_default_extension("csl");
                 let bytes = read(&style, data_dir, context, "CSL style")?;
                 let text = String::from_utf8(bytes).map_err(|_| {
                     format!("CSL style {} is not valid UTF-8", style.path.display())
@@ -91,6 +89,7 @@ impl CitationOptions {
         };
         let abbreviations = match abbreviations {
             Some(source) => {
+                let source = source.with_default_extension("json");
                 let bytes = read(&source, None, context, "abbreviations file")?;
                 Abbreviations::parse(&bytes).map_err(|error| {
                     Failure::new(
@@ -123,6 +122,16 @@ impl CitationOptions {
             .iter()
             .map(|warning| format!("Citeproc: {warning}"))
             .collect())
+    }
+}
+
+impl Source {
+    /// A name with a dot anywhere, also in `./name`, stays as it is.
+    fn with_default_extension(mut self, extension: &str) -> Self {
+        if !self.path.to_string_lossy().contains('.') {
+            self.path.as_mut_os_string().push(format!(".{extension}"));
+        }
+        self
     }
 }
 
@@ -161,7 +170,8 @@ fn read(
     match installed {
         Some(path) => Ok(read_local_file(&path, kind)?),
         None if error.code == DiagnosticCode::ResourceNotFound
-            && !context.resource_base().join(&source.path).exists() =>
+            && (source.path.as_os_str().is_empty()
+                || !context.resource_base().join(&source.path).exists()) =>
         {
             Err(failure::not_found(&source.path.to_string_lossy()))
         }
