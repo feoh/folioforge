@@ -125,7 +125,15 @@ impl<'c> Sources<'c> {
                 }
                 Err(error) => self.fail(format!("{target} is not UTF-8: {error}")),
             },
-            Err(error) => self.fail(error.to_string()),
+            Err(error) if error.code == DiagnosticCode::ResourceNotFound => {
+                let missing = FormatError::missing_resource("rst", target);
+                self.failure.get_or_insert(FormatError {
+                    file_access_denied: !missing.resource_missing,
+                    ..missing
+                });
+                None
+            }
+            Err(error) => self.fail(format!("{target}: {error}")),
         }
     }
 

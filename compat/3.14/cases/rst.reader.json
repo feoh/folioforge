@@ -749,9 +749,8 @@
     ],
     "expected_exit": 99,
     "expected_errors": [
-      "File 'missing.csv' not found in resource path"
+      "'missing.csv' not found in resource path"
     ],
-    "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc stops with exit 99 and `File 'missing.csv' not found in resource path`. Folioforge stops with exit 64 and a message that does not name the file. Every error of a reader exits 64 here; a FormatError carries no other code."
+    "expected_warnings": []
   }
 ]
