@@ -58,3 +58,7 @@ columns than fit the page, and a figure whose caption has several blocks.
 `layout-math.json` was written for Folioforge; its formulas need two-dimensional layout.
 
 `missing-picture.json`, `defaults-numbers.yaml` and `defaults-large-numbers.yaml` were written for Folioforge. They cover an image that does not exist and the text of numbers in defaults files.
+
+`rewritten-gate.png` belongs to `extract-media-reset.md` alone. With an empty
+`--extract-media=` Pandoc writes the image over itself, so a case that reads the
+same file at that moment would find it empty.

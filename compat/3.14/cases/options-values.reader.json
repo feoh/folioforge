@@ -67,7 +67,7 @@
     "expected_warnings": [],
     "expect_empty_stderr": true,
     "expected_output_contains": [
-      "src=\"gate.png\""
+      "src=\"rewritten-gate.png\""
     ]
   },
   {
