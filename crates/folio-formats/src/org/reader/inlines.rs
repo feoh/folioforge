@@ -859,42 +859,49 @@ impl<'a> Parser<'a> {
             self.place.at = end + 1;
             return Some(Inlines::one(note));
         }
-        let start = self.place.at + 4;
-        let label = self.chars[start..]
-            .iter()
-            .take_while(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'))
-            .count();
-        let after = start + label;
-        let contents = match self.chars.get(after)? {
-            ']' if label > 0 => {
-                let label = format!("fn:{}", self.slice(start, after));
-                self.place.at = after + 1;
-                let note = self.defined_note(label);
-                if matches!(note, Inline::Str(_)) {
-                    return Some(Inlines::one(note));
-                }
-                note
-            }
-            ':' => {
-                let is_empty = self.chars.get(after + 1) == Some(&']');
-                if is_empty || self.note_depth >= MAX_DEPTH {
+        let start = self.place.clone();
+        let chars = self.chars;
+        let note = match self.inline_note() {
+            Some(note) => note,
+            None => {
+                self.go_back(start, chars);
+                let from = self.place.at + 1;
+                let is_end = |ch: &char| *ch == ']' || is_space(*ch);
+                let end = from + self.chars[from..].iter().position(is_end)?;
+                self.spend((end - from) / SCAN);
+                if self.chars[end] != ']' || end == from + 3 {
                     return None;
                 }
-                self.place.at = after + 1;
-                self.note_depth += 1;
-                let contents = self.note_text();
-                self.note_depth -= 1;
-                let contents = contents?;
-                self.place.at += 1;
-                Inline::Note(vec![Block::Para(contents.trimmed().0)])
+                self.place.at = end + 1;
+                self.defined_note(self.slice(from, end))
             }
-            _ => return None,
         };
-        Some(if self.extensions.notes {
-            Inlines::one(contents)
+        let is_shown = self.extensions.notes || matches!(note, Inline::Str(_));
+        Some(if is_shown {
+            Inlines::one(note)
         } else {
             Inlines::default()
         })
+    }
+
+    /// `[fn:label:text]` with or without a label.
+    fn inline_note(&mut self) -> Option<Inline> {
+        let label = self.chars[self.place.at + 4..]
+            .iter()
+            .take_while(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_'))
+            .count();
+        let text = self.place.at + 5 + label;
+        let is_empty = self.chars.get(text) == Some(&']');
+        if self.chars.get(text - 1) != Some(&':') || is_empty || self.note_depth >= MAX_DEPTH {
+            return None;
+        }
+        self.place.at = text;
+        self.note_depth += 1;
+        let contents = self.note_text();
+        self.note_depth -= 1;
+        let contents = contents?;
+        self.place.at += 1;
+        Some(Inline::Note(vec![Block::Para(contents.trimmed().0)]))
     }
 
     /// The note with this label, or its place if it is put in later. Without
