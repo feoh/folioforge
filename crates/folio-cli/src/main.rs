@@ -143,6 +143,19 @@ fn load_syntax_definition(
         .map_err(|error| Failure::new(67, format!("{}: {error}", path.display())))
 }
 
+/// The names of the inputs, also of those that `--ignore-args` leaves out, as
+/// templates and titles have them.
+fn source_names(cli: &options::Cli) -> Vec<String> {
+    let names = cli.inputs.iter().chain(&cli.ignored_inputs);
+    let mut names: Vec<_> = names
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+    if names.is_empty() {
+        names.push("-".to_owned());
+    }
+    names
+}
+
 fn validate_stdout_kind(kind: OutputKind, is_terminal: bool) -> Result<(), String> {
     if kind == OutputKind::Binary && is_terminal {
         Err("refusing to write binary output to a terminal".into())
@@ -455,11 +468,8 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
             "{}",
             cli.output.as_deref().unwrap_or(Path::new("-")).display()
         );
-        if cli.inputs.is_empty() {
-            println!("-");
-        }
-        for input in &cli.inputs {
-            println!("{}", input.display());
+        for input in source_names(&cli) {
+            println!("{input}");
         }
         return Ok(());
     }
@@ -559,15 +569,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     for (name, value) in std::mem::take(&mut cli.variables) {
         variables.insert(name, template_value(value));
     }
-    let sources = if cli.inputs.is_empty() {
-        vec!["-".to_owned()]
-    } else {
-        let names = cli.inputs.iter();
-        names
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect()
-    };
-    variables.extend("sourcefile", sources);
+    variables.extend("sourcefile", source_names(&cli));
     let target = cli.output.as_deref().unwrap_or(Path::new("-"));
     let directory = env::current_dir().map_err(|error| error.to_string())?;
     for (name, value) in [
@@ -738,6 +740,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     )?;
     for (key, value) in metadata {
         document.metadata.entry(key).or_insert(value);
+    }
+    if let Some(first) = cli.ignored_inputs.first() {
+        // A page without a title has the name of the file that was not read.
+        context
+            .set_source(&current_directory, &first.to_string_lossy())
+            .map_err(|error| error.to_string())?;
     }
     let user_metadata = cli.metadata.keys().cloned().collect::<Vec<_>>();
     document.metadata.extend(cli.metadata);

@@ -215,6 +215,32 @@ fn the_log_file_has_the_place_of_a_missing_include() {
 }
 
 #[test]
+fn ignored_inputs_are_not_read_but_name_the_document() {
+    let files = Workspace::new(
+        "ignored-inputs",
+        &[
+            ("a.md", "Not read\n"),
+            ("defaults.yaml", "ignore-args: true\ninput-files: [a.md]\n"),
+            (
+                "names.html",
+                "$for(sourcefile)$<$sourcefile$>$endfor$ $pagetitle$ $body$\n",
+            ),
+        ],
+    );
+    let shown =
+        |args: &[&str]| files.text(&[args, &["-t", "html", "--template=names.html"]].concat());
+    assert_eq!(
+        shown(&["--ignore-args", "a.md", "none.md"]),
+        "<a.md><none.md> a \n"
+    );
+    assert_eq!(
+        shown(&["--defaults=defaults.yaml", "b.md"]),
+        "<a.md><b.md> a \n"
+    );
+    assert_eq!(shown(&["--ignore-args"]), "<-> - \n");
+}
+
+#[test]
 fn what_a_reader_does_not_understand_is_a_warning() {
     let files = Workspace::new(
         "reader-warnings",
