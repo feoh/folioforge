@@ -2968,5 +2968,87 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-ris-entries-without-citation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=uncited-entries.ris"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-ris-entries-without-citation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-ris-entries-before-other-bibliography",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/uncited-entries.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/uncited-entries.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=uncited-entries.ris",
+      "--bibliography=uncited-entries.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-ris-entries-before-other-bibliography"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-ris-entries-after-other-bibliography",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/uncited-entries.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/uncited-entries.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=uncited-entries.bib",
+      "--bibliography=uncited-entries.ris"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-ris-entries-after-other-bibliography"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-last-of-repeated-ids",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/last-of-repeated-ids.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/last-of-repeated-ids.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=last-of-repeated-ids.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-last-of-repeated-ids"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

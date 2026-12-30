@@ -8,6 +8,7 @@ use folio_formats::csl::Abbreviations;
 use folio_formats::csl::citeproc::{self, CitationStyle};
 use folio_formats::markdown::parse_metadata_file;
 use folio_formats::registry::{CiteMethod, FormatOptions, FormatRegistry};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
@@ -108,15 +109,16 @@ impl CitationOptions {
         let language = style
             .language(document)
             .map_err(|error| format!("citeproc: {error}"))?;
-        load_bibliographies(&bibliographies, &language, registry, document, context)?;
-        let mut result = citeproc::process(document, &style, abbreviations.clone());
+        let listed = load_bibliographies(&bibliographies, &language, registry, document, context)?;
+        let mut result = citeproc::process(document, &style, abbreviations.clone(), &listed);
         for _ in 1..self.citeproc {
             let Ok(first) = result else { break };
-            result =
-                citeproc::process(document, &style, abbreviations.clone()).map(|mut report| {
+            result = citeproc::process(document, &style, abbreviations.clone(), &listed).map(
+                |mut report| {
                     report.warnings.splice(..0, first.warnings);
                     report
-                });
+                },
+            );
         }
         match own {
             Some(own) => document.metadata.insert("references".into(), own),
@@ -212,24 +214,26 @@ fn yaml_references(bytes: &[u8], path: &Path) -> Result<Vec<MetaValue>, Failure>
     })
 }
 
+/// Put the references of the files before those of the document: the last one
+/// with an id counts. Returns the places of the references from RIS files, which
+/// the bibliography lists even if nothing cites them, as in Pandoc.
 fn load_bibliographies(
     sources: &[Source],
     language: &str,
     registry: &FormatRegistry,
     document: &mut Document,
     context: &mut ConversionContext,
-) -> Result<(), Failure> {
-    let mut external_references = Vec::new();
-    // Pandoc gives a duplicate key from a later bibliography file precedence.
-    // citeproc retains the first item for each id, so visit files in reverse.
-    for source in sources.iter().rev() {
+) -> Result<HashSet<usize>, Failure> {
+    let mut references = Vec::new();
+    let mut listed = HashSet::new();
+    for source in sources {
         let path = &source.path;
         let bytes = read(source, None, context, "bibliography")?;
         if matches!(
             path.extension().and_then(|extension| extension.to_str()),
             Some("yaml" | "yml")
         ) {
-            external_references.extend(yaml_references(&bytes, path)?);
+            references.extend(yaml_references(&bytes, path)?);
             continue;
         }
         let format = bibliography_format(path)?;
@@ -241,19 +245,21 @@ fn load_bibliographies(
         let parsed = reader
             .read(&bytes, &options, context)
             .map_err(|error| format!("bibliography {}: {error}", path.display()))?;
-        if let Some(MetaValue::List(references)) = parsed.metadata.get("references") {
-            external_references.extend(references.iter().cloned());
+        let first = references.len();
+        if let Some(MetaValue::List(own)) = parsed.metadata.get("references") {
+            references.extend(own.iter().cloned());
+        }
+        if format == "ris" {
+            listed.extend(first..references.len());
         }
     }
-    if !external_references.is_empty() {
-        let mut references = match document.metadata.get("references") {
-            Some(MetaValue::List(references)) => references.clone(),
-            _ => Vec::new(),
-        };
-        references.extend(external_references);
+    if !references.is_empty() {
+        if let Some(MetaValue::List(own)) = document.metadata.get("references") {
+            references.extend(own.iter().cloned());
+        }
         document
             .metadata
             .insert("references".into(), MetaValue::List(references));
     }
-    Ok(())
+    Ok(listed)
 }
