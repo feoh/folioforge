@@ -6420,5 +6420,43 @@
     "normalization_exceptions": [
       "epub-generated-identity"
     ]
+  },
+  {
+    "id": "options-fb2-extract-media-archive",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/options/picture-in-other-directory.json",
+    "json_document": "crates/folio-formats/tests/compat/options/picture-in-other-directory.json",
+    "writer_options": [
+      "--extract-media=../../../../../target/case-extracted-fb2.zip"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "extract-media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: The picture is not below the working directory, so --extract-media stores it in the archive under a name made from its content. Pandoc then looks for a file of that name, but the archive is not unpacked: fb2 shows the text `gate` in its place, with a warning, and docx, odt, fodt, rtf and icml lose it likewise. Folioforge still has the picture and puts it into the output."
+  },
+  {
+    "id": "options-ipynb-extract-media-archive",
+    "reader": "json",
+    "writer": "ipynb",
+    "input": "crates/folio-formats/tests/compat/options/picture-in-other-directory.json",
+    "json_document": "crates/folio-formats/tests/compat/options/picture-in-other-directory.json",
+    "writer_options": [
+      "--extract-media=../../../../../target/case-extracted-ipynb.zip"
+    ],
+    "compare_as": "ipynb",
+    "feature_ids": [
+      "extract-media"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "not found in resource path"
+    ],
+    "expected_warnings": [],
+    "known_gap": "deliberate: The picture is not below the working directory, so --extract-media stores it in the archive under a name made from its content. Pandoc then looks for a file of that name, but the archive is not unpacked: the conversion ends with exit 99 and writes nothing, and that to chunkedhtml likewise. Folioforge still has the picture and puts it into the output."
   }
 ]

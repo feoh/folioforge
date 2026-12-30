@@ -1113,9 +1113,8 @@ impl Cli {
                     ],
                 )?)
             }
-            "extract-media" => {
-                self.extract_media = (!value.is_empty()).then(path);
-            }
+            // An empty name is the working directory.
+            "extract-media" => self.extract_media = Some(path()),
             "resource-path" => {
                 // A later path is searched before an earlier one.
                 let mut paths = std::env::split_paths(value).collect::<Vec<_>>();
