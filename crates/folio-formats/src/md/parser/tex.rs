@@ -1653,6 +1653,9 @@ impl<'a> Groups<'a> {
     /// arguments, if complete. Blanks after it are not part of it.
     fn used_command(&mut self, name: &str, at: usize) -> Option<Invocation> {
         let is_block = is_listed(BLOCK_COMMANDS, name);
+        if is_block && makes_block(name) {
+            return None;
+        }
         if needs_argument(name) && !is_block {
             let end = signatures(name)
                 .iter()
@@ -1687,6 +1690,22 @@ impl<'a> Groups<'a> {
             end,
             joins_next_line: groups == 0 && has_options,
         })
+    }
+
+    /// The end of the block that the command `name` is, which `\UseName` made and
+    /// whose name ends at `at`. Only arguments that it needs can come after blanks.
+    fn used_block(&mut self, name: &str, at: usize) -> Option<usize> {
+        let next = skip_spaces(self.text, at);
+        if next > at {
+            let is_starred = self.text[next..].starts_with('*');
+            if needs_argument(name) && is_starred {
+                return None;
+            }
+            if !needs_argument(name) && (is_starred || self.text[next..].starts_with(['{', '<'])) {
+                return Some(at);
+            }
+        }
+        self.command(name, at).map(|parsed| parsed.end)
     }
 
     /// The end of the arguments of an unknown command from `at` on, how many groups
@@ -2152,6 +2171,12 @@ fn option_continuation(text: &str, end: usize) -> Option<usize> {
     (!text[next..].is_empty() && !text[next..].starts_with('\n')).then_some(next)
 }
 
+/// Whether a command is a block whatever follows it, also if `\UseName` makes it.
+/// A definition is only found by its own name.
+fn makes_block(name: &str) -> bool {
+    (is_listed(BLOCK_COMMANDS, name) || is_listed(LEADING_COMMANDS, name)) && !is_definition(name)
+}
+
 /// One environment or stand-alone command.
 pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize> {
     if is_math_environment(text) {
@@ -2166,18 +2191,21 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
     if let Some(length) = environment(text) {
         return Some(length);
     }
-    let (name, length) = command(text)?;
-    let is_inline_name = name == "UseName"
-        && Groups::within(text, searches)
-            .used_name(length)
-            .is_some_and(|(used, _)| {
-                is_listed(INLINE_COMMANDS, used)
-                    || needs_argument(used)
-                        && !is_listed(BLOCK_COMMANDS, used)
-                        && !is_listed(LEADING_COMMANDS, used)
-            });
+    let (mut name, mut length) = command(text)?;
+    let used = if name == "UseName" {
+        Groups::within(text, searches).used_name(length)
+    } else {
+        None
+    };
+    let is_made = used.is_some_and(|(used, _)| makes_block(used));
+    if let Some((used, end)) = used {
+        if is_made {
+            (name, length) = (used, end);
+        } else if is_listed(INLINE_COMMANDS, used) || needs_argument(used) {
+            return None;
+        }
+    }
     if matches!(name, "begin" | "end")
-        || is_inline_name
         || is_listed(INLINE_COMMANDS, name)
         || is_listed(ACCENTS, name)
         || crate::latex::is_symbol(name)
@@ -2226,8 +2254,13 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
         at += target;
     }
     let mut groups = Groups::within(text, searches);
-    let end = match groups.command(name, at) {
-        Some(parsed) => parsed.end,
+    let end = if is_made {
+        groups.used_block(name, at)
+    } else {
+        groups.command(name, at).map(|parsed| parsed.end)
+    };
+    let end = match end {
+        Some(end) => end,
         None if name == "iftoggle" => groups.last_toggle(at)?,
         None => return None,
     };
