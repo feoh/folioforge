@@ -368,6 +368,22 @@ impl ConversionContext {
         warning.cause = cause;
         self.warnings.push(warning);
     }
+    /// Record a warning about the document whose message names the place.
+    pub fn warn_of_mistake(&mut self, message: impl Into<String>) {
+        self.warnings
+            .push(Diagnostic::new(DiagnosticCode::SourceMistake, message));
+    }
+    /// The first line, from 0, and the name of each input. Standard input has
+    /// none.
+    pub fn named_inputs(&self) -> Vec<(usize, String)> {
+        let inputs = if self.input_lines.is_empty() {
+            vec![(0, self.source.clone().unwrap_or_default())]
+        } else {
+            self.input_lines.clone()
+        };
+        let named = |(line, name)| (line, if name == "-" { String::new() } else { name });
+        inputs.into_iter().map(named).collect()
+    }
     /// Drain warnings emitted during this conversion.
     pub fn take_warnings(&mut self) -> Vec<Diagnostic> {
         std::mem::take(&mut self.warnings)

@@ -464,6 +464,8 @@ pub enum DiagnosticCode {
     InvalidMediaPath,
     DataUriInvalid,
     ResourceCycle,
+    /// The document has a mistake that its reader works around.
+    SourceMistake,
 }
 impl DiagnosticCode {
     /// Whether a conversion ran into one of its limits, and has to stop. A

@@ -8,6 +8,7 @@ mod attributes;
 mod blocks;
 mod inlines;
 mod lists;
+mod macros;
 mod metadata;
 mod scan;
 mod sequence;
@@ -18,7 +19,7 @@ use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
 use crate::repetition;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Inline, MetaValue, Target};
-use scan::Tag;
+use scan::{Tag, TagKind};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
@@ -131,6 +132,7 @@ struct Footnote {
     blocks: Vec<Block>,
     source_length: usize,
     line: usize,
+    place: String,
 }
 
 /// Everything a document defines for use elsewhere in it.
@@ -150,6 +152,16 @@ enum QuoteContext {
     Double,
 }
 
+/// The state to return to when a construct does not close.
+#[derive(Clone, Copy)]
+struct Checkpoint {
+    pos: usize,
+    last_word: usize,
+    note_number: i64,
+    macros: usize,
+    warnings: usize,
+}
+
 /// Nesting from which failed constructs are remembered between readings.
 /// Shallower texts are cheap to read twice.
 const REREAD_DEPTH: usize = 3;
@@ -157,9 +169,26 @@ const REREAD_DEPTH: usize = 3;
 /// Constructs known not to close, with their start.
 type FailedConstructs = HashSet<(Construct, usize)>;
 
+/// Where a text comes from, for the places that warnings name.
+#[derive(Clone, Copy, Debug)]
+enum Origin {
+    /// Lines and columns count from 0. Pandoc adds its own empty lines at the end
+    /// of a text, so the last line is not that of `text`.
+    Input {
+        line: usize,
+        column: usize,
+        last_line: usize,
+    },
+    /// Pandoc counts from the start of the text too.
+    Unknown,
+}
+
 /// One text being parsed, with look-ups memoized for that text only.
 struct Source {
     text: Rc<str>,
+    origin: Origin,
+    /// A place and its column, which the next one can count from.
+    column: Cell<(usize, usize)>,
     pos: usize,
     /// Position right after the last word, for intraword checks.
     last_word: usize,
@@ -172,6 +201,8 @@ struct Source {
     last_parenthesis: OnceCell<Option<usize>>,
     /// The last end tag of each element, by its name.
     last_end_tags: RefCell<HashMap<String, Option<usize>>>,
+    /// Where elements start and end, if they were looked at.
+    element_ends: RefCell<HashMap<usize, Option<usize>>>,
     /// For the length of a fence, the end of the text already searched.
     unclosed_code: HashMap<(char, usize), usize>,
     /// The last place of each mark that ends a comment or declaration.
@@ -181,6 +212,7 @@ struct Source {
     next_marks: RefCell<HashMap<&'static str, (usize, Option<usize>)>>,
     /// Where TeX environments begin, and how each of them ends.
     environments: OnceCell<HashMap<usize, tex::EnvironmentEnd>>,
+    environment_searches: OnceCell<tex::EnvironmentSearches>,
     /// The last brace that no other closes.
     open_brace: OnceCell<Option<usize>>,
     /// Where the last search for the end of a paragraph began, and that end.
@@ -243,6 +275,8 @@ struct DollarMarks {
     from: usize,
     limit: usize,
     dollars: Vec<(usize, Closing)>,
+    /// The line ends of comments.
+    comment_ends: Vec<usize>,
 }
 
 /// The first `$` and the first `$$` after a place that are outside braces
@@ -257,9 +291,18 @@ impl DollarMarks {
     fn new(text: &str, from: usize, limit: usize) -> Self {
         let bytes = &text.as_bytes()[..limit];
         let mut marks = Vec::new();
+        let mut comment_ends = Vec::new();
         let mut at = from;
         while at < limit {
             match bytes[at] {
+                b'%' => {
+                    let length = bytes[at..].iter().position(|byte| *byte == b'\n');
+                    // A comment without an end is none.
+                    if let Some(length) = length {
+                        at += length;
+                        comment_ends.push(at);
+                    }
+                }
                 b'\\' => {
                     // Only some dialects escape a dollar sign, so it may open math.
                     if bytes.get(at + 1) == Some(&b'$') {
@@ -300,7 +343,14 @@ impl DollarMarks {
             from,
             limit,
             dollars,
+            comment_ends,
         }
+    }
+
+    /// Whether the line before `at` ends in a comment.
+    fn follows_comment(&self, at: usize) -> bool {
+        at.checked_sub(1)
+            .is_some_and(|end| self.comment_ends.binary_search(&end).is_ok())
     }
 
     fn closing(&self, at: usize) -> Option<Closing> {
@@ -313,9 +363,11 @@ impl DollarMarks {
 }
 
 impl Source {
-    fn new(text: Rc<str>) -> Self {
+    fn new(text: Rc<str>, origin: Origin) -> Self {
         Self {
             text,
+            origin,
+            column: Cell::new((0, 0)),
             pos: 0,
             last_word: usize::MAX,
             brackets: Default::default(),
@@ -323,10 +375,12 @@ impl Source {
             last_quote: OnceCell::new(),
             last_parenthesis: OnceCell::new(),
             last_end_tags: RefCell::default(),
+            element_ends: RefCell::default(),
             unclosed_code: HashMap::new(),
             last_marks: RefCell::default(),
             next_marks: RefCell::default(),
             environments: OnceCell::new(),
+            environment_searches: OnceCell::new(),
             open_brace: OnceCell::new(),
             paragraph_end: Cell::new(None),
             line_ends: OnceCell::new(),
@@ -334,6 +388,37 @@ impl Source {
             backticks: Cell::new((0, 0)),
             code_marks: RefCell::default(),
             dollar_marks: RefCell::default(),
+        }
+    }
+
+    /// Number of characters before `at` in its line.
+    fn column(&self, at: usize) -> usize {
+        let line = self.lines_before(at);
+        let start = line
+            .checked_sub(1)
+            .map_or(0, |line| self.line_ends()[line] + 1);
+        let (from, column) = Some(self.column.get())
+            .filter(|(from, _)| (start..=at).contains(from))
+            .unwrap_or((start, 0));
+        let column = column + self.text[from..at].chars().count();
+        self.column.set((at, column));
+        column
+    }
+
+    /// The origin of the text from `at` on, up to the last of `lines` more lines.
+    fn origin_from(&self, at: usize, lines: usize) -> Origin {
+        match self.origin {
+            Origin::Input { line, column, .. } => {
+                let before = self.lines_before(at);
+                let line = line + before;
+                let is_first = before == 0;
+                Origin::Input {
+                    line,
+                    column: self.column(at) + if is_first { column } else { 0 },
+                    last_line: line + lines,
+                }
+            }
+            Origin::Unknown => Origin::Unknown,
         }
     }
 
@@ -430,6 +515,13 @@ impl Source {
         found
     }
 
+    fn searches_from(&self, from: usize) -> tex::SearchesFrom<'_> {
+        let searches = self
+            .environment_searches
+            .get_or_init(|| tex::EnvironmentSearches::new(&self.text));
+        tex::SearchesFrom { searches, from }
+    }
+
     /// How the TeX environment that begins at `at` ends.
     fn environment_end(&self, at: usize) -> Option<tex::EnvironmentEnd> {
         if !self.text[at..].starts_with("\\begin{") {
@@ -451,7 +543,8 @@ impl Source {
             Some(tex::EnvironmentEnd::First(end)) => {
                 (!tex::is_math_environment(&self.text[at..])).then_some(end)
             }
-            _ => tex::markdown_block(&self.text[at..]).map(|length| at + length),
+            _ => tex::markdown_block(&self.text[at..], self.searches_from(at))
+                .map(|length| at + length),
         };
         let block = |at: usize| {
             let end = block(at)?;
@@ -547,6 +640,22 @@ impl Source {
         scan::html_tag(text)
     }
 
+    /// The end of the element that `open` starts at `at`.
+    fn element_end(&self, at: usize, open: &Tag) -> Option<usize> {
+        if open.kind != TagKind::Open || open.self_closing {
+            return None;
+        }
+        if matches!(open.name.as_str(), "script" | "style" | "textarea") {
+            return scan::verbatim_element(&self.text[at..], open).map(|length| at + length);
+        }
+        let mut ends = self.element_ends.borrow_mut();
+        if let Some(end) = ends.get(&at) {
+            return *end;
+        }
+        ends.extend(scan::element_ends(&self.text, at, open));
+        ends.get(&at).copied().flatten()
+    }
+
     /// Whether a `'` that can close a quotation comes after `at`.
     fn closes_quotation(&self, at: usize) -> bool {
         let last = self.last_quote.get_or_init(|| {
@@ -597,6 +706,10 @@ struct Parser<'o> {
     incomplete: bool,
     metadata: BTreeMap<String, MetaValue>,
     warnings: Vec<MarkdownWarning>,
+    /// Those that Pandoc gives at the end.
+    late_warnings: Vec<MarkdownWarning>,
+    /// Labels of the notes that the text refers to.
+    used_notes: HashSet<String>,
     error: Option<MarkdownError>,
     identifiers: IdentifierRegistry,
     next_example: i64,
@@ -621,7 +734,7 @@ struct Parser<'o> {
     html_block: Option<String>,
     markdown_attribute: bool,
     div_level: usize,
-    macros: tex::Macros,
+    macros: macros::Macros,
     /// Failed constructs of deeply nested texts, which an enclosing construct
     /// that does not close makes the parser read again.
     nested_failures: HashMap<(Rc<str>, bool), FailedConstructs>,
@@ -653,6 +766,7 @@ pub(crate) fn parse(source: &str, options: &MarkdownOptions) -> Result<Parsed, M
     if let Some(error) = parser.error {
         return Err(error);
     }
+    parser.warn_about_unused_notes();
     let mut expander = NoteExpander {
         notes: &parser.defined.footnotes,
         budget: MAX_NOTE_EXPANSION,
@@ -707,7 +821,7 @@ pub(crate) fn metadata_file(
 impl<'o> Parser<'o> {
     fn new(text: Rc<str>, options: &'o MarkdownOptions, known: Option<Definitions>) -> Self {
         Self {
-            source: Source::new(text),
+            source: Source::new(Rc::clone(&text), document_origin(&text, &options.inputs)),
             options,
             ext: Extensions::new(options),
             known,
@@ -715,6 +829,8 @@ impl<'o> Parser<'o> {
             incomplete: false,
             metadata: BTreeMap::new(),
             warnings: Vec::new(),
+            late_warnings: Vec::new(),
+            used_notes: HashSet::new(),
             error: None,
             identifiers: IdentifierRegistry::default(),
             next_example: 1,
@@ -734,7 +850,7 @@ impl<'o> Parser<'o> {
             html_block: None,
             markdown_attribute: false,
             div_level: 0,
-            macros: tex::Macros::new(),
+            macros: macros::Macros::default(),
         }
     }
 
@@ -800,8 +916,90 @@ impl<'o> Parser<'o> {
         }
     }
 
+    /// The line of the document that `at` is in, from 1.
     fn line_number(&self, at: usize) -> usize {
-        self.source.lines_before(at) + 1
+        let line = match self.source.origin {
+            Origin::Input { line, .. } => line,
+            Origin::Unknown => 0,
+        };
+        line + self.source.lines_before(at) + 1
+    }
+
+    /// How a warning names the place `at`.
+    fn place(&self, at: usize) -> String {
+        let lines = self.source.lines_before(at);
+        let column = self.source.column(at);
+        let Origin::Input {
+            line,
+            column: first,
+            last_line,
+        } = self.source.origin
+        else {
+            return format!("_chunk line {} column {}", lines + 1, column + 1);
+        };
+        let column = column + 1 + if lines == 0 { first } else { 0 };
+        let line = if at == self.source.text.len() {
+            last_line
+        } else {
+            (line + lines).min(last_line)
+        };
+        let inputs = &self.options.inputs;
+        let input = inputs.partition_point(|(start, _)| *start <= line);
+        match input.checked_sub(1).map(|input| &inputs[input]) {
+            Some((start, name)) if !name.is_empty() => {
+                format!("{name} line {} column {column}", line - start + 1)
+            }
+            Some((start, _)) => format!("line {} column {column}", line - start + 1),
+            None => format!("line {} column {column}", line + 1),
+        }
+    }
+
+    fn warn(&mut self, at: usize, message: String) {
+        let line = self.line_number(at);
+        self.warnings.push(MarkdownWarning { line, message });
+    }
+
+    fn warn_late(&mut self, at: usize, message: String) {
+        let line = self.line_number(at);
+        self.late_warnings.push(MarkdownWarning { line, message });
+    }
+
+    fn warn_about_unused_notes(&mut self) {
+        let mut unused = self
+            .defined
+            .footnotes
+            .iter()
+            .filter(|(label, _)| !self.used_notes.contains(*label))
+            .collect::<Vec<_>>();
+        unused.sort_by_key(|(label, _)| *label);
+        self.warnings
+            .extend(unused.into_iter().map(|(label, note)| MarkdownWarning {
+                line: note.line,
+                message: format!(
+                    "Note with key '{label}' defined at {} but not used.",
+                    note.place
+                ),
+            }));
+        self.warnings.append(&mut self.late_warnings);
+    }
+
+    /// Record what the raw TeX at `at` defines, and expand its macros.
+    fn expand_code(&mut self, raw: &str, at: usize) -> String {
+        let (expanded, ignored) = macros::expand_code(raw, &mut self.macros);
+        for definition in ignored {
+            let at = at + definition.offset;
+            let place = if definition.is_placed {
+                self.place(at)
+            } else {
+                "chunk line 1 column 1".to_owned()
+            };
+            let name = definition.name;
+            self.warn(
+                at,
+                format!("Macro '{name}' already defined, ignoring at {place}"),
+            );
+        }
+        expanded
     }
 
     fn fail(&mut self, at: usize, message: String) {
@@ -837,11 +1035,16 @@ impl<'o> Parser<'o> {
     }
 
     /// Parse separate text with `body`, then continue in the current text.
-    fn nested<T: Default>(&mut self, text: String, body: impl FnOnce(&mut Self) -> T) -> T {
+    fn nested<T: Default>(
+        &mut self,
+        text: String,
+        origin: Origin,
+        body: impl FnOnce(&mut Self) -> T,
+    ) -> T {
         self.deeper(|parser| {
             let text: Rc<str> = text.into();
             let key = (Rc::clone(&text), parser.links_allowed);
-            let mut source = Source::new(text);
+            let mut source = Source::new(text, origin);
             if let Some(failed) = parser.nested_failures.get(&key) {
                 source.failed.clone_from(failed);
             }
@@ -860,13 +1063,21 @@ impl<'o> Parser<'o> {
         })
     }
 
-    fn nested_blocks(&mut self, mut text: String) -> Vec<Block> {
+    fn nested_blocks(&mut self, mut text: String, origin: Origin) -> Vec<Block> {
         text.push_str("\n\n");
-        self.nested(text, |parser| parser.blocks())
+        self.nested(text, origin, |parser| parser.blocks())
     }
 
     fn nested_inlines(&mut self, text: String) -> Vec<Inline> {
-        self.nested(text, |parser| parser.all_inlines())
+        self.nested(text, Origin::Unknown, |parser| parser.all_inlines())
+    }
+
+    /// Parse a part of the current text.
+    fn part_inlines(&mut self, start: usize, end: usize) -> Vec<Inline> {
+        let text = self.source.text[start..end].to_owned();
+        let lines = self.source.lines_before(end) - self.source.lines_before(start);
+        let origin = self.source.origin_from(start, lines);
+        self.nested(text, origin, |parser| parser.all_inlines())
     }
 
     fn definitions(&self) -> &Definitions {
@@ -916,6 +1127,9 @@ impl<'o> Parser<'o> {
 
     fn has_footnote(&mut self, label: &str) -> bool {
         let found = self.definitions().footnotes.contains_key(label);
+        if self.links_allowed {
+            self.used_notes.insert(label.to_owned());
+        }
         self.incomplete |= !found;
         found
     }
@@ -925,10 +1139,14 @@ impl<'o> Parser<'o> {
             let without_references = raw.contains(['[', '@']).then(|| {
                 let number = self.note_number;
                 self.unresolved = true;
+                let macros = self.macros.checkpoint();
+                let warnings = self.warnings.len();
                 // A space before closing marks is not part of the heading.
                 let inlines = self.nested_inlines(raw.trim_end().to_owned());
                 self.unresolved = false;
                 self.note_number = number;
+                self.macros.restore(macros);
+                self.warnings.truncate(warnings);
                 inlines
             });
             let inlines = without_references.as_deref().unwrap_or(inlines);
@@ -941,7 +1159,12 @@ impl<'o> Parser<'o> {
                 inlines,
             );
         } else {
-            self.identifiers.reserve(&attr.identifier);
+            if !self.identifiers.reserve(&attr.identifier) {
+                let at = self.skip_blank_lines(self.source.pos);
+                let place = self.place(at);
+                let message = format!("Duplicate identifier '{}' at {place}", attr.identifier);
+                self.warn_late(at, message);
+            }
         }
         if self.ext.implicit_header_references {
             self.defined
@@ -949,6 +1172,22 @@ impl<'o> Parser<'o> {
                 .entry(scan::normalize_label(raw))
                 .or_insert_with(|| format!("#{}", attr.identifier));
         }
+    }
+}
+
+/// Pandoc completes the last input to two line ends and adds one more.
+fn document_origin(text: &str, inputs: &[(usize, String)]) -> Origin {
+    let lines = text.bytes().filter(|byte| *byte == b'\n').count();
+    let first = inputs.last().map_or(0, |(line, _)| *line);
+    let line_ends = text.len() - text.trim_end_matches('\n').len();
+    // The caller of the parser added two.
+    let own = line_ends
+        .saturating_sub(2)
+        .min(lines.saturating_sub(2 + first));
+    Origin::Input {
+        line: 0,
+        column: 0,
+        last_line: lines.saturating_sub(2) - own + own.max(2) + 1,
     }
 }
 
