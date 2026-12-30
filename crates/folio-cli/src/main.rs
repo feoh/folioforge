@@ -434,6 +434,18 @@ impl MessageOptions {
 /// Convert as the arguments ask.
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     let mut cli = options::parse_args(args)?;
+    if let Some(options::Printout { text, output }) = &cli.printout {
+        // Unlike a conversion, this makes no directories.
+        let directory = output.as_deref().and_then(Path::parent);
+        if let Some(directory) = directory.filter(|path| !path.as_os_str().is_empty())
+            && !directory.is_dir()
+        {
+            return Err(format!("{} is not a directory", directory.display()).into());
+        }
+        return deliver(output.as_deref(), "highlighting style", |sink| {
+            sink.write_main(text.as_bytes())
+        });
+    }
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
         for name in registry.names(direction) {

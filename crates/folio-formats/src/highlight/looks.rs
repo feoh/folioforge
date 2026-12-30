@@ -90,6 +90,24 @@ impl<'a> Palette<'a> {
         }
     }
 
+    /// What the style says about a token, or `None` if it does not name it.
+    pub(super) fn defined_look(&self, token: &str) -> Option<Look<'a>> {
+        let mut look = self.own_look(token);
+        match self.tokens {
+            TokenLooks::BuiltIn(name) => {
+                let style = css::style_named(name);
+                if style.repeats_text_color && look.color == style.text {
+                    look.color = None;
+                }
+                (look != Look::default() || style.has_plain_token(token)).then_some(look)
+            }
+            TokenLooks::Theme(styles) => styles
+                .iter()
+                .any(|(name, _)| css::theme_token(name).1 == token)
+                .then_some(look),
+        }
+    }
+
     /// The look of a token, with the colors of all text where it has none.
     pub(crate) fn look(&self, token: &str) -> Look<'a> {
         let own = self.own_look(token);

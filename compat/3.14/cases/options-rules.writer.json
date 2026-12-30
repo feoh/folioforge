@@ -450,5 +450,367 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: with --ascii Pandoc writes raised digits as characters outside ASCII, and lowered ones as raised ones: `H~2~O` becomes `H²O` and `$x_1$` becomes `x¹`, which mean something else. Folioforge keeps both apart and writes ASCII only, `H&#8322;O`."
+  },
+  {
+    "id": "options-html-list-extensions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-gfm",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=gfm"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-latex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=latex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-docx",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=docx"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-chunkedhtml",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=chunkedhtml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-opml",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=opml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-before-wrong-value",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=json",
+      "--columns=0"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-unknown-format",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=nonesuch"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "nonesuch is not a recognized reader or writer format"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-highlight-languages",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-highlight-languages"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-highlight-styles",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-highlight-styles"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-pygments",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=pygments"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-tango",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=tango"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-espresso",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=espresso"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-zenburn",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=zenburn"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-kate",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=kate"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-monochrome",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=monochrome"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-breezedark",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=breezedark"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-haddock",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=haddock"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-dusk-theme",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=dusk.theme"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-editor-colors-theme",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=editor-colors.theme"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-unknown",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Unknown highlight-style none"
+    ],
+    "expected_warnings": []
   }
 ]

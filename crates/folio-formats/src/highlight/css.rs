@@ -37,6 +37,14 @@ const LINE_ANCHORS: &str = r#"@media screen {
 pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }"#;
 
+impl Style {
+    /// Whether the style names a token without setting anything for it.
+    pub(super) fn has_plain_token(&self, token: &str) -> bool {
+        let class = TOKENS.iter().find(|(_, name)| *name == token);
+        class.is_some_and(|(class, _)| self.plain_tokens.contains(class))
+    }
+}
+
 pub(super) struct Style {
     pub(super) name: &'static str,
     pub(super) text: Option<&'static str>,
@@ -46,7 +54,7 @@ pub(super) struct Style {
     /// Tokens that have a rule although it sets nothing.
     plain_tokens: &'static [&'static str],
     /// Whether the color table repeats the text color for tokens without one.
-    repeats_text_color: bool,
+    pub(super) repeats_text_color: bool,
 }
 
 const fn style(name: &'static str, plain_tokens: &'static [&'static str]) -> Style {
@@ -140,6 +148,13 @@ const TOKENS: [(&str, &str); 31] = [
     ("vs", "VerbatimString"),
     ("wa", "Warning"),
 ];
+
+/// The names of the tokens in themes, in alphabetical order.
+pub(super) fn token_names() -> impl Iterator<Item = &'static str> {
+    let mut names = TOKENS.map(|(_, token)| token);
+    names.sort_unstable();
+    names.into_iter()
+}
 
 /// One of the built-in styles, or the default one.
 pub(super) fn style_named(name: &str) -> &'static Style {
