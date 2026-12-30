@@ -509,7 +509,7 @@ fn definition(text: &str) -> Option<Definition> {
             let name = text[at + 1..name_end - 1].trim();
             let is_document = kind.ends_with("DocumentEnvironment");
             let (parameters, at) = if is_document {
-                let (specification, at) = argument(text, name_end)?;
+                let (specification, at) = braced(text, name_end)?;
                 (Parameters::Document(document_parameters(specification)), at)
             } else {
                 numbered(text, name_end)
@@ -545,7 +545,7 @@ fn definition(text: &str) -> Option<Definition> {
             let at = Groups::new(text).after_star(length);
             let (name, at) = defined_name(text, at)?;
             let (parameters, at) = if kind.ends_with("DocumentCommand") {
-                let (specification, at) = argument(text, at)?;
+                let (specification, at) = braced(text, at)?;
                 (Parameters::Document(document_parameters(specification)), at)
             } else {
                 numbered(text, at)
