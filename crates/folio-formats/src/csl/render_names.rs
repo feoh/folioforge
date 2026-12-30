@@ -257,8 +257,11 @@ impl Evaluator<'_> {
             self.substituted
                 .extend(lists.iter().map(|list| list.variable.clone()));
         }
-        // Text case goes to each name, not to what stands around them.
-        let name_format = merged(&names.name_format, format);
+        // Text case and display go to each name, not to what stands around them.
+        let name_format = Format {
+            display: format.display.or(names.name_format.display),
+            ..merged(&names.name_format, format)
+        };
         if options.form == Some(NameForm::Count) {
             let count: usize = lists
                 .iter()
@@ -295,7 +298,6 @@ impl Evaluator<'_> {
         let outer = Format {
             prefix: format.prefix.clone(),
             suffix: format.suffix.clone(),
-            display: format.display,
             has_delimiter: options.names_delimiter.is_some(),
             ..Format::default()
         };

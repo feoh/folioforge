@@ -2586,5 +2586,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-display-of-names-goes-to-each-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/display-of-names-goes-to-each-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/display-of-names-goes-to-each-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=display-of-names-goes-to-each-name.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-display-of-names-goes-to-each-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
