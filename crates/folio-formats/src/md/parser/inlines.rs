@@ -849,8 +849,10 @@ impl Parser<'_> {
                     }
                 }
                 b'<' => {
-                    if let Some(length) = self.angle_length(at) {
-                        at += length;
+                    // A link holds no other, so its text can end in an address.
+                    let tag = self.source.html_tag(at);
+                    if let Some(tag) = tag.filter(|_| self.ext.raw_html || self.ext.native_spans) {
+                        at += tag.length;
                         continue;
                     }
                 }
@@ -877,6 +879,25 @@ impl Parser<'_> {
         Some((at + raw, at + consumed))
     }
 
+    /// Raw TeX that ends at `end`. If that is the end of the text, it has the line
+    /// ends that Pandoc puts there.
+    fn with_last_lines(&self, mut raw: String, end: usize) -> String {
+        let text = &self.source.text;
+        if let Origin::Input {
+            line, last_line, ..
+        } = self.source.origin
+            && end == text.len()
+            && raw.ends_with('\n')
+        {
+            let trimmed = raw.trim_end_matches('\n').len();
+            let lines = text.trim_end_matches('\n').matches('\n').count();
+            raw.truncate(trimmed);
+            let added = (last_line - line).saturating_sub(lines);
+            raw.extend(std::iter::repeat_n('\n', added));
+        }
+        raw
+    }
+
     /// Length of the raw TeX command at `at` in a paragraph.
     fn tex_length(&self, at: usize) -> Option<usize> {
         let rest = &self.source.text[at..];
@@ -884,17 +905,6 @@ impl Parser<'_> {
             return None;
         }
         self.inline_tex(at).map(|(end, _)| end - at)
-    }
-
-    /// Length of an inline tag or autolink at `at`.
-    fn angle_length(&self, at: usize) -> Option<usize> {
-        if let Some((_, length)) = self.autolink(at) {
-            return Some(length);
-        }
-        self.source
-            .html_tag(at)
-            .filter(|_| self.ext.raw_html || self.ext.native_spans)
-            .map(|tag| tag.length)
     }
 
     /// Length of a construct at `at` whose text is not split at `|`.
@@ -1729,6 +1739,7 @@ impl Parser<'_> {
                     // Only the reading of macros drops the line feed after options.
                     text[start..end].to_owned()
                 };
+                let raw = self.with_last_lines(raw, end);
                 if macros::is_unfinished_definition(&raw) {
                     self.source.pos = start + 1;
                     sequence::text(out, "\\");
@@ -1887,7 +1898,9 @@ fn autolink(text: &str) -> Option<(Inline, usize)> {
             && domain.split('.').all(|label| {
                 !label.is_empty()
                     && !label.ends_with('-')
-                    && label.chars().all(|ch| is_word(ch) || ch == '-')
+                    && label
+                        .chars()
+                        .all(|ch| is_word(ch) || matches!(ch, '-' | '\\'))
             });
         return valid.then(|| {
             let target = scan::escape_uri(&format!("mailto:{body}"));
