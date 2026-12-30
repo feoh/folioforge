@@ -693,5 +693,35 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-reader-latex-command-tables",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/latex-command-tables.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/latex-command-tables.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-latex-command-tables"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The shared TeX scanner md/parser/tex.rs does not know all commands; the Markdown reader has the same differences except the one of \\hyperref. (1) A command that needs an argument is text without one: \\Cref, \\autoref, \\ref, \\vref, \\eqref, \\label, \\input, \\rule, \\ang, \\and, \\write, \\special, \\hyperdef, \\centerline, \\epigraph, \\minisec, \\frametitle, \\addbibresource, the acronym and glossary commands (\\ac.., \\Ac.., \\acr.., \\gls.., \\Gls..), the quotation commands (\\blockcquote ..) and the title page commands of KOMA-Script (\\publishers, \\dedication ..). (2) \\G, \\U, \\f, \\h, \\newtie, \\textcircled and \\textogonekcentered are accents, which take the next letter. (3) A percent sign in the argument of \\url and \\href starts no comment. (4) Options end at the first closing bracket outside braces, also after an inner opening one. (5) Symbols take options after {}. (6) Only in Org: the TeX formula reader accepts \\hyperref[a]{b} as the text b. Found by trying all 2677 entity and command names; the Org reader itself was changed to use this scanner, the scanner belongs to the Markdown reader and was left as it is."
+  },
+  {
+    "id": "org-reader-formulas-over-blocks",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/org/reader/formulas-over-blocks.org",
+    "json_document": "crates/folio-formats/tests/compat/org/reader/formulas-over-blocks.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader-formulas-over-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "In a paragraph Pandoc looks for the end of a formula ($..$ with at most two line ends in it, $$..$$, \\(..\\), \\[..\\]), of a snippet @@..@@, of a math environment and of a command's argument in the rest of the text around it, so these run over empty lines, headings, keywords, list markers, tables and blocks, all of which become part of the formula. Only the end of a list item, of a delimited block or of the document stops them; the last cell of a table can run on, too. Folioforge splits the text into sections, notes and paragraphs first and reads the objects of each afterwards, so the end is not found and the start is text. No words are lost. No code was tried: following Pandoc needs block splitting that depends on the objects, with the scans for headings, notes and settings after it."
   }
 ]
