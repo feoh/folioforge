@@ -105,7 +105,11 @@ fn assert_package_rejected(expected: &[&str], format: &str, writers: &[&str], pa
     for writer in writers {
         let error = write(writer, package).unwrap_err();
         assert!(explains(&error), "{writer} reference: {error}");
-        assert!(error.contains("reference document"), "{writer}: {error}");
+        // A package that cannot be parsed is named as Pandoc names it.
+        let is_named = ["reference document: ", "Could not parse reference-doc: "]
+            .iter()
+            .any(|name| error.contains(name));
+        assert!(is_named, "{writer}: {error}");
     }
 }
 
