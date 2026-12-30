@@ -1231,8 +1231,9 @@ impl Renderer<'_> {
             let alone = chars.next().is_none_or(|ch| ch == ' ');
             alone && first.is_some_and(|first| self.starts_block(&first.to_string()))
         };
-        // Pandoc leaves a block marker emitted directly by inline math unescaped.
-        if matches!(paragraph_inlines.first(), Some(Inline::Math(..)))
+        // Pandoc looks for a block marker in text only, not in what a formula, a
+        // citation or a span starts with.
+        if !matches!(paragraph_inlines.first(), Some(Inline::Str(_)))
             && (escape::ordered_marker_length(first_line).is_some() || starts_block_marker)
         {
             return Ok(contents);
