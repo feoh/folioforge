@@ -104,7 +104,8 @@ impl Parser<'_> {
             self.input.next();
             let arguments = self.arguments(&definition.arguments);
             self.recording = recording;
-            let tokens = substitute(&definition.body, &arguments?);
+            let mut tokens = substitute(&definition.body, &arguments?);
+            self.part_from_word(&mut tokens);
             self.insert(tokens, Some(used_at))?;
             return Ok(true);
         }
@@ -176,6 +177,21 @@ impl Parser<'_> {
             ))));
         }
         Ok(())
+    }
+
+    /// Put a blank after the command that an expansion ends with if a word
+    /// follows, which would else become a part of its name.
+    fn part_from_word(&mut self, tokens: &mut [Token]) {
+        if let Some(last) = tokens.last_mut()
+            && last.kind == Kind::Control
+            && last
+                .text(&self.text)
+                .ends_with(|ch: char| ch.is_alphabetic())
+            && self.peek_raw().is_some_and(|next| next.kind == Kind::Word)
+        {
+            let parted = format!("{} ", last.text(&self.text));
+            *last = self.synthesize(&parted)[0];
+        }
     }
 
     fn insert(&mut self, tokens: Vec<Token>, used_at: Option<usize>) -> Parsed<()> {
@@ -261,6 +277,7 @@ impl Parser<'_> {
             self.recording = recording;
             tokens.push(self.group_marks[0]);
             tokens.extend(substitute(&definition.begin.body, &arguments?));
+            self.part_from_word(&mut tokens);
         } else {
             tokens.extend(definition.end.iter().map(|token| token.lowered()));
             tokens.push(self.group_marks[1]);
