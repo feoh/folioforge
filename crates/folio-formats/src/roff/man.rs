@@ -17,15 +17,19 @@ const MAX_DEPTH: usize = 200;
 pub(super) struct Parsed {
     pub blocks: Vec<Block>,
     pub metadata: BTreeMap<String, MetaValue>,
+    /// The requests that are passed over, each time that they are, and the index
+    /// of each in the source.
+    pub skipped: Vec<(String, usize)>,
 }
 
-pub(super) fn parse(tokens: &[Token]) -> Result<Parsed, String> {
+pub(super) fn parse(tokens: &[Token], notes_skipped: bool) -> Result<Parsed, String> {
     let mut parser = Parser {
         tokens,
         pos: 0,
         metadata: BTreeMap::new(),
         depth: 0,
         too_deep: false,
+        skipped: notes_skipped.then(Vec::new),
     };
     let mut blocks = Vec::new();
     while parser.pos < tokens.len() {
@@ -40,6 +44,7 @@ pub(super) fn parse(tokens: &[Token]) -> Result<Parsed, String> {
     Ok(Parsed {
         blocks,
         metadata: parser.metadata,
+        skipped: parser.skipped.unwrap_or_default(),
     })
 }
 
@@ -81,6 +86,8 @@ struct Parser<'a> {
     metadata: BTreeMap<String, MetaValue>,
     depth: usize,
     too_deep: bool,
+    /// See [`Parsed::skipped`]; only on request.
+    skipped: Option<Vec<(String, usize)>>,
 }
 
 impl<'a> Parser<'a> {
@@ -90,9 +97,19 @@ impl<'a> Parser<'a> {
 
     fn control(&self) -> Option<(&'a str, &'a [Arg])> {
         match self.peek() {
-            Some(Token::Control { name, args }) => Some((name.as_str(), args.as_slice())),
+            Some(Token::Control { name, args, .. }) => Some((name.as_str(), args.as_slice())),
             _ => None,
         }
+    }
+
+    /// Pass over the request here. Pandoc says so again if it comes back to it.
+    fn skip_control(&mut self) {
+        if let Some(skipped) = &mut self.skipped
+            && let Some(Token::Control { name, at, .. }) = self.tokens.get(self.pos)
+        {
+            skipped.push((format!(".{name}"), *at));
+        }
+        self.pos += 1;
     }
 
     fn at_control(&self, names: &[&str]) -> bool {
@@ -163,7 +180,7 @@ impl<'a> Parser<'a> {
         }
         if self.control().is_some() {
             // Unknown or unusable requests are skipped.
-            self.pos += 1;
+            self.skip_control();
             return Some(Vec::new());
         }
         None
@@ -174,7 +191,13 @@ impl<'a> Parser<'a> {
             return None;
         };
         self.pos += 1;
-        Some(self.table_block(table))
+        let block = self.table_block(table);
+        if let Some(skipped) = &mut self.skipped
+            && !matches!(block, Block::Table(_))
+        {
+            skipped.push(("TABLE".to_owned(), table.at));
+        }
+        Some(block)
     }
 
     /// A tbl table, or the reference's `TABLE` placeholder paragraph when a
@@ -273,6 +296,7 @@ impl<'a> Parser<'a> {
             metadata: BTreeMap::new(),
             depth: self.depth,
             too_deep: false,
+            skipped: self.skipped.is_some().then(Vec::new),
         };
         cell.skip_empty_lines();
         if let Some(inlines) = cell.inlines() {
@@ -291,7 +315,11 @@ impl<'a> Parser<'a> {
         let starts_paragraph = cell.at_control(&["PP"]);
         let mut blocks = Vec::new();
         while cell.pos < tokens.len() {
-            blocks.extend(cell.block(true)?);
+            let block = cell.block(true);
+            if let (Some(all), Some(own)) = (&mut self.skipped, &mut cell.skipped) {
+                all.append(own);
+            }
+            blocks.extend(block?);
             if cell.too_deep {
                 self.too_deep = true;
                 return None;
@@ -373,7 +401,7 @@ impl<'a> Parser<'a> {
                 return Some(line_parts_to_inlines(parts));
             }
             Token::Empty | Token::Table(_) => return None,
-            Token::Control { name, args } => (name.as_str(), args.as_slice()),
+            Token::Control { name, args, .. } => (name.as_str(), args.as_slice()),
         };
         let result = match name {
             "UR" => self.link(args, "UE", ""),
@@ -525,7 +553,7 @@ impl<'a> Parser<'a> {
                     } else if let Some(inlines) = self.inline() {
                         lines.push(stringify(&inlines));
                     } else {
-                        self.pos += 1;
+                        self.skip_control();
                     }
                 }
             }
@@ -621,7 +649,7 @@ impl<'a> Parser<'a> {
                 .is_some_and(|(name, _)| !ENDS_ITEM.contains(&name))
             {
                 // Requests without a block meaning are skipped inside items.
-                self.pos += 1;
+                self.skip_control();
             } else {
                 self.pos = save;
                 return Ok((blocks, matched));

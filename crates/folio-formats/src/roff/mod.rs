@@ -14,6 +14,7 @@ mod tbl;
 mod unicode;
 pub(crate) mod writer;
 
+use lexer::Finding;
 pub(crate) use lexer::resolve_glyph;
 
 use crate::extensions::Extensions;
@@ -54,7 +55,8 @@ fn read_man(
         .chars()
         .filter(|character| *character != '\r')
         .collect();
-    let (tokens, missing) = lexer::tokenize(&text, context).map_err(|error| {
+    let notes_skipped = context.wants_information();
+    let lexed = lexer::tokenize(&text, notes_skipped, context).map_err(|error| {
         FormatError::new(
             "man",
             format!(
@@ -64,10 +66,21 @@ fn read_man(
         )
     })?;
     let name = SourceName::of_input(context);
-    for (path, line, column) in missing {
-        context.warn_of_mistake(missing_include(&path, &name.place(line, column)));
+    let (findings, indexes): (Vec<_>, Vec<_>) = lexed.findings.into_iter().unzip();
+    let places = lexed.source.places(&indexes);
+    for (finding, (line, column)) in findings.into_iter().zip(places) {
+        let place = name.place(line, column);
+        match finding {
+            Finding::Missing(path) => context.warn_of_mistake(missing_include(&path, &place)),
+            Finding::Skipped(markup) => context.record_skipped(&markup, &place),
+        }
     }
-    let parsed = man::parse(&tokens).map_err(|message| FormatError::new("man", message))?;
+    let parsed = man::parse(&lexed.tokens, notes_skipped)
+        .map_err(|message| FormatError::new("man", message))?;
+    let (requests, indexes): (Vec<_>, Vec<_>) = parsed.skipped.into_iter().unzip();
+    for (request, (line, column)) in requests.iter().zip(lexed.source.places(&indexes)) {
+        context.record_skipped(request, &name.place(line, column));
+    }
     let mut blocks = parsed.blocks;
     if identifiers.auto {
         assign_identifiers(&mut blocks, identifiers, &mut IdentifierRegistry::default());

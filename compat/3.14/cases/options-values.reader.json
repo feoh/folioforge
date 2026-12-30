@@ -281,8 +281,7 @@
     "expected_warnings": [
       "Skipped 'unknown string x' at",
       "Skipped '.drift' at"
-    ],
-    "known_gap": "The readers of man and mdoc name unknown requests, escapes and strings with their places: first the escapes and strings of the whole text, where its lexer drops them, then the requests, where the parser does. In Folioforge the lexer (roff/lexer.rs) can tell a place, but Token::Control does not carry it to the parser (roff/man.rs), and mdoc/lex.rs keeps only the line. Measured, not built. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    ]
   },
   {
     "id": "markdown-reader-extension-with-both-signs",
@@ -469,5 +468,100 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "options-man-reader-verbose-skipped-requests",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-man-requests.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-man-requests.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\m(ab' at",
+      "Skipped '\\N'9'' at",
+      "Skipped '\\(zz' at",
+      "Skipped 'unknown string x' at",
+      "Skipped '\\p' at",
+      "line 4 column 10",
+      "Skipped '.if' at",
+      "line 5 column 4",
+      "Skipped '.pier' at",
+      "Skipped '.IP' at",
+      "line 14 column 4",
+      "Skipped '.crane' at",
+      "line 15 column 1"
+    ]
+  },
+  {
+    "id": "options-man-reader-verbose-known-markup",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/known-man-markup.man",
+    "json_document": "crates/folio-formats/tests/compat/options/known-man-markup.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "expect_empty_stderr": true
+  },
+  {
+    "id": "options-mdoc-reader-verbose-skipped-markup",
+    "reader": "mdoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-mdoc-markup.mdoc",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-mdoc-markup.mdoc",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\fB' at",
+      "line 5 column 7",
+      "Skipped '\\m(ab' at",
+      "Skipped 'unsupported macro: pier' at",
+      "line 6 column 2",
+      "Skipped 'unsupported macro: Lp' at",
+      "Skipped 'unsupported macro: sp' at"
+    ]
+  },
+  {
+    "id": "options-man-reader-verbose-string-after-escape",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-man-string-after-escape.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-man-string-after-escape.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped 'unknown string x' at",
+      "line 2 column 9"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc looks for a string (`\\*x`) right after the letter of an escape, before it reads the rest of the escape. It then names the string first and gives the end of the string as the place of `\\p`; Folioforge names `\\p` first, at column 6. Likewise a string right after `\\n`, `\\z` or a comment mark, and one in a quoted argument without an end, which Pandoc names twice. The document is the same."
   }
 ]

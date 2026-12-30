@@ -1,0 +1,6 @@
+.TH quay 1
+.SH TIDE
+.ds x ebb
+low \*x \(em \fBtide\fP\& \" comment \p
+.br
+.B crane
