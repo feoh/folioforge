@@ -191,6 +191,15 @@ pub(super) struct State<'c> {
 
 type NoteSource<'a> = Vec<(String, Vec<&'a str>)>;
 
+/// Whether the text starts with an inline note that Pandoc takes for the label
+/// of a note: one without spaces.
+fn starts_with_inline_note(text: &str) -> bool {
+    let label = text
+        .strip_prefix("[fn:")
+        .and_then(|rest| rest.split_once(']'));
+    label.is_some_and(|(label, _)| label.contains(':') && !label.contains([' ', '\t']))
+}
+
 pub(super) fn note_start(line: &str) -> Option<(&str, &str)> {
     let (label, rest) = line.strip_prefix('[')?.split_once(']')?;
     let plain = match label.strip_prefix("fn:") {
@@ -761,6 +770,7 @@ impl State<'_> {
                 && !self.is_continued(lines[at])
                 && heading(text).is_none()
                 && note_start(text).is_none()
+                && !starts_with_inline_note(text)
                 && (!text.is_empty() || follows)
         })
     }
