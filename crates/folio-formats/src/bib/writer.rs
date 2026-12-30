@@ -12,7 +12,7 @@ use crate::registry::{ArtifactSink, ExtensionOverride, FormatError, FormatOption
 use crate::template::{self, TemplateContext};
 use crate::tex_layout::{Doc, concat};
 use crate::writer::WrapMode;
-use folio_core::model::{Document, Inline};
+use folio_core::model::{Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 
 /// Continuation lines of a field are indented this much.
@@ -110,8 +110,8 @@ fn write_bibliography(
         enabled: false,
     });
     let language = document.metadata.get("lang").and_then(|value| match value {
-        folio_core::model::MetaValue::Inlines(inlines) => Some(stringify(inlines)),
-        _ => None,
+        MetaValue::Bool(value) => Some(value.to_string()),
+        value => crate::notices::language(value).map(|(tag, _)| tag),
     });
     let mut output = String::new();
     for item in items(document) {
@@ -295,8 +295,9 @@ impl Entry<'_> {
             .as_deref()
             .or(self.language)
             .is_none_or(|language| {
-                let primary = language.split(['-', '_']).next().unwrap_or_default();
-                primary.is_empty() || primary.eq_ignore_ascii_case("en")
+                // What is no language counts as English.
+                crate::notices::language(&MetaValue::String(language.to_owned()))
+                    .is_none_or(|(_, primary)| primary == "en")
             })
     }
 

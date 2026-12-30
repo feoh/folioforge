@@ -244,11 +244,21 @@ fn has_language(document: &Document, options: &FormatOptions) -> bool {
 fn has_title(document: &Document, options: &FormatOptions) -> bool {
     options.template.variables.is_set("pagetitle")
         || ["title", "pagetitle"].iter().any(|name| {
-            document.metadata.get(*name).is_some_and(|title| {
-                !matches!(title, MetaValue::String(text) if text.is_empty())
-                    && !matches!(title, MetaValue::Inlines(content) if content.is_empty())
+            let title = document.metadata.get(*name);
+            title.is_some_and(|title| {
+                !matches!(title, MetaValue::Inlines(content) if !has_text(content))
+                    && text_of(title).is_none_or(|text| {
+                        !text.is_empty() || matches!(title, MetaValue::Inlines(_))
+                    })
             })
         })
+}
+
+/// Whether there is more than raw text, which a page title leaves out.
+fn has_text(content: &[Inline]) -> bool {
+    content
+        .iter()
+        .any(|inline| !matches!(inline, Inline::RawInline(..)))
 }
 
 /// The pages of `chunkedhtml`: each starts with a heading that splits the text.
@@ -292,7 +302,10 @@ fn of_pages(
         walk.fields(document, &[]);
         walk.contents(page);
         walk.blocks(page);
-        finish_page(&mut walk, matches!(page, [Block::Header(..), ..]));
+        finish_page(
+            &mut walk,
+            matches!(page, [Block::Header(_, _, heading), ..] if has_text(heading)),
+        );
     }
     walk.images.append(&mut walk.notices);
     walk.images
@@ -476,7 +489,11 @@ impl<'a> Walk<'a> {
             if usize::try_from(*level).is_ok_and(|level| level > self.options.toc_depth) {
                 continue;
             }
-            while let Some((_, heading)) = open.pop_if(|(above, _)| *above >= *level) {
+            let kept = open
+                .iter()
+                .rposition(|(above, _)| above < level)
+                .map_or(0, |last| last + 1);
+            for (_, heading) in open.split_off(kept).into_iter().rev() {
                 self.inlines(heading);
             }
             open.push((*level, heading));
@@ -962,9 +979,10 @@ fn is_tex(format: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Notice, Walk, invalid_language, language_warnings};
+    use super::{Notice, Walk, invalid_language, language_warnings, of_writer};
     use crate::registry::FormatOptions;
     use folio_core::model::{Attr, Block, Document, Inline, MetaValue, Target};
+    use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
 
     fn raw(name: &str) -> Inline {
         Inline::RawInline("foo".into(), name.into())
@@ -1054,6 +1072,46 @@ mod tests {
         assert_eq!(counts("e"), [1, 3, 2, 1, 2, 0]);
         assert_eq!(counts("english"), [2, 2, 0, 0, 4, 0]);
         assert_eq!(counts("gu"), [1, 1, 0, 0, 2, 0]);
+    }
+
+    #[test]
+    fn books_name_the_raw_text_of_each_page() {
+        let heading = |level, name| Block::Header(level, Attr::empty(), vec![raw(name)]);
+        let mut document = Document::empty();
+        document.blocks = vec![
+            Block::Para(vec![raw("p")]),
+            heading(1, "a"),
+            heading(2, "b"),
+            Block::Para(vec![raw("q")]),
+        ];
+        let title = MetaValue::Inlines(vec![Inline::Str("T".into()), raw("title")]);
+        document.metadata.insert("title".into(), title);
+        let options = FormatOptions {
+            toc_depth: 3,
+            ..FormatOptions::default()
+        };
+        let context = ConversionContext::new(ResourceOptions {
+            input_base: ".".into(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let order = |writer| {
+            let notices = of_writer(&document, writer, &options, &context);
+            let names = notices.iter().map(|notice| match notice {
+                Notice::RawInline(_, text) => text.as_str(),
+                Notice::NoLanguage => "<lang>",
+                _ => unreachable!(),
+            });
+            names.collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(order("epub"), "title title title p a a b q title b a title");
+        assert_eq!(
+            order("chunkedhtml"),
+            "a b title a b p a b q title <lang> title p <lang> title a b q <lang>"
+        );
     }
 
     #[test]
