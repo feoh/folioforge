@@ -637,7 +637,11 @@ impl<'a> Engine<'a> {
     }
 
     fn heading_line(&mut self, level: i64, attr: &Attr, title: &[Inline]) -> Doc {
-        let title = &*self.ended_before_notes(title);
+        let mut title = self.ended_before_notes(title);
+        if self.blanks_notes {
+            blank_notes(title.to_mut());
+        }
+        let title = &*title;
         let division = self
             .options
             .top_level_division
@@ -1655,6 +1659,17 @@ pub(crate) fn without_notes(inlines: &[Inline]) -> Vec<Inline> {
         result.push(inline);
     }
     result
+}
+
+/// Put an empty group in the place of each note.
+fn blank_notes(inlines: &mut [Inline]) {
+    for inline in inlines {
+        if matches!(inline, Inline::Note(_)) {
+            *inline = Inline::Span(Attr::empty(), Vec::new());
+        } else if let Some(children) = children_of_mut(inline) {
+            blank_notes(children);
+        }
+    }
 }
 
 /// A title without notes, images and link targets for the table of contents

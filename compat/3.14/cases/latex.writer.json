@@ -2022,8 +2022,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A heading with a note in a table head that is repeated because the table has a caption: Pandoc takes the note out before it writes the heading again, so that has no short title, \\section{...}. Folioforge writes \\section[e]{...} there as well, with the same text. Not tried: a heading in a table head is rare, and both forms print the same. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-note-in-caption-of-figure-with-div",
