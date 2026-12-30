@@ -12,9 +12,10 @@ use crate::roff::writer::expand_spans;
 use crate::template;
 use crate::wiki::blocks_to_inlines;
 use base64::Engine as _;
+use folio_core::media_types;
 use folio_core::model::{
     Alignment, Attr, Block, DiagnosticCode, Document, Inline, ListAttributes, ListNumberDelimiter,
-    ListNumberStyle, MathType, MetaValue, QuoteType, Row, Table, Target,
+    ListNumberStyle, MathType, MediaAsset, MetaValue, QuoteType, Row, Table, Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::fmt::Write as _;
@@ -451,14 +452,17 @@ impl Renderer<'_> {
     fn image(&mut self, attributes: &Attr, target: &Target, output: &mut String) {
         let picture = self
             .image_bytes(&target.url)
-            .and_then(|(bytes, declared_kind)| {
-                let kind = match declared_kind {
-                    Some(kind) => kind,
-                    None if bytes.starts_with(b"\x89PNG") => "\\pngblip",
-                    None if bytes.starts_with(&[0xff, 0xd8]) => "\\jpegblip",
-                    None => return Err("image is not a jpeg or png".to_owned()),
+            .and_then(|(bytes, media_type)| {
+                // As in Pandoc, the name decides, whatever the file holds.
+                let kind = match media_type.as_deref() {
+                    Some("image/png") => "\\pngblip",
+                    Some("image/jpeg") => "\\jpegblip",
+                    _ => return Err("image is not a jpeg or png".to_owned()),
                 };
-                let size = ImageSize::read(&bytes);
+                if bytes.is_empty() {
+                    return Err("image contained no data".to_owned());
+                }
+                let size = ImageSize::read(&bytes).or_else(|| mislabelled_size(&bytes));
                 Ok((bytes, kind, size))
             });
         let (bytes, kind, size) = match picture {
@@ -498,10 +502,18 @@ impl Renderer<'_> {
         output.push('}');
     }
 
-    fn image_bytes(&mut self, url: &str) -> Result<(Vec<u8>, Option<&'static str>), String> {
-        if let Some((bytes, kind)) = decode_image_data_uri(url)? {
-            return Ok((bytes, Some(kind)));
+    /// The data of an image and its media type.
+    fn image_bytes(&mut self, url: &str) -> Result<(Vec<u8>, Option<String>), String> {
+        if let Some((bytes, media_type)) = decode_image_data_uri(url)? {
+            return Ok((bytes, Some(media_type.to_owned())));
         }
+        let typed = |asset: &MediaAsset| {
+            let by_name = Some(url).filter(|url| !url.starts_with("data:"));
+            let media_type = by_name
+                .and_then(media_types::of_path)
+                .or_else(|| asset.media_type.clone());
+            (asset.bytes.to_vec(), media_type)
+        };
         let embedded = self
             .document
             .media_references
@@ -509,10 +521,13 @@ impl Renderer<'_> {
             .find(|reference| reference.logical_path == url)
             .and_then(|reference| self.document.media.get(&reference.digest));
         if let Some(asset) = embedded {
-            return Ok((asset.bytes.to_vec(), None));
+            return Ok(typed(asset));
         }
         match self.context.resolve(url) {
-            Ok(ResolvedResource::Embedded { asset, .. }) => Ok((asset.bytes.to_vec(), None)),
+            // Files with the same data share an asset, and so the type of the first.
+            Ok(ResolvedResource::Embedded { asset, .. }) => {
+                Ok((asset.bytes.to_vec(), media_types::of_path(url)))
+            }
             Ok(ResolvedResource::Remote(_)) => Err("remote resources are not fetched".to_owned()),
             Err(error) => Err(error.to_string()),
         }
@@ -639,6 +654,24 @@ fn list_tables(lists: &[NumberedList]) -> String {
     )
 }
 
+/// The size of data that the name of a PNG or JPEG file does not lead to expect.
+fn mislabelled_size(bytes: &[u8]) -> Option<ImageSize> {
+    let dpi = if bytes.starts_with(b"RIFF") {
+        96.0
+    } else if bytes.starts_with(b"%PDF") || bytes.starts_with(b"%!PS") {
+        72.0
+    } else {
+        return None;
+    };
+    let (width, height) = crate::docx::writer::pictures::natural_size(bytes, 96)?;
+    Some(ImageSize {
+        width: width * dpi / 72.0,
+        height: height * dpi / 72.0,
+        horizontal_dpi: dpi,
+        vertical_dpi: dpi,
+    })
+}
+
 fn decode_image_data_uri(url: &str) -> Result<Option<(Vec<u8>, &'static str)>, String> {
     let Some(uri) = url.strip_prefix("data:") else {
         return Ok(None);
@@ -648,10 +681,10 @@ fn decode_image_data_uri(url: &str) -> Result<Option<(Vec<u8>, &'static str)>, S
     };
     let mut fields = metadata.split(';');
     let mime = fields.next().unwrap_or_default();
-    let kind = if mime.eq_ignore_ascii_case("image/png") {
-        "\\pngblip"
+    let media_type = if mime.eq_ignore_ascii_case("image/png") {
+        "image/png"
     } else if mime.eq_ignore_ascii_case("image/jpeg") {
-        "\\jpegblip"
+        "image/jpeg"
     } else {
         return Ok(None);
     };
@@ -661,7 +694,7 @@ fn decode_image_data_uri(url: &str) -> Result<Option<(Vec<u8>, &'static str)>, S
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(payload)
         .map_err(|error| format!("invalid image data URI: {error}"))?;
-    Ok(Some((bytes, kind)))
+    Ok(Some((bytes, media_type)))
 }
 
 fn escape(text: &str) -> String {

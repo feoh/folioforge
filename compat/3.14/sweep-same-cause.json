@@ -306,7 +306,7 @@
     "crates/folio-formats/tests/compat/line-layout/figures.json": [
       "rtf-writer-sweep-19a2e604-2"
     ],
-    "crates/folio-formats/tests/compat/odf/writer/images.json": [
+    "crates/folio-formats/tests/compat/markdown/reader/tex-command-over-closing-bracket.expected.json": [
       "rtf-writer-sweep-19a2e604-2"
     ]
   },
