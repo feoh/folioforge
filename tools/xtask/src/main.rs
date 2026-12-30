@@ -1743,8 +1743,13 @@ fn run_case(
         reference.status.success() && native.status.success()
     };
     // A reader route always emits Pandoc JSON, even for a pair case whose
-    // `compare_as` describes the writer's output format.
-    let compare_as = if route == "reader" {
+    // `compare_as` describes the writer's output format. Only the option that
+    // prints a template converts nothing, on any route.
+    let prints_template = case
+        .writer_options
+        .iter()
+        .any(|option| option.starts_with("--print-default-template"));
+    let compare_as = if route == "reader" && !prints_template {
         "json"
     } else {
         case.compare_as.as_str()
