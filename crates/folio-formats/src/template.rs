@@ -156,6 +156,24 @@ fn bundled(name: &str) -> Option<&'static str> {
     ]
 }
 
+/// The text of the default template of a format, with its partials unresolved.
+/// `is_writer` tells whether there is such a writer.
+pub fn default_template(format: &str, is_writer: bool) -> Result<&'static str, TemplateError> {
+    let own = bundled(&format!("default.{format}"));
+    let shared = || bundled(&format!("default.{}", template_format(format)));
+    own.or_else(|| shared().filter(|_| is_writer))
+        .ok_or_else(|| {
+            let name = match format {
+                "" => "default".to_owned(),
+                _ => format!("default.{format}"),
+            };
+            TemplateError::with_fault(
+                TemplateFault::Missing,
+                format!("Could not find data file 'templates/{name}'"),
+            )
+        })
+}
+
 /// The format whose default template `format` uses.
 fn template_format(format: &str) -> &str {
     match format {
@@ -163,7 +181,7 @@ fn template_format(format: &str) -> &str {
         "docbook" => "docbook5",
         "epub" => "epub3",
         "docx" => "openxml",
-        "odt" => "opendocument",
+        "odt" | "fodt" => "opendocument",
         "jats" => "jats_archiving",
         "gfm" | "commonmark_x" => "commonmark",
         "asciidoctor" | "asciidoc_legacy" => "asciidoc",

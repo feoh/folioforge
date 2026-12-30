@@ -95,6 +95,7 @@ fn option_task(option: &str) -> Option<&'static str> {
         | "+EXTENSION/-EXTENSION"
         | "-s/--standalone"
         | "--template/--data-dir"
+        | "-D/--print-default-template"
         | "--defaults"
         | "--metadata-file"
         | "-M/--metadata"

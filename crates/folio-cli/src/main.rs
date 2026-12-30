@@ -441,6 +441,15 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         }
         return Ok(());
     }
+    if let Some((format, output)) = &cli.print_template {
+        let is_writer = registry.names(Direction::Output).contains(&format.as_str());
+        let template = folio_formats::template::default_template(format, is_writer)
+            .map_err(|error| Failure::new(97, error.message))?;
+        let output = output.as_deref().filter(|path| path.as_os_str() != "-");
+        return deliver(output, "template", |sink| {
+            sink.write_main(template.as_bytes())
+        });
+    }
     if cli.dump_args {
         println!(
             "{}",
