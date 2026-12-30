@@ -188,7 +188,7 @@ impl Renderer<'_> {
                 }
             },
             Block::CodeBlock(attr, text) => self.code_block(attr, text),
-            Block::RawBlock(format, text) if matches!(format.as_str(), "context" | "tex") => {
+            Block::RawBlock(format, text) if is_copied(format) => {
                 Doc::text(text).then(Doc::blank())
             }
             Block::RawBlock(..) => Doc::empty(),
@@ -311,9 +311,11 @@ impl Renderer<'_> {
     }
 
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
-        let has_parts = content
-            .iter()
-            .any(|block| matches!(block, Block::Figure(..)));
+        // A figure at any depth counts, also one in a note or a table cell.
+        let mut has_parts = false;
+        crate::xml_doc::visit_blocks(content, &mut |block| {
+            has_parts |= matches!(block, Block::Figure(..));
+        });
         let mut body = self.blocks(content);
         if has_parts {
             body = Doc::from("\\startfloatcombination")
@@ -598,9 +600,7 @@ impl Renderer<'_> {
             Inline::Math(MathType::DisplayMath, source) => {
                 Doc::text(&format!("\\startformula {source} \\stopformula")).then(Doc::space())
             }
-            Inline::RawInline(format, text) if matches!(format.as_str(), "context" | "tex") => {
-                Doc::text(text)
-            }
+            Inline::RawInline(format, text) if is_copied(format) => Doc::text(text),
             Inline::RawInline(..) => Doc::empty(),
             Inline::Link(_, children, target) => self.link(children, &target.url),
             Inline::Image(attr, _, target) => Doc::text(&image(attr, &target.url)),
@@ -1144,6 +1144,13 @@ pub(crate) fn escape(text: &str) -> String {
         });
     }
     out
+}
+
+/// Whether raw markup of this format goes into the output as it is.
+fn is_copied(format: &str) -> bool {
+    ["context", "tex"]
+        .iter()
+        .any(|copied| format.eq_ignore_ascii_case(copied))
 }
 
 #[cfg(test)]

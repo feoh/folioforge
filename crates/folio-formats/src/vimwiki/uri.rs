@@ -388,6 +388,18 @@ fn valid_pct_run(text: &str, extra: impl Fn(u8) -> bool) -> bool {
     true
 }
 
+/// Whether the text is an IPv6 address, with or without a zone, or an address
+/// of a future version, as they stand between the brackets of a host.
+pub(crate) fn is_ip_literal(literal: &str) -> bool {
+    let is_future = literal.starts_with(['v', 'V'])
+        && !literal.contains('%')
+        && valid_pct_run(literal, |byte| byte == b':');
+    let address = literal
+        .split_once("%25")
+        .map_or(literal, |(address, _)| address);
+    is_future || address.parse::<std::net::Ipv6Addr>().is_ok()
+}
+
 fn valid_authority(authority: &str) -> bool {
     let (userinfo, host_port) = match authority.rfind('@') {
         Some(at) => (Some(&authority[..at]), &authority[at + 1..]),
@@ -401,11 +413,7 @@ fn valid_authority(authority: &str) -> bool {
             return false;
         };
         let literal = &rest[..close];
-        if literal.is_empty()
-            || !literal
-                .bytes()
-                .all(|byte| is_unreserved(byte) || is_sub_delim(byte) || byte == b':')
-        {
+        if !is_ip_literal(literal) {
             return false;
         }
         (None, &rest[close + 1..])
@@ -642,6 +650,10 @@ mod tests {
         assert!(!is_uri("Page"));
         assert!(!is_uri("http://a b"));
         assert!(!is_uri("http://a:b"));
+        assert!(!is_uri("http://a/100%"));
+        assert!(!is_uri("http://a/#b#c"));
+        assert!(is_uri("http://[::1]:80/"));
+        assert!(!is_uri("http://[zz]/"));
     }
 
     #[test]

@@ -244,6 +244,14 @@ fn without_last_space(mut text: Doc) -> Doc {
     text
 }
 
+fn line(inlines: &[Inline], writer: &mut dyn FragmentWriter) -> Result<Doc, FormatError> {
+    let text = writer.inlines(inlines)?;
+    Ok(match writer.keeps_last_space() {
+        true => text,
+        false => without_last_space(text),
+    })
+}
+
 fn metadata_value(
     value: &MetaValue,
     writer: &mut dyn FragmentWriter,
@@ -269,15 +277,8 @@ fn metadata_value(
                 .collect::<Result<_, _>>()?,
         ),
         MetaValue::Bool(value) => TemplateValue::Bool(*value),
-        MetaValue::String(source) => writer.inlines(&words(source))?.into(),
-        MetaValue::Inlines(inlines) => {
-            let text = writer.inlines(inlines)?;
-            if writer.keeps_last_space() {
-                text.into()
-            } else {
-                without_last_space(text).into()
-            }
-        }
+        MetaValue::String(source) => line(&words(source), writer)?.into(),
+        MetaValue::Inlines(inlines) => line(inlines, writer)?.into(),
         MetaValue::Blocks(blocks) => writer.blocks(blocks)?.into(),
     })
 }

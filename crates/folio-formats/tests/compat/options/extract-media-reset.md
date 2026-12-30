@@ -1,1 +1,1 @@
-![Gate](gate.png)
+![Gate](rewritten-gate.png)

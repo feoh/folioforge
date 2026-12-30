@@ -242,31 +242,19 @@ impl Parser<'_, '_> {
         let raw: String = self.c[start + 1..self.pos - 1].iter().collect();
         let alt = alt.trimmed();
         let directive = self.directive_parts()?;
-        let blocks = self.interpret(directive);
-        let value = match blocks.as_slice() {
-            [Block::Para(inlines)] => match inlines.as_slice() {
-                [Inline::Image(attr, image_alt, target)] if is_default_alt(image_alt) => {
-                    Inline::Image(attr.clone(), alt, target.clone())
-                }
-                [Inline::Link(link_attr, children, link_target)]
-                    if matches!(children.as_slice(),
-                        [Inline::Image(_, image_alt, _)] if is_default_alt(image_alt)) =>
-                {
-                    let Inline::Image(attr, _, target) = &children[0] else {
-                        unreachable!()
-                    };
-                    Inline::Link(
-                        link_attr.clone(),
-                        vec![Inline::Image(attr.clone(), alt, target.clone())],
-                        link_target.clone(),
-                    )
-                }
-                [single] => single.clone(),
-                many => Inline::Span(Attr::empty(), many.to_vec()),
-            },
-            _ => return None,
+        // Pages of a `toctree` are documents, which cannot stand in a line.
+        let mut blocks = if directive.label == "include" {
+            self.include(&directive)?
+        } else {
+            self.interpret(directive)
         };
-        self.st.substitutions.insert(super::to_key(&raw), value);
+        if let [Block::Para(inlines)] = blocks.as_mut_slice()
+            && let Some(image_alt) = only_image_alt(inlines)
+            && is_default_alt(image_alt)
+        {
+            *image_alt = alt;
+        }
+        self.st.substitutions.insert(super::to_key(&raw), blocks);
         Some(Vec::new())
     }
 
@@ -360,6 +348,23 @@ impl Parser<'_, '_> {
         {
             role.classes.push(language);
         }
+        for (field, _) in &directive.fields {
+            let parent = match field.as_str() {
+                "language" if role.base == "code" => continue,
+                "format" if role.base == "raw" => continue,
+                "language" => " [because parent of role is not :code:]",
+                "format" => " [because parent of role is not :raw:]",
+                // Also `class`, though it counts.
+                _ => "",
+            };
+            self.skip(format!(":{field}:{parent}"));
+        }
+        for name in ["language", "format"] {
+            let fields = directive.fields.iter().filter(|(field, _)| field == name);
+            if fields.count() > 1 {
+                self.skip(format!(":{name}: [after first in definition of role]"));
+            }
+        }
         self.st.roles.insert(name.to_owned(), role);
     }
 
@@ -410,6 +415,10 @@ impl Parser<'_, '_> {
                     .collect::<Vec<_>>()
                     .join(" "),
             ))],
+            "date" => {
+                let format = if top.is_empty() { "%Y-%m-%d" } else { &top };
+                vec![Block::Para(text(&super::date::now(format)))]
+            }
             "compound" => self.parse_blocks_text(&body, false),
             "epigraph" | "highlights" | "pull-quote" => {
                 vec![Block::BlockQuote(self.parse_blocks_text(&body, false))]
@@ -489,12 +498,20 @@ impl Parser<'_, '_> {
                 if !current.is_empty() {
                     chunks.push(current.join("\n"));
                 }
-                vec![Block::Para(
-                    chunks
-                        .into_iter()
-                        .map(|chunk| Inline::Math(MathType::DisplayMath, trim(&chunk).to_owned()))
-                        .collect(),
-                )]
+                let formulas = chunks
+                    .into_iter()
+                    .map(|chunk| Inline::Math(MathType::DisplayMath, trim(&chunk).to_owned()))
+                    .collect();
+                let attr = Attr {
+                    identifier: name,
+                    classes,
+                    key_values,
+                };
+                vec![Block::Para(if attr == Attr::empty() {
+                    formulas
+                } else {
+                    vec![Inline::Span(attr, formulas)]
+                })]
             }
             "image" => {
                 let source = escape_uri(&top);
@@ -516,7 +533,10 @@ impl Parser<'_, '_> {
                 vec![Block::Para(vec![inline])]
             }
             "figure" => {
+                let line = self.lines.lines_before(&self.c, self.pos);
+                let name = self.st.sources.name.of_chunk(line);
                 let (caption, legend) = self.nested(|parser| {
+                    let outer = std::mem::replace(&mut parser.st.sources.name, name);
                     let mut inner = Parser::new(&body, parser.st, false);
                     let mut caption = inlines::Builder::default();
                     while let Some(piece) = inner.inline() {
@@ -527,6 +547,7 @@ impl Parser<'_, '_> {
                     while let Some(blocks) = inner.block() {
                         legend.extend(blocks);
                     }
+                    parser.st.sources.name = outer;
                     (caption.trimmed(), legend)
                 });
                 let mut long = Vec::new();
@@ -575,6 +596,7 @@ impl Parser<'_, '_> {
                 });
                 let mut contents = self.parse_blocks_text(&body, false);
                 let [Block::Table(table)] = contents.as_mut_slice() else {
+                    self.skip(body);
                     return Vec::new();
                 };
                 if !title.is_empty() {
@@ -671,6 +693,10 @@ impl Parser<'_, '_> {
                 )]
             }
             _ => {
+                // Pandoc knows these, though it does nothing special with them.
+                if !matches!(label, "aafig" | "bibliography" | "highlight") {
+                    self.skip(format!(".. {label}"));
+                }
                 let contents =
                     self.parse_blocks_text(&format!("{}\n\n{body}", directive.top), false);
                 let mut all = vec![label.to_owned()];
@@ -685,6 +711,18 @@ impl Parser<'_, '_> {
                 )]
             }
         }
+    }
+}
+
+/// The text of an image that has these inlines for itself, linked or not.
+fn only_image_alt(inlines: &mut [Inline]) -> Option<&mut Vec<Inline>> {
+    match inlines {
+        [Inline::Image(_, alt, _)] => Some(alt),
+        [Inline::Link(_, children, _)] => match children.as_mut_slice() {
+            [Inline::Image(_, alt, _)] => Some(alt),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

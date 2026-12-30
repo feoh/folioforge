@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 /// conversion leaves what was there before as it was.
 #[derive(Default)]
 pub(crate) struct Extracted {
+    /// The addresses of the files, or the archive.
+    pub addresses: Vec<String>,
     /// Each file under a temporary name, and where it goes.
     files: Vec<(PathBuf, PathBuf)>,
     directories: Vec<PathBuf>,
@@ -186,6 +188,8 @@ pub(crate) fn extract(
     if let Some(failure) = failure {
         return Err(failure);
     }
+    // Pandoc writes the files in the order of their addresses in the document.
+    let written_names: Vec<String> = names.values().map(|(name, _)| name.clone()).collect();
     for (name, asset) in names.into_values().filter(|_| from_package) {
         let url = format!("{}/{name}", directory.trim_end_matches('/'));
         extracted.entry(name).or_insert((url, asset));
@@ -219,17 +223,25 @@ pub(crate) fn extract(
         |error: io::Error| format!("cannot extract media to {}: {error}", target.display());
     if is_archive {
         let archive = archive(&extracted).map_err(unwritable)?;
+        let name = target.to_string_lossy().into_owned();
         let target = fs::canonicalize(target).unwrap_or_else(|_| target.to_owned());
         written.stage(target, &archive).map_err(unwritable)?;
+        if !extracted.is_empty() {
+            written.addresses.push(name);
+        }
         return Ok(written);
     }
     if !extracted.is_empty() {
         written.create_directory(target).map_err(unwritable)?;
     }
-    for (name, (_, asset)) in &extracted {
+    for name in written_names {
+        let Some((url, asset)) = extracted.remove(&name) else {
+            continue;
+        };
         written
-            .write(target, name, &asset.bytes)
+            .write(target, &name, &asset.bytes)
             .map_err(unwritable)?;
+        written.addresses.push(url);
     }
     Ok(written)
 }

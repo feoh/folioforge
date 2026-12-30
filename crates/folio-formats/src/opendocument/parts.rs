@@ -193,10 +193,11 @@ impl Objects for PackagedObjects<'_> {
                 DiagnosticCode::ResourceNotFound,
                 format!(
                     "could not determine image size for {}: could not determine image type",
-                    asset
-                        .logical_paths
-                        .first()
-                        .map_or("an image", String::as_str)
+                    if target.url.len() > 200 {
+                        "data"
+                    } else {
+                        &target.url
+                    }
                 ),
                 None,
             );

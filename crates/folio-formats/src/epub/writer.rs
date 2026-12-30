@@ -208,9 +208,10 @@ impl Writer for EpubWriter {
         let mut package = PackageFiles::new(options.book.directory.as_deref().unwrap_or("EPUB"));
         let mut pages = Vec::new();
 
-        // Characters that XML forbids are not a title.
+        // Characters that XML forbids are not a title, nor is the line feed
+        // that the template drops.
         let page_title = Some(crate::xml_doc::escape(title))
-            .filter(|title| !title.is_empty())
+            .filter(|title| !matches!(title.as_str(), "" | "\n"))
             .unwrap_or_else(|| crate::xml_doc::escape(&source_name));
         let mut front = Document::empty();
         front.metadata.clone_from(&document.metadata);
@@ -356,7 +357,7 @@ pub(super) fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
             [Block::Plain(inlines) | Block::Para(inlines)] => inlines.clone(),
             _ => Vec::new(),
         },
-        MetaValue::String(text) => crate::xml_tree::words(text),
+        MetaValue::String(text) => vec![folio_core::model::Inline::Str(text.clone())],
         MetaValue::Bool(_) => Vec::new(),
     }
 }

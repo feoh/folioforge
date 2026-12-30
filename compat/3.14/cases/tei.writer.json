@@ -268,5 +268,36 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "tei-writer-addresses-and-their-texts",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer-addresses-and-their-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "tei-writer-title-string-with-line-feeds",
+    "reader": "json",
+    "writer": "tei",
+    "input": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "tei-writer-title-string-with-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

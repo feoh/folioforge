@@ -677,7 +677,8 @@ impl<'a> Engine<'a> {
             heading.push(self.inlines(&listed).inside("[", "]"));
         }
         // PDF bookmarks cannot hold markup, so give them the plain title.
-        if rendered.render(None) == plain {
+        // Laid out by itself, a title that ends in line feeds loses the last.
+        if crate::layout::Doc::from(rendered.clone()).render(None) == plain {
             heading.push(braces(rendered));
         } else {
             heading.push(rendered.inside("{\\texorpdfstring{", format!("}}{{{plain}}}}}")));
@@ -906,6 +907,10 @@ impl<'a> Engine<'a> {
     fn figure(&mut self, attr: &Attr, caption: &Caption, content: &[Block]) -> Doc {
         let has_table = content.iter().any(contains_table);
         let is_subfigure = self.in_subfigure;
+        // Also one alone in a figure or in a note there needs the package.
+        if is_subfigure {
+            self.features.insert(Feature::Subfigures);
+        }
         let outer_defer = std::mem::replace(&mut self.defer_notes, true);
         let (short, text) = self.caption(caption);
         // Beamer prints a `\footnote` in the content of a figure. LaTeX prints
@@ -925,8 +930,9 @@ impl<'a> Engine<'a> {
             return Doc::cr().then(body);
         }
         if self.in_minipage {
+            let ends_blank = text.is_empty() && !body.is_empty();
             let body = body.above_blank(text);
-            let body = if caption.long.is_empty() {
+            let body = if ends_blank {
                 body.then(Doc::blank())
             } else {
                 body
@@ -959,9 +965,6 @@ impl<'a> Engine<'a> {
         let mut parts = Vec::new();
         for block in content {
             let is_figure = matches!(block, Block::Figure(..));
-            if is_figure {
-                self.features.insert(Feature::Subfigures);
-            }
             let name = if is_figure { "subfigure" } else { "minipage" };
             let body = self.block(block);
             parts.push(
@@ -1374,16 +1377,12 @@ impl<'a> Engine<'a> {
             };
         }
         if let [Inline::Str(text)] = children {
-            let decoded_target = escape::percent_decode(target);
-            if target.is_ascii()
-                && (text.as_str() == target
-                    || (decoded_target.is_ascii() && text.as_str() == decoded_target.as_str()))
-            {
+            if text.is_ascii() && escape::is_same_address(text, target) {
                 return format!("\\url{{{}}}", escape::url(target)).into();
             }
-            if [target, decoded_target.as_str()]
-                .iter()
-                .any(|address| address.strip_prefix("mailto:") == Some(text.as_str()))
+            if target
+                .strip_prefix("mailto:")
+                .is_some_and(|address| escape::is_same_address(text, address))
             {
                 self.line_has_text = true;
                 return format!(

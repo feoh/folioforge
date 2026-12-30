@@ -1414,5 +1414,33 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "plain-writer-exclamation-mark-in-formula", "reader": "json", "writer": "plain", "input": "crates/folio-formats/tests/compat/plain/writer/exclamation-mark-in-formula.json", "json_document": "crates/folio-formats/tests/compat/plain/writer/exclamation-mark-in-formula.json", "compare_as": "text", "feature_ids": ["plain-writer", "math"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "plain-writer-exclamation-mark-in-formula", "reader": "json", "writer": "plain", "input": "crates/folio-formats/tests/compat/plain/writer/exclamation-mark-in-formula.json", "json_document": "crates/folio-formats/tests/compat/plain/writer/exclamation-mark-in-formula.json", "compare_as": "text", "feature_ids": ["plain-writer", "math"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "plain-writer-table-captions-that-write-nothing",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/md/writer/table-captions-that-write-nothing.json",
+    "json_document": "crates/folio-formats/tests/compat/md/writer/table-captions-that-write-nothing.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-table-captions-that-write-nothing"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-captions-and-image-texts",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-captions-and-image-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

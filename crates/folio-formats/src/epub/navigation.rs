@@ -44,10 +44,11 @@ impl Contents<'_> {
             if style.version == Version::Epub2 {
                 walk::inlines(&mut label_inlines, &mut OmitWrapper);
             }
-            let mut label = style.inlines(&label_inlines);
-            if trailing_line_break_needs_newline(&label_inlines) {
-                label.push('\n');
-            }
+            let mut label = if last_line_break_is_alone(&label_inlines) {
+                style.inlines(&label_inlines)
+            } else {
+                style.inlines_with_last_line_feeds(&label_inlines)
+            };
             if let Some(number) = &entry.number {
                 let space = if label.is_empty() { "" } else { "\u{a0}" };
                 label = format!(
@@ -190,17 +191,12 @@ fn is_navigation_whitespace(inline: &Inline) -> bool {
     }
 }
 
-/// The shared HTML renderer trims a final newline after `LineBreak`; Pandoc keeps it after prior label content.
-fn trailing_line_break_needs_newline(inlines: &[Inline]) -> bool {
-    let mut end = inlines.len();
-    while end > 0 && matches!(&inlines[end - 1], Inline::Str(text) if text.is_empty()) {
-        end -= 1;
-    }
-    end > 0
-        && matches!(&inlines[end - 1], Inline::LineBreak)
-        && inlines[..end - 1]
-            .iter()
-            .any(|inline| !is_navigation_whitespace(inline))
+/// Whether the label ends in a line break with no text before it, whose line
+/// feed Pandoc leaves out.
+fn last_line_break_is_alone(inlines: &[Inline]) -> bool {
+    let is_empty = |inline: &&Inline| matches!(inline, Inline::Str(text) if text.is_empty());
+    let mut inlines = inlines.iter().rev().skip_while(is_empty);
+    matches!(inlines.next(), Some(Inline::LineBreak)) && inlines.all(is_navigation_whitespace)
 }
 
 struct OmitWrapper;

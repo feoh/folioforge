@@ -490,7 +490,9 @@ impl DocumentWriter<'_> {
             if is_table && follows_table {
                 output.push("<w:p />".to_owned());
             }
-            follows_table = is_table;
+            // Raw markup that is left out does not stand between two tables.
+            let is_left_out = matches!(block, Block::RawBlock(format, _) if !format.eq_ignore_ascii_case("openxml"));
+            follows_table = is_table || follows_table && is_left_out;
             // Headings count as sections only outside lists, quotations, tables
             // and notes.
             let holds_sections = matches!(block, Block::Div(..) | Block::Header(..));
@@ -539,7 +541,7 @@ impl DocumentWriter<'_> {
                     ..format.clone()
                 };
                 self.text_paragraphs(content, &compact, run, output);
-                self.first_paragraph = content.last().is_some_and(is_display);
+                self.first_paragraph = content.iter().any(is_display);
             }
             Block::Plain(content) | Block::Para(content) => {
                 if !content.is_empty() || self.empty_paragraphs {
@@ -600,7 +602,7 @@ impl DocumentWriter<'_> {
                 self.first_paragraph = true;
             }
             Block::RawBlock(raw_format, content) => {
-                if raw_format == "openxml" {
+                if raw_format.eq_ignore_ascii_case("openxml") {
                     output.push(content.clone());
                 }
             }
@@ -654,7 +656,7 @@ impl DocumentWriter<'_> {
         output: &mut Vec<String>,
     ) {
         let mut parts = Vec::new();
-        for part in content.chunk_by(|left, right| is_display(left) == is_display(right)) {
+        for part in content.chunk_by(|left, right| stands_apart(left) == stands_apart(right)) {
             let is_space = |inline: &&Inline| matches!(inline, Inline::Space | Inline::SoftBreak);
             let start = part.iter().take_while(is_space).count();
             let end = part.len() - part[start..].iter().rev().take_while(is_space).count();
@@ -663,7 +665,7 @@ impl DocumentWriter<'_> {
             }
         }
         let has_display = content.iter().any(is_display);
-        if !has_display {
+        if !content.iter().any(stands_apart) {
             parts = vec![content];
         }
         // Pandoc resets style for top-level display math even when adjacent whitespace is discarded.
@@ -674,14 +676,13 @@ impl DocumentWriter<'_> {
                 .iter()
                 .any(|inline| matches!(inline, Inline::Space | Inline::SoftBreak));
         let is_split = parts.len() > 1 || has_display_spacing;
-        let outer_first = self.first_paragraph;
         self.first_paragraph |= is_split;
         for part in parts {
             let style = match &format.style {
                 Some(style) => style.clone(),
                 None => self.body_style(),
             };
-            if part.iter().any(is_display) {
+            if part.iter().any(stands_apart) {
                 // Word centers a formula across the page, so lists do not apply.
                 let displayed = BlockFormat {
                     list: None,
@@ -692,10 +693,11 @@ impl DocumentWriter<'_> {
                 self.first_paragraph = true;
             } else {
                 output.push(self.paragraph(part, Some(&style), format, run));
+                self.first_paragraph |= part.iter().any(is_display);
             }
         }
-        if is_split {
-            self.first_paragraph = outer_first || has_display;
+        if has_display {
+            self.first_paragraph = true;
         }
     }
 
@@ -937,7 +939,6 @@ impl DocumentWriter<'_> {
     }
 }
 
-/// Whether an inline is a displayed formula, alone in a span or not.
 fn table_has_content(table: &Table) -> bool {
     !table.caption.long.is_empty()
         || table
@@ -960,6 +961,17 @@ fn table_has_content(table: &Table) -> bool {
             .any(|cell| !cell.blocks.is_empty())
 }
 
+/// Whether an inline is a displayed formula, by itself or alone in a span. Only
+/// such a formula leaves its paragraph.
+fn stands_apart(inline: &Inline) -> bool {
+    let is_formula = |inline: &Inline| matches!(inline, Inline::Math(MathType::DisplayMath, _));
+    match inline {
+        Inline::Span(_, content) => matches!(content.as_slice(), [only] if is_formula(only)),
+        inline => is_formula(inline),
+    }
+}
+
+/// Whether an inline is or holds a displayed formula.
 fn is_display(inline: &Inline) -> bool {
     match inline {
         Inline::Math(MathType::DisplayMath, _) => true,

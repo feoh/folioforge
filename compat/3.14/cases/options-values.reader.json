@@ -5,14 +5,23 @@
     "writer": "json",
     "input": "tests/compat/docx/reader/revision-policy.docx",
     "json_document": "tests/compat/docx/reader/revision-reject.expected.json",
-    "reader_options": ["--defaults=defaults-accept-changes.yaml", "--track-changes=reject"],
+    "reader_options": [
+      "--defaults=defaults-accept-changes.yaml",
+      "--track-changes=reject"
+    ],
     "compare_as": "json",
-    "feature_ids": ["option-values", "defaults-file", "docx-track-changes-reject"],
+    "feature_ids": [
+      "option-values",
+      "defaults-file",
+      "docx-track-changes-reject"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
     "expect_empty_stderr": true,
-    "expected_output_contains": ["\"deleted\""]
+    "expected_output_contains": [
+      "\"deleted\""
+    ]
   },
   {
     "id": "options-values-defaults-track-changes-after-cli",
@@ -20,14 +29,23 @@
     "writer": "json",
     "input": "tests/compat/docx/reader/revision-policy.docx",
     "json_document": "tests/compat/docx/reader/revision-accept.expected.json",
-    "reader_options": ["--track-changes=reject", "--defaults=defaults-accept-changes.yaml"],
+    "reader_options": [
+      "--track-changes=reject",
+      "--defaults=defaults-accept-changes.yaml"
+    ],
     "compare_as": "json",
-    "feature_ids": ["option-values", "defaults-file", "docx-track-changes-accept"],
+    "feature_ids": [
+      "option-values",
+      "defaults-file",
+      "docx-track-changes-accept"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
     "expect_empty_stderr": true,
-    "expected_output_contains": ["\"inserted\""]
+    "expected_output_contains": [
+      "\"inserted\""
+    ]
   },
   {
     "id": "options-values-empty-extract-media-keeps-image-url",
@@ -35,14 +53,22 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/options/extract-media-reset.md",
     "json_document": "crates/folio-formats/tests/compat/options/guide.json",
-    "writer_options": ["--extract-media=assets", "--extract-media="],
+    "writer_options": [
+      "--extract-media=assets",
+      "--extract-media="
+    ],
     "compare_as": "text",
-    "feature_ids": ["option-values", "extract-media"],
+    "feature_ids": [
+      "option-values",
+      "extract-media"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
     "expect_empty_stderr": true,
-    "expected_output_contains": ["src=\"gate.png\""]
+    "expected_output_contains": [
+      "src=\"rewritten-gate.png\""
+    ]
   },
   {
     "id": "options-markdown-defaults-no-tab-stop",
@@ -117,7 +143,145 @@
     "expected_errors": [],
     "expected_warnings": [
       "Skipped '<foo>' at"
+    ]
+  },
+  {
+    "id": "options-rst-reader-verbose-skipped-markup",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-markup.rst",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-markup.rst",
+    "reader_options": [
+      "--verbose"
     ],
-    "known_gap": "With --verbose the readers of Pandoc name the markup that they skip, and its place, such as `Skipped '<foo>' at input line 1 column 5`; ours do not. Of the readers that were tried with one small input each, html, latex, rst, man and mdoc say `Skipped`, and docbook says `Ignored element foo` without a place. No message came from asciidoc, bibtex, biblatex, creole, djot, dokuwiki, endnotexml, fb2, haddock, ipynb, jats, jira, muse, opml, ris, rtf, t2t, tikiwiki, twiki, vimwiki and xml; docx, odt, pptx and epub were not tried. It needs a list of notices in ConversionContext beside the warnings, a call at each place where one of these six readers drops something, and the line and column there, which the html and docbook readers would have to keep for each tag. Not built. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '.. pickle' at",
+      "_chunk line 6 column 1",
+      "Skipped ':class:' at",
+      "Reference not found for 'lost' at",
+      "Reference not found for '\"gone\"' at",
+      "Reference not found for '9' at"
+    ]
+  },
+  {
+    "id": "rst-reader-substituted-directive",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/substituted-directive.rst",
+    "json_document": "crates/folio-formats/tests/compat/options/substituted-directive.rst",
+    "reader_options": [],
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-paragraphs-in-preformatted",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/paragraphs-in-preformatted.html",
+    "json_document": "crates/folio-formats/tests/compat/options/paragraphs-in-preformatted.html",
+    "reader_options": [],
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-latex-reader-verbose-skipped-markup",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-markup.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-markup.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not load include file harbourless.sty at",
+      "Skipped '\\drift[a]{b}' at",
+      "Skipped '\\drift{}' at",
+      "Skipped '\\begin{lamp}[o]' at",
+      "Skipped '\\end{lamp}' at"
+    ]
+  },
+  {
+    "id": "options-latex-reader-verbose-skipped-group",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-markup-elsewhere.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-markup-elsewhere.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\bgroup ' at"
+    ],
+    "known_gap": "The LaTeX reader names the commands and environments that it passes over as Pandoc does, and as often: twice at the start of a paragraph, since Pandoc reads them as blocks first (note_commands_before_text in blocks.rs). It says nothing of a \\bgroup or \\egroup without a partner and of \\long, \\def and \\newcommand after an unknown command, and it names a command in a table cell or in \\textcolor less often than Pandoc, which reads those several times. Tried: a note where the reader drops \\egroup, which has the wrong count at the start of a paragraph. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+  },
+  {
+    "id": "options-docbook-reader-verbose-ignored-element",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-markup.dbk",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-markup.dbk",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Ignored element drift",
+      "Ignored element member"
+    ],
+    "known_gap": "The DocBook reader of Pandoc names each element that it has no reading for, without a place. Tried: a note in the last branch of element_blocks, element_inlines and metadata_field. That names 60 elements too many, since paragraphs, sections and lists go through the same branch, and an element that is tried as a block and then as text twice. It needs the list of the elements that Pandoc knows as blocks and as text, or one place that decides between the two. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+  },
+  {
+    "id": "options-man-reader-verbose-skipped-markup",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-markup.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-markup.man",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped 'unknown string x' at",
+      "Skipped '.drift' at"
+    ],
+    "known_gap": "The readers of man and mdoc name unknown requests, escapes and strings with their places: first the escapes and strings of the whole text, where its lexer drops them, then the requests, where the parser does. In Folioforge the lexer (roff/lexer.rs) can tell a place, but Token::Control does not carry it to the parser (roff/man.rs), and mdoc/lex.rs keeps only the line. Measured, not built. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   }
 ]

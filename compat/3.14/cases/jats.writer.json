@@ -539,5 +539,50 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-addresses-and-their-texts",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/xml-family/addresses-and-their-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer-addresses-and-their-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-captions-and-image-texts",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer-captions-and-image-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "jats-writer-title-string-with-line-feeds",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-string-with-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "jats-writer-title-string-with-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

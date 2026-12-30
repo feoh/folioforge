@@ -111,6 +111,9 @@ impl Parser<'_> {
                     return Ok(true);
                 }
             }
+            _ if self.notes_skipped && self.may_be_raw_block(&name) => {
+                self.note_commands_before_text()?;
+            }
             _ => {}
         }
         if name == "hypertarget"
@@ -175,6 +178,53 @@ impl Parser<'_> {
         }
         let ((), source) = self.recorded(|parser| parser.skip_command(name))?;
         Ok(source)
+    }
+
+    /// Pandoc reads commands at the start of a line of commands as blocks
+    /// first, up to the first text, and so passes over them twice.
+    fn note_commands_before_text(&mut self) -> Parsed<()> {
+        let position = self.save();
+        let noted = self.mistakes.len();
+        loop {
+            let name = self.peek_name()?;
+            let start = self.peek_raw().map_or(0, |token| token.start());
+            if !self.may_be_raw_block(&name) || self.read_twice.contains_key(&start) {
+                break;
+            }
+            let forms_block = names::is_leading_raw_block(&name)
+                || match self.raw_blocks.get(&start).copied() {
+                    Some(known) => known,
+                    None => self.starts_raw_block()?,
+                };
+            loop {
+                let name = self.peek_name()?;
+                if !self.may_be_raw_block(&name)
+                    || self.attempt(|parser| parser.pass_over(&name))?.is_none()
+                {
+                    break;
+                }
+            }
+            let notes = self.mistakes.split_off(noted);
+            if !forms_block {
+                self.read_twice.insert(start, notes);
+                break;
+            }
+            // The next line can start with commands before a text.
+            self.skip_spaces()?;
+            if self.peek_raw().map(|token| token.start()) == Some(start) {
+                break;
+            }
+        }
+        self.restore(position);
+        Ok(())
+    }
+
+    /// Skip a command and take note of it.
+    pub(super) fn pass_over(&mut self, name: &str) -> Parsed<()> {
+        let ((), tokens) = self.recorded_tokens(|parser| parser.skip_command(name))?;
+        let source = self.source(&tokens);
+        self.skip(source, tokens.last().copied());
+        Ok(())
     }
 
     fn may_be_raw_block(&self, name: &str) -> bool {
@@ -339,10 +389,12 @@ impl Parser<'_> {
                 self.include_file(name)?;
                 return Ok(Vec::new());
             }
-            let ((), source) = self.recorded(|parser| parser.skip_command(name))?;
+            let ((), tokens) = self.recorded_tokens(|parser| parser.skip_command(name))?;
+            let source = self.source(&tokens);
             return Ok(if self.extensions.raw_tex {
                 vec![Block::RawBlock("latex".to_owned(), source)]
             } else {
+                self.skip(source, tokens.last().copied());
                 Vec::new()
             });
         }
@@ -491,6 +543,8 @@ impl Parser<'_> {
     fn preamble(&mut self) -> Parsed<Vec<Block>> {
         let mut definitions = Vec::new();
         let mut open_groups = 0usize;
+        // Up to where the commands are noted.
+        let mut noted = 0;
         loop {
             self.skip_white()?;
             let Some(token) = self.peek()? else {
@@ -529,6 +583,7 @@ impl Parser<'_> {
                         | "include"
                         | "nocite"
                 );
+            let found = self.mistakes.len();
             let read = relevant
                 && self
                     .attempt(|parser| {
@@ -545,6 +600,29 @@ impl Parser<'_> {
                         }
                     })?
                     .is_some();
+            if read && token.start() < noted {
+                // The package belongs to a command that is passed over.
+                let packages = self.mistakes.split_off(found);
+                let is_package = |mistake: &Mistake| matches!(mistake, Mistake::MissingPackage(_));
+                let others = packages
+                    .into_iter()
+                    .filter(|(_, mistake)| !is_package(mistake));
+                self.mistakes.extend(others);
+            }
+            if !read
+                && self.notes_skipped
+                && token.start() >= noted
+                && !matches!(name.as_str(), "" | "documentclass")
+            {
+                // The arguments are read below, for what matters in them.
+                let position = self.save();
+                let found = self.mistakes.len();
+                self.attempt(|parser| parser.pass_over(&name))?;
+                noted = self.last_place();
+                let found = self.mistakes.split_off(found);
+                self.restore(position);
+                self.mistakes.extend(found);
+            }
             if !read && let Some(token) = self.next_raw()? {
                 match token.text(&self.text) {
                     "{" => open_groups += 1,
@@ -808,14 +886,36 @@ impl Parser<'_> {
             return Ok(Some(Block::RawBlock("latex".to_owned(), source)));
         }
         let name = self.begin()?;
+        let begin_end = self.last_place();
         let division = self.attempt(|parser| {
-            while parser.option_tokens()?.is_some() {}
+            let ((), options) = parser.recorded_tokens(|parser| {
+                while parser.option_tokens()?.is_some() {}
+                Ok(())
+            })?;
+            let options_end = if options.is_empty() {
+                begin_end
+            } else {
+                // Blanks and a line end belong to the options.
+                let position = parser.save();
+                parser.skip_spaces()?;
+                let end = parser.next_place();
+                parser.restore(position);
+                end
+            };
+            let options = parser.source(&options);
             let scope = parser.group_scope();
-            parser.body(&name, scope)
+            let blocks = parser.body(&name, scope)?;
+            parser.skip_at(format!("\\begin{{{name}}}{options}"), options_end);
+            parser.skip(format!("\\end{{{name}}}"), None);
+            Ok(blocks)
         })?;
         if division.is_none() {
             // What cannot be read is left out with its environment.
-            self.with_local_macros(|parser| parser.tokens_to_end(&name, false))?;
+            let ((), tokens) = self.recorded_tokens(|parser| {
+                parser.with_local_macros(|parser| parser.tokens_to_end(&name, false).map(drop))
+            })?;
+            let body = self.source(&tokens);
+            self.skip_at(format!("\\begin{{{name}}}{body}"), begin_end);
         }
         Ok(division.map(|blocks| Block::Div(class(&name), blocks)))
     }
@@ -919,11 +1019,14 @@ impl Parser<'_> {
             style: ListNumberStyle::DefaultStyle,
             delimiter: ListNumberDelimiter::DefaultDelim,
         };
-        if let Some(option) = self.option_tokens()?.map(|tokens| self.source(&tokens))
-            && let Some((style, delimiter)) = item_label(option.split(',').next().unwrap_or(""))
-        {
-            attributes.style = style;
-            attributes.delimiter = delimiter;
+        if let Some(option) = self.option_tokens()?.map(|tokens| self.source(&tokens)) {
+            match item_label(option.split(',').next().unwrap_or("")) {
+                Some((style, delimiter)) => {
+                    attributes.style = style;
+                    attributes.delimiter = delimiter;
+                }
+                None => self.skip(format!("[{option}]"), None),
+            }
         }
         let start = self.attempt(|parser| {
             parser.skip_white()?;
@@ -955,7 +1058,12 @@ impl Parser<'_> {
     fn figure(&mut self, name: &str) -> Parsed<Block> {
         let placement = self.option_text()?;
         if name == "subfigure" {
-            self.group_tokens()?;
+            // The width is no length that Pandoc reads.
+            for token in self.group_tokens()? {
+                if token.kind == Kind::Control {
+                    self.skip(token.text(&self.text).to_owned(), Some(token));
+                }
+            }
         }
         let scope = self.group_scope();
         let outer = std::mem::replace(&mut self.in_figure, true);
@@ -1169,8 +1277,12 @@ impl Parser<'_> {
                 _ => name.to_owned(),
             };
             let text = (self.include)(&path);
-            if text.is_none() && command != "usepackage" {
-                let missing = Mistake::MissingInclude(path.clone());
+            if text.is_none() {
+                let missing = if command == "usepackage" {
+                    Mistake::MissingPackage(path.clone())
+                } else {
+                    Mistake::MissingInclude(path.clone())
+                };
                 self.mistakes.push((at, missing));
             }
             if let Some(text) = text {

@@ -10,8 +10,10 @@
 //! four-column stops. Behavior and limitations are documented in
 //! `docs/rst-reader.md`.
 mod blocks;
+mod date;
 mod directives;
 mod expand;
+use expand::Finding;
 pub use expand::MAX_EXPANDED_BYTES;
 mod inlines;
 pub(crate) use inlines::{escape_uri, is_uri};
@@ -65,7 +67,9 @@ impl Reader for RstReader {
         state.steps = source.len().saturating_mul(64).saturating_add(1024 * 1024);
         let mut blocks = {
             let mut parser = Parser::new(&text, &mut state, false);
-            parser.parse_document()
+            let blocks = parser.parse_document();
+            parser.st.end = parser.end_place();
+            blocks
         };
         if state.steps == 0 {
             return Err(FormatError::new(
@@ -166,14 +170,17 @@ pub(super) struct Note {
     pub(super) label: String,
     pub(super) body: Vec<Block>,
     /// What its text gives a warning of, wherever the note is used.
-    pub(super) warnings: Vec<String>,
+    pub(super) findings: Vec<Finding>,
 }
 
 pub(super) struct State<'c> {
     pub(super) sources: expand::Sources<'c>,
+    /// The place of the end of the text, where references are resolved.
+    pub(super) end: String,
     pub(super) keys: HashMap<String, Target>,
     pub(super) anonymous_keys: Vec<Target>,
-    pub(super) substitutions: HashMap<String, Inline>,
+    /// The blocks that the name of a substitution stands for.
+    pub(super) substitutions: HashMap<String, Vec<Block>>,
     /// The line width that the widths of table columns are a share of.
     pub(super) columns: usize,
     /// Roles made with `.. role::`.
@@ -200,6 +207,7 @@ impl<'c> State<'c> {
     fn new(identifier_options: IdentifierOptions, sources: expand::Sources<'c>) -> Self {
         Self {
             sources,
+            end: String::new(),
             keys: HashMap::new(),
             anonymous_keys: Vec::new(),
             substitutions: HashMap::new(),

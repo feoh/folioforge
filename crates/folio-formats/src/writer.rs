@@ -206,7 +206,7 @@ pub fn walk_document_inlines<E>(
     Ok(())
 }
 
-fn walk_meta<E>(
+pub(crate) fn walk_meta<E>(
     value: &MetaValue,
     visitor: &mut impl FnMut(InlineEvent<'_>) -> Result<(), E>,
 ) -> Result<(), E> {
@@ -228,7 +228,7 @@ fn walk_meta<E>(
     Ok(())
 }
 
-fn walk_blocks<E>(
+pub(crate) fn walk_blocks<E>(
     blocks: &[Block],
     visitor: &mut impl FnMut(InlineEvent<'_>) -> Result<(), E>,
 ) -> Result<(), E> {

@@ -6160,8 +6160,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Loaded gate.png from gate.png"
-    ],
-    "known_gap": "FictionBook loads its images after the text, one message for each use. Pandoc says so, Folioforge does not. pptx is like it, with one message more than there are images in the one document tried. docx, odt and fodt name raw text in the label of an image only if the image is not found; Folioforge names it always. With --embed-resources Pandoc says once for each image that it was loaded, with --extract-media also `Extracting mm/i.png...`; Folioforge says neither. The messages come from notices.rs, which goes through the document as each writer does. Tried: one message for each image before the text (docx, odt, rtf, epub, ipynb) and in place (icml), which match; the others need to know from the writer what it loaded. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    ]
   },
   {
     "id": "options-chunkedhtml-verbose",
@@ -6292,7 +6291,96 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The title of a man page keeps the line feeds at its end, all but two (one, if there is only one). Folioforge counts them in the last words of the title (last_line_feeds in man.rs), so it finds none inside a span or a link, or before raw text that is left out, and drops them all; Pandoc keeps them there too. Emphasis, quotation marks, code and a line break at the end match. Tried: keeping the line ends for every field, which made author, date and other fields worse, since Pandoc drops them there. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    "expected_warnings": []
+  },
+  {
+    "id": "options-pptx-verbose-loaded-image",
+    "reader": "json",
+    "writer": "pptx",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "writer_options": [
+      "--verbose",
+      "--reference-doc=tests/compat/pptx/writer/reference.pptx"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Loaded gate.png from gate.png"
+    ],
+    "normalization_exceptions": [
+      "pptx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "options-odt-verbose-loaded-image",
+    "reader": "json",
+    "writer": "odt",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "writer_options": [
+      "--verbose",
+      "--reference-doc=crates/folio-formats/tests/compat/odf/writer/styles.odt"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Loaded gate.png from gate.png"
+    ],
+    "normalization_exceptions": [
+      "odt-meta-timestamps"
+    ]
+  },
+  {
+    "id": "options-docx-verbose-loaded-image",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "writer_options": [
+      "--verbose",
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ],
+    "compare_as": "zip",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Loaded gate.png from gate.png"
+    ],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ]
+  },
+  {
+    "id": "options-html-verbose-embedded-image",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raw-text-in-image-label.json",
+    "writer_options": [
+      "--verbose",
+      "--embed-resources"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "verbosity",
+      "embed-resources"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Loaded gate.png from gate.png"
+    ]
   }
 ]

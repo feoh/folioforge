@@ -573,7 +573,7 @@ impl Renderer {
 
     fn link(&mut self, label: &[Inline], url: &str) {
         // A space around the address already makes it a label of its own.
-        let is_autolink = is_autolink(label, url);
+        let is_autolink = is_autolink(label, url) && crate::layout::blocks::is_uri(url);
         let label = trim_label(label);
         if is_uri(url) {
             if is_autolink && !url.chars().any(|character| matches!(character, '\\' | '|')) {
@@ -640,7 +640,7 @@ impl Renderer {
 }
 
 fn passes_through(format: &str) -> bool {
-    format == "mediawiki" || format.eq_ignore_ascii_case("html")
+    format.eq_ignore_ascii_case("mediawiki") || format.eq_ignore_ascii_case("html")
 }
 
 fn ordered_list_attributes(attributes: &ListAttributes) -> String {

@@ -115,13 +115,15 @@ impl Renderer {
             }
             authors.push(crate::layout::Doc::from(self.inlines(author)).nowrap());
         }
-        if !authors.is_empty() {
+        // Line feeds alone are no name.
+        if authors.offset() > 0 {
             authors = crate::layout::hsep(["by".into(), authors]);
+        } else {
+            authors = crate::layout::Doc::default();
         }
         if !(title.is_empty() && authors.is_empty()) {
             let title = crate::layout::hsep([title, authors]);
-            let wrapped = crate::layout::text(&title.render(Some(columns)));
-            let centered = line(Justify::Center, wrapped).render(None);
+            let centered = line(Justify::Center, title).render(None);
             variables.define("combined-title", crate::layout::text(&centered));
         }
         let reminder = template::words("Type |gO| to see the table of contents.");
@@ -251,7 +253,9 @@ impl Renderer {
                     .then(Doc::from("<").flush())
                     .then(Doc::cr())
             }
-            Block::RawBlock(format, text) if format == "vimdoc" => Doc::text(text),
+            Block::RawBlock(format, text) if format.eq_ignore_ascii_case("vimdoc") => {
+                Doc::text(text)
+            }
             Block::RawBlock(..) => Doc::empty(),
             Block::HorizontalRule => rule(self.columns),
             Block::BlockQuote(children) => self.blocks(children).nest(2).then(Doc::blank()),
@@ -549,8 +553,8 @@ impl Renderer {
                 // An autolink, also one that spells out `mailto:`, shows once.
                 if crate::layout::blocks::is_uri(&target.url)
                     && matches!(children.as_slice(),
-                        [Inline::Str(text)] if text == address || *text == target.url
-                            || [address, &target.url].contains(&escape_uri(text).as_str()))
+                        [Inline::Str(text)]
+                            if [address, &target.url].contains(&escape_uri(text).as_str()))
                 {
                     return Doc::text(address);
                 }

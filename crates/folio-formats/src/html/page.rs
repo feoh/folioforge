@@ -174,7 +174,8 @@ pub(crate) fn define_variables(
     let title = crate::xml_doc::text_of(&template::line_field(document, "title"));
     context.define(
         "pagetitle",
-        attribute_text(if title.is_empty() {
+        // The template drops one line feed at the end.
+        attribute_text(if matches!(title.as_str(), "" | "\n") {
             source_name
         } else {
             &title
@@ -310,7 +311,7 @@ pub(crate) fn author_lines(document: &Document) -> Vec<Vec<Inline>> {
     authors
         .into_iter()
         .filter_map(|author| match author {
-            MetaValue::String(text) => Some(template::words(text)),
+            MetaValue::String(text) => Some(vec![Inline::Str(text.clone())]),
             MetaValue::Inlines(inlines) => Some(inlines.clone()),
             MetaValue::Blocks(blocks) => match blocks.as_slice() {
                 [Block::Plain(inlines) | Block::Para(inlines)] => Some(inlines.clone()),
@@ -341,11 +342,8 @@ fn full_date(text: &str) -> Option<String> {
 }
 
 fn attribute_text(text: &str) -> Doc {
-    if text.is_empty() {
-        return Doc::default();
-    }
     // Apostrophes stay, as in the reference.
-    Node::Text(crate::xml_doc::escape(text)).into()
+    layout::text(&crate::xml_doc::escape(text))
 }
 
 /// A metadata value without its markup. Lists and maps have no text.

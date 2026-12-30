@@ -1036,9 +1036,16 @@ impl Parser<'_> {
     /// Skip a command without a meaning in the document model, or keep its
     /// source with `raw_tex`.
     fn unknown_command(&mut self, name: &str, out: &mut Inlines) -> Parsed<()> {
-        let ((), source) = self.recorded(|parser| parser.skip_command(name))?;
+        let start = self.peek_raw().map(|token| token.start());
+        if let Some(notes) = start.and_then(|start| self.read_twice.get(&start)) {
+            self.mistakes.extend(notes.iter().cloned());
+        }
+        let ((), tokens) = self.recorded_tokens(|parser| parser.skip_command(name))?;
+        let source = self.source(&tokens);
         if self.extensions.raw_tex && !is_ignored(name) {
             out.push(Inline::RawInline("latex".to_owned(), source));
+        } else {
+            self.skip(source, tokens.last().copied());
         }
         Ok(())
     }

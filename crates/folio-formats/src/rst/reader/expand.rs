@@ -7,6 +7,7 @@ use super::Parser;
 use super::directives::Directive;
 use crate::delim::{self, Dialect};
 use crate::registry::FormatError;
+use crate::repetition::Weigh;
 use crate::source_place::{SourceName, missing_include};
 use folio_core::model::{Attr, Block, DiagnosticCode};
 use folio_core::resource::ConversionContext;
@@ -19,6 +20,26 @@ pub const MAX_EXPANDED_BYTES: usize = 64 * 1024 * 1024;
 /// each other several times reach the limit as well.
 const FILE_COST: usize = 1024;
 
+/// What the reader has to say about the source.
+#[derive(Clone, Debug)]
+pub(in crate::rst) enum Finding {
+    /// The warning of a file that cannot be read.
+    MissingFile(String),
+    /// The warning of a mistake that shows at the end.
+    Mistake(String),
+    /// Markup that is passed over, and its place.
+    Skipped(String, String),
+}
+
+impl Weigh for Finding {
+    fn weigh(&self) -> usize {
+        match self {
+            Self::MissingFile(warning) | Self::Mistake(warning) => warning.weigh(),
+            Self::Skipped(markup, place) => markup.weigh() + place.weigh(),
+        }
+    }
+}
+
 /// The files being read and what they may still bring in.
 pub(in crate::rst) struct Sources<'c> {
     context: &'c mut ConversionContext,
@@ -29,7 +50,7 @@ pub(in crate::rst) struct Sources<'c> {
     /// Files being read, outermost first.
     open: Vec<PathBuf>,
     remaining_bytes: usize,
-    pub(super) warnings: Vec<String>,
+    pub(super) findings: Vec<Finding>,
     pub(super) tab_stop: usize,
     /// The first problem that ends the conversion.
     failure: Option<FormatError>,
@@ -47,15 +68,28 @@ impl<'c> Sources<'c> {
             open: context.source_path().into_iter().collect(),
             remaining_bytes: MAX_EXPANDED_BYTES.saturating_sub(source_bytes),
             tab_stop,
-            warnings: Vec::new(),
+            findings: Vec::new(),
             failure: None,
             context,
         }
     }
 
     pub(super) fn into_result(self) -> Result<(), FormatError> {
-        for warning in self.warnings {
-            self.context.warn_of_mistake(warning);
+        // Pandoc names the missing files at once, and the rest at the end.
+        let mut others = Vec::new();
+        for finding in self.findings {
+            match finding {
+                Finding::MissingFile(warning) => self.context.warn_of_mistake(warning),
+                finding => others.push(finding),
+            }
+        }
+        for finding in others {
+            match finding {
+                Finding::MissingFile(warning) | Finding::Mistake(warning) => {
+                    self.context.warn_of_mistake(warning);
+                }
+                Finding::Skipped(markup, place) => self.context.record_skipped(&markup, &place),
+            }
         }
         self.failure.map_or(Ok(()), Err)
     }
@@ -64,6 +98,14 @@ impl<'c> Sources<'c> {
         self.failure
             .get_or_insert_with(|| FormatError::new("rst", message.into()));
         None
+    }
+
+    /// Take note of markup that is passed over and ends before `line`.
+    fn skip(&mut self, markup: String, line: usize) {
+        if self.context.wants_information() {
+            let place = self.name.place(line, 0);
+            self.findings.push(Finding::Skipped(markup, place));
+        }
     }
 
     /// Text of a file named by an `include`. A file that cannot be read is
@@ -87,7 +129,8 @@ impl<'c> Sources<'c> {
             Err(error) => return self.fail(error.to_string()),
         }
         let place = self.name.place(line, 0);
-        self.warnings.push(missing_include(target, &place));
+        let warning = missing_include(target, &place);
+        self.findings.push(Finding::MissingFile(warning));
         None
     }
 
@@ -170,6 +213,18 @@ impl<'c> Sources<'c> {
 }
 
 impl Parser<'_, '_> {
+    /// Take note of markup that was just passed over.
+    pub(super) fn skip(&mut self, markup: String) {
+        let line = self.lines.lines_before(&self.c, self.pos);
+        self.st.sources.skip(markup, line);
+    }
+
+    /// The place of the end of the text.
+    pub(super) fn end_place(&mut self) -> String {
+        let line = self.lines.lines_before(&self.c, self.c.len());
+        self.st.sources.name.place(line, 0)
+    }
+
     /// `.. include::`, or `None` where Pandoc sees a comment instead.
     pub(super) fn include(&mut self, directive: &Directive) -> Option<Vec<Block>> {
         let target = directive.argument();
@@ -594,6 +649,16 @@ mod tests {
         let blocks = read(source, &mut context).unwrap();
         assert!(blocks.contains(r#""one\n*two*\n""#));
         assert!(blocks.contains(r#"".. include:: source.txt""#));
+    }
+
+    #[test]
+    fn included_files_stand_for_substitutions() {
+        let tree = TempTree::new();
+        fs::write(tree.path().join("jar.rst"), "Keep *closed*.\n\nAlways.\n").unwrap();
+        let mut context = new_context(&tree, "stdin.rst");
+        let blocks = read(".. |x| include:: jar.rst\n\nSee |x| now.\n", &mut context).unwrap();
+        assert!(blocks.contains("closed") && blocks.contains("Always"));
+        assert!(!blocks.contains("|x|"), "{blocks}");
     }
 
     #[test]

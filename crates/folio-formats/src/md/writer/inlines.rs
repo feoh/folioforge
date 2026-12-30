@@ -1,6 +1,7 @@
 //! Inline rendering.
 use super::blocks::{is_empty_attr, is_html, is_markdown, is_tex};
 use super::{MAX_DEPTH, Renderer, Variant, escape, html};
+use crate::creole::uri::is_haskell_space;
 use crate::layout::references::continues_reference;
 use crate::layout::{Doc, Node, blocks as shape, cat, cr, space, text};
 use crate::plain::{shifted, subscript, superscript};
@@ -35,6 +36,10 @@ pub(super) fn reads_as_marker(inline: &Inline, unescaped: bool) -> bool {
         _ => false,
     }
 }
+
+/// How deep contents that Pandoc writes twice are written twice here: every
+/// level doubles the work.
+const MAX_REPEATED_DEPTH: usize = 4;
 
 impl Renderer<'_> {
     pub(super) fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
@@ -188,7 +193,7 @@ impl Renderer<'_> {
                 } else if !markua && self.on("raw_html") {
                     self.tagged("<u>", inner, "</u>")?
                 } else {
-                    self.delimited("*", inner, "*")?
+                    self.underlined_as_emphasis(inner)?
                 }
             }
             Inline::Strikeout(inner) => {
@@ -602,7 +607,7 @@ impl Renderer<'_> {
             && matches!(attr.classes.as_slice(), [class] if class == "uri" || class == "email");
         let is_automatic = (is_empty_attr(attr) || marked_uri)
             && shape::is_uri(&target.url)
-            && shown.is_some_and(|shown| shown == address || shape::escape_uri(shown) == address);
+            && shown.is_some_and(|shown| shape::escape_uri(shown) == address);
         if self.variant == Variant::Plain {
             if is_automatic {
                 return Ok(text(address));
@@ -752,16 +757,29 @@ impl Renderer<'_> {
         ])
     }
 
+    /// Pandoc writes the contents a first time to no purpose, so that notes in
+    /// them are numbered and listed twice.
+    fn underlined_as_emphasis(&mut self, inner: &[Inline]) -> Result<Doc, FormatError> {
+        self.repeated_depth += 1;
+        let unused = if self.repeated_depth <= MAX_REPEATED_DEPTH {
+            self.inlines(inner)
+        } else {
+            Ok(Doc::default())
+        };
+        let written = self.delimited("*", inner, "*");
+        self.repeated_depth -= 1;
+        unused.and(written)
+    }
+
     /// Pandoc writes the label of an image twice and keeps one, so that notes
     /// in it are numbered and listed twice.
     fn image_label(&mut self, label: &[Inline]) -> Result<Doc, FormatError> {
-        const MAX_REPEATED_DEPTH: usize = 4;
         let before = self.notes.len();
-        self.image_depth += 1;
+        self.repeated_depth += 1;
         let first = self.inlines(label);
-        let again = (self.notes.len() > before && self.image_depth <= MAX_REPEATED_DEPTH)
+        let again = (self.notes.len() > before && self.repeated_depth <= MAX_REPEATED_DEPTH)
             .then(|| self.inlines(label));
-        self.image_depth -= 1;
+        self.repeated_depth -= 1;
         match again {
             Some(again) if self.variant == Variant::Markua => again,
             Some(again) => again.and(first),
@@ -886,7 +904,7 @@ fn semicolons(parts: Vec<Doc>) -> Doc {
 }
 
 fn destination(target: &Target) -> String {
-    let url = if target.url.contains([' ', '\n', '\t']) {
+    let url = if target.url.contains(is_haskell_space) {
         let url = target.url.replace('<', "\\<").replace('>', "\\>");
         format!("<{url}>")
     } else {

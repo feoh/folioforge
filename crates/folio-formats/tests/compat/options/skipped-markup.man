@@ -1,0 +1,4 @@
+.TH a 1
+.SH b
+c \*x d
+.drift e
