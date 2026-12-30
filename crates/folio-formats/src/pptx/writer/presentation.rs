@@ -1135,7 +1135,7 @@ fn anchors(blocks: &[Block]) -> BTreeSet<&str> {
 
 /// Items of the table of contents: the sections, without those that are not
 /// to be listed.
-fn contents_entries(blocks: &[Block], depth: usize) -> Vec<Vec<Block>> {
+fn contents_entries(blocks: &[Block], depth: usize, numbered: bool) -> Vec<Vec<Block>> {
     let mut items = Vec::new();
     for block in blocks {
         let Some((section, level, attr, title, content)) = section_parts(block) else {
@@ -1143,17 +1143,21 @@ fn contents_entries(blocks: &[Block], depth: usize) -> Vec<Vec<Block>> {
             if let Block::Div(_, inner) = block
                 && let [Block::Div(..)] = inner.as_slice()
             {
-                items.append(&mut contents_entries(inner, depth));
+                items.append(&mut contents_entries(inner, depth, numbered));
             }
             continue;
         };
+        let given = attr.key_values.iter().find(|(name, _)| name == "number");
+        let given = given.map(|(_, number)| number.as_str());
+        let number = given.or_else(|| section_number(attr).filter(|_| numbered));
+        // As in Pandoc, a heading with a number is listed in any case.
         if usize::try_from(level).is_ok_and(|level| level > depth)
-            || attr.classes.iter().any(|class| class == "unlisted")
+            || number.is_none() && attr.classes.iter().any(|class| class == "unlisted")
         {
             continue;
         }
         let mut title = crate::html::without_links_and_notes(title);
-        if let Some(number) = section_number(attr) {
+        if let Some(number) = number.filter(|_| numbered) {
             title.splice(0..0, [Inline::Str(number.to_owned()), Inline::Space]);
         }
         let title = if section.identifier.is_empty() {
@@ -1169,7 +1173,7 @@ fn contents_entries(blocks: &[Block], depth: usize) -> Vec<Vec<Block>> {
             )]
         };
         let mut item = vec![Block::Plain(title)];
-        let children = contents_entries(content, depth);
+        let children = contents_entries(content, depth, numbered);
         if !children.is_empty() {
             item.push(Block::BulletList(children));
         }
@@ -1270,7 +1274,11 @@ pub(super) fn build(
         if options.number_sections {
             content = annotate_section_numbers(&content, &[]);
         }
-        let entries = contents_entries(&sections(&content.blocks)?, options.toc_depth);
+        let entries = contents_entries(
+            &sections(&content.blocks)?,
+            options.toc_depth,
+            options.number_sections,
+        );
         let blocks = vec![
             Block::Header(
                 builder.slide_level,
