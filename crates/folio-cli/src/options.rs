@@ -29,7 +29,10 @@ pub(crate) struct Cli {
     pub citations: CitationOptions,
     pub wrap: Option<WrapMode>,
     pub columns: Option<usize>,
+    /// Zero, which only a defaults file can set, keeps tabs as they are.
     pub tab_stop: Option<usize>,
+    /// A negative tab stop: tabs are left out.
+    pub drop_tabs: bool,
     pub preserve_tabs: bool,
     pub ipynb_output: Option<IpynbOutput>,
     pub math_method: Option<MathMethod>,
@@ -1107,7 +1110,10 @@ impl Cli {
                 )?
             }
             "columns" => self.columns = Some(number(name, value, 1.., POSITIVE)?),
-            "tab-stop" => self.tab_stop = Some(number(name, value, 1.., POSITIVE)?),
+            "tab-stop" => {
+                self.tab_stop = Some(number(name, value, 1.., POSITIVE)?);
+                self.drop_tabs = false;
+            }
             "pdf-engine" => self.pdf_engine = Some(parse_pdf_engine(value)?),
             "pdf-engine-opt" => self.pdf_engine_options.push(value.to_owned()),
             "reference-doc" => self.reference_doc = Some(path()),

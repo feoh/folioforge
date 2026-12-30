@@ -348,10 +348,10 @@ impl Parser<'_> {
     /// as many spaces.
     fn after_indent(&self, at: usize) -> Option<usize> {
         let text = &self.source.text[at..];
-        if text.starts_with('\t') {
+        let tab = self.options.tab_stop;
+        if tab > 0 && text.starts_with('\t') {
             return Some(at + 1);
         }
-        let tab = self.options.tab_stop;
         (scan::spaces(text) >= tab).then_some(at + tab)
     }
 

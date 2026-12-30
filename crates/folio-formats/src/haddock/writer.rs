@@ -204,7 +204,7 @@ impl State<'_> {
 
     fn tab_stop(&self) -> usize {
         let widest = crate::writer::MAX_TAB_STOP;
-        self.options.tab_stop.unwrap_or(4).clamp(1, widest)
+        self.options.tab_stop.unwrap_or(4).min(widest)
     }
 
     /// The marker of an ordered list item with the space after it.

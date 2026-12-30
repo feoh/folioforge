@@ -4,8 +4,10 @@ mod defaults;
 mod failure;
 mod formats;
 mod input;
+mod log;
 mod media;
 mod options;
+mod repeated_keys;
 
 use failure::Failure;
 use folio_core::resource::{MAX_INPUT_BYTES, ResourceQuotas};
@@ -15,6 +17,7 @@ use folio_formats::registry::{
 };
 use folio_formats::template::{TemplateContext, TemplateFault, TemplateOptions, TemplateValue};
 use folio_formats::{ConversionContext, MetaValue, ResourceOptions};
+use log::Warning;
 use options::{LineEnding, Verbosity};
 use std::collections::BTreeMap;
 use std::env;
@@ -469,6 +472,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     for warning in &warnings {
         report(cli.verbosity, warning);
     }
+    let mut warnings: Vec<Warning> = warnings.into_iter().map(Warning::from).collect();
     cli.standalone |= makes_pdf
         || cli.template.is_some()
         || !cli.include_in_header.is_empty()
@@ -679,6 +683,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         &from.0,
         &cli.inputs,
         cli.file_scope,
+        cli.drop_tabs && !cli.preserve_tabs,
         &reader_adapter_options,
         &mut context,
     )?;
@@ -695,7 +700,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         &mut context,
     )? {
         report(messages.verbosity, &warning);
-        warnings.push(warning);
+        warnings.push(warning.into());
     }
     if pass_options.shift_heading_level_by != 0 {
         document = folio_formats::passes::shift_header_levels(
@@ -923,20 +928,18 @@ fn is_stream(path: &Path) -> bool {
 /// count as failures.
 fn finish_warnings(
     context: &mut ConversionContext,
-    warnings: &mut Vec<String>,
+    warnings: &mut Vec<Warning>,
     options: &MessageOptions,
 ) -> Result<(), Failure> {
     for warning in context.take_warnings() {
-        let warning = warning.to_string();
-        report(options.verbosity, &warning);
+        let warning = Warning::from(warning);
+        report(options.verbosity, &warning.text);
         warnings.push(warning);
     }
     if let Some(path) = &options.log {
-        let messages = warnings
-            .iter()
-            .map(|warning| serde_json::json!({ "verbosity": "WARNING", "pretty": warning }))
-            .collect::<Vec<_>>();
-        fs::write(path, serde_json::Value::from(messages).to_string())
+        log::render(warnings)
+            .map_err(io::Error::other)
+            .and_then(|text| fs::write(path, text))
             .map_err(|error| format!("cannot write log {}: {error}", path.display()))?;
     }
     if options.fail_if_warnings && !warnings.is_empty() {

@@ -144,6 +144,16 @@ fn decode(path: &Path, bytes: Vec<u8>, context: &mut ConversionContext) -> Strin
     })
 }
 
+/// The options for a tab stop of zero. Only the Markdown readers count
+/// indentation with it, so that it makes code of almost everything.
+fn without_tab_stop(format: &str, options: &FormatOptions) -> FormatOptions {
+    FormatOptions {
+        preserve_tabs: true,
+        tab_stop: options.tab_stop.filter(|_| format.starts_with("markdown")),
+        ..options.clone()
+    }
+}
+
 /// Read all inputs into one document. Text inputs form one text unless each
 /// is to be parsed on its own; packages are always read one by one.
 pub(crate) fn read(
@@ -151,9 +161,17 @@ pub(crate) fn read(
     format: &str,
     inputs: &[PathBuf],
     file_scope: bool,
+    drop_tabs: bool,
     options: &FormatOptions,
     context: &mut ConversionContext,
 ) -> Result<Document, Failure> {
+    let kept_tabs;
+    let options = if options.tab_stop == Some(0) {
+        kept_tabs = without_tab_stop(format, options);
+        &kept_tabs
+    } else {
+        options
+    };
     let standard_input = [PathBuf::from("-")];
     let inputs = if inputs.is_empty() {
         &standard_input
@@ -174,7 +192,11 @@ pub(crate) fn read(
     let mut texts = Vec::new();
     for path in inputs {
         let bytes = read_bytes(path)?;
-        texts.push(decode(path, bytes, context));
+        let mut text = decode(path, bytes, context);
+        if drop_tabs && !matches!(format, "json" | "native" | "ipynb" | "man" | "t2t" | "tsv") {
+            text.retain(|ch| ch != '\t');
+        }
+        texts.push(text);
     }
     if file_scope && inputs.len() > 1 {
         let mut documents = Vec::new();
