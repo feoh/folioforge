@@ -2120,7 +2120,19 @@ pub(super) fn inline_command(text: &str) -> Option<usize> {
     parsed.map(|parsed| parsed.end)
 }
 
-/// The same for Textile.
+/// The name of the toggle that the `\iftoggle` at the start of `text` asks for, and
+/// the end of its three groups.
+pub(super) fn toggle(text: &str) -> Option<(&str, usize)> {
+    let (_, length) = command(text).filter(|(name, _)| *name == "iftoggle")?;
+    let mut groups = Groups::new(text);
+    let start = skip_spaces(text, groups.after_star(length));
+    let start = groups.overlay(start).unwrap_or(start);
+    let end = groups.signed(LAST_TOGGLE, start)?;
+    let name_end = groups.group(start, GroupText::Any)?;
+    Some((&text[start + 1..name_end - 1], end))
+}
+
+/// The end of a command that a paragraph of Textile can hold.
 pub(super) fn textile_inline_command(text: &str, searches: SearchesFrom<'_>) -> Option<usize> {
     let mut groups = Groups {
         dialect: Dialect::Textile,

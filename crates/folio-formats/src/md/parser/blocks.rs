@@ -999,7 +999,7 @@ impl Parser<'_> {
         let raw = if self.ext.latex_macros {
             self.expand_code(&raw, start)
         } else {
-            raw
+            self.unexpanded_code(&raw, start)
         };
         let raw = raw.trim_matches(scan::BLANK).to_owned();
         out.push(Block::RawBlock("tex".into(), raw));

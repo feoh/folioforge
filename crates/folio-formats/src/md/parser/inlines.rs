@@ -1740,7 +1740,7 @@ impl Parser<'_> {
                     self.expand_code(&text[start..raw_end], start)
                 } else {
                     // Only the reading of macros drops the line feed after options.
-                    text[start..end].to_owned()
+                    self.unexpanded_code(&text[start..end], start)
                 };
                 let raw = self.with_last_lines(raw, end);
                 if macros::is_unfinished_definition(&raw) {
