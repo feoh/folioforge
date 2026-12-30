@@ -1152,10 +1152,8 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-mark-beside-non-latin-punctuation.json",
     "compare_as": "text",
     "feature_ids": [
-      "known-gap",
       "rst-writer-mark-beside-non-latin-punctuation"
     ],
-    "known_gap": "Pandoc escapes `*`, `|`, `` ` `` and `_` beside any character of the Unicode categories P*, here the Arabic comma and the Hebrew maqaf. layout::blocks::is_punctuation lists the Latin, general and CJK punctuation only, about 330 characters fewer. It is shared with the AsciiDoc and LaTeX code and with CSL; the full table belongs there.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

@@ -391,10 +391,8 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/revealjs-writer-slide-level-zero.json",
     "compare_as": "html",
     "feature_ids": [
-      "known-gap",
       "revealjs-writer-slide-level-zero"
     ],
-    "known_gap": "A level-0 heading with content below it: Pandoc takes 0 as the slide level, so everything up to the next rule is one slide. passes::effective_slide_level skips headings below level 1 and finds level 2. dzslides, slidy and beamer share the cause.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

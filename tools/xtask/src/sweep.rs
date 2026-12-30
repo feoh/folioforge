@@ -210,6 +210,8 @@ pub(super) struct Runner<'a> {
     /// Route and document of the conversions that Pandoc did not finish.
     unanswered: Mutex<Vec<(String, PathBuf)>>,
     both_failed: AtomicU64,
+    /// Why Folioforge could not be started, the first time.
+    not_started: Mutex<Option<String>>,
 }
 
 impl<'a> Runner<'a> {
@@ -230,6 +232,7 @@ impl<'a> Runner<'a> {
             next: AtomicU64::new(0),
             unanswered: Mutex::default(),
             both_failed: AtomicU64::new(0),
+            not_started: Mutex::default(),
         }
     }
 
@@ -274,6 +277,17 @@ impl Runner<'_> {
         (args, exceptions)
     }
 
+    /// An error if Folioforge could not be started for some conversion, which
+    /// was then not compared. A build replaces the program for a moment.
+    pub(super) fn check_started(&self) -> Result<(), String> {
+        match &*self.not_started.lock().expect("no panic holds it") {
+            None => Ok(()),
+            Some(error) => Err(format!(
+                "{error}\nThe results are void. Run no cargo command meanwhile, or pass a copy of the program with --folioforge."
+            )),
+        }
+    }
+
     /// How the programs differ on INPUT, or `None` when they agree.
     pub(super) fn difference(&self, reader: &str, writer: &str, input: &Path) -> Option<String> {
         self.difference_as(self.standalone, reader, writer, input)
@@ -306,6 +320,11 @@ impl Runner<'_> {
         };
         let candidate = match run_candidate(&config.folioforge, self.home, &[], &args, input, &[]) {
             Ok(output) => output,
+            Err(error) if error.starts_with(super::CANNOT_START) => {
+                let mut first = self.not_started.lock().expect("no panic holds it");
+                first.get_or_insert(error);
+                return None;
+            }
             Err(error) => return Some(error),
         };
         let label = format!(
@@ -1068,6 +1087,7 @@ fn pin(root: &Path, runner: &mut Runner<'_>, cases: &[Case], report: &Path) -> R
             .or_default()
             .push(row);
     }
+    runner.check_started()?;
     let mut total = 0;
     for (file, rows) in &files {
         println!("{file}: {} pinned", rows.len());
@@ -1330,6 +1350,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
         .filter_map(|(job, detail)| Some((job, detail?)))
         .enumerate()
         .collect::<Vec<_>>();
+    runner.check_started()?;
     let unanswered = runner.unanswered.lock().expect("no panic holds it").clone();
     if !unanswered.is_empty() {
         println!(
@@ -1396,6 +1417,7 @@ pub(super) fn run(args: &[OsString]) -> Result<(), String> {
     };
     let names = documents.iter().map(|path| name(path)).collect();
     let stale = stale_same_cause(&same_cause, &swept, &names, differs);
+    runner.check_started()?;
 
     let known = [false, true].map(|standalone_only| {
         cases
@@ -1560,6 +1582,33 @@ mod tests {
         assert!(super::can_hold(&case, true, true));
         case.known_gap = None;
         assert!(!super::can_hold(&case, true, true));
+    }
+
+    #[test]
+    fn a_program_that_cannot_be_started_is_an_error_and_no_difference() {
+        let scratch = super::Scratch::new().unwrap();
+        let input = scratch.0.join("input.json");
+        std::fs::write(&input, "{}").unwrap();
+        let run = |name: &str| {
+            let missing = scratch.0.join(name);
+            super::run_candidate(&missing, &scratch.0, &[], &[], &input, &[])
+        };
+        let error = run("no-such-program").unwrap_err();
+        assert!(error.starts_with(super::super::CANNOT_START), "{error}");
+
+        // "true" stands in for Pandoc: it starts and writes nothing.
+        let config = super::Config {
+            pandoc: "/bin/true".into(),
+            archive: "/bin/true".into(),
+            folioforge: scratch.0.join("no-such-program"),
+            pdf_engine: None,
+            pdf_tools_dir: None,
+        };
+        let runner = super::Runner::new(&config, &scratch.0, &scratch, false);
+        assert!(runner.check_started().is_ok());
+        assert_eq!(runner.difference("json", "rst", &input), None);
+        let error = runner.check_started().unwrap_err();
+        assert!(error.contains("The results are void"), "{error}");
     }
 
     fn same_cause(id: &str) -> super::SameCause {

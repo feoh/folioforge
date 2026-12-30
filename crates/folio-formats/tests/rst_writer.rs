@@ -178,3 +178,12 @@ fn code_keeps_its_no_break_spaces() {
     // Bare, the first backtick would end the role.
     assert_eq!(code("` b"), ":literal:`\\` b`\n");
 }
+
+#[test]
+fn punctuation_of_any_script_delimits_markup() {
+    let text = |text: &str| paragraph(serde_json::json!({"t": "Str", "c": text}));
+    assert_eq!(text("a*،b x־|y"), "a\\*،b x־\\|y\n");
+    // Pandoc has the brackets outside ASCII the other way round.
+    assert_eq!(text("a*「b a*」b"), "a\\*「b a*」b\n");
+    assert_eq!(text("a‿*b"), "a‿*b\n");
+}
