@@ -14,6 +14,7 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("bg", "Абстракт"),
     ("bn", "সারসংক্ষেপ"),
     ("bo", "གནད་བསྡུས།"),
+    ("br", "Dvierrañ"),
     ("bs", "Sažetak"),
     ("bua", "Тобшолол"),
     ("ca", "Resum"),
@@ -22,6 +23,8 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("cs", "Abstrakt"),
     ("cu", "Аннотация"),
     ("cy", "Crynodeb"),
+    // Not the code of a language, but Pandoc has it, as it has `ua`.
+    ("cz", "Abstrakt"),
     ("da", "Resumé"),
     ("de", "Zusammenfassung"),
     ("dsb", "Abstrakt"),
@@ -55,7 +58,7 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("ka", "ანოტაცია"),
     ("km", "សង្ខេប"),
     ("kn", "ಸಾರಾಂಶ"),
-    ("ko", "요 약"),
+    ("ko", "요약"),
     ("la", "Summarium"),
     ("lb", "Resümee"),
     ("lo", "ບົດຫຍໍ້ຄວາມ"),
@@ -63,9 +66,11 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("lv", "Anotācija"),
     ("mk", "Апстракт"),
     ("ml", "സാരാംശം"),
+    ("mn", "Удиртгал"),
     ("mr", "सारांश"),
     ("ms", "Abstrak"),
     ("nb", "Sammendrag"),
+    ("nko", "ߓߊߕߐߡߐ߲"),
     ("nl", "Samenvatting"),
     ("nn", "Samandrag"),
     ("no", "Sammendrag"),
@@ -91,6 +96,7 @@ const ABSTRACT: &[(&str, &str)] = &[
     ("th", "บทคัดย่อ"),
     ("tk", "Gysgaça manysy"),
     ("tr", "Özet"),
+    ("ua", "Резюме"),
     ("ug", "ئابستراكت"),
     ("uk", "Анотація"),
     ("ur", "ملخّص"),
@@ -194,6 +200,10 @@ pub(crate) fn caption_labels(language: &str) -> (&'static str, &'static str) {
 /// Like the reference, leave the heading out in a language without a term, and
 /// use English when the name is not that of a language.
 pub(crate) fn abstract_title(language: &str) -> &'static str {
+    let language = match language.split_once(char::is_whitespace) {
+        Some((tag, _)) if !tag.is_empty() => tag,
+        _ => language,
+    };
     let primary = language
         .split(['-', '_'])
         .next()
@@ -227,6 +237,8 @@ mod tests {
         assert_eq!(abstract_title(""), "Abstract");
         assert_eq!(abstract_title("af-ZA"), "Samevatting");
         assert_eq!(abstract_title("tlh"), "");
+        assert_eq!(abstract_title("xx YY"), "");
+        assert_eq!(abstract_title("mn"), "Удиртгал");
     }
 
     #[test]

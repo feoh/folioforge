@@ -232,9 +232,13 @@ impl TemplateContext {
     }
 }
 
-/// Markup that a writer leaves out can have a space before it.
+/// Markup that a writer leaves out can have a space before it. The text can end
+/// with line feeds, which start no new line in the template either.
 fn without_last_space(mut text: Doc) -> Doc {
-    while matches!(text.nodes().last(), Some(Node::Space)) {
+    while matches!(
+        text.nodes().last(),
+        Some(Node::Space | Node::NewLine | Node::Cr)
+    ) {
         text.nodes_mut().pop();
     }
     text
