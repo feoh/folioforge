@@ -414,5 +414,41 @@
       "Unknown highlight-style nonesuch"
     ],
     "expected_warnings": []
+  },
+  {
+    "id": "options-plain-ascii-raised-and-lowered-digits",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/raised-and-lowered-digits.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raised-and-lowered-digits.json",
+    "writer_options": [
+      "--ascii"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ascii"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: with --ascii Pandoc writes raised digits as characters outside ASCII, and lowered ones as raised ones: `H~2~O` becomes `H²O` and `$x_1$` becomes `x¹`, which mean something else. Folioforge keeps both apart and writes ASCII only, `H&#8322;O`."
+  },
+  {
+    "id": "options-markdown-ascii-raised-and-lowered-digits",
+    "reader": "json",
+    "writer": "markdown_strict-raw_html",
+    "input": "crates/folio-formats/tests/compat/options/raised-and-lowered-digits.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raised-and-lowered-digits.json",
+    "writer_options": [
+      "--ascii"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ascii"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: with --ascii Pandoc writes raised digits as characters outside ASCII, and lowered ones as raised ones: `H~2~O` becomes `H²O` and `$x_1$` becomes `x¹`, which mean something else. Folioforge keeps both apart and writes ASCII only, `H&#8322;O`."
   }
 ]

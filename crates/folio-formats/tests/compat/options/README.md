@@ -66,3 +66,5 @@ same file at that moment would find it empty.
 `displayed-formulas.json` and `quoted-formulas.json` were made from Markdown written for Folioforge and stored as the pinned Pandoc JSON. They cover displayed formulas as pictures in Markdown, and quotation marks in formulas and references to equations for MathJax and KaTeX.
 
 `defaults-unknown-style.yaml` was written for Folioforge. It names a highlighting style that does not exist.
+
+`raised-and-lowered-digits.json` was made from Markdown written for Folioforge and stored as the pinned Pandoc JSON.
