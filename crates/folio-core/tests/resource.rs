@@ -1,4 +1,3 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use folio_core::model::{Attr, Block, DiagnosticCode, Document, Inline};
 use folio_core::resource::{
     ConversionContext, RemoteReference, ResolvedResource, ResourceOptions, ResourceQuotas,
@@ -137,12 +136,14 @@ fn a_search_path_opens_no_file_outside_the_allowed_roots() {
         source: None,
     })
     .unwrap();
-    let mut targets = vec![secret.clone(), up];
     #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(&secret, tree.path().join("link.txt")).unwrap();
-        targets.push("link.txt".into());
-    }
+    std::os::unix::fs::symlink(&secret, tree.path().join("link.txt")).unwrap();
+    let targets = [
+        secret.clone(),
+        up,
+        #[cfg(unix)]
+        "link.txt".into(),
+    ];
     for target in targets {
         let error = ctx.find_source_file(&target).unwrap_err();
         assert_eq!(error.code, DiagnosticCode::ResourceDenied, "{target:?}");
@@ -166,7 +167,7 @@ fn data_uris_decode_both_encodings_and_remote_links_are_never_fetched() {
         }
         other => panic!("unexpected {other:?}"),
     }
-    let base64 = ctx.resolve("DATA:text/plain;BASE64,aGVsbG8=").unwrap();
+    let base64 = ctx.resolve("DATA:text/plain;base64,aGVsbG8=").unwrap();
     assert!(
         matches!(base64, ResolvedResource::Embedded { asset, .. } if asset.bytes.as_ref() == b"hello")
     );
@@ -387,8 +388,8 @@ fn data_and_package_resources_obey_per_resource_total_and_count_quotas() {
 fn malformed_data_and_unsafe_media_names_fail_closed() {
     let tree = TempTree::new();
     let mut ctx = context(tree.path(), quotas());
-    let error = ctx.resolve("data:text/plain").unwrap_err();
-    assert_eq!(error.code, DiagnosticCode::DataUriInvalid);
+    let error = ctx.resolve("data:text/plain,%zz").unwrap_err();
+    assert_eq!(error.code, DiagnosticCode::ResourceNotFound);
     assert_eq!(error.source.as_deref(), Some("input.md"));
     assert!(validate_media_name("images/ok.png").is_ok());
     for bad in [
@@ -407,34 +408,45 @@ fn malformed_data_and_unsafe_media_names_fail_closed() {
 }
 
 #[test]
-fn base64_data_uris_ignore_junk_after_trailing_whitespace() {
+fn data_uris_are_read_as_leniently_as_in_pandoc() {
     let tree = TempTree::new();
     let mut ctx = context(tree.path(), quotas());
-    let payload = "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
-    let expected = STANDARD.decode(payload).unwrap();
-
-    for suffix in [" ", "\n", " x"] {
-        let uri = format!("data:image/gif;base64,{payload}{suffix}");
-        let ResolvedResource::Embedded { asset, .. } = ctx.resolve(&uri).unwrap() else {
+    let png = Some("image/png");
+    for (uri, media_type, bytes) in [
+        ("data:image/png;base64,YWJj", png, "abc"),
+        ("data:image/png;base64,YW Jj", png, "abc"),
+        ("data:image/png;base64,YWJj x", png, "abc"),
+        ("data:image/png;base64,YW\nJj", png, "abc"),
+        ("data:image/png;base64,Y@W!Jj", png, "abc"),
+        ("data:image/png;base64,YW%4aj", png, "abc"),
+        ("data:image/png;base64,=YWJj", png, "abc"),
+        ("data:image/png;base64,YWI=YWJj", png, "ab"),
+        ("data:image/png;base64,YWJ", png, "ab"),
+        ("data:image/png;base64,Y", png, ""),
+        ("data:image/png;base64,@@", png, ""),
+        ("data:image/png;base64", png, ""),
+        ("data:image/png; base64,YWJj", png, "abc"),
+        ("data:image/png;base64;x,YWJj", png, "YWJj"),
+        ("data:image/png#a,b", png, ""),
+        ("data:text/plain", Some("text/plain"), ""),
+        ("data:a b", Some("ab"), ""),
+        ("data:base64,YWJj", Some("base64"), "YWJj"),
+        ("data:,x", None, "x"),
+        ("data:", None, ""),
+    ] {
+        let ResolvedResource::Embedded { asset, .. } = ctx.resolve(uri).unwrap() else {
             panic!("data URI should resolve: {uri:?}");
         };
-        assert_eq!(asset.media_type.as_deref(), Some("image/gif"));
-        assert_eq!(asset.bytes.as_ref(), expected.as_slice());
+        assert_eq!(asset.bytes.as_ref(), bytes.as_bytes(), "{uri}");
+        // The same bytes keep the type of an earlier address if one has none.
+        if media_type.is_some() {
+            assert_eq!(asset.media_type.as_deref(), media_type, "{uri}");
+        }
     }
-
-    for uri in [
-        format!("data:image/gif;base64,{payload}x"),
-        format!(
-            "data:image/gif;base64,{} {}",
-            &payload[..16],
-            &payload[16..]
-        ),
-    ] {
-        assert_eq!(
-            ctx.resolve(&uri).unwrap_err().code,
-            DiagnosticCode::DataUriInvalid
-        );
-    }
+    assert_eq!(
+        ctx.resolve("data:%zz,x").unwrap_err().code,
+        DiagnosticCode::ResourceNotFound
+    );
 }
 
 #[test]

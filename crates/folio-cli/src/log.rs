@@ -2,9 +2,11 @@
 //! Pandoc 3.14.
 
 use folio_core::model::{Diagnostic, DiagnosticCode};
+use folio_formats::native::quoted;
 use folio_formats::notices::{Notice, shown};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Value, json};
+use std::path::Path;
 
 /// A warning or a notice, with the fields that the log gives it.
 pub(crate) struct Warning {
@@ -99,6 +101,12 @@ fn placed_fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>
         fields.push(("name", name.into()));
         return Some(("MacroAlreadyDefined", fields));
     }
+    if let Some(rest) = text.strip_prefix("Reference not found for '") {
+        let (contents, at) = rest.rsplit_once("' at ")?;
+        let mut fields = vec![("contents", contents.into())];
+        fields.extend(place(at)?);
+        return Some(("ReferenceNotFound", fields));
+    }
     for (start, kind) in [
         ("Duplicate identifier '", "DuplicateIdentifier"),
         ("Duplicate link reference '", "DuplicateLinkReference"),
@@ -112,6 +120,12 @@ fn placed_fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>
         }
     }
     None
+}
+
+/// The word that has no translation, if the warning says so.
+fn missing_term(text: &str) -> Option<&str> {
+    text.strip_prefix("The term ")?
+        .strip_suffix(" has no translation defined.")
 }
 
 /// The type of a warning and its fields, by its text without the source.
@@ -140,6 +154,27 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
         ];
         return Some(("CouldNotDeduceFormat", fields));
     }
+    if let Some(rest) = text.strip_prefix("Invalid 'lang' value '") {
+        let (tag, _) = rest.rsplit_once("'.\n")?;
+        return Some(("InvalidLang", vec![("lang", tag.into())]));
+    }
+    if let Some(rest) = text.strip_prefix("Could not load translations for ") {
+        let (tag, message) = rest.split_once('\n')?;
+        let fields = vec![("message", message.into()), ("lang", tag.into())];
+        return Some(("CouldNotLoadTranslations", fields));
+    }
+    if missing_term(text).is_some() {
+        return Some(("NoTranslation", Vec::new()));
+    }
+    if let Some(rest) = after(text, "could not determine image size for ") {
+        let (path, message) = rest.rsplit_once(": ")?;
+        let fields = vec![("message", message.into()), ("path", path.into())];
+        return Some(("CouldNotDetermineImageSize", fields));
+    }
+    if let Some(rest) = text.strip_prefix("Unsupported code page ") {
+        let page = rest.split_once('.')?.0.parse::<i64>().ok()?;
+        return Some(("UnsupportedCodePage", vec![("codepage", page.into())]));
+    }
     if let Some(message) = text.strip_prefix("Citeproc: ") {
         return Some(("CiteprocWarning", vec![("message", message.into())]));
     }
@@ -149,6 +184,9 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
     }
     placed_fields(text)
 }
+
+/// What Pandoc says of a file that it opens and that is not there.
+const NO_FILE: &str = "withBinaryFile: does not exist (No such file or directory)";
 
 /// The text of a warning as the log has it: Pandoc starts with a capital
 /// letter, and names a missing resource instead of the system's error.
@@ -160,10 +198,31 @@ fn as_logged(text: &str) -> String {
         .and_then(|rest| rest.split_once(": "))
         .filter(|(_, reason)| reason.contains("resource was not found in input base"));
     match missing {
-        Some((path, _)) => {
-            format!("Could not fetch resource {path}: PandocResourceNotFound {path:?}")
+        // Pandoc opens an absolute path itself.
+        Some((path, _)) if Path::new(path).is_absolute() => {
+            format!(
+                "Could not fetch resource {path}: PandocIOError {} {path}: {NO_FILE}",
+                quoted(path)
+            )
         }
-        None => format!("Could not {rest}"),
+        Some((path, _)) => {
+            format!(
+                "Could not fetch resource {path}: PandocResourceNotFound {}",
+                quoted(path)
+            )
+        }
+        None => {
+            let absent = rest
+                .strip_prefix("fetch resource ")
+                .and_then(|rest| rest.strip_suffix(": replacing image with description"))
+                .filter(|path| Path::new(path).is_absolute() && !Path::new(path).exists());
+            match absent {
+                Some(path) => format!(
+                    "Could not fetch resource {path}: {path}: {NO_FILE}\nReplacing image with description."
+                ),
+                None => format!("Could not {rest}"),
+            }
+        }
     }
 }
 
@@ -177,7 +236,10 @@ impl Warning {
             entry.extend(fields);
         }
         entry.push(("pretty", plain.into()));
-        // The only name after `pretty` in the alphabet.
+        // The only names after `pretty` in the alphabet.
+        if let Some(term) = missing_term(plain) {
+            entry.push(("term", term.into()));
+        }
         let thing = plain
             .strip_prefix("Deprecated: ")
             .and_then(|rest| rest.split_once(". "));
@@ -259,6 +321,9 @@ impl From<Diagnostic> for Warning {
     fn from(warning: Diagnostic) -> Self {
         let text = warning.to_string();
         let mut plain = warning.message;
+        if warning.code == DiagnosticCode::SourceMistake {
+            plain = plain.replace("\n  ", "\n");
+        }
         if let Some(cause) = &warning.cause {
             let separator = match warning.code {
                 DiagnosticCode::MathConversionFallback => ":\n",
@@ -266,9 +331,26 @@ impl From<Diagnostic> for Warning {
             };
             plain = format!("{plain}{separator}{cause}");
         } else if warning.code == DiagnosticCode::HighlightingFallback {
-            plain = plain.replacen(": ", ":\n", 1);
+            // On standard error, later lines are indented.
+            plain = plain.replacen(":\n  ", ": ", 1).replacen(": ", ":\n", 1);
         }
-        Self::new(text, &plain)
+        let DiagnosticCode::HeadingFallback(level) = warning.code else {
+            return Self::new(text, &plain);
+        };
+        let plain = plain.replace("\n  ", "\n");
+        let mut entry = vec![("type", "ATXHeadingInLHS".into())];
+        entry.push(("verbosity", "WARNING".into()));
+        let contents = plain
+            .strip_prefix("Rendering heading '")
+            .and_then(|rest| rest.rsplit_once("' as a paragraph.\n"));
+        entry.extend(contents.map(|(contents, _)| ("contents", contents.into())));
+        entry.push(("level", level.into()));
+        entry.push(("pretty", plain.into()));
+        Self {
+            text,
+            entry: Entry(entry),
+            is_notice: false,
+        }
     }
 }
 
@@ -292,6 +374,9 @@ mod tests {
             "Deprecated: markdown_github. Use gfm instead.",
             "could not fetch resource a.png: replacing image with description",
             "Could not deduce format from file extension .q\n  Defaulting to markdown",
+            "Invalid 'lang' value 'e'.\n  Use an IETF language tag like 'en-US'.",
+            "Could not load translations for xx-YY\n  translations/xx.yaml",
+            "The term Abstract has no translation defined.",
             "something else",
         ];
         let log = render(&warnings.map(|text| Warning::from(text.to_owned()))).unwrap();
@@ -318,6 +403,25 @@ mod tests {
         ],
         "format": "markdown",
         "pretty": "Could not deduce format from file extension .q\nDefaulting to markdown"
+    },
+    {
+        "type": "InvalidLang",
+        "verbosity": "WARNING",
+        "lang": "e",
+        "pretty": "Invalid 'lang' value 'e'.\nUse an IETF language tag like 'en-US'."
+    },
+    {
+        "type": "CouldNotLoadTranslations",
+        "verbosity": "WARNING",
+        "message": "translations/xx.yaml",
+        "lang": "xx-YY",
+        "pretty": "Could not load translations for xx-YY\ntranslations/xx.yaml"
+    },
+    {
+        "type": "NoTranslation",
+        "verbosity": "WARNING",
+        "pretty": "The term Abstract has no translation defined.",
+        "term": "Abstract"
     },
     {
         "verbosity": "WARNING",

@@ -204,14 +204,19 @@ fn includes_read_only_the_allowed_directories() {
     let root = pages("denied", &[("inside.1", "inside")]);
     let secret = root.join("secret.1");
     std::fs::write(&secret, "secret").unwrap();
-    let mut targets = vec!["../secret.1".to_owned(), secret.display().to_string()];
     #[cfg(unix)]
     {
         let link = root.join("man/link.1");
         let _ = std::fs::remove_file(&link);
         std::os::unix::fs::symlink(&secret, link).unwrap();
-        targets.push("link.1".into());
     }
+    let targets = [
+        "../secret.1".to_owned(),
+        // A backslash starts an escape in a man page.
+        secret.display().to_string().replace('\\', "/"),
+        #[cfg(unix)]
+        "link.1".to_owned(),
+    ];
     for target in targets {
         let page = format!(".so {target}\n.so inside.1\n");
         std::fs::write(root.join("man/page.1"), page).unwrap();

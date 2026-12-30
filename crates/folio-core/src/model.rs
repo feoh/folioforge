@@ -459,8 +459,9 @@ pub enum DiagnosticCode {
     MathConversionFallback,
     /// Code stays plain because a syntax definition is wrong.
     HighlightingFallback,
-    /// A heading was written in a form that does not mark it as one.
-    HeadingFallback,
+    /// A heading of this level was written in a form that does not mark it as
+    /// one.
+    HeadingFallback(usize),
     InvalidMediaPath,
     DataUriInvalid,
     ResourceCycle,

@@ -1200,5 +1200,24 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc leaves out the space between two words of StarMath and writes \"xmatrix { a }\" for x \\begin{gather} a \\end{gather}. LibreOffice reads xmatrix as one name, so the matrix is lost when the formula is edited. Folioforge writes \"x matrix { a }\". The same cause as fodt-writer-formula-joined-words; nothing else in this document differs."
+  },
+  {
+    "id": "fodt-writer-image-without-pixels",
+    "reader": "json",
+    "writer": "fodt",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/image-without-pixels.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/image-without-pixels.json",
+    "compare_as": "xml",
+    "normalization_exceptions": [
+      "fodt-meta-timestamps"
+    ],
+    "feature_ids": [
+      "fodt-writer",
+      "images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: An image of zero by zero pixels with one side given. Pandoc divides zero by zero and writes svg:height=\"NaNin\". Folioforge takes such an image for one of unknown size. A decoder that accepts zero pixels makes the size zero without a side given, which shows nothing, and gives the broken numbers with one."
   }
 ]

@@ -172,6 +172,49 @@ fn warnings_can_be_silenced_logged_or_fatal() {
 }
 
 #[test]
+fn the_log_file_has_the_place_of_a_missing_include() {
+    let files = Workspace::new(
+        "include-places",
+        &[
+            ("a.tex", "a\n\n\\include{none}\n"),
+            ("a.rst", "a\n\n.. include:: none.rst\n\nb\n"),
+            ("a.org", "- a\n\n  #+INCLUDE: \"none.org\"\n"),
+            ("a.man", ".SH a\n.so none.man\nb\n"),
+        ],
+    );
+    for (format, input, source, line, column) in [
+        ("latex", "a.tex", "a.tex", 3, 15),
+        ("rst", "a.rst", "a.rst", 5, 1),
+        ("org", "a.org", "a.org_chunk", 4, 1),
+        ("man", "a.man", "a.man", 3, 1),
+    ] {
+        let output = files.run(&["-f", format, input, "-t", "plain", "--log=log.json"]);
+        let path = input.replace('a', "none").replace("mnonen", "man");
+        let text =
+            format!("Could not load include file {path} at {source} line {line} column {column}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            format!("folioforge: warning: {text}\n")
+        );
+        let log = fs::read_to_string(files.path("log.json")).unwrap();
+        let expected = format!(
+            r#"[
+    {{
+        "type": "CouldNotLoadIncludeFile",
+        "verbosity": "WARNING",
+        "path": "{path}",
+        "source": "{source}",
+        "line": {line},
+        "column": {column},
+        "pretty": "{text}"
+    }}
+]"#
+        );
+        assert_eq!(log.trim_end(), expected);
+    }
+}
+
+#[test]
 fn what_a_writer_leaves_out_is_shown_on_request_and_always_logged() {
     let files = Workspace::new("notices", &[("a.md", "`x`{=foo}\n")]);
     let args = ["a.md", "-t", "html", "-s", "--log=log.json"];
@@ -198,6 +241,22 @@ fn what_a_writer_leaves_out_is_shown_on_request_and_always_logged() {
          folioforge: info: This document format requires a nonempty <title> element.\n  \
          Defaulting to 'a' as the title.\n  \
          To specify a title, use --variable pagetitle=\"...\".\n"
+    );
+}
+
+#[test]
+fn the_default_template_goes_to_the_output_named_before_it() {
+    let files = Workspace::new("print-template", &[]);
+    let template = include_str!("../../folio-formats/templates/default.latex");
+    assert_eq!(files.text(&["-D", "latex", "-o", "a.tex"]), template);
+    assert!(!files.path("a.tex").exists());
+    assert_eq!(files.text(&["-o", "a.tex", "-Dlatex", "-D", "html"]), "");
+    assert_eq!(fs::read_to_string(files.path("a.tex")).unwrap(), template);
+    let output = files.run(&["-D", "pptx"]);
+    assert_eq!(output.status.code(), Some(97));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "folioforge: Could not find data file 'templates/default.pptx'\n"
     );
 }
 

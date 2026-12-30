@@ -6024,8 +6024,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A title whose text ends with two line feeds, in a template without a pipe: Pandoc writes the text that follows right after the title, Folioforge drops only the last line feed and starts a new line. The same with rst and texinfo; html and plain match. One line feed at the end is dropped by both."
+    "expected_warnings": []
   },
   {
     "id": "options-html-verbose-page",
@@ -6124,7 +6123,7 @@
     "expected_warnings": [
       "Not rendering Table ("
     ],
-    "known_gap": "A table that BBCode or Markua cannot hold (a cell has more than one block): Pandoc names the whole table with the text of the native format in one line, and none of the raw text in it. Folioforge names the raw text. vimdoc names both. The messages come from notices.rs, which goes through the document as each writer does."
+    "known_gap": "A table that BBCode or Markua cannot hold (a cell has more than one block): Pandoc names the whole table with the text of the native format in one line, and none of the raw text in it. Folioforge names the raw text. vimdoc names both. The messages come from notices.rs, which goes through the document as each writer does. Tried: the order of the raw text in tables for each writer, which matches for the tables that a writer can hold; which tables it cannot hold was not tried. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   },
   {
     "id": "options-commonmark_x-verbose-figure",
@@ -6144,7 +6143,7 @@
     "expected_warnings": [
       "Not rendering RawInline (Format \"foo\") \"x\""
     ],
-    "known_gap": "A figure that commonmark_x writes as HTML, and a table that markdown_mmd or commonmark_x writes as HTML: the raw text in it follows the rules of the HTML writer, so Pandoc names raw text of other formats that the Markdown around it would take. Folioforge names none. The messages come from notices.rs, which goes through the document as each writer does."
+    "known_gap": "A figure that commonmark_x writes as HTML, and a table that markdown_mmd or commonmark_x writes as HTML: the raw text in it follows the rules of the HTML writer, so Pandoc names raw text of other formats that the Markdown around it would take. Folioforge names none. The messages come from notices.rs, which goes through the document as each writer does. Tried: the rules of each Markdown writer for its own text, which match; when a writer falls back to HTML was not tried. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   },
   {
     "id": "options-fb2-verbose-loaded-image",
@@ -6164,7 +6163,7 @@
     "expected_warnings": [
       "Loaded gate.png from gate.png"
     ],
-    "known_gap": "FictionBook loads its images after the text, one message for each use. Pandoc says so, Folioforge does not. pptx is like it, with one message more than there are images in the one document tried. docx, odt and fodt name raw text in the label of an image only if the image is not found; Folioforge names it always. With --embed-resources Pandoc says once for each image that it was loaded, with --extract-media also `Extracting mm/i.png...`; Folioforge says neither. The messages come from notices.rs, which goes through the document as each writer does."
+    "known_gap": "FictionBook loads its images after the text, one message for each use. Pandoc says so, Folioforge does not. pptx is like it, with one message more than there are images in the one document tried. docx, odt and fodt name raw text in the label of an image only if the image is not found; Folioforge names it always. With --embed-resources Pandoc says once for each image that it was loaded, with --extract-media also `Extracting mm/i.png...`; Folioforge says neither. The messages come from notices.rs, which goes through the document as each writer does. Tried: one message for each image before the text (docx, odt, rtf, epub, ipynb) and in place (icml), which match; the others need to know from the writer what it loaded. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   },
   {
     "id": "options-chunkedhtml-verbose",
@@ -6183,8 +6182,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "No value for 'lang' was specified"
-    ],
-    "known_gap": "The pages of chunkedhtml: Pandoc gives the messages about raw text, language and title once for each page and for the metadata of each page. Folioforge gives none for this writer. An EPUB without headings also names the raw text of its title twice more before the text and once more after it."
+    ]
   },
   {
     "id": "options-html-invalid-language-warning",
@@ -6203,7 +6201,84 @@
     "expected_errors": [],
     "expected_warnings": [
       "Invalid 'lang' value 'e'."
+    ]
+  },
+  {
+    "id": "options-html-language-without-translations",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "writer_options": [
+      "--standalone"
     ],
-    "known_gap": "Pandoc warns of a language that is no IETF tag (`Invalid 'lang' value 'e'.`, and on the next line `Use an IETF language tag like 'en-US'.`), twice for a page. Folioforge says nothing, so --fail-if-warnings does not stop either."
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not load translations for english",
+      "The term Abstract has no translation defined."
+    ]
+  },
+  {
+    "id": "options-html-language-without-translations-fails",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "writer_options": [
+      "--standalone",
+      "--fail-if-warnings"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata",
+      "fail-if-warnings"
+    ],
+    "expected_exit": 3,
+    "expected_errors": [
+      "Failing because there were warnings."
+    ],
+    "expected_warnings": [
+      "The term Abstract has no translation defined."
+    ]
+  },
+  {
+    "id": "options-csljson-language-without-locale",
+    "reader": "json",
+    "writer": "csljson",
+    "input": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/language-without-translations.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "metadata"
+    ],
+    "expected_exit": 24,
+    "expected_errors": [
+      "CiteprocLocaleNotFound"
+    ],
+    "expected_warnings": [],
+    "known_gap": "A language that citeproc has no locale for (`english`, `gu`): Pandoc writes no CSL JSON and exits 24 with `CiteprocLocaleNotFound: english`, Folioforge writes the references and exits 0. Not tried. Task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae"
+  },
+  {
+    "id": "options-man-title-before-three-line-feeds",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/options/title-before-three-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-before-three-line-feeds.json",
+    "writer_options": [
+      "--template=title-before-bar.template"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A title whose text ends with three or more line feeds, in a template of the man writer: Pandoc drops two of them and keeps the others, Folioforge drops all. The other writers that were tried match since the end of metadata text is cut in template/value.rs (without_last_space); man cuts its lines itself before that, and was not tried. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
   }
 ]

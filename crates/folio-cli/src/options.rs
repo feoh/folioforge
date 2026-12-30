@@ -66,6 +66,8 @@ pub(crate) struct Cli {
     pub link_images: bool,
     pub sandbox: bool,
     pub list: Option<Direction>,
+    /// The format whose template to print, and the output named before it.
+    pub print_template: Option<(String, Option<PathBuf>)>,
     pub book: BookArguments,
     pub ascii: bool,
     pub reference_links: bool,
@@ -706,6 +708,12 @@ const OPTIONS: &[OptionSpec] = &[
     option("", &["lang"], Required("LANG"), "Set the template language"),
     option("", &["list-input-formats"], Flag, "List input formats"),
     option("", &["list-output-formats"], Flag, "List output formats"),
+    option(
+        "D",
+        &["print-default-template"],
+        Required("FORMAT"),
+        "Print the default template of a format",
+    ),
     option("v", &["version"], Flag, "Print version"),
     option("h", &["help"], Flag, "Print help"),
 ];
@@ -1014,6 +1022,12 @@ impl Cli {
             "from" => self.from = Some(value.to_owned()),
             "to" => self.to = Some(value.to_owned()),
             "output" => self.output = Some(path()),
+            // The first one counts, with the output that is known by then.
+            "print-default-template" => {
+                let output = self.output.clone();
+                self.print_template
+                    .get_or_insert_with(|| (value.to_owned(), output));
+            }
             "data-dir" => self.data_dir = Some(path()),
             "metadata" => {
                 let (key, value) = parse_metadata(value);

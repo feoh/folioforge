@@ -58,13 +58,13 @@ pub(crate) trait Objects {
         url.to_owned()
     }
 
-    fn warn(&mut self, code: DiagnosticCode, message: String);
+    fn warn(&mut self, code: DiagnosticCode, message: String, cause: Option<String>);
 }
 
 /// Images as links and math as text, for output that carries no other parts.
 #[derive(Default)]
 pub(super) struct LinkedObjects {
-    pub warnings: Vec<(DiagnosticCode, String)>,
+    pub warnings: Vec<(DiagnosticCode, String, Option<String>)>,
 }
 
 pub(crate) fn linked_image(url: &str) -> String {
@@ -88,8 +88,8 @@ impl Objects for LinkedObjects {
         })
     }
 
-    fn warn(&mut self, code: DiagnosticCode, message: String) {
-        self.warnings.push((code, message));
+    fn warn(&mut self, code: DiagnosticCode, message: String, cause: Option<String>) {
+        self.warnings.push((code, message, cause));
     }
 }
 
@@ -1238,10 +1238,11 @@ impl<'a> ContentWriter<'a> {
         }
         match texmath::tex_to_inlines(source) {
             Ok(inlines) => self.inlines(&inlines),
-            Err(_) => {
+            Err(reason) => {
                 self.objects.warn(
                     DiagnosticCode::MathConversionFallback,
                     format!("Could not convert TeX math {source}, rendering as TeX"),
+                    Some(reason),
                 );
                 let mark = match kind {
                     MathType::InlineMath => "$",

@@ -498,7 +498,10 @@ impl Renderer<'_> {
         } else {
             self.context.warn(
                 DiagnosticCode::ResourceNotFound,
-                format!("Could not determine image size for {}", target.url),
+                format!(
+                    "Could not determine image size for {}: could not determine image type",
+                    target.url
+                ),
                 None,
             );
         }
@@ -662,7 +665,7 @@ fn list_tables(lists: &[NumberedList]) -> String {
 }
 
 /// The size of data that the name of a PNG or JPEG file does not lead to expect.
-fn mislabelled_size(bytes: &[u8]) -> Option<ImageSize> {
+pub(crate) fn mislabelled_size(bytes: &[u8]) -> Option<ImageSize> {
     let dpi = if bytes.starts_with(b"RIFF") {
         96.0
     } else if bytes.starts_with(b"%PDF") || bytes.starts_with(b"%!PS") {
