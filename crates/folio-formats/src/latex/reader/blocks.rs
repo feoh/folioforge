@@ -1164,7 +1164,9 @@ impl Parser<'_> {
             };
             if let Some(text) = (self.include)(&path, report) {
                 self.include_depth += 1;
+                let start = self.text.len();
                 let tokens = self.synthesize(&text);
+                self.included_files.push((start, self.text.len(), path));
                 self.input.push(tokens);
             }
         }

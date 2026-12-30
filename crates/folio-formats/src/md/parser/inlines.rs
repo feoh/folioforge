@@ -3,8 +3,8 @@ use super::attributes::{attributes, raw_attribute};
 use super::blocks::{html_attr, note_label};
 use super::scan::{self, TagKind};
 use super::{
-    CodeMarks, Construct, DollarMarks, MAX_REPEATED_SEARCHES, NOTE_MARKER, Parser, QuoteContext,
-    sequence, tex,
+    Checkpoint, CodeMarks, Construct, DollarMarks, MAX_REPEATED_SEARCHES, NOTE_MARKER, Origin,
+    Parser, QuoteContext, macros, sequence, tex,
 };
 use crate::common::emoji::EMOJI;
 use folio_core::model::{Attr, Block, Citation, CitationMode, Inline, MathType, QuoteType, Target};
@@ -382,15 +382,22 @@ impl Parser<'_> {
         true
     }
 
-    /// Position and counters to return to when a construct does not close.
-    pub(super) fn checkpoint(&self) -> (usize, usize, i64) {
-        (self.source.pos, self.source.last_word, self.note_number)
+    pub(super) fn checkpoint(&self) -> Checkpoint {
+        Checkpoint {
+            pos: self.source.pos,
+            last_word: self.source.last_word,
+            note_number: self.note_number,
+            macros: self.macros.checkpoint(),
+            warnings: self.warnings.len(),
+        }
     }
 
-    pub(super) fn restore(&mut self, (pos, last_word, note_number): (usize, usize, i64)) {
-        self.source.pos = pos;
-        self.source.last_word = last_word;
-        self.note_number = note_number;
+    pub(super) fn restore(&mut self, saved: Checkpoint) {
+        self.source.pos = saved.pos;
+        self.source.last_word = saved.last_word;
+        self.note_number = saved.note_number;
+        self.macros.restore(saved.macros);
+        self.warnings.truncate(saved.warnings);
     }
 
     // Emphasis
@@ -630,10 +637,9 @@ impl Parser<'_> {
         };
         self.note_number += 1;
         let number = self.note_number;
-        let text = self.source.text[start + 1..close].to_owned();
         self.source.pos = close + 1;
         let outer = std::mem::replace(&mut self.in_inline_note, true);
-        let mut inlines = self.nested_inlines(text);
+        let mut inlines = self.part_inlines(start + 1, close);
         self.in_inline_note = outer;
         renumber_citations(&mut inlines, number);
         sequence::push(out, Inline::Note(vec![Block::Para(inlines)]));
@@ -721,7 +727,7 @@ impl Parser<'_> {
 
     fn math(&self, source: &str) -> String {
         if self.ext.latex_macros {
-            tex::expand(source, &self.macros)
+            macros::expand(source, &self.macros)
         } else {
             source.to_owned()
         }
@@ -747,7 +753,7 @@ impl Parser<'_> {
         }
         let close = marks.closing(at)?.single?;
         // Other spaces, such as a no-break space, can end it.
-        if text[..close].ends_with([' ', '\t', '\n'])
+        if text[..close].ends_with([' ', '\t', '\n']) && !marks.follows_comment(close)
             || text[close + 1..].starts_with(|ch: char| ch.is_ascii_digit())
         {
             return None;
@@ -843,8 +849,10 @@ impl Parser<'_> {
                     }
                 }
                 b'<' => {
-                    if let Some(length) = self.angle_length(at) {
-                        at += length;
+                    // A link holds no other, so its text can end in an address.
+                    let tag = self.source.html_tag(at);
+                    if let Some(tag) = tag.filter(|_| self.ext.raw_html || self.ext.native_spans) {
+                        at += tag.length;
                         continue;
                     }
                 }
@@ -855,30 +863,48 @@ impl Parser<'_> {
         (pairs, text.len())
     }
 
+    /// Where the raw TeX at `at` in a paragraph ends: its source, and what goes
+    /// with it.
+    pub(super) fn inline_tex(&self, at: usize) -> Option<(usize, usize)> {
+        let rest = &self.source.text[at..];
+        let (raw, consumed) = match self.source.environment_end(at) {
+            Some(tex::EnvironmentEnd::Missing) => None,
+            Some(tex::EnvironmentEnd::First(end)) => {
+                tex::is_math_environment(rest).then_some((end - at, end - at))
+            }
+            _ => macros::inline_definition_length(rest)
+                .map(|length| (length, length))
+                .or_else(|| tex::markdown_inline_command(rest, self.source.searches_from(at))),
+        }?;
+        Some((at + raw, at + consumed))
+    }
+
+    /// Raw TeX that ends at `end`. If that is the end of the text, it has the line
+    /// ends that Pandoc puts there.
+    fn with_last_lines(&self, mut raw: String, end: usize) -> String {
+        let text = &self.source.text;
+        if let Origin::Input {
+            line, last_line, ..
+        } = self.source.origin
+            && end == text.len()
+            && raw.ends_with('\n')
+        {
+            let trimmed = raw.trim_end_matches('\n').len();
+            let lines = text.trim_end_matches('\n').matches('\n').count();
+            raw.truncate(trimmed);
+            let added = (last_line - line).saturating_sub(lines);
+            raw.extend(std::iter::repeat_n('\n', added));
+        }
+        raw
+    }
+
     /// Length of the raw TeX command at `at` in a paragraph.
     fn tex_length(&self, at: usize) -> Option<usize> {
         let rest = &self.source.text[at..];
         if !self.ext.raw_tex || !rest[1..].starts_with(char::is_alphabetic) {
             return None;
         }
-        match self.source.environment_end(at) {
-            Some(tex::EnvironmentEnd::Missing) => None,
-            Some(tex::EnvironmentEnd::First(end)) => {
-                tex::is_math_environment(rest).then_some(end - at)
-            }
-            _ => tex::macro_definition_length(rest).or_else(|| tex::inline_command(rest)),
-        }
-    }
-
-    /// Length of an inline tag or autolink at `at`.
-    fn angle_length(&self, at: usize) -> Option<usize> {
-        if let Some((_, length)) = self.autolink(at) {
-            return Some(length);
-        }
-        self.source
-            .html_tag(at)
-            .filter(|_| self.ext.raw_html || self.ext.native_spans)
-            .map(|tag| tag.length)
+        self.inline_tex(at).map(|(end, _)| end - at)
     }
 
     /// Length of a construct at `at` whose text is not split at `|`.
@@ -909,6 +935,9 @@ impl Parser<'_> {
         {
             let label = label.to_owned();
             self.note_number += i64::from(!self.in_note);
+            if self.in_note && self.links_allowed {
+                self.used_notes.insert(label.clone());
+            }
             if !self.in_note && !self.unresolved && self.has_footnote(&label) {
                 self.source.pos += length;
                 sequence::push(out, self.note_reference(&label));
@@ -933,9 +962,8 @@ impl Parser<'_> {
                 self.ext.all_symbols_escapable,
             )
         {
-            let text = self.source.text[start + 1..close].to_owned();
             self.source.pos = close + 1 + length;
-            let inlines = self.nested_inlines(text);
+            let inlines = self.part_inlines(start + 1, close);
             sequence::push(out, styled_span(attr, inlines));
             return true;
         }
@@ -958,6 +986,10 @@ impl Parser<'_> {
             return true;
         }
         let start = self.source.pos + 1;
+        // A note after an exclamation mark, whether it is defined or not.
+        if self.ext.footnotes && note_label(&self.source.text[start..]).is_some() {
+            return false;
+        }
         let Some(close) = self.matching_bracket(start) else {
             return false;
         };
@@ -1019,7 +1051,7 @@ impl Parser<'_> {
         let outer = self.links_allowed;
         let saved_number = self.note_number;
         self.links_allowed &= image;
-        let inlines = sequence::trim(self.nested_inlines(label.to_owned()));
+        let inlines = sequence::trim(self.part_inlines(start + 1, close));
         self.links_allowed = outer;
         if !image {
             self.note_number = saved_number;
@@ -1049,13 +1081,13 @@ impl Parser<'_> {
         if image {
             sequence::text(out, "!");
         }
-        self.literal_label(&text[start + 1..close], out);
+        self.literal_label(start + 1, close, out);
         if end > close + 1 {
             let open = close + 1 + text[close + 1..].find('[').unwrap_or(0);
             if text[close + 1..open].starts_with(' ') {
                 sequence::push(out, Inline::Space);
             }
-            self.literal_label(&text[open + 1..end - 1], out);
+            self.literal_label(open + 1, end - 1, out);
         }
         self.source.pos = end;
         self.source.last_word = usize::MAX;
@@ -1067,9 +1099,9 @@ impl Parser<'_> {
         true
     }
 
-    fn literal_label(&mut self, label: &str, out: &mut Vec<Inline>) {
+    fn literal_label(&mut self, start: usize, end: usize, out: &mut Vec<Inline>) {
         sequence::text(out, "[");
-        let label = self.nested_inlines(label.to_owned());
+        let label = self.part_inlines(start, end);
         sequence::extend(out, label);
         sequence::text(out, "]");
     }
@@ -1387,6 +1419,8 @@ impl Parser<'_> {
                 });
                 match more {
                     Some(more) => {
+                        // Notes in the locator do not count for what follows.
+                        self.note_number = number;
                         citations.extend(more);
                         sequence::push(&mut fallback, gap);
                         let shown = self.citation_text(&text[open..=close]);
@@ -1481,7 +1515,9 @@ impl Parser<'_> {
             // A space after an abbreviation only stays before the label of an
             // example.
             let keeps_space = abbreviated && !self.names_source(&part[at..]);
-            let (id, end) = self.nested(part.to_owned(), |parser| parser.citation_key(at + 1))?;
+            let (id, end) = self.nested(part.to_owned(), Origin::Unknown, |parser| {
+                parser.citation_key(at + 1)
+            })?;
             let mut prefix = sequence::trim(self.nested_inlines(prefix));
             if keeps_space {
                 sequence::text(&mut prefix, "\u{a0}");
@@ -1588,7 +1624,8 @@ impl Parser<'_> {
             return false;
         }
         if (self.ext.markdown_in_html_blocks || self.ext.markdown_attribute)
-            && (!tag.is_inline() || self.closes_html_block(start))
+            // The end of a script can be part of a paragraph.
+            && (!tag.is_inline() && !tag.is_close("script") || self.closes_html_block(start))
         {
             return false;
         }
@@ -1690,29 +1727,22 @@ impl Parser<'_> {
         }
         let environment = self.source.environment_end(self.source.pos);
         if self.ext.raw_tex && environment != Some(tex::EnvironmentEnd::Missing) {
-            if let Some(length) = tex::macro_definition_length(rest) {
-                let raw = rest[..length].to_owned();
-                self.source.pos += length;
-                if self.ext.latex_macros {
-                    tex::collect_macros(&raw, &mut self.macros);
-                }
-                sequence::push(out, Inline::RawInline("tex".into(), raw));
-                return true;
-            }
-            let command = match environment {
-                Some(tex::EnvironmentEnd::First(end)) => tex::is_math_environment(rest)
-                    .then(|| (end - self.source.pos, end - self.source.pos)),
-                _ => tex::markdown_inline_command(rest),
-            };
-            if let Some((raw_end, consumed)) = command {
-                let raw = rest[..raw_end].to_owned();
+            let start = self.source.pos;
+            if let Some((raw_end, end)) = self.inline_tex(start) {
+                let text = self.text();
                 let raw = if self.ext.latex_macros {
-                    tex::expand(&raw, &self.macros)
+                    self.expand_code(&text[start..raw_end], start)
                 } else {
                     // Only the reading of macros drops the line feed after options.
-                    rest[..consumed].to_owned()
+                    text[start..end].to_owned()
                 };
-                self.source.pos += consumed;
+                let raw = self.with_last_lines(raw, end);
+                if macros::is_unfinished_definition(&raw) {
+                    self.source.pos = start + 1;
+                    sequence::text(out, "\\");
+                    return true;
+                }
+                self.source.pos = end;
                 sequence::push(out, Inline::RawInline("tex".into(), raw));
                 return true;
             }
@@ -1865,7 +1895,9 @@ fn autolink(text: &str) -> Option<(Inline, usize)> {
             && domain.split('.').all(|label| {
                 !label.is_empty()
                     && !label.ends_with('-')
-                    && label.chars().all(|ch| is_word(ch) || ch == '-')
+                    && label
+                        .chars()
+                        .all(|ch| is_word(ch) || matches!(ch, '-' | '\\'))
             });
         return valid.then(|| {
             let target = scan::escape_uri(&format!("mailto:{body}"));

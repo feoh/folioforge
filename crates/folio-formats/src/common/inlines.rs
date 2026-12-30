@@ -191,6 +191,8 @@ impl InlineParser<'_, '_> {
                         self.text("{", 1);
                     }
                 }
+                // The bracket after it belongs to a note.
+                '!' if self.note_at(self.pos + 1).is_some() => self.text("!", 1),
                 '!' if self.rest().starts_with("![") => {
                     self.pieces.push(Piece::Bracket("![", self.pos));
                     self.brackets.push(Bracket {
@@ -444,10 +446,15 @@ impl InlineParser<'_, '_> {
         true
     }
 
+    /// The blocks of the note that `at` refers to, and the length of the reference.
+    fn note_at(&self, at: usize) -> Option<(&Vec<Block>, usize)> {
+        let (label, length) = footnote_label(&self.src[at..]).filter(|_| self.ctx.ext.footnotes)?;
+        let blocks = self.ctx.footnotes.get(&normalize_label(label))?;
+        Some((blocks, length))
+    }
+
     fn open_bracket(&mut self) {
-        if self.ctx.ext.footnotes
-            && let Some((label, length)) = footnote_label(self.rest())
-            && let Some(blocks) = self.ctx.footnotes.get(&normalize_label(label))
+        if let Some((blocks, length)) = self.note_at(self.pos)
             && let Some(blocks) = repetition::copy(blocks)
         {
             self.node(Inline::Note(blocks), length);

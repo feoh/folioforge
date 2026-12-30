@@ -672,6 +672,9 @@ impl Layout {
             let rest = &nodes[index + 1..];
             match nodes[index] {
                 Node::Text(text) => self.text(text),
+                // The marks around a prefix are nothing to see: a line with
+                // nothing else in it is still empty.
+                Node::Sized(0, text) if styles::is_prefix_mark(text) => self.output.push_str(text),
                 Node::Sized(size, text) => self.sized_text(*size, text),
                 Node::Style(number) => self.style(*number),
                 Node::Lines(text) => {

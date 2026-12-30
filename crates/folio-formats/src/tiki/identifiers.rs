@@ -21,9 +21,9 @@ pub(crate) struct IdentifierRegistry {
 }
 
 impl IdentifierRegistry {
-    /// Marks an explicit identifier as used.
-    pub(crate) fn reserve(&mut self, identifier: &str) {
-        self.used.insert(identifier.to_owned());
+    /// Marks an explicit identifier as used. Returns whether it was free.
+    pub(crate) fn reserve(&mut self, identifier: &str) -> bool {
+        self.used.insert(identifier.to_owned())
     }
 
     /// Returns the identifier for a heading without an explicit one, or an

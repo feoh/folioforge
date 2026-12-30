@@ -5976,6 +5976,24 @@
     "known_gap": "With `verbosity: INFO` Pandoc says which raw text the writer leaves out, which resources it loads and which title it assumes. Our writers do not record this, and each leaves out raw text by its own rules."
   },
   {
+    "id": "options-ansi-standalone-empty-definition",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/empty-definition.json",
+    "json_document": "crates/folio-formats/tests/compat/options/empty-definition.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "template",
+      "definition-list"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "options-html-block-after-line-feed",
     "reader": "json",
     "writer": "html",

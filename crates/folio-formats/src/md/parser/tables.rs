@@ -2,7 +2,7 @@
 use super::attributes::attributes;
 use super::metadata::plain_cell;
 use super::scan;
-use super::{Parser, sequence};
+use super::{Origin, Parser, sequence};
 use crate::table_fill::{may_fill, row_width};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Inline, Row, Table, TableBody, TableFoot,
@@ -315,17 +315,21 @@ impl Parser<'_> {
         if text.trim_matches(scan::BLANK).is_empty() {
             return Vec::new();
         }
-        self.nested(text.trim_matches(scan::BLANK).to_owned(), |parser| {
-            let mut blocks = Vec::new();
-            loop {
-                let mut inlines = Vec::new();
-                while parser.inline(&mut inlines) {}
-                if inlines.is_empty() {
-                    return blocks;
+        self.nested(
+            text.trim_matches(scan::BLANK).to_owned(),
+            Origin::Unknown,
+            |parser| {
+                let mut blocks = Vec::new();
+                loop {
+                    let mut inlines = Vec::new();
+                    while parser.inline(&mut inlines) {}
+                    if inlines.is_empty() {
+                        return blocks;
+                    }
+                    blocks.push(Block::Plain(sequence::trim(inlines)));
                 }
-                blocks.push(Block::Plain(sequence::trim(inlines)));
-            }
-        })
+            },
+        )
     }
 
     // Pipe tables
@@ -388,7 +392,7 @@ impl Parser<'_> {
     }
 
     fn pipe_cell(&mut self, text: String) -> Vec<Block> {
-        let (inlines, complete) = self.nested(text, |parser| {
+        let (inlines, complete) = self.nested(text, Origin::Unknown, |parser| {
             let inlines = parser.all_inlines();
             (inlines, parser.at_end())
         });
@@ -654,7 +658,11 @@ impl Parser<'_> {
         let mut contents: Vec<Vec<Block>> = grid
             .cells
             .iter()
-            .map(|cell| self.nested_blocks(cell.text.clone()))
+            .map(|cell| {
+                let lines = cell.text.trim_end_matches('\n').matches('\n').count();
+                let origin = self.source.origin_from(start, lines + 2);
+                self.nested_blocks(cell.text.clone(), origin)
+            })
             .collect();
         // One structured cell keeps every cell's paragraphs.
         if contents
