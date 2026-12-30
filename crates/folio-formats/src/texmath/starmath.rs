@@ -67,6 +67,8 @@ enum Trail {
     BigScript,
     Command,
     Fence,
+    /// A fence of two plain bars, which a minus sign follows without a space.
+    Bars,
     Close,
     Accent,
     /// `or`, `and` and the differential signs.
@@ -94,6 +96,7 @@ impl Trail {
                 lead,
                 Token | Command | Prefix | Operator | Minus | Fence | Matrix
             ),
+            Self::Bars => lead != Minus && Self::Fence.separates(lead),
             Self::Close => matches!(lead, Token | Command | Prefix | Operator | Minus | Matrix),
             Self::Accent => matches!(lead, Token | Command | Operator | Minus | Open | Lead::Root),
             Self::Infix => matches!(lead, Token | Command | Operator | Minus | Open),
@@ -371,7 +374,10 @@ impl StarMath<'_> {
                 })
             {
                 let end = index + 1 + offset;
-                let fence = self.fenced(open, &sequence[index + 1..end], partner, &["{"]);
+                let mut fence = self.fenced(open, &sequence[index + 1..end], partner, &["{"]);
+                if open == "|" {
+                    fence.trail = Trail::Bars;
+                }
                 push(match &sequence[end] {
                     Expr::Script { sub, sup, .. } => {
                         let mut text = format!("{{{}}}", fence.text);
@@ -1275,6 +1281,9 @@ mod tests {
             (r"(x-\mu)", "(x - %imu)"),
             (r"-\infty", "-infinity"),
             (r"\sqrt{n!}", "sqrt {n ! }"),
+            (r"|a|-b", "left lline a right rline- b"),
+            (r"|a|+b", "left lline a right rline + b"),
+            (r"\left|a\right|-b", "left lline a right rline - b"),
         ] {
             assert_eq!(starmath(source), text, "{source}");
         }

@@ -437,7 +437,7 @@ impl<'a> Roff<'a> {
         }
         self.heading_bold = false;
         self.font = outer;
-        // A note in the heading can have paragraphs of its own.
+        // A note in the heading can have had paragraphs.
         self.first_paragraph = true;
         heading
     }
