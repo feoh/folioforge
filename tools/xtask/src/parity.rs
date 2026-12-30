@@ -32,6 +32,7 @@ const TASK_OVERLAPPING_CITATIONS: &str =
 
 const TASK_FORMULA_WARNINGS: &str = "tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7";
 const TASK_ORG_CODE_BELOW: &str = "tk-read-org-code-that-would-close-in-a-list-below-a-cd8f5d";
+const TASK_CHUNKED_ROLES: &str = "tk-warn-of-repeated-heading-roles-in-chunked-html-a-59b1f4";
 
 /// The feature of the rare by-cite difference that has a task of its own.
 const OVERLAPPING_CITATIONS: &str = "citations-given-name-from-an-overlapping-group";
@@ -57,6 +58,7 @@ const OWNERS: &[&str] = &[
     TASK_OVERLAPPING_CITATIONS,
     TASK_FORMULA_WARNINGS,
     TASK_ORG_CODE_BELOW,
+    TASK_CHUNKED_ROLES,
 ];
 
 pub(super) fn is_owner(task: &str) -> bool {
