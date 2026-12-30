@@ -99,5 +99,25 @@
     "expected_warnings": [
       "Duplicate identifier 'a' at"
     ]
+  },
+  {
+    "id": "options-html-reader-verbose-skipped-markup",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-markup.html",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-markup.expected.json",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '<foo>' at"
+    ],
+    "known_gap": "With --verbose the readers of Pandoc name the markup that they skip and its place, such as `Skipped '<foo>' at input line 1 column 5`. The html, latex and rst readers do so; others were not tried. Our readers do not record it. The messages of the writers are there (notices.rs)."
   }
 ]
