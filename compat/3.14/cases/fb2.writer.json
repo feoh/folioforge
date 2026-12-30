@@ -354,5 +354,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "fb2-writer-mislabelled-images",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "fb2-writer-mislabelled-images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "fb2-writer-image-data-address-with-space",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "compare_as": "xml",
+    "feature_ids": [
+      "fb2-writer-image-data-address-with-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

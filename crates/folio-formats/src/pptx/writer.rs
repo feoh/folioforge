@@ -237,6 +237,18 @@ impl Output<'_> {
             Some(extension) => format!(".{extension}"),
             None => content_extension(&asset.bytes).to_owned(),
         };
+        // No program can show other data. Pandoc shows only the description,
+        // too, but leaves the file in the package without a content type.
+        if extension.is_empty() {
+            self.context.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!(
+                    "could not determine the type of {source}; replacing image with description"
+                ),
+                None,
+            );
+            return Ok(None);
+        }
         let media_type = media_type(&asset, source);
         self.media.push(Media {
             source: source.to_owned(),
