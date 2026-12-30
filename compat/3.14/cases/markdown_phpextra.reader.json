@@ -166,5 +166,6 @@
     "reader": "markdown_phpextra",
     "writer": "json"
   },
-  {"id": "markdown-phpextra-reader-attribute-escapes", "reader": "markdown_phpextra", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/attribute-escapes.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/attribute-escapes.markdown_phpextra.expected.json", "compare_as": "json", "feature_ids": ["attribute-escapes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "markdown-phpextra-reader-attribute-escapes", "reader": "markdown_phpextra", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/attribute-escapes.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/attribute-escapes.markdown_phpextra.expected.json", "compare_as": "json", "feature_ids": ["attribute-escapes"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "markdown-phpextra-reader-attributes-with-odd-quotes-and-line-ends", "reader": "markdown_phpextra", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/attributes-with-odd-quotes-and-line-ends.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/attributes-with-odd-quotes-and-line-ends.markdown_phpextra.expected.json", "compare_as": "json", "feature_ids": ["markdown-phpextra-reader-attributes-with-odd-quotes-and-line-ends"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

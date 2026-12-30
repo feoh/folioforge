@@ -44,15 +44,28 @@ pub(super) fn key_value(text: &str, all_escapable: bool) -> Option<(String, Stri
     if key == 0 || !text[key..].starts_with('=') {
         return None;
     }
-    let mut at = key + 1;
-    let mut value = String::new();
-    let quote = text[at..]
+    let start = key + 1;
+    // A quotation mark before a space opens nothing and belongs to the value.
+    let quote = text[start..]
         .chars()
         .next()
-        .filter(|ch| matches!(ch, '"' | '\''));
-    if quote.is_some() {
-        at += 1;
-    }
+        .filter(|ch| matches!(ch, '"' | '\''))
+        .filter(|_| !text[start + 1..].starts_with(char::is_whitespace));
+    let (value, end) = quote
+        .and_then(|quote| value(text, start + 1, Some(quote), all_escapable))
+        .or_else(|| value(text, start, None, all_escapable))?;
+    Some((text[..key].to_owned(), value, end))
+}
+
+/// The value from `at` to the closing quotation mark, or to the next space
+/// without one, and where it ends.
+fn value(
+    text: &str,
+    mut at: usize,
+    quote: Option<char>,
+    all_escapable: bool,
+) -> Option<(String, usize)> {
+    let mut value = String::new();
     loop {
         let Some(ch) = text[at..].chars().next() else {
             if quote.is_some() {
@@ -79,11 +92,19 @@ pub(super) fn key_value(text: &str, all_escapable: bool) -> Option<(String, Stri
             value.push(next);
             at += 1 + next.len_utf8();
         } else if ch == '&'
+            && quote.is_some()
             && let Some((decoded, length)) = character_reference(&text[at..])
         {
             value.push_str(&decoded);
             at += length;
         } else if ch == '\n' {
+            // No value goes on after an empty line.
+            if text[at + 1..]
+                .trim_start_matches([' ', '\t'])
+                .starts_with('\n')
+            {
+                return None;
+            }
             value.push(' ');
             at += 1;
         } else {
@@ -91,7 +112,7 @@ pub(super) fn key_value(text: &str, all_escapable: bool) -> Option<(String, Stri
             at += ch.len_utf8();
         }
     }
-    Some((text[..key].to_owned(), value, at))
+    Some((value, at))
 }
 
 fn item(text: &str, all_escapable: bool) -> Option<(Item, usize)> {

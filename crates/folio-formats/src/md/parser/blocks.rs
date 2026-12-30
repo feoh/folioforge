@@ -255,9 +255,8 @@ impl Parser<'_> {
             return None;
         }
         pos += size;
-        let line_end = self.line_end(pos);
-        let info = self.fence_info(text[pos..line_end].trim_matches(scan::BLANK))?;
-        let content = (line_end + 1).min(text.len());
+        let (info, info_end) = self.fence_info(pos)?;
+        let content = (self.line_end(info_end) + 1).min(text.len());
         if self
             .source
             .unclosed_code
@@ -293,32 +292,43 @@ impl Parser<'_> {
         None
     }
 
-    fn fence_info(&self, info: &str) -> Option<FenceInfo> {
+    /// What stands after the marks of a fence, and where it ends: attributes
+    /// can go on in the lines below.
+    fn fence_info(&self, at: usize) -> Option<(FenceInfo, usize)> {
+        let text = &self.source.text;
+        let at = at + scan::spaces(&text[at..]);
+        let ends_line = |end: usize| {
+            text[end..self.line_end(end)]
+                .trim_matches(scan::BLANK)
+                .is_empty()
+        };
+        let info = &text[at..self.line_end(at)];
+        // The name of a raw format stays in the line.
         if self.ext.raw_attribute
             && let Some((format, length)) = raw_attribute(info)
-            && length == info.len()
+            && ends_line(at + length)
         {
-            return Some(FenceInfo::Raw(format));
+            return Some((FenceInfo::Raw(format), at + length));
         }
         let word = info
             .find(|ch: char| scan::is_space(ch) || matches!(ch, '`' | '{' | '}'))
             .unwrap_or(info.len());
-        let rest = info[word..].trim_start_matches(scan::BLANK);
+        let mut end = at + word;
+        end += scan::spaces(&text[end..]);
         let mut attr = Attr::empty();
         if self.ext.fenced_code_attributes
-            && let Some((parsed, length)) = attributes(rest, self.ext.all_symbols_escapable)
+            && let Some((parsed, length)) = attributes(&text[end..], self.ext.all_symbols_escapable)
         {
-            if length != rest.len() {
-                return None;
-            }
             attr = parsed;
-        } else if !rest.is_empty() {
+            end += length;
+        }
+        if !ends_line(end) {
             return None;
         }
         if word > 0 {
             attr.classes.insert(0, language_class(&info[..word]));
         }
-        Some(FenceInfo::Code(attr))
+        Some((FenceInfo::Code(attr), end))
     }
 
     fn code_block(&mut self, out: &mut Vec<Block>) -> bool {
@@ -327,9 +337,9 @@ impl Parser<'_> {
             let marker = self.rest().trim_start_matches(' ');
             if let Some(ch) = marker.chars().next() {
                 let size = marker.chars().take_while(|next| *next == ch).count();
-                let info = &marker[size..marker.find('\n').unwrap_or(marker.len())];
-                if size >= 3 && self.fence_info(info.trim_matches(scan::BLANK)).is_some() {
-                    let end = self.source.text.len();
+                let end = self.source.text.len();
+                let info = end - marker.len() + size;
+                if size >= 3 && self.fence_info(info).is_some() {
                     self.source.unclosed_code.insert((ch, size), end);
                 }
             }
@@ -627,17 +637,18 @@ impl Parser<'_> {
         let Some(level) = self.atx_level(start) else {
             return false;
         };
-        let Some((mut attr, inlines, raw)) = self.heading_text(start + level, true) else {
+        let Some((mut attr, inlines, raw, end)) = self.heading_text(start + level, true) else {
             return false;
         };
-        self.source.pos = self.skip_blank_lines(self.next_line(self.source.pos));
+        self.source.pos = self.skip_blank_lines(self.next_line(end));
         self.finish_heading(level as i64, &mut attr, inlines, &raw, out);
         true
     }
 
-    /// Attributes, content and raw content of the heading text at `at`. It ends
-    /// at the first line feed that is not inside code, math, a tag or raw TeX.
-    fn heading_text(&mut self, at: usize, atx: bool) -> Option<(Attr, Vec<Inline>, String)> {
+    /// Attributes, content and raw content of the heading text at `at`, and
+    /// where its attributes end. It ends at the first line feed that is not
+    /// inside code, math, a tag, raw TeX or its attributes.
+    fn heading_text(&mut self, at: usize, atx: bool) -> Option<(Attr, Vec<Inline>, String, usize)> {
         let saved = self.checkpoint();
         let start = at + scan::spaces(&self.source.text[at..]);
         self.source.pos = start;
@@ -651,16 +662,17 @@ impl Parser<'_> {
         }
         self.in_heading = false;
         self.source.failed = failed;
-        let Some(attr) = closing else {
+        let Some((attr, end)) = closing else {
             self.restore(saved);
             return None;
         };
         let raw = self.source.text[start..self.source.pos].to_owned();
-        Some((attr, inlines, raw))
+        Some((attr, inlines, raw, end))
     }
 
-    /// Closing marks and attributes that end a heading at the current position.
-    fn heading_end(&mut self, atx: bool) -> Option<Attr> {
+    /// Closing marks and attributes that end a heading at the current position,
+    /// and where they end.
+    fn heading_end(&mut self, atx: bool) -> Option<(Attr, usize)> {
         let text = self.text();
         let line_end = self.line_end(self.source.pos);
         let mut at = self.source.pos;
@@ -692,16 +704,15 @@ impl Parser<'_> {
         at += scan::spaces(&text[at..]);
         if self.ext.header_attributes
             && text[at..].starts_with('{')
-            && let Some((parsed, length)) =
-                attributes(&text[at..line_end], self.ext.all_symbols_escapable)
+            && let Some((parsed, length)) = attributes(&text[at..], self.ext.all_symbols_escapable)
         {
             attr = parsed;
             at += length;
         }
-        text[at..line_end]
+        text[at..self.line_end(at)]
             .trim_matches(scan::BLANK)
             .is_empty()
-            .then_some(attr)
+            .then_some((attr, at))
     }
 
     /// The level and the start of the underline below the line at `at`.
@@ -729,11 +740,11 @@ impl Parser<'_> {
             return false;
         };
         let saved = self.checkpoint();
-        let Some((mut attr, inlines, raw)) = self.heading_text(content, false) else {
+        let Some((mut attr, inlines, raw, end)) = self.heading_text(content, false) else {
             return false;
         };
         // Code or raw TeX can hold the line that looks like an underline.
-        if inlines.is_empty() || self.line_end(self.source.pos) != self.line_end(start) {
+        if inlines.is_empty() || self.line_end(end) != self.line_end(start) {
             self.restore(saved);
             return false;
         }
@@ -777,20 +788,27 @@ impl Parser<'_> {
         if line.len() - body.len() < 3 {
             return false;
         }
-        let body = body.trim_matches(scan::BLANK);
-        let (attr, rest) =
-            if let Some((attr, length)) = attributes(body, self.ext.all_symbols_escapable) {
-                (attr, &body[length..])
-            } else {
-                let word = body.find(scan::is_space).unwrap_or(body.len());
-                let mut attr = Attr::empty();
-                if word > 0 && !body.starts_with('{') {
-                    attr.classes.push(body[..word].to_owned());
-                } else {
-                    return false;
-                }
-                (attr, &body[word..])
-            };
+        let body = body.trim_start_matches(scan::BLANK);
+        let body_start = line_end - body.len();
+        // The attributes can go on in the lines below.
+        let braced = attributes(
+            &self.source.text[body_start..],
+            self.ext.all_symbols_escapable,
+        );
+        let (attr, end) = if let Some((attr, length)) = braced {
+            (attr, body_start + length)
+        } else {
+            // Braces that hold no attributes are a word like any other.
+            let word = body.find(scan::is_space).unwrap_or(body.len());
+            if word == 0 {
+                return false;
+            }
+            let mut attr = Attr::empty();
+            attr.classes.push(body[..word].to_owned());
+            (attr, body_start + word)
+        };
+        let line_end = self.line_end(end);
+        let rest = &self.source.text[end..line_end];
         if !rest.trim_matches(scan::BLANK).trim_matches(':').is_empty() {
             return false;
         }

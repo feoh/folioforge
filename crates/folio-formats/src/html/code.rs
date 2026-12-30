@@ -154,19 +154,40 @@ impl Renderer<'_> {
     }
 
     pub(super) fn code(&mut self, attr: &Attr, source: &str, out: &mut Markup) {
-        if let Some((language, tokens)) = self.highlight(attr, source) {
+        let highlighted = self.highlight(attr, source);
+        let is_source = highlighted.is_some()
+            || self.highlighting()
+                && crate::highlight::numbers_lines(
+                    &self.options.syntax_definition,
+                    &attr.classes,
+                    source,
+                );
+        if is_source {
+            let (language, tokens) = match highlighted {
+                Some((language, tokens)) => (Some(language), tokens),
+                None => (None, plain_token(source)),
+            };
+            let language = language.as_deref();
             self.has_highlight = true;
             let tag = code_tag(attr);
-            let mut inline = Attributes::new();
-            push_identifier(&mut inline, self.naming(), &attr.identifier);
             // Unlike elsewhere, a class without a name leaves its space.
             let own = attr.classes.iter().map(String::as_str);
-            let classes = ["sourceCode", &language]
+            let classes = ["sourceCode"]
                 .into_iter()
-                .chain(own.filter(|class| *class != language));
-            inline.push(("class".into(), each_once(classes).join(" ")));
-            inline.sort_by_key(|(name, _)| name != "class");
-            inline.extend(key_values(borrow_pairs(attr), self.naming()));
+                .chain(language)
+                .chain(own.filter(|class| Some(*class) != language));
+            let mut inline: Attributes = vec![("class".into(), each_once(classes).join(" "))];
+            let start = start_line(attr);
+            if start != 1 {
+                let style = format!("counter-reset: source-line {};", start - 1);
+                inline.push(("style".into(), style));
+            }
+            push_identifier(&mut inline, self.naming(), &attr.identifier);
+            let mut others = key_values(borrow_pairs(attr), self.naming());
+            // The reference writes a second style, which browsers ignore and
+            // XML forbids.
+            others.retain(|(name, _)| start == 1 || name != "style");
+            inline.extend(others);
             if let Some(tag) = tag {
                 out.open(tag, &[]);
             }
