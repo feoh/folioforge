@@ -586,7 +586,7 @@
     "id": "rst-writer-sweep-afece801",
     "input": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-afece801.json",
     "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-sweep-afece801.json",
-    "known_gap": "deliberate: Pandoc 3.14 emits `:literal:`` \\``` for the code span containing two backticks separated by a space, and its own RST reader parses that output as a single backslash; Folioforge's escaped form also fails the same round-trip, so this malformed inline-literal encoding is not copied.",
+    "known_gap": "deliberate: a code span that starts with a backtick before a space. Pandoc 3.14 leaves this backtick bare, which ends the role: it emits `:literal:`` \\``` for two backticks separated by a space, and its own RST reader parses that output as a single backslash; Folioforge's escaped form also fails the same round-trip, so this malformed inline-literal encoding is not copied.",
     "reader": "json",
     "writer": "rst"
   },
@@ -1140,6 +1140,22 @@
     "feature_ids": [
       "rst-writer-combining-marks-in-table-cells"
     ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-writer-mark-beside-non-latin-punctuation",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/sweep/rst-writer-mark-beside-non-latin-punctuation.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/rst-writer-mark-beside-non-latin-punctuation.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "known-gap",
+      "rst-writer-mark-beside-non-latin-punctuation"
+    ],
+    "known_gap": "Pandoc escapes `*`, `|`, `` ` `` and `_` beside any character of the Unicode categories P*, here the Arabic comma and the Hebrew maqaf. layout::blocks::is_punctuation lists the Latin, general and CJK punctuation only, about 330 characters fewer. It is shared with the AsciiDoc and LaTeX code and with CSL; the full table belongs there.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

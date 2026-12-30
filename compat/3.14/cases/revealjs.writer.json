@@ -382,5 +382,21 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<div id=\"b\" class=\"l\" data-wrapper=\"1\" data-pos=\"1\" id=\"a\" class=\"k\" data-q=\"r\">`. The same attribute twice is a parse error in HTML. Folioforge keeps the first value, as HTML parsers do."
+  },
+  {
+    "id": "revealjs-writer-slide-level-zero",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/sweep/revealjs-writer-slide-level-zero.json",
+    "json_document": "crates/folio-formats/tests/compat/sweep/revealjs-writer-slide-level-zero.json",
+    "compare_as": "html",
+    "feature_ids": [
+      "known-gap",
+      "revealjs-writer-slide-level-zero"
+    ],
+    "known_gap": "A level-0 heading with content below it: Pandoc takes 0 as the slide level, so everything up to the next rule is one slide. passes::effective_slide_level skips headings below level 1 and finds level 2. dzslides, slidy and beamer share the cause.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

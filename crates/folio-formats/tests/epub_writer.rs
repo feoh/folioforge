@@ -171,3 +171,17 @@ fn a_wrapper_repeats_no_attribute_of_the_element_in_it() {
         );
     }
 }
+
+#[test]
+fn the_title_of_the_title_page_has_no_forbidden_characters() {
+    let title_page = |title: &str| {
+        let document = serde_json::json!({
+            "pandoc-api-version": [1, 23, 1, 2],
+            "meta": {"title": {"t": "MetaInlines", "c": [{"t": "Str", "c": title}]}},
+            "blocks": [],
+        });
+        let files = package(&document.to_string(), "epub3", &FormatOptions::default());
+        files["EPUB/text/title_page.xhtml"].clone()
+    };
+    assert!(title_page("T\u{1b}i\u{7}de \"↔\"").contains("<title>Tide &quot;↔&quot;</title>"));
+}
