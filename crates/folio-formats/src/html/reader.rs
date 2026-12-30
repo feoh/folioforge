@@ -17,7 +17,7 @@ use folio_core::model::{Block, Document, Inline, MetaValue};
 use folio_core::resource::ConversionContext;
 use parser::{Missing, NoteSource, Parser, epub_type, matching_end, note_sources};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::ops::Range;
 
 const MAX_SOURCE_BYTES: usize = folio_core::resource::MAX_INPUT_BYTES as usize;
@@ -75,16 +75,20 @@ impl HtmlReader {
         if main_parts.is_empty() {
             let mut parser = Parser::new(&tags, &notes, &extensions);
             parser.base.clone_from(&base);
+            parser.skipped = context.wants_skipped().then(Vec::new);
             document.blocks = parser.document_blocks();
-            warn_of_missing(&parser.missing, &source, context);
+            warn_of_missing(&parser, &source, context);
             check(parser)?;
         }
         // Pandoc reads the whole page before it keeps the main part, so what is
         // missing elsewhere counts, too.
-        if !main_parts.is_empty() && tags.iter().any(|tag| can_miss(tag, &notes)) {
+        let has_warnings =
+            || context.wants_skipped() || tags.iter().any(|tag| can_miss(tag, &notes));
+        if !main_parts.is_empty() && has_warnings() {
             let mut parser = Parser::new(&tags, &notes, &extensions);
+            parser.skipped = context.wants_skipped().then(Vec::new);
             parser.document_blocks();
-            warn_of_missing(&parser.missing, &source, context);
+            warn_of_missing(&parser, &source, context);
         }
         let mut parser = Parser::new(&tags, &notes, &extensions);
         parser.base = base;
@@ -165,36 +169,62 @@ fn can_miss(tag: &Tag, notes: &HashMap<String, NoteSource>) -> bool {
     }
 }
 
-/// Warn of what the document names and does not have.
-fn warn_of_missing(
-    missing: &BTreeMap<usize, Missing>,
-    source: &str,
-    context: &mut ConversionContext,
-) {
-    // Where the tags start is of interest only here.
-    let starts = if missing.is_empty() {
-        Vec::new()
-    } else {
-        tag_starts(source)
-    };
-    let name = SourceName::of_file("input");
-    let mut notes = HashMap::new();
-    let (mut last, mut line, mut column) = (0, 0, 0);
-    // Pandoc reads the notes after everything else.
-    for missing in missing.values() {
-        if let Missing::Frame(address) = missing {
-            context.warn_of_mistake(format!(
-                "Could not fetch resource {address}: Could not fetch {address}\n  \
-                 InvalidUrlException {} \"Invalid URL\"",
-                quoted(address)
-            ));
-        }
+/// Warn of what the document names and does not have, and name the tags that
+/// were passed over.
+fn warn_of_missing(parser: &Parser<'_>, source: &str, context: &mut ConversionContext) {
+    let missing = &parser.missing;
+    let skipped = parser.skipped.as_deref().unwrap_or_default();
+    if missing.is_empty() && skipped.is_empty() {
+        return;
     }
+    let name = SourceName::of_file("input");
+    // Where the tags start is of interest only here.
+    let places = tag_places(source);
+    let place_of = |index: usize| {
+        let (line, column) = places[index.min(places.len() - 1)];
+        name.place(line, column)
+    };
+    let mut frames = missing
+        .iter()
+        .filter_map(|(index, missing)| match missing {
+            Missing::Frame(address) => Some((*index, address)),
+            Missing::Note(_) => None,
+        })
+        .peekable();
+    let warn_of_frame = |address: &str, context: &mut ConversionContext| {
+        context.warn_of_mistake(format!(
+            "Could not fetch resource {address}: Could not fetch {address}\n  \
+             InvalidUrlException {} \"Invalid URL\"",
+            quoted(address)
+        ));
+    };
+    for (index, markup) in skipped {
+        while let Some((_, address)) = frames.next_if(|(frame, _)| frame <= index) {
+            warn_of_frame(address, context);
+        }
+        context.record_skipped(markup, &place_of(*index));
+    }
+    for (_, address) in frames {
+        warn_of_frame(address, context);
+    }
+    // Pandoc reads the notes after everything else.
+    let mut notes = HashMap::new();
     for (index, missing) in missing {
         let Missing::Note(id) = missing else {
             continue;
         };
-        let start = starts.get(*index).copied().unwrap_or(source.len());
+        // Pandoc names the place of the first reference to the note.
+        let place = notes.entry(id).or_insert_with(|| place_of(*index));
+        context.warn_of_mistake(format!("Reference not found for '{id}' at {place}"));
+    }
+}
+
+/// Line and column of each tag of a page, and of its end, from 0.
+fn tag_places(source: &str) -> Vec<(usize, usize)> {
+    let (mut last, mut line, mut column) = (0, 0, 0);
+    let ends = std::iter::once(source.len());
+    let starts = tag_starts(source).into_iter().chain(ends);
+    let places = starts.map(|start| {
         for character in source[last..start].chars() {
             (line, column) = match character {
                 '\n' => (line + 1, 0),
@@ -202,10 +232,9 @@ fn warn_of_missing(
             };
         }
         last = start;
-        // Pandoc names the place of the first reference to the note.
-        let place = notes.entry(id).or_insert_with(|| name.place(line, column));
-        context.warn_of_mistake(format!("Reference not found for '{id}' at {place}"));
-    }
+        (line, column)
+    });
+    places.collect()
 }
 
 /// The elements a page marks as its main content; the rest is navigation.

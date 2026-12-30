@@ -721,6 +721,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         context.deny_local_files();
         image_files.directories.clear();
     }
+    if messages.wants_notices() {
+        context.request_skipped();
+    }
     for address in &user_addresses {
         context.grant_address(address);
     }
@@ -1051,7 +1054,14 @@ fn take_warnings(
     options: &MessageOptions,
 ) {
     for warning in context.take_warnings() {
-        let warning = Warning::from(warning);
+        warn(Warning::from(warning), warnings, options);
+    }
+}
+
+fn warn(warning: Warning, warnings: &mut Vec<Warning>, options: &MessageOptions) {
+    if warning.is_notice {
+        notice(warning, warnings, options);
+    } else {
         report(options.verbosity, &warning.text);
         warnings.push(warning);
     }
@@ -1133,10 +1143,6 @@ fn add_notices(
     let loads = context.take_loads();
     let waiting = context.take_warnings().into_iter().map(Warning::from);
     let mut waiting = Waiting::new(waiting.collect());
-    let warn = |warning: Warning, warnings: &mut Vec<Warning>| {
-        report(options.verbosity, &warning.text);
-        warnings.push(warning);
-    };
     let image = |address: &str, waiting: &mut Waiting, warnings: &mut Vec<Warning>| {
         if !waiting.missing.contains(address)
             && let Some((name, path)) = files.file(address)
@@ -1144,7 +1150,7 @@ fn add_notices(
             notice(Warning::loaded(&name, &path), warnings, options);
         }
         if let Some(warning) = waiting.take(address) {
-            warn(warning, warnings);
+            warn(warning, warnings, options);
         }
     };
     // What a page lacks is said at its end, after the warnings.
@@ -1161,7 +1167,7 @@ fn add_notices(
         }
     }
     for warning in waiting.take_others(&loads) {
-        warn(warning, warnings);
+        warn(warning, warnings, options);
     }
     for entry in last {
         notice(entry.into(), warnings, options);
@@ -1171,7 +1177,7 @@ fn add_notices(
         image(address, &mut waiting, warnings);
     }
     for warning in waiting.take_others(&[]) {
-        warn(warning, warnings);
+        warn(warning, warnings, options);
     }
 }
 

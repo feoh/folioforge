@@ -54,6 +54,9 @@ pub(super) struct Parser<'a> {
     pub notes: &'a HashMap<String, NoteSource>,
     /// What the document names and does not have, by the index of the tag.
     pub missing: BTreeMap<usize, Missing>,
+    /// The tags that are passed over, if they are of interest: the index of
+    /// the last one and their text.
+    pub skipped: Option<Vec<(usize, String)>>,
     pub base: Option<String>,
     /// Elements that turned out to have no end where they stand.
     unended: HashSet<(usize, Position)>,
@@ -206,6 +209,7 @@ impl<'a> Parser<'a> {
             note_bytes: 0,
             notes,
             missing: BTreeMap::new(),
+            skipped: None,
             base: None,
             unended: HashSet::new(),
             ends: None,
@@ -253,14 +257,46 @@ impl<'a> Parser<'a> {
         self.index += 1;
         self.depth += 1;
         let position = self.position;
+        let skipped = self.skipped_count();
         let result = read(self, open);
         self.depth -= 1;
         self.position = position;
         if result.is_none() {
             self.index = start;
             self.unended.insert((start, position));
+            self.forget_skipped(skipped);
         }
         result
+    }
+
+    fn skipped_count(&self) -> usize {
+        self.skipped.as_ref().map_or(0, Vec::len)
+    }
+
+    /// Drop the notes after the first `count`, since the tags are read again.
+    fn forget_skipped(&mut self, count: usize) {
+        if let Some(skipped) = &mut self.skipped {
+            skipped.truncate(count);
+        }
+    }
+
+    /// Take note of tags that are passed over, up to the one before `end`.
+    pub fn skip_tags(&mut self, tags: Range<usize>) {
+        if let Some(skipped) = &mut self.skipped {
+            let last = tags.end.saturating_sub(1);
+            let markup = super::super::tags::render(&self.tags[tags]);
+            skipped.push((last, markup));
+        }
+    }
+
+    /// Take note of the next tag, which is passed over.
+    pub fn skip_tag(&mut self) {
+        if let Some(skipped) = &mut self.skipped
+            && let Some(tag) = self.tags.get(self.index)
+        {
+            let parts = super::super::tags::render_separately(tag);
+            skipped.extend(parts.into_iter().map(|markup| (self.index, markup)));
+        }
     }
 
     /// Whether `element` ends here. Consumes its own end tag.
@@ -319,10 +355,13 @@ impl<'a> Parser<'a> {
         self.position = Position::default();
         self.in_note = true;
         self.drops_backlinks = source.in_endnotes;
+        // What it passes over counts where the note stands.
+        let skipped = self.skipped.take();
         let mut blocks = Vec::new();
         while self.error.is_none() && self.peek().is_some() {
             self.block(&mut blocks);
         }
+        self.skipped = skipped;
         promote_plain(&mut blocks, true);
         self.in_note = false;
         self.drops_backlinks = false;
@@ -335,6 +374,7 @@ impl<'a> Parser<'a> {
         let position = self.position;
         self.position = Position {
             in_list: position.in_list,
+            preformatted: position.preformatted,
             ..Position::default()
         };
         self.block_here(out);
@@ -343,7 +383,9 @@ impl<'a> Parser<'a> {
 
     fn block_here(&mut self, out: &mut Vec<Block>) {
         match self.peek() {
-            Some(Tag::Text(text)) if text.chars().all(is_space) => self.index += 1,
+            Some(Tag::Text(text)) if text.chars().all(is_space) && !self.position.preformatted => {
+                self.index += 1;
+            }
             Some(Tag::Open(open)) => {
                 if let Some(blocks) = self.element(open) {
                     out.extend(blocks);
@@ -401,7 +443,7 @@ impl<'a> Parser<'a> {
                 self.index += 1;
                 Some(vec![Block::HorizontalRule])
             }
-            "table" => self.attempt(|parser, open| Some(parser.table(open)?.into_iter().collect())),
+            "table" => self.attempt(|parser, open| Some(vec![parser.table(open)?])),
             "figure" => self.attempt(|parser, open| Some(vec![parser.figure(open)])),
             "iframe" if !self.has_extension("raw_html") => {
                 self.attempt(|parser, open| parser.data_frame(open))
@@ -425,6 +467,7 @@ impl<'a> Parser<'a> {
                     let html = super::super::tags::render(&self.tags[source]);
                     return Some(vec![Block::RawBlock("html".into(), html)]);
                 }
+                self.skip_tags(source);
                 Some(Vec::new())
             }
             _ => None,
@@ -552,19 +595,26 @@ impl<'a> Parser<'a> {
         let mut inlines = Inlines::default();
         while self.error.is_none() && self.inline(&mut inlines) {}
         if self.index == start {
-            if self.has_extension("raw_html")
-                && let Some(tag) = self.peek()
+            if let Some(tag) = self.peek()
                 && !is_document_tag(tag)
             {
-                out.extend(
-                    super::super::tags::render_separately(tag)
-                        .into_iter()
-                        .map(|html| Block::RawBlock("html".into(), html)),
-                );
+                if self.has_extension("raw_html") {
+                    out.extend(
+                        super::super::tags::render_separately(tag)
+                            .into_iter()
+                            .map(|html| Block::RawBlock("html".into(), html)),
+                    );
+                } else {
+                    self.skip_tag();
+                }
             }
             self.index += 1;
         }
-        let inlines = inlines.trimmed();
+        let inlines = if self.position.preformatted {
+            inlines.into_vec()
+        } else {
+            inlines.trimmed()
+        };
         if !inlines.is_empty() {
             out.push(Block::Plain(inlines));
         }
@@ -688,8 +738,14 @@ impl<'a> Parser<'a> {
             // Pandoc does not load a frame with text for other programs.
             let is_empty = matches!(self.peek(), None | Some(Tag::Close(_)));
             if !is_url && is_empty {
-                let missing = Missing::Frame(address.to_owned());
-                self.missing.insert(self.index - 1, missing);
+                let frame = self.index - 1;
+                self.missing
+                    .insert(frame, Missing::Frame(address.to_owned()));
+                if matches!(self.peek(), Some(Tag::Close(name)) if name == "iframe") {
+                    self.index += 1;
+                    self.skip_tags(frame..self.index);
+                    return Some(Vec::new());
+                }
             }
             return None;
         };
@@ -824,7 +880,13 @@ impl<'a> Parser<'a> {
 
     fn preformatted(&mut self) -> Option<Vec<Block>> {
         self.position.preformatted = true;
-        let inlines = self.inlines_until_end_of("pre")?;
+        let (start, skipped) = (self.index, self.skipped_count());
+        let Some(inlines) = self.inlines_until_end_of("pre") else {
+            // There are paragraphs in it, or tags that belong nowhere.
+            self.index = start;
+            self.forget_skipped(skipped);
+            return Some(self.blocks_until_end_of("pre"));
+        };
         if inlines.is_empty() {
             return Some(Vec::new());
         }

@@ -108,6 +108,7 @@ fn placed_fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>
         return Some(("ReferenceNotFound", fields));
     }
     for (start, kind) in [
+        ("Circular reference '", "CircularReference"),
         ("Duplicate identifier '", "DuplicateIdentifier"),
         ("Duplicate link reference '", "DuplicateLinkReference"),
         ("Duplicate note reference '", "DuplicateNoteReference"),
@@ -356,6 +357,19 @@ impl From<String> for Warning {
 
 impl From<Diagnostic> for Warning {
     fn from(warning: Diagnostic) -> Self {
+        if warning.code == DiagnosticCode::SkippedMarkup {
+            let place = warning
+                .message
+                .strip_prefix("Skipped '")
+                .and_then(|rest| rest.rsplit_once("' at "))
+                .and_then(|(markup, at)| Some((markup, place(at)?)));
+            let mut fields = Vec::new();
+            if let Some((markup, place)) = place {
+                fields.push(("contents", markup.into()));
+                fields.extend(place);
+            }
+            return Self::notice("SkippedContent", fields, &warning.message);
+        }
         let text = warning.to_string();
         let mut plain = warning.message;
         if warning.code == DiagnosticCode::SourceMistake {

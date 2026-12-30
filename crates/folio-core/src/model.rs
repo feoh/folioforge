@@ -467,6 +467,9 @@ pub enum DiagnosticCode {
     ResourceCycle,
     /// The document has a mistake that its reader works around.
     SourceMistake,
+    /// Markup that a reader passes over. It is no warning, and recorded only
+    /// if it is asked for.
+    SkippedMarkup,
 }
 impl DiagnosticCode {
     /// Whether a conversion ran into one of its limits, and has to stop. A

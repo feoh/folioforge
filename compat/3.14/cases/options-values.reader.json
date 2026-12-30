@@ -5,14 +5,23 @@
     "writer": "json",
     "input": "tests/compat/docx/reader/revision-policy.docx",
     "json_document": "tests/compat/docx/reader/revision-reject.expected.json",
-    "reader_options": ["--defaults=defaults-accept-changes.yaml", "--track-changes=reject"],
+    "reader_options": [
+      "--defaults=defaults-accept-changes.yaml",
+      "--track-changes=reject"
+    ],
     "compare_as": "json",
-    "feature_ids": ["option-values", "defaults-file", "docx-track-changes-reject"],
+    "feature_ids": [
+      "option-values",
+      "defaults-file",
+      "docx-track-changes-reject"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
     "expect_empty_stderr": true,
-    "expected_output_contains": ["\"deleted\""]
+    "expected_output_contains": [
+      "\"deleted\""
+    ]
   },
   {
     "id": "options-values-defaults-track-changes-after-cli",
@@ -20,14 +29,23 @@
     "writer": "json",
     "input": "tests/compat/docx/reader/revision-policy.docx",
     "json_document": "tests/compat/docx/reader/revision-accept.expected.json",
-    "reader_options": ["--track-changes=reject", "--defaults=defaults-accept-changes.yaml"],
+    "reader_options": [
+      "--track-changes=reject",
+      "--defaults=defaults-accept-changes.yaml"
+    ],
     "compare_as": "json",
-    "feature_ids": ["option-values", "defaults-file", "docx-track-changes-accept"],
+    "feature_ids": [
+      "option-values",
+      "defaults-file",
+      "docx-track-changes-accept"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
     "expect_empty_stderr": true,
-    "expected_output_contains": ["\"inserted\""]
+    "expected_output_contains": [
+      "\"inserted\""
+    ]
   },
   {
     "id": "options-values-empty-extract-media-keeps-image-url",
@@ -35,14 +53,22 @@
     "writer": "html",
     "input": "crates/folio-formats/tests/compat/options/extract-media-reset.md",
     "json_document": "crates/folio-formats/tests/compat/options/guide.json",
-    "writer_options": ["--extract-media=assets", "--extract-media="],
+    "writer_options": [
+      "--extract-media=assets",
+      "--extract-media="
+    ],
     "compare_as": "text",
-    "feature_ids": ["option-values", "extract-media"],
+    "feature_ids": [
+      "option-values",
+      "extract-media"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
     "expect_empty_stderr": true,
-    "expected_output_contains": ["src=\"gate.png\""]
+    "expected_output_contains": [
+      "src=\"gate.png\""
+    ]
   },
   {
     "id": "options-markdown-defaults-no-tab-stop",
@@ -117,7 +143,61 @@
     "expected_errors": [],
     "expected_warnings": [
       "Skipped '<foo>' at"
+    ]
+  },
+  {
+    "id": "options-rst-reader-verbose-skipped-markup",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-markup.rst",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-markup.rst",
+    "reader_options": [
+      "--verbose"
     ],
-    "known_gap": "With --verbose the readers of Pandoc name the markup that they skip, and its place, such as `Skipped '<foo>' at input line 1 column 5`; ours do not. Of the readers that were tried with one small input each, html, latex, rst, man and mdoc say `Skipped`, and docbook says `Ignored element foo` without a place. No message came from asciidoc, bibtex, biblatex, creole, djot, dokuwiki, endnotexml, fb2, haddock, ipynb, jats, jira, muse, opml, ris, rtf, t2t, tikiwiki, twiki, vimwiki and xml; docx, odt, pptx and epub were not tried. It needs a list of notices in ConversionContext beside the warnings, a call at each place where one of these six readers drops something, and the line and column there, which the html and docbook readers would have to keep for each tag. Not built. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '.. pickle' at",
+      "_chunk line 6 column 1",
+      "Skipped ':class:' at",
+      "Reference not found for 'lost' at",
+      "Reference not found for '\"gone\"' at",
+      "Reference not found for '9' at"
+    ]
+  },
+  {
+    "id": "rst-reader-substituted-directive",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/substituted-directive.rst",
+    "json_document": "crates/folio-formats/tests/compat/options/substituted-directive.rst",
+    "reader_options": [],
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A substitution can stand for any directive: Pandoc keeps its blocks, puts them in place of a paragraph that is only the substitution, and otherwise writes their text into a Span with line breaks between the blocks. Folioforge defines a substitution only if the directive gives one paragraph (substitution_definition in directives.rs), leaves `|jar|` in the text and warns that there is no such reference."
+  },
+  {
+    "id": "html-reader-paragraphs-in-preformatted",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/paragraphs-in-preformatted.html",
+    "json_document": "crates/folio-formats/tests/compat/options/paragraphs-in-preformatted.html",
+    "reader_options": [],
+    "compare_as": "json",
+    "feature_ids": [
+      "html-reader"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -192,6 +192,8 @@ pub struct ConversionContext {
     warnings: Vec<Diagnostic>,
     /// Addresses that were looked for, each as often as Pandoc says so.
     loads: Vec<String>,
+    /// Whether the markup that a reader passes over is of interest.
+    wants_skipped: bool,
 }
 
 impl ConversionContext {
@@ -232,6 +234,7 @@ impl ConversionContext {
             assets: HashMap::new(),
             warnings: Vec::new(),
             loads: Vec::new(),
+            wants_skipped: false,
         })
     }
 
@@ -393,6 +396,22 @@ impl ConversionContext {
         };
         let named = |(line, name)| (line, if name == "-" { String::new() } else { name });
         inputs.into_iter().map(named).collect()
+    }
+    /// Have the readers record the markup that they pass over among the warnings.
+    pub fn request_skipped(&mut self) {
+        self.wants_skipped = true;
+    }
+    pub fn wants_skipped(&self) -> bool {
+        self.wants_skipped
+    }
+    /// Record markup that a reader passes over, and its place.
+    pub fn record_skipped(&mut self, markup: &str, place: &str) {
+        if self.wants_skipped {
+            self.warnings.push(Diagnostic::new(
+                DiagnosticCode::SkippedMarkup,
+                format!("Skipped '{markup}' at {place}"),
+            ));
+        }
     }
     /// Record that a file was looked for, whether it was found or not.
     pub fn record_load(&mut self, address: &str) {
