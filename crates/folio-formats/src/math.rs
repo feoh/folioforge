@@ -172,6 +172,11 @@ impl UnconvertedMath {
         self.0.borrow_mut().truncate(length);
     }
 
+    /// Forget the first `count` formulas.
+    pub fn remove_first(&self, count: usize) {
+        self.0.borrow_mut().drain(..count);
+    }
+
     pub fn warn(&self, context: &mut ConversionContext) {
         for (source, reason) in self.0.take() {
             warn_unconverted(context, &source, reason);
