@@ -1,7 +1,7 @@
 //! Macros and environments that raw TeX defines, and their expansion.
 use super::tex::{
     EVALUATIONS, Groups, body_group, command, group, inline_command, is_math_environment,
-    reads_argument, skip_spaces, verbatim_command,
+    reads_argument, skip_spaces, toggle, verbatim_command,
 };
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -216,6 +216,23 @@ pub(super) struct Ignored {
     pub offset: usize,
     /// Pandoc does not tell the place of others.
     pub is_placed: bool,
+}
+
+/// An `\iftoggle` in raw TeX. Pandoc knows no toggle, also not one that the document
+/// defines.
+pub(super) struct UndefinedToggle {
+    pub name: String,
+    /// The place in the source that Pandoc names.
+    pub offset: usize,
+}
+
+/// Raw TeX with its macros expanded, and what there is to tell about it.
+pub(super) struct Expanded {
+    pub text: String,
+    pub ignored: Vec<Ignored>,
+    /// Pandoc reads raw TeX twice, so those in the source come first and then all
+    /// of them, with the macros in their names expanded.
+    pub toggles: Vec<UndefinedToggle>,
 }
 
 /// Whether a command with this name can only be the start of a definition.
@@ -670,14 +687,20 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
 }
 
 /// Expand macros in raw TeX and record what it defines.
-pub(super) fn expand_code(text: &str, macros: &mut Macros) -> (String, Vec<Ignored>) {
+pub(super) fn expand_code(text: &str, macros: &mut Macros) -> Expanded {
     let mut expander = Expander::new(text);
     let groups = macros.groups.len();
     let expanded = expander.run(&mut Known::Code(macros));
     while macros.groups.len() > groups {
         macros.close_group();
     }
-    (expanded, expander.ignored)
+    let mut toggles = expander.source_toggles;
+    toggles.append(&mut expander.expanded_toggles);
+    Expanded {
+        text: expanded,
+        ignored: expander.ignored,
+        toggles,
+    }
 }
 
 /// The macros, and whether the text can define more.
@@ -724,6 +747,8 @@ struct Expander {
     last_use: usize,
     replacements: usize,
     ignored: Vec<Ignored>,
+    source_toggles: Vec<UndefinedToggle>,
+    expanded_toggles: Vec<UndefinedToggle>,
 }
 
 impl Expander {
@@ -737,6 +762,35 @@ impl Expander {
             last_use: 0,
             replacements: 0,
             ignored: Vec::new(),
+            source_toggles: Vec::new(),
+            expanded_toggles: Vec::new(),
+        }
+    }
+
+    /// Record the `\iftoggle` at the current place, if it is complete.
+    fn record_toggle(&mut self, macros: &Macros) {
+        let rest = &self.pending[self.at..];
+        let Some((name, length)) = toggle(rest) else {
+            return;
+        };
+        let is_source = rest.len() <= self.source_left;
+        let left = rest.len() - length;
+        // The place after the last brace, or after the backslash of the macro that
+        // the brace is from.
+        let offset = if left < self.source_left {
+            self.length - left
+        } else {
+            self.last_use + 1
+        };
+        self.expanded_toggles.push(UndefinedToggle {
+            name: expand(name, macros),
+            offset,
+        });
+        if is_source {
+            self.source_toggles.push(UndefinedToggle {
+                name: name.to_owned(),
+                offset,
+            });
         }
     }
 
@@ -988,6 +1042,11 @@ impl Expander {
                             continue;
                         }
                         after_unknown = !reads_argument(name);
+                        if name == "iftoggle"
+                            && let Known::Code(macros) = &*known
+                        {
+                            self.record_toggle(macros);
+                        }
                     }
                     _ => {}
                 }
@@ -1270,5 +1329,40 @@ mod tests {
             r"\relax west\x quay"
         );
         assert!(!accepted.is_exceeded());
+    }
+
+    #[test]
+    fn toggles_are_told_of_in_the_source_and_after_expansion() {
+        let mut macros = Macros::default();
+        expand_code(r"\newcommand{\p}{q}", &mut macros);
+        expand_code(r"\newcommand{\t}{\iftoggle{r}}", &mut macros);
+        expand_code(r"\newcommand{\u}{\iftoggle{s}{y}{z}}", &mut macros);
+        let mut told = |source: &str| -> Vec<(String, usize)> {
+            let toggles = expand_code(source, &mut macros).toggles.into_iter();
+            toggles.map(|toggle| (toggle.name, toggle.offset)).collect()
+        };
+        let expected = |toggles: &[(&str, usize)]| -> Vec<(String, usize)> {
+            let toggles = toggles.iter();
+            toggles.map(|(name, at)| ((*name).into(), *at)).collect()
+        };
+        assert_eq!(
+            told(r"\textbf{\iftoggle{\p}{y}{z} \iftoggle{x}{y}{z} }"),
+            expected(&[(r"\p", 27), ("x", 46), ("q", 27), ("x", 46)])
+        );
+        // Those of a macro are not in the source.
+        assert_eq!(told(r"\t{y}{z} "), expected(&[("r", 8)]));
+        assert_eq!(told(r"\u "), expected(&[("s", 1)]));
+        // Nor is one in a branch, an unknown command or a formula read.
+        assert_eq!(
+            told(r"\iftoggle{x}{\iftoggle{y}{}{}}{}"),
+            expected(&[("x", 32), ("x", 32)])
+        );
+        for source in [
+            r"\foo{\iftoggle{x}{y}{z} }",
+            r"\emph{$\iftoggle{x}{y}{z} $}",
+            r"\iftoggle{x}{y} ",
+        ] {
+            assert_eq!(told(source), expected(&[]), "{source}");
+        }
     }
 }

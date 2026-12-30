@@ -1046,8 +1046,8 @@ impl<'o> Parser<'o> {
 
     /// Record what the raw TeX at `at` defines, and expand its macros.
     fn expand_code(&mut self, raw: &str, at: usize) -> String {
-        let (expanded, ignored) = macros::expand_code(raw, &mut self.macros);
-        for definition in ignored {
+        let expanded = macros::expand_code(raw, &mut self.macros);
+        for definition in expanded.ignored {
             let at = at + definition.offset;
             let place = if definition.is_placed {
                 self.place(at)
@@ -1060,7 +1060,25 @@ impl<'o> Parser<'o> {
                 format!("Macro '{name}' already defined, ignoring at {place}"),
             );
         }
-        expanded
+        self.warn_about_toggles(expanded.toggles, at);
+        expanded.text
+    }
+
+    /// The raw TeX at `at` if macros stay as they are.
+    fn unexpanded_code(&mut self, raw: &str, at: usize) -> String {
+        if raw.contains("\\iftoggle") {
+            let expanded = macros::expand_code(raw, &mut macros::Macros::default());
+            self.warn_about_toggles(expanded.toggles, at);
+        }
+        raw.to_owned()
+    }
+
+    fn warn_about_toggles(&mut self, toggles: Vec<macros::UndefinedToggle>, at: usize) {
+        for toggle in toggles {
+            let at = at + toggle.offset;
+            let place = self.place(at);
+            self.warn(at, format!("Undefined toggle '{}' at {place}", toggle.name));
+        }
     }
 
     fn fail(&mut self, at: usize, message: String) {

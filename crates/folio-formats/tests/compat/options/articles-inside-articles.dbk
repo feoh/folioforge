@@ -1,0 +1,6 @@
+<book><title>Quay</title><subtitle>Low</subtitle>
+<section><title>Shed</title><article><title>Not this</title><date>1999</date><para>a</para></article></section>
+<article><info><title>Info</title><author><personname>Ann</personname></author></info><title>Plain</title><date>2020</date><para>b</para></article>
+<blockquote><article><title>Nor this</title><para>c</para></article></blockquote>
+<para>low <article><subtitle>High</subtitle><para>d</para></article></para>
+</book>

@@ -274,8 +274,10 @@ impl Renderer {
             } else {
                 format!(" class=\"{}\"", escape(&attr.classes.join(" ")))
             };
-            self.out
-                .text(&format!("<pre{class}>{}</pre>", escape(code)));
+            self.out.text(&format!(
+                "<pre{class}>{}</pre>",
+                escape(&without_control_characters(code))
+            ));
             return;
         };
         let numbered = attr
@@ -491,13 +493,7 @@ impl Renderer {
         }
         match inline {
             Inline::Str(text) => {
-                let clean: String = text
-                    .chars()
-                    .filter(|character| {
-                        !matches!(*character, '\u{0}'..='\u{8}' | '\u{b}'..='\u{c}' | '\u{e}'..='\u{1f}')
-                    })
-                    .collect();
-                let escaped = escape(&clean);
+                let escaped = escape(&without_control_characters(text));
                 if self.in_term {
                     self.out.text(&escaped.replace(':', "<nowiki>:</nowiki>"));
                 } else if text.contains("://") {
@@ -526,7 +522,8 @@ impl Renderer {
                 self.wrapped(&open.to_string(), children, &close.to_string());
             }
             Inline::Code(_, code) => {
-                self.out.text(&format!("<code>{}</code>", escape(code)));
+                let code = escape(&without_control_characters(code));
+                self.out.text(&format!("<code>{code}</code>"));
             }
             Inline::Math(kind, formula) => {
                 let display = match kind {
@@ -732,4 +729,13 @@ fn contains_note(inlines: &[Inline]) -> bool {
         | Inline::Image(_, children, _) => contains_note(children),
         _ => false,
     })
+}
+
+/// Text without the characters that XML forbids.
+fn without_control_characters(text: &str) -> String {
+    text.chars()
+        .filter(|character| {
+            !matches!(*character, '\u{0}'..='\u{8}' | '\u{b}'..='\u{c}' | '\u{e}'..='\u{1f}')
+        })
+        .collect()
 }

@@ -63,6 +63,14 @@ columns than fit the page, and a figure whose caption has several blocks.
 `--extract-media=` Pandoc writes the image over itself, so a case that reads the
 same file at that moment would find it empty.
 
+`displayed-formulas.json` and `quoted-formulas.json` were made from Markdown written for Folioforge and stored as the pinned Pandoc JSON. They cover displayed formulas as pictures in Markdown, and quotation marks in formulas and references to equations for MathJax and KaTeX.
+
+`defaults-unknown-style.yaml` was written for Folioforge. It names a highlighting style that does not exist.
+
+`raised-and-lowered-digits.json` was made from Markdown written for Folioforge and stored as the pinned Pandoc JSON.
+
+`defaults-self-contained.yaml` was written for Folioforge.
+
 `office-data/` is a data directory. Its three files are the reference documents
 of the DOCX, PPTX and ODT cases with one change each, in the main font, the text
 of the title placeholder and a further paragraph style.

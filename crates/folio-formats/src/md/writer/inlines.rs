@@ -428,7 +428,11 @@ impl Renderer<'_> {
             let label = [Inline::Str(source.to_owned())];
             let image = self.image(&Attr::empty(), &label, &target)?;
             return Ok(if display {
-                cat![cr(), image, cr()]
+                cat![
+                    crate::layout::blankline(),
+                    image,
+                    crate::layout::blankline()
+                ]
             } else {
                 image
             });

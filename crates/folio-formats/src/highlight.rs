@@ -13,6 +13,7 @@ mod bundled;
 pub(crate) mod css;
 mod definition;
 mod lexers;
+mod listing;
 pub(crate) mod looks;
 mod pattern;
 pub(crate) mod preamble;
@@ -20,6 +21,7 @@ mod theme;
 mod tokenizer;
 
 pub(crate) use bundled::class_of_file;
+pub use listing::{language_names, style_as_theme};
 pub use theme::{HighlightTheme, parse_theme};
 
 pub use definition::{

@@ -61,6 +61,8 @@ pub(super) struct Scope {
     pub(super) cell: bool,
     /// Typewriter text, which keeps quotes and dashes as written.
     pub(super) typewriter: bool,
+    /// After `\bgroup`, where `\egroup` ends the text.
+    pub(super) marked: bool,
 }
 
 pub(super) struct Position {
@@ -201,6 +203,9 @@ pub(super) struct Parser<'a> {
     /// Positions after an opening quote or `\bgroup` that is never closed.
     pub(super) hopeless_quotes: HashSet<usize>,
     pub(super) hopeless_groups: HashSet<usize>,
+    /// Where the content of `\textcolor` or `\colorbox` is not inline text, and
+    /// where the last macro was used.
+    pub(super) colored_blocks: HashSet<(usize, usize)>,
     /// Whether the unknown command at a position forms a raw block.
     pub(super) raw_blocks: HashMap<usize, bool>,
     /// Fields in the order they were set, so that a failed reading can be
@@ -230,8 +235,6 @@ pub(super) struct Parser<'a> {
     repeated_notes: usize,
     /// The last token that was read, also when it is read again.
     pub(super) last_token: Option<Token>,
-    /// Start of the last `\egroup` that text in the same paragraph precedes.
-    pub(super) egroup_after_text: Option<usize>,
 }
 
 impl<'a> Parser<'a> {
@@ -274,6 +277,7 @@ impl<'a> Parser<'a> {
             failure: None,
             hopeless_quotes: HashSet::new(),
             hopeless_groups: HashSet::new(),
+            colored_blocks: HashSet::new(),
             raw_blocks: HashMap::new(),
             metadata: Vec::new(),
             labels: Vec::new(),
@@ -291,7 +295,6 @@ impl<'a> Parser<'a> {
             read_twice: HashMap::new(),
             repeated_notes: end.saturating_add(MIN_REPEATED_NOTES),
             last_token: None,
-            egroup_after_text: None,
         }
     }
 

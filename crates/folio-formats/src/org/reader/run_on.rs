@@ -7,7 +7,7 @@
 
 use super::blocks::{
     State, address, block_start, drawer_start, heading, inline_metadata, is_hidden_drawer,
-    is_unread, item_lines, note_start, starts_raw_environment,
+    is_unread, item_lines, keyword, note_start, starts_raw_environment,
 };
 use super::inlines::{self, Beyond, Notes, Opening};
 use super::{MAX_NESTING, steps_for};
@@ -23,6 +23,11 @@ const MAX_NAME: usize = 32;
 pub(super) struct RunOns(BTreeMap<usize, usize>);
 
 impl RunOns {
+    fn insert(&mut self, first: &str, last: &str) {
+        let end = last.as_bytes().as_ptr_range().end as usize;
+        self.0.insert(first.as_ptr() as usize, end);
+    }
+
     /// The end of the text that this line starts or belongs to.
     pub(super) fn end(&self, line: &str) -> Option<usize> {
         self.span(line).map(|(_, end)| end)
@@ -159,8 +164,10 @@ impl State<'_> {
         let unclosed = std::mem::take(&mut self.unclosed);
         let lost_indentation = std::mem::take(&mut self.lost_indentation);
         self.starts_part = !included;
+        let extensions = self.extensions;
         self.look_through(lines, &source, Place::Block, 0);
         self.starts_part = false;
+        self.extensions = extensions;
         self.lost_indentation = lost_indentation;
         self.unclosed = unclosed;
         self.lists = lists;
@@ -245,7 +252,7 @@ impl State<'_> {
             return self.list_length(rest, source, depth);
         }
         if let Some(name) = drawer_start(line)
-            && let Some(end) = self.closing_line(rest, ":end:")
+            && let Some(end) = self.drawer_end(rest)
         {
             if !is_hidden_drawer(name) {
                 self.starts_part = true;
@@ -257,10 +264,17 @@ impl State<'_> {
         if let Some(value) = inline_metadata(line) {
             return self.text_length(value, rest, source, Kind::Heading, Opening::AtStart);
         }
+        if let Some((name, value)) = keyword(line)
+            && name == "options"
+        {
+            self.reader_options(value);
+        }
         if self.interrupts(line) {
             return 1;
         }
         if let Some(end) = self.environment(rest) {
+            // Nothing in it is an element, nor a note.
+            self.run_ons.insert(line, rest[end]);
             self.starts_part = starts_part;
             return end + 1;
         }
@@ -370,10 +384,7 @@ impl State<'_> {
         }
         let count = line_at(end) + 1;
         let last = lines[count - 1];
-        self.run_ons.0.insert(
-            first.as_ptr() as usize,
-            last.as_bytes().as_ptr_range().end as usize,
-        );
+        self.run_ons.insert(first, last);
         count
     }
 }
@@ -381,7 +392,7 @@ impl State<'_> {
 /// Whether the line has a character that starts an object without an end.
 fn may_open(line: &str, kind: Kind) -> bool {
     // A text of one line can go on with any markup.
-    let has_markup = || line.contains(['*', '/', '_', '+', '[']);
+    let has_markup = || line.contains(['*', '/', '_', '+', '[', '"', '\'']);
     line.contains(['$', '\\', '=', '~'])
         || line.contains("@@")
         || line.contains("][")
@@ -406,6 +417,9 @@ mod tests {
             "\\foo{x\n\n",
             "\\foo{x\n- b\n} ",
             "\\begin{align}\n- a\n",
+            "\\begin{foo}\n[fn:1] a\n",
+            "\\begin{foo}\n* a\n\\end{foo}\n",
+            ":END:\n[fn:1] a\n",
             "*a /b \\(x\n\ny\\) ",
             "- a \\(x\n",
             "[fn:1] a \\(x\n",
@@ -426,6 +440,8 @@ mod tests {
             "#+begin_quote\n[fn:1] a\n",
             "a*b",
             "a*b/c+d",
+            "#+options: ':t\n\"a *b 'c ",
+            "* \"a\nb\n",
             "\\foo\n[fn:1] a\n",
             "\\foo[a\n[fn:1] ",
             "\\foo\\foo \\foo\n[1]\n",

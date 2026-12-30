@@ -1,0 +1,961 @@
+[
+  {
+    "id": "options-markdown-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-gfm-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "gfm",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-commonmark_x-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "commonmark_x",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown_strict-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "markdown_strict",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-displayed-formulas-as-pictures",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/displayed-formulas.json",
+    "writer_options": [
+      "--math-method=webtex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-quoted-formulas-mathjax",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=mathjax"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-quoted-formulas-katex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=katex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html4-quoted-formulas-mathjax",
+    "reader": "json",
+    "writer": "html4",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=mathjax"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-revealjs-quoted-formulas-mathjax",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=mathjax"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-dzslides-quoted-formulas-katex",
+    "reader": "json",
+    "writer": "dzslides",
+    "input": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/options/quoted-formulas.json",
+    "writer_options": [
+      "--math-method=katex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-empty-address-mathjax",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=mathjax:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-empty-address-katex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=katex:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-empty-address-webtex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=webtex:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-markdown-empty-address-webtex",
+    "reader": "json",
+    "writer": "markdown",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=webtex:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-revealjs-empty-address-mathjax",
+    "reader": "json",
+    "writer": "revealjs",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=mathjax:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-slideous-empty-address-mathjax",
+    "reader": "json",
+    "writer": "slideous",
+    "input": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "json_document": "crates/folio-formats/tests/compat/options/layout-math.json",
+    "writer_options": [
+      "--math-method=mathjax:",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "math-method"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-citations-abbreviations-without-extension",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=harbour-short.csl",
+      "--citation-abbreviations=harbour-abbreviations"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "citation-abbreviations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-citations-abbreviations-empty-name",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=harbour-short.csl",
+      "--citation-abbreviations="
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "citation-abbreviations"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File '.json' not found in resource path"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-citations-abbreviations-twice",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "json_document": "crates/folio-formats/tests/compat/options/harbour-citations.json",
+    "writer_options": [
+      "--citeproc",
+      "--csl=harbour-short.csl",
+      "--citation-abbreviations=harbour-abbreviations-malformed.json",
+      "--citation-abbreviations=harbour-abbreviations.json"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "citation-abbreviations"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "not found in resource path"
+    ],
+    "expected_warnings": [],
+    "known_gap": "deliberate: of two --citation-abbreviations options Pandoc makes one name, `harbour-abbreviations-malformed.json harbour-abbreviations.json`, looks for a file of that name and exits 99, so that repeating the option never works. Folioforge uses the last file, as with --csl. For the same reason the command line wins over `citation-abbreviations` in an earlier defaults file, where Pandoc keeps the file of the defaults file."
+  },
+  {
+    "id": "options-html-replaced-unknown-style",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--syntax-highlighting=nonesuch",
+      "--syntax-highlighting=kate",
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-replaced-missing-theme",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--syntax-highlighting=nonesuch.theme",
+      "--no-highlight"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-replaced-unknown-style-of-defaults-file",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--defaults=defaults-unknown-style.yaml",
+      "--syntax-highlighting=kate"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "defaults"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-unknown-style",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--syntax-highlighting=nonesuch"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Unknown highlight-style nonesuch"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-plain-ascii-raised-and-lowered-digits",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/raised-and-lowered-digits.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raised-and-lowered-digits.json",
+    "writer_options": [
+      "--ascii"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ascii"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: with --ascii Pandoc writes raised digits as characters outside ASCII, and lowered ones as raised ones: `H~2~O` becomes `H²O` and `$x_1$` becomes `x¹`, which mean something else. Folioforge keeps both apart and writes ASCII only, `H&#8322;O`."
+  },
+  {
+    "id": "options-markdown-ascii-raised-and-lowered-digits",
+    "reader": "json",
+    "writer": "markdown_strict-raw_html",
+    "input": "crates/folio-formats/tests/compat/options/raised-and-lowered-digits.json",
+    "json_document": "crates/folio-formats/tests/compat/options/raised-and-lowered-digits.json",
+    "writer_options": [
+      "--ascii"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "ascii"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: with --ascii Pandoc writes raised digits as characters outside ASCII, and lowered ones as raised ones: `H~2~O` becomes `H²O` and `$x_1$` becomes `x¹`, which mean something else. Folioforge keeps both apart and writes ASCII only, `H&#8322;O`."
+  },
+  {
+    "id": "options-html-list-extensions",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-gfm",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=gfm"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-latex",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=latex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-docx",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=docx"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-chunkedhtml",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=chunkedhtml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-opml",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=opml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-before-wrong-value",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=json",
+      "--columns=0"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-extensions-unknown-format",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-extensions=nonesuch"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "nonesuch is not a recognized reader or writer format"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-highlight-languages",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-highlight-languages"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-list-highlight-styles",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--list-highlight-styles"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-pygments",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=pygments"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-tango",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=tango"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-espresso",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=espresso"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-zenburn",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=zenburn"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-kate",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=kate"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-monochrome",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=monochrome"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-breezedark",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=breezedark"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-haddock",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=haddock"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-dusk-theme",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=dusk.theme"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-editor-colors-theme",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=editor-colors.theme"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-highlight-style-unknown",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-highlight-style=none"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "lists-of-features"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Unknown highlight-style none"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-withdrawn",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--self-contained",
+      "--self-contained=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-without-embedding",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--self-contained",
+      "--embed-resources=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-without-page",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--self-contained",
+      "--standalone=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-after-both-off",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--embed-resources=false",
+      "--standalone=false",
+      "--self-contained"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-off-after-embedding",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--embed-resources",
+      "--self-contained=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-of-defaults-file-withdrawn",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--defaults=defaults-self-contained.yaml",
+      "--self-contained=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-of-defaults-file-without-embedding",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--defaults=defaults-self-contained.yaml",
+      "--embed-resources=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-self-contained-of-defaults-file-without-page",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/media-present.json",
+    "json_document": "crates/folio-formats/tests/compat/options/media-present.json",
+    "writer_options": [
+      "--defaults=defaults-self-contained.yaml",
+      "--standalone=false"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "self-contained"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
+]
