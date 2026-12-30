@@ -312,9 +312,8 @@ impl Output<'_> {
     /// How far a background image reaches beyond the slide, in thousandths of
     /// a percent, so that it covers the slide without being distorted.
     fn background_inset(&self, index: usize) -> String {
-        let (width, height) = shapes::natural_size(&self.media[index].bytes);
+        let image = shapes::aspect_ratio(&self.media[index].bytes);
         let (slide_width, slide_height) = self.reference.slide_size;
-        let image = width / height;
         let slide = slide_width / slide_height;
         if image > slide {
             let inset = ((image / slide - 1.0) * 50.0).trunc() as i64;
