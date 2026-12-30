@@ -568,10 +568,15 @@ impl Parser {
         if !self.eat('[') {
             return Ok(None);
         }
+        if self.depth >= MAX_DEPTH {
+            return Err("TeX expression exceeds the nesting limit".into());
+        }
+        self.depth += 1;
         let mut sequence = Vec::new();
         loop {
             self.skip_space();
             if self.eat(']') {
+                self.depth -= 1;
                 settle_binary_operators(&mut sequence);
                 return Ok(Some(sequence));
             }
@@ -1147,7 +1152,11 @@ impl Parser {
             while self.eat_command("hline") {
                 self.skip_space();
             }
-            let cell = self.sequence(End::Cell)?;
+            let mut cell = self.sequence(End::Cell)?;
+            // Braces around all of a cell group nothing.
+            while let [Expr::Group(inner)] = cell.as_mut_slice() {
+                cell = std::mem::take(inner);
+            }
             if let Some(row) = rows.last_mut() {
                 row.push(cell);
             }

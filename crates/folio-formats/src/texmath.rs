@@ -247,6 +247,13 @@ mod tests {
         output[start..output.len() - "</math>".len()].to_owned()
     }
 
+    #[test]
+    fn nested_optional_arguments_stop_at_the_nesting_limit() {
+        let nested = |depth| r"\sqrt[".repeat(depth) + &"]{x}".repeat(depth);
+        assert!(tex_to_mathml(&nested(40), MathType::InlineMath).is_ok());
+        assert!(tex_to_mathml(&nested(2_000), MathType::InlineMath).is_err());
+    }
+
     /// Pandoc takes exponential time on this input, so it is no reference here.
     #[test]
     fn unclosed_norms_do_not_multiply_the_work() {
