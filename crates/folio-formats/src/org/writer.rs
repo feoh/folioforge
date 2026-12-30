@@ -615,9 +615,10 @@ impl State<'_> {
     }
 
     fn citation(&mut self, citations: &[Citation]) -> Doc {
-        let style = match citations.first().map(|citation| citation.mode) {
-            Some(CitationMode::AuthorInText) => "/t",
-            Some(CitationMode::SuppressAuthor) => "/na",
+        let style = match citations {
+            [first, ..] if first.mode == CitationMode::AuthorInText => "/t",
+            // The style would hide the authors of the other works too.
+            [only] if only.mode == CitationMode::SuppressAuthor => "/na",
             _ => "",
         };
         let mut whole = text(&format!("[cite{style}:"));
