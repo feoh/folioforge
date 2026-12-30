@@ -326,10 +326,16 @@ impl State<'_> {
                     .collect();
                 self.list(contents)
             }
-            Block::Div(_, blocks) => self.blocks(blocks),
+            Block::Div(_, blocks) => line_end_if_empty(self.blocks(blocks)),
             Block::Figure(_, caption, content) => {
-                cat![self.blocks(content), cr(), self.blocks(&caption.long)]
-            }
+                let contents = [self.blocks(content), self.blocks(&caption.long)];
+                line_end_if_empty(if contents.iter().all(Doc::is_empty) {
+                    Doc::default()
+                } else {
+                    let [content, caption] = contents;
+                    cat![content, cr(), caption]
+                })
+            },
             Block::Table(table) => self.table(table),
         }
     }
@@ -899,6 +905,16 @@ fn empty_marked_content(inlines: &[Inline]) -> bool {
     inlines
         .iter()
         .all(|inline| matches!(inline, Inline::Str(text) if text.is_empty()))
+}
+
+/// Blocks around nothing still end the line, and at the start of a document that
+/// takes the empty line of the template away.
+fn line_end_if_empty(contents: Doc) -> Doc {
+    if contents.is_empty() {
+        blanklines(0)
+    } else {
+        contents
+    }
 }
 
 fn starts_word(inline: &Inline) -> bool {
