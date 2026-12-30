@@ -280,6 +280,10 @@ impl ConversionContext {
     pub fn input_base(&self) -> &Path {
         &self.input_base
     }
+    /// Directory where relative paths of images start.
+    pub fn resource_base(&self) -> &Path {
+        &self.resource_base
+    }
     /// Canonical input file, when `source` names an existing local file.
     pub fn source_path(&self) -> Option<PathBuf> {
         let source = Path::new(self.source.as_deref()?);
@@ -403,12 +407,32 @@ impl ConversionContext {
     }
 
     /// Read a source file beneath an explicitly granted root without adding it
-    /// to the document's media bundle. `base` is the directory of the source
-    /// that named `requested`; relative paths are resolved there first.
+    /// to the document's media bundle. A relative path starts from `base` and
+    /// from nowhere else, as for the includes of most formats in Pandoc.
     pub fn read_source_file(
         &mut self,
         base: &Path,
         requested: &Path,
+    ) -> Result<(PathBuf, Vec<u8>), Diagnostic> {
+        self.read_first_source_file(vec![base.join(requested)])
+    }
+
+    /// The same for a file that Pandoc looks for as it does for an image: in
+    /// the search paths, then in the resource base.
+    pub fn find_source_file(&mut self, requested: &Path) -> Result<(PathBuf, Vec<u8>), Diagnostic> {
+        let candidates = self.resource_candidates(requested);
+        self.read_first_source_file(candidates)
+    }
+
+    /// Where a resource can be; an absolute path replaces the directories.
+    fn resource_candidates(&self, requested: &Path) -> Vec<PathBuf> {
+        let bases = self.search_paths.iter().chain([&self.resource_base]);
+        bases.map(|base| base.join(requested)).collect()
+    }
+
+    fn read_first_source_file(
+        &mut self,
+        candidates: Vec<PathBuf>,
     ) -> Result<(PathBuf, Vec<u8>), Diagnostic> {
         self.check_time()?;
         if self.sandbox {
@@ -418,13 +442,6 @@ impl ConversionContext {
                 self.source.as_deref(),
                 None,
             ));
-        }
-        let mut candidates = Vec::new();
-        if requested.is_absolute() {
-            candidates.push(requested.to_owned());
-        } else {
-            candidates.push(base.join(requested));
-            candidates.extend(self.search_paths.iter().map(|root| root.join(requested)));
         }
         let mut last_error = None;
         let mut denied = false;
@@ -704,13 +721,7 @@ impl ConversionContext {
                 None,
             ));
         }
-        let mut candidates = Vec::new();
-        if requested.is_absolute() {
-            candidates.push(requested.clone());
-        } else {
-            candidates.push(self.resource_base.join(&requested));
-            candidates.extend(self.search_paths.iter().map(|base| base.join(&requested)));
-        }
+        let candidates = self.resource_candidates(&requested);
         let mut last_error = None;
         let mut denied = false;
         for candidate in candidates {

@@ -287,7 +287,20 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "An underscore after a character that has no category in Unicode 16.0: for Pandoc U+0558, U+058B, U+05C8, U+088F, U+10940..U+10959 and more are no punctuation, so no emphasis opens after them, but U+0378 is and one does. Folioforge takes all of them for punctuation (common/scan.rs). The gfm reader does the same, and `sweep --check` names it as a regression only because the document is new: the build from before this case reads it alike. The rule is not known; it is not the list of characters of Unicode 17.0, since U+0558 is in none."
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-underscore-after-letter-of-later-unicode",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/common/reader/underscore-after-letter-of-later-unicode.md",
+    "json_document": "crates/folio-formats/tests/compat/common/reader/underscore-after-letter-of-later-unicode.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "commonmark-reader-underscore-after-letter-of-later-unicode"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

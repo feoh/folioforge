@@ -21,11 +21,15 @@ const CENTERED_TITLE: &[&str] = &["ctrTitle"];
 const CONTENT: &[&str] = &["obj"];
 const TEXT: &[&str] = &["body"];
 
-/// Width and height of an image in units that only matter as a ratio.
-pub(super) fn natural_size(bytes: &[u8]) -> (f64, f64) {
-    pictures::natural_size(bytes, 96)
-        .filter(|(width, height)| *width > 0.0 && *height > 0.0)
-        .unwrap_or(pictures::UNKNOWN_SIZE)
+/// Width over height in pixels. An image is as large as its place on the slide
+/// allows, so its density does not count.
+pub(super) fn aspect_ratio(bytes: &[u8]) -> f64 {
+    pictures::pixel_aspect_ratio(bytes).unwrap_or_else(|| {
+        let (width, height) = pictures::natural_size(bytes, 96)
+            .filter(|(width, height)| *width > 0.0 && *height > 0.0)
+            .unwrap_or(pictures::UNKNOWN_SIZE);
+        width / height
+    })
 }
 
 fn emu(points: i64) -> i64 {
@@ -445,14 +449,13 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             return Ok(());
         };
         let media = &self.output.media[index];
-        let (width, height) = natural_size(&media.bytes);
         let id = self.relationships.add_image(&media.file);
         let available = Frame {
             height: area.height - if has_caption { CAPTION_HEIGHT } else { 0 },
             ..area
         };
         let (box_width, box_height) = (available.width as f64, available.height as f64);
-        let ratio = width / height;
+        let ratio = aspect_ratio(&media.bytes);
         let (width, height) = if ratio > box_width / box_height {
             (box_width, box_width / ratio)
         } else {

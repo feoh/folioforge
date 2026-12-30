@@ -298,7 +298,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. For a file that .so names, Pandoc searches the directories of --resource-path first and the working directory after them. ConversionContext::resolve searches the working directory first, so a file with the same name there wins. The fix belongs in folio-core/src/resource.rs, for this reader alone or for all users of resolve once the order for images is known. Not tried: another worker owns that file."
+    "expected_warnings": []
   }
 ]

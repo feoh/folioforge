@@ -8,7 +8,7 @@
 
 mod dialect;
 mod inlines;
-mod uri;
+pub(crate) mod uri;
 
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
