@@ -405,7 +405,11 @@ struct StdoutSink<W>(W);
 
 impl<W: Write> ArtifactSink for StdoutSink<W> {
     fn write_main(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.0.write_all(bytes)
+        match self.0.write_all(bytes) {
+            // Who reads it, such as `head`, has seen enough. That is no failure.
+            Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+            result => result,
+        }
     }
 
     fn write_named(&mut self, name: &str, _bytes: &[u8]) -> io::Result<()> {
@@ -470,10 +474,9 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     cli.standalone |= cli.self_contained;
     let registry = FormatRegistry::builtins();
     if let Some(direction) = cli.list {
-        for name in registry.names(direction) {
-            println!("{name}");
-        }
-        return Ok(());
+        let names = registry.names(direction).into_iter();
+        let list: String = names.map(|name| format!("{name}\n")).collect();
+        return print_text(None, "list", &list);
     }
     if let Some(format) = &cli.print_template {
         let file = format.rsplit('/').next().unwrap_or_default();
@@ -488,14 +491,12 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         return print_text(output, "template", template);
     }
     if cli.dump_args {
-        println!(
-            "{}",
-            cli.output.as_deref().unwrap_or(Path::new("-")).display()
-        );
+        let output = cli.output.as_deref().unwrap_or(Path::new("-"));
+        let mut names = format!("{}\n", output.display());
         for input in source_names(&cli) {
-            println!("{input}");
+            names.push_str(&format!("{input}\n"));
         }
-        return Ok(());
+        return print_text(None, "list", &names);
     }
     for warning in std::mem::take(&mut cli.warnings) {
         report(cli.verbosity, &warning);
