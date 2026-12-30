@@ -70,8 +70,20 @@ pub(crate) struct Date {
 
 /// The items of the document's bibliography that have an id.
 pub(crate) fn items(document: &Document) -> Vec<Item> {
+    placed_items(document)
+        .into_iter()
+        .map(|(_, item)| item)
+        .collect()
+}
+
+/// [`items`], each with its place in the list.
+pub(super) fn placed_items(document: &Document) -> Vec<(usize, Item)> {
     match document.metadata.get("references") {
-        Some(MetaValue::List(references)) => references.iter().filter_map(Item::read).collect(),
+        Some(MetaValue::List(references)) => references
+            .iter()
+            .enumerate()
+            .filter_map(|(place, reference)| Some((place, Item::read(reference)?)))
+            .collect(),
         _ => Vec::new(),
     }
 }

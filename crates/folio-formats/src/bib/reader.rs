@@ -67,15 +67,17 @@ fn read_bytes(
     let source = std::str::from_utf8(source).map_err(|error| {
         FormatError::new(format_name(profile), format!("input is not UTF-8: {error}"))
     })?;
-    let mut document = read(source, profile)?;
-    if !options.bibliography {
+    let language = options.bibliography_language.as_deref();
+    let mut document = read(source, profile, language.unwrap_or("en-US"))?;
+    if language.is_none() {
         crate::csl::flatten_literals(&mut document);
     }
     Ok(document)
 }
 
 /// Parse a bibliography into a document whose metadata holds `references`.
-fn read(source: &str, profile: Profile) -> Result<Document, FormatError> {
+/// `language` is that of the citations.
+fn read(source: &str, profile: Profile, language: &str) -> Result<Document, FormatError> {
     let mut source = normalize_source(source);
     // The reference ends its input with a newline and then appends another.
     if !source.ends_with('\n') {
@@ -92,7 +94,7 @@ fn read(source: &str, profile: Profile) -> Result<Document, FormatError> {
         .map_err(|message| FormatError::new(format_name(profile), message))?;
     let references = resolved
         .iter()
-        .filter_map(|item| reference(item, profile))
+        .filter_map(|item| reference(item, profile, language))
         .collect();
     Ok(crate::csl::references_document(references))
 }
@@ -536,7 +538,7 @@ mod tests {
     #[test]
     fn cyclic_cross_references_terminate() {
         let source = "@book{a, crossref={b}, title={A}}\n@book{b, crossref={a}, note={B}}\n";
-        let document = read(source, Profile::Bibtex).unwrap();
+        let document = read(source, Profile::Bibtex, "en-US").unwrap();
         let Some(MetaValue::List(references)) = document.metadata.get("references") else {
             panic!("references are a list");
         };
