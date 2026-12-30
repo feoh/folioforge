@@ -1,0 +1,79 @@
+\href{x}
+
+b c
+
+a \textbf
+
+{x} b
+
+a \foo{x
+
+y} b
+
+a \textbf{x
+
+y} b
+
+a \footnote{x
+
+y} b
+
+\foo{x
+
+y}
+
+b
+
+\rule{x}
+
+b c
+
+a \rule{x}
+
+b c
+
+a \SI{x}
+
+b
+
+c d
+
+\newcommand{\x}{y
+
+z}
+
+b
+
+a \url{x
+
+y} b
+
+* a \foo{x
+
+y} b
+
+|a \foo{x
+
+y} b|
+
+h1. a \foo{x
+
+y} b
+
+_a \foo{x
+
+y} b_
+
+\begin{q}x
+
+y\end{q}
+
+b
+
+a \begin{q}x
+
+y\end{q} b
+
+a \begin{equation}x
+
+y\end{equation} b

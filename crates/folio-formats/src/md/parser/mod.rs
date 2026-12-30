@@ -183,7 +183,7 @@ enum Origin {
     Unknown,
 }
 
-/// The commands in the paragraphs of an Org document. It remembers what a search
+/// The commands in an Org or Textile document. It remembers what a search
 /// for the end of an environment found, so that many of them take linear time.
 pub(crate) struct InlineCommands(tex::EnvironmentSearches);
 
@@ -196,16 +196,40 @@ impl InlineCommands {
     /// end in white space.
     pub(crate) fn length(&self, text: &str, from: usize) -> Option<usize> {
         let rest = &text[from..];
-        let searches = tex::SearchesFrom {
-            searches: &self.0,
-            from,
-        };
         // Some definitions end without a brace in Markdown, but not in Org.
         let is_expanded = rest.starts_with("\\edef") || rest.starts_with("\\xdef");
         let is_braced = |length: &usize| !is_expanded || rest[..*length].ends_with('}');
         macros::inline_definition_length(rest)
             .filter(is_braced)
-            .or_else(|| tex::org_inline_command(rest, searches))
+            .or_else(|| tex::org_inline_command(rest, self.searches_from(from)))
+    }
+
+    /// The same in a paragraph of Textile.
+    pub(crate) fn textile_length(&self, text: &str, from: usize) -> Option<usize> {
+        let rest = &text[from..];
+        macros::inline_definition_length(rest)
+            .or_else(|| tex::textile_inline_command(rest, self.searches_from(from)))
+    }
+
+    /// The length of the TeX block at `from` in Textile. Some take all of the text.
+    pub(crate) fn textile_block_length(&self, text: &str, from: usize) -> Option<usize> {
+        let rest = &text[from..];
+        if tex::ends_input(rest) {
+            return Some(rest.len());
+        }
+        let length = tex::block_within(rest, Some(self.searches_from(from)))?;
+        Some(if tex::starts_document(rest) {
+            rest.len()
+        } else {
+            length
+        })
+    }
+
+    fn searches_from(&self, from: usize) -> tex::SearchesFrom<'_> {
+        tex::SearchesFrom {
+            searches: &self.0,
+            from,
+        }
     }
 }
 
