@@ -96,7 +96,8 @@ impl Renderer<'_> {
             if !is_plain {
                 content.close("p");
             }
-            if !rest.is_empty() {
+            // Raw text of another format leaves nothing, also no empty line.
+            if rest.iter().any(|block| !self.is_omitted(block)) {
                 content.newline();
                 self.blocks(rest, &mut content);
             }

@@ -337,7 +337,7 @@ impl<'a> Renderer<'a> {
     }
 
     /// Whether a block leaves no trace, not even an empty line.
-    fn is_omitted(&self, block: &Block) -> bool {
+    pub(super) fn is_omitted(&self, block: &Block) -> bool {
         match block {
             Block::Para(_) if self.options.has_extension("empty_paragraphs", false) => false,
             Block::Para(inlines) | Block::Plain(inlines) => inlines.iter().all(|inline| {
