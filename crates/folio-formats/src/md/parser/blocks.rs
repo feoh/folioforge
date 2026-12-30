@@ -2,8 +2,7 @@
 use super::attributes::{add_key_value, attributes, raw_attribute};
 use super::inlines::text_inlines;
 use super::scan::{self, Tag, TagKind};
-use super::{Footnote, LinkTarget, Parser, sequence, tex};
-use crate::markdown::MarkdownWarning;
+use super::{Footnote, LinkTarget, Parser, sequence};
 use folio_core::model::{Attr, Block, Caption, Inline, Target};
 
 /// An opening code fence that has a matching closing fence.
@@ -217,8 +216,11 @@ impl Parser<'_> {
     }
 
     pub(super) fn closes_container(&self, at: usize) -> bool {
-        self.closes_html_block(at)
-            || (self.ext.fenced_divs && self.div_level > 0 && self.div_fence_end(at).is_some())
+        self.closes_html_block(at) || self.closes_fenced_div(at)
+    }
+
+    fn closes_fenced_div(&self, at: usize) -> bool {
+        self.ext.fenced_divs && self.div_level > 0 && self.div_fence_end(at).is_some()
     }
 
     pub(super) fn closes_html_block(&self, at: usize) -> bool {
@@ -482,8 +484,11 @@ impl Parser<'_> {
     }
 
     fn block_quote(&mut self, out: &mut Vec<Block>) {
+        let start = self.source.pos;
         let quoted = self.quoted_text();
-        let blocks = self.nested_blocks(quoted);
+        let lines = quoted.matches('\n').count() + 1;
+        let origin = self.source.origin_from(start, lines);
+        let blocks = self.nested_blocks(quoted, origin);
         out.push(Block::BlockQuote(blocks));
     }
 
@@ -501,7 +506,10 @@ impl Parser<'_> {
             "[!CAUTION]" => ("caution", "Caution"),
             _ => return false,
         };
+        let start = self.source.pos;
         let quoted = self.quoted_text();
+        let lines = quoted.matches('\n').count();
+        let origin = self.source.origin_from(self.next_line(start), lines);
         let body = quoted.split_once('\n').map_or("", |(_, body)| body);
         let div = |classes: &[&str], blocks| {
             Block::Div(
@@ -516,7 +524,7 @@ impl Parser<'_> {
             &["title"],
             vec![Block::Para(vec![Inline::Str(title.into())])],
         )];
-        blocks.extend(self.nested_blocks(body.to_owned()));
+        blocks.extend(self.nested_blocks(body.to_owned(), origin));
         out.push(div(&[class, "alert"], blocks));
         true
     }
@@ -549,10 +557,14 @@ impl Parser<'_> {
         if lines.is_empty() {
             return false;
         }
+        let origin = self.source.origin_from(self.source.pos, 0);
         self.source.pos = at;
         let lines = lines
             .into_iter()
-            .map(|line| sequence::trim(self.nested_inlines(line)))
+            .map(|line| {
+                let inlines = self.nested(line, origin, |parser| parser.all_inlines());
+                sequence::trim(inlines)
+            })
             .collect();
         out.push(Block::LineBlock(lines));
         true
@@ -786,14 +798,12 @@ impl Parser<'_> {
     }
 
     fn warn_unclosed_div(&mut self, start: usize) {
-        let line = self.line_number(start);
-        let end = self.line_number(self.source.pos);
-        self.warnings.push(MarkdownWarning {
-            line,
-            message: format!(
-                "Div at line {line} column 1 unclosed at line {end} column 1, closing implicitly."
-            ),
-        });
+        let message = format!(
+            "Div at {} unclosed at {}, closing implicitly.",
+            self.place(start),
+            self.place(self.source.pos)
+        );
+        self.warn(start, message);
     }
 
     fn native_div(&mut self, out: &mut Vec<Block>) -> bool {
@@ -943,19 +953,21 @@ impl Parser<'_> {
 
     fn tex_block(&mut self, out: &mut Vec<Block>) -> bool {
         let start = self.source.pos + scan::spaces(self.rest());
+        // Indented TeX is a block only if it cannot be part of a paragraph.
+        if start > self.source.pos && self.inline_tex(start).is_some() {
+            return false;
+        }
         let Some(end) = self.source.tex_blocks(start) else {
             return false;
         };
-        let raw = self.source.text[start..end]
-            .trim_matches(scan::BLANK)
-            .to_owned();
+        let raw = self.source.text[start..end].to_owned();
         self.source.pos = end + scan::spaces(&self.source.text[end..]);
         let raw = if self.ext.latex_macros {
-            tex::collect_macros(&raw, &mut self.macros);
-            tex::expand_uses(&raw, &self.macros)
+            self.expand_code(&raw, start)
         } else {
             raw
         };
+        let raw = raw.trim_matches(scan::BLANK).to_owned();
         out.push(Block::RawBlock("tex".into(), raw));
         true
     }
@@ -964,7 +976,8 @@ impl Parser<'_> {
 
     fn footnote_definition(&mut self) -> bool {
         let text = self.text();
-        let start = self.source.pos + scan::spaces(self.rest());
+        let first_line = self.source.pos;
+        let start = first_line + scan::spaces(self.rest());
         let Some((label, length)) = note_label(&text[start..]) else {
             return false;
         };
@@ -991,6 +1004,9 @@ impl Parser<'_> {
                 {
                     break;
                 }
+                if self.closes_fenced_div(at) {
+                    break;
+                }
                 let end = self.line_end(at);
                 raw.push_str(&text[self.after_indent(at).unwrap_or(at)..end]);
                 raw.push('\n');
@@ -1011,23 +1027,25 @@ impl Parser<'_> {
         let outer = std::mem::replace(&mut self.in_note, true);
         let list = std::mem::replace(&mut self.in_list_item, false);
         let number = self.note_number;
-        let blocks = self.nested_blocks(raw);
+        let lines = raw.matches('\n').count() + 2;
+        let origin = self.source.origin_from(first_line, lines);
+        let blocks = self.nested_blocks(raw, origin);
         self.note_number = number;
         self.in_note = outer;
         self.in_list_item = list;
         let line = self.line_number(start);
+        let place = self.place(first_line);
         let note = Footnote {
             label: label.clone(),
             blocks,
             source_length,
             line,
+            place: place.clone(),
         };
         if self.defined.footnotes.insert(label.clone(), note).is_some() {
             self.incomplete = true;
-            self.warnings.push(MarkdownWarning {
-                line,
-                message: format!("Duplicate note reference '{label}' at line {line} column 1"),
-            });
+            let message = format!("Duplicate note reference '{label}' at {place}");
+            self.warn_late(first_line, message);
         }
         true
     }
@@ -1113,6 +1131,7 @@ impl Parser<'_> {
             return false;
         }
         let line = self.line_number(start);
+        let first_line = self.source.pos;
         self.source.pos = self.next_line(at);
         let key = scan::normalize_label(&label);
         let link = LinkTarget {
@@ -1126,13 +1145,10 @@ impl Parser<'_> {
         };
         if let Some(previous) = self.defined.links.insert(key, link.clone()) {
             self.incomplete = true;
-            if previous.target != link.target {
-                self.warnings.push(MarkdownWarning {
-                    line,
-                    message: format!(
-                        "Duplicate link reference '[{label}]' at line {line} column 1"
-                    ),
-                });
+            if previous.target != link.target || previous.attr != link.attr {
+                let place = self.place(first_line);
+                let message = format!("Duplicate link reference '[{label}]' at {place}");
+                self.warn_late(first_line, message);
             }
         }
         true
