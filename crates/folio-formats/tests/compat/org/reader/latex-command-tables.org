@@ -1,0 +1,11 @@
+\Cref b, \gls b, \rule b, \Ac b.
+
+\G b
+
+\hyperref[a]{b} c
+
+\url{a%b} c
+
+\foo[a[b]c] d
+
+\to{}[1] b

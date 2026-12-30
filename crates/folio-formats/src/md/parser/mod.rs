@@ -15,6 +15,8 @@ mod sequence;
 mod tables;
 pub(crate) mod tex;
 
+pub(crate) use macros::inline_definition_length;
+
 use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
 use crate::repetition;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};

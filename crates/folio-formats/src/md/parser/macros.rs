@@ -253,7 +253,7 @@ pub(super) fn definition_length(text: &str) -> Option<usize> {
 }
 
 /// The same in a paragraph, where `\long` stands for itself.
-pub(super) fn inline_definition_length(text: &str) -> Option<usize> {
+pub(crate) fn inline_definition_length(text: &str) -> Option<usize> {
     let is_long = command(text).is_some_and(|(name, _)| name == "long");
     definition_length(text).filter(|_| !is_long)
 }

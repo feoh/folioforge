@@ -1,0 +1,18 @@
+Stars and numbers: \foo*word, \foo* word, \n     12     12, \foo12a, \foo 1.5, \foo -1.
+
+Arguments: \foo{a{b}c}d, \foo{a} {b}, \foo[a{]}b], \foo{a\}b}, \foo<1>{x}, \n<h1>t, \foo
+{a}.
+
+Not closed: \foo{a{b c} d, \foo{a
+
+Commands of blocks are text: \section{É b}, \\section{x}, \par{} and \item[a].
+
+Definitions: \def\a{x}y, \newcommand{\v}[1]{\mathbf{#1}} and \newcommand{\\v}[1]{\\mathbf{#1}}.
+
+Symbols: \alpha, \alpha{x}, \alpha12, \alpha 12, \alpha 1x, \alpha*, \alpha[x], \times3, \frac12, \sup2, \there4{}x.
+
+Accents: \u{e}, \v c, \tdot, \epsilon and \varepsilon, \bar{a}, \hat{a}.
+
+Fonts: \textit x, \verb|a b|, \bf x y
+
+Links without text: [[Page Name|the title]], [[a *b*  c]], [[http://x y]].
