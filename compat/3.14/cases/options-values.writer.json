@@ -819,5 +819,24 @@
     "expected_errors": [],
     "expected_warnings": [],
     "expect_empty_stderr": true
+  },
+  {
+    "id": "options-native-defaults-metadata-spaces",
+    "reader": "markdown",
+    "writer": "native",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--standalone",
+      "--defaults=defaults-metadata-spaces.yaml"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "defaults",
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

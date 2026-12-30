@@ -506,9 +506,8 @@ fn set(cli: &mut Cli, given: &str, value: &Value, directory: &str) -> Result<(),
         "math-method" => set_math_method(cli, value)?,
         "metadata" => {
             // Pandoc ignores anything else.
-            for (key, value) in value.as_mapping().into_iter().flatten() {
-                let key = scalar_key(key).ok_or_else(|| mismatch(given, "scalar keys"))?;
-                cli.metadata.insert(key, metadata_value(value)?);
+            if let Some(fields) = value.as_mapping() {
+                cli.metadata.extend(metadata_fields(fields)?);
             }
         }
         "variables" => {
@@ -613,12 +612,38 @@ fn variable_value(value: &Value) -> Result<serde_json::Value, Failure> {
     })
 }
 
+/// A string in the metadata of a defaults file as Pandoc takes it: a line end
+/// at its end, also with spaces after it, brings two more, and without one the
+/// space at its start is dropped. Carriage returns are dropped.
+fn metadata_text(text: &str) -> String {
+    let ends_line = text.trim_end_matches([' ', '\t']).ends_with('\n');
+    let (text, end) = if ends_line {
+        (text, "\n\n")
+    } else {
+        (text.trim_start_matches([' ', '\t', '\n', '\r']), "")
+    };
+    text.replace('\r', "") + end
+}
+
+/// Metadata fields of a defaults file. Pandoc leaves those whose name ends in
+/// `_` to other programs.
+fn metadata_fields(fields: &serde_yaml::Mapping) -> Result<BTreeMap<String, MetaValue>, Failure> {
+    fields
+        .iter()
+        .filter(|(key, _)| !key.as_str().is_some_and(|key| key.ends_with('_')))
+        .map(|(key, value)| {
+            let key = scalar_key(key).ok_or_else(|| mismatch("metadata", "scalar keys"))?;
+            Ok((key, metadata_value(value)?))
+        })
+        .collect()
+}
+
 /// Metadata of a defaults file, whose strings are not Markdown.
 fn metadata_value(value: &Value) -> Result<MetaValue, Failure> {
     Ok(match value {
         Value::Bool(value) => MetaValue::Bool(*value),
         Value::Null => MetaValue::String(String::new()),
-        Value::String(value) => MetaValue::String(value.clone()),
+        Value::String(value) => MetaValue::String(metadata_text(value)),
         Value::Number(value) => MetaValue::String(number_text(value)),
         Value::Sequence(values) => MetaValue::List(
             values
@@ -626,15 +651,7 @@ fn metadata_value(value: &Value) -> Result<MetaValue, Failure> {
                 .map(metadata_value)
                 .collect::<Result<_, _>>()?,
         ),
-        Value::Mapping(values) => MetaValue::Map(
-            values
-                .iter()
-                .map(|(key, value)| {
-                    let key = scalar_key(key).ok_or_else(|| mismatch("metadata", "scalar keys"))?;
-                    Ok((key, metadata_value(value)?))
-                })
-                .collect::<Result<_, Failure>>()?,
-        ),
+        Value::Mapping(values) => MetaValue::Map(metadata_fields(values)?),
         Value::Tagged(tagged) => metadata_value(&tagged.value)?,
     })
 }
