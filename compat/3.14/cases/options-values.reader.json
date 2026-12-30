@@ -627,7 +627,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. An escape that takes the next character, such as `\\z`, `\\n` or `\\k`, right before a string (`\\*x`): Pandoc puts the text of the string in first and then takes the character after it. Folioforge takes the backslash, so that `*x` stays in the text. Found while the messages about `\\p\\*x` were fixed; not tried. With --verbose a string in a quoted argument without an end is also named once less than in Pandoc."
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. An escape that takes the next character, such as `\\z`, `\\n` or `\\k`, right before a string (`\\*x`): Pandoc puts the text of the string in first and then takes the character after it. Folioforge takes the backslash, so that `*x` stays in the text. Found while the messages about `\\p\\*x` were fixed; not tried. With --verbose a string in a quoted argument without an end is also named once less than in Pandoc. A string right after a comment mark is named by Pandoc and not by Folioforge."
   },
   {
     "id": "options-docbook-reader-verbose-ignored-elements",
