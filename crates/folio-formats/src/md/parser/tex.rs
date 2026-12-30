@@ -1443,7 +1443,9 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
     let mut pending = text.to_owned();
     let mut at = 0;
     let mut replacements = 0;
+    let mut after_control_word = false;
     while let Some(offset) = pending[at..].find('\\') {
+        after_control_word &= offset == 0;
         out.push_str(&pending[at..at + offset]);
         at += offset;
         let rest = &pending[at..];
@@ -1457,6 +1459,7 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
         else {
             out.push_str(&rest[..length]);
             at += length;
+            after_control_word = !name.is_empty();
             continue;
         };
         replacements += 1;
@@ -1464,6 +1467,10 @@ pub(super) fn expand(text: &str, macros: &Macros) -> String {
             out.push_str(rest);
             return out;
         };
+        if after_control_word && next.starts_with(char::is_alphanumeric) {
+            out.push(' ');
+            after_control_word = false;
+        }
         pending = next;
         at = 0;
     }
@@ -1496,6 +1503,24 @@ pub(super) fn expand_uses(text: &str, macros: &Macros) -> String {
     }
     out.push_str(&expand(&text[from..], macros));
     out
+}
+
+/// What a place in TeX source comes after.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Place {
+    Text,
+    Backslash,
+    ControlWord,
+}
+
+impl Place {
+    fn after(self, ch: char) -> Self {
+        match (self, ch) {
+            (Self::Backslash | Self::ControlWord, ch) if ch.is_alphabetic() => Self::ControlWord,
+            (Self::Text | Self::ControlWord, '\\') => Self::Backslash,
+            _ => Self::Text,
+        }
+    }
 }
 
 fn substitute(definition: &Macro, text: &str) -> Option<String> {
@@ -1532,26 +1557,26 @@ fn substitute(definition: &Macro, text: &str) -> Option<String> {
             *slot = value;
         }
     }
-    let tail = &text[at..];
+    let mut tail = &text[at..];
+    // The spaces after its name belong to a macro without arguments, unless
+    // nothing follows them.
+    let next = tail.trim_start_matches([' ', '\t']);
+    if at == 0 && !next.is_empty() {
+        tail = next;
+    }
     let pieces = || substitution_pieces(&definition.body, &values);
-    let ascii_letters = |piece: &str| piece.bytes().all(|byte| byte.is_ascii_alphabetic());
     let limit = MAX_EXPANDED_BYTES.checked_sub(tail.len())?;
     let mut bytes = 0_usize;
-    let mut separate = tail.starts_with(|ch: char| ch.is_ascii_alphabetic());
-    for piece in pieces().filter(|piece| !piece.is_empty()) {
+    let mut place = Place::Text;
+    for piece in pieces() {
         if piece.len() > limit - bytes {
             return None;
         }
-        separate = separate
-            && if bytes == 0 {
-                piece.strip_prefix('\\').is_some_and(ascii_letters)
-            } else {
-                ascii_letters(piece)
-            };
+        place = piece.chars().fold(place, Place::after);
         bytes += piece.len();
     }
-    // Keep a following letter from joining a control word in the body.
-    let separate = separate && bytes != 0;
+    // Keep what follows from joining a control word at the end of the body.
+    let separate = place == Place::ControlWord && tail.starts_with(char::is_alphanumeric);
     let bytes = bytes + usize::from(separate);
     if bytes > limit || !crate::repetition::may_copy(bytes) {
         return None;
