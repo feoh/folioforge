@@ -903,5 +903,36 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-classes",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/classes.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/classes.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "class-directive"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-named-class-of-a-heading",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/named-class-of-a-heading.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/named-class-of-a-heading.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "class-directive"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: a class directive with a :name: before a heading. Pandoc joins the name to the identifier of the heading, `id=\"tidelow\"`, but still writes the links to the heading as `#tide`, which leads nowhere. Folioforge keeps both identifiers, `low` on a Div around the heading and `tide` on the heading."
   }
 ]
