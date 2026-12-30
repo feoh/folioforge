@@ -217,6 +217,11 @@ pub(super) struct Parser<'a> {
     /// Where the content of `\textcolor` or `\colorbox` is not inline text, as
     /// reading places.
     pub(super) colored_blocks: HashSet<(usize, usize)>,
+    /// Braces that nothing closes up to the end of the text, by their start and
+    /// their place.
+    unclosed_braces: HashSet<(usize, usize)>,
+    /// From where on the document holds no `]`.
+    last_bracket: usize,
     /// Whether the unknown command at a reading place forms a raw block.
     pub(super) raw_blocks: HashMap<(usize, usize), bool>,
     /// Fields in the order they were set, so that a failed reading can be
@@ -292,6 +297,8 @@ impl<'a> Parser<'a> {
             hopeless_quotes: HashSet::new(),
             hopeless_groups: HashSet::new(),
             colored_blocks: HashSet::new(),
+            unclosed_braces: HashSet::new(),
+            last_bracket: usize::MAX,
             raw_blocks: HashMap::new(),
             metadata: Vec::new(),
             labels: Vec::new(),
@@ -832,29 +839,69 @@ impl<'a> Parser<'a> {
         Ok(self.source(&tokens).trim().to_owned())
     }
 
-    /// The tokens of a `[...]` option, if there is one.
+    /// The tokens of a `[...]` option, if there is one. Where its braces have no
+    /// partner, `\bgroup` and `\egroup` count as braces too.
     pub(super) fn option_tokens(&mut self) -> Parsed<Option<Vec<Token>>> {
         self.attempt(|parser| {
             parser.skip_spaces()?;
+            let start = parser.peek()?.map_or(0, Token::start);
             parser.expect('[')?;
-            let mut depth = 0usize;
+            if (parser.last_bracket..parser.source_len).contains(&start) {
+                return parser.miss("expected ]");
+            }
+            let mut brackets = 0usize;
+            // The open braces, until one closes that is not open or never does.
+            let mut braces = Some(Vec::new());
+            let mut groups = 0isize;
+            let mut marked = false;
             let mut tokens = Vec::new();
-            loop {
-                let Some(token) = parser.next()? else {
-                    return parser.unexpected();
-                };
+            let mut marked_end = None;
+            while let Some(token) = parser.next()? {
+                let name = parser.name(token);
                 if token.is(&parser.text, '{') {
-                    depth += 1;
-                } else if token.is(&parser.text, '}') {
-                    if depth == 0 {
-                        return parser.unexpected();
+                    let brace = (token.start(), parser.place(token));
+                    let is_closed = !parser.unclosed_braces.contains(&brace);
+                    braces = braces.filter(|_| is_closed);
+                    if let Some(open) = &mut braces {
+                        open.push(brace);
                     }
-                    depth -= 1;
-                } else if depth == 0 && token.is(&parser.text, ']') {
-                    return Ok(tokens);
+                    groups += 1;
+                } else if token.is(&parser.text, '}') {
+                    braces = braces.filter(|open| !open.is_empty());
+                    if let Some(open) = &mut braces {
+                        open.pop();
+                    }
+                    groups -= 1;
+                } else if parser.mixes_marks && matches!(name, "bgroup" | "egroup") {
+                    groups += if name == "bgroup" { 1 } else { -1 };
+                    marked = true;
+                    parser.met_marks = true;
+                } else if token.is(&parser.text, ']') {
+                    if braces.as_ref().is_some_and(Vec::is_empty) {
+                        return Ok(tokens);
+                    }
+                    if marked && groups == 0 && brackets == 0 {
+                        marked_end = Some((parser.save(), tokens.len()));
+                    }
+                    brackets += 1;
+                }
+                if braces.is_none() && (groups < 0 || brackets > 0) {
+                    break;
                 }
                 tokens.push(token);
             }
+            if !parser.detached && parser.peek_raw().is_none() {
+                parser.unclosed_braces.extend(braces.unwrap_or_default());
+                if brackets == 0 {
+                    parser.last_bracket = parser.last_bracket.min(start);
+                }
+            }
+            let Some((end, count)) = marked_end else {
+                return parser.unexpected();
+            };
+            parser.restore(end);
+            tokens.truncate(count);
+            Ok(tokens)
         })
     }
 

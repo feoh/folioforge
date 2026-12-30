@@ -1061,7 +1061,7 @@ impl Parser<'_> {
                 parser.blocks()?;
                 let mut items = Vec::new();
                 while parser.accept_name("item")? {
-                    let label = parser.option()?;
+                    let label = parser.item_text()?;
                     parser.skip_overlay()?;
                     items.push((label, parser.blocks()?));
                 }
@@ -1081,6 +1081,33 @@ impl Parser<'_> {
         Ok(Block::BulletList(
             items.into_iter().map(|(_, blocks)| blocks).collect(),
         ))
+    }
+
+    /// The text before an item. Pandoc drops what it cannot read of it, so the
+    /// text of a group without an end is read without its braces.
+    fn item_text(&mut self) -> Parsed<Option<Vec<Inline>>> {
+        let Some(tokens) = self.option_tokens()? else {
+            return Ok(None);
+        };
+        if let Some(inlines) = self.attempt(|parser| parser.inlines_of(tokens.clone()))? {
+            return Ok(Some(inlines));
+        }
+        let mut text = tokens.clone();
+        text.retain(|token| {
+            !token.is(&self.text, '{')
+                && !token.is(&self.text, '}')
+                && !matches!(self.name(*token), "bgroup" | "egroup")
+        });
+        if let Some(inlines) = self.attempt(|parser| parser.inlines_of(text))? {
+            return Ok(Some(inlines));
+        }
+        let scope = self.group_scope();
+        self.parse_tokens(tokens, scope, |parser| {
+            let mut out = Inlines::default();
+            parser.inlines(&mut out)?;
+            while parser.next_raw()?.is_some() {}
+            Ok(Some(out.0))
+        })
     }
 
     fn definition_list(&mut self, name: &str) -> Parsed<Block> {

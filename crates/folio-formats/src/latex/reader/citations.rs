@@ -1,6 +1,7 @@
 //! `natbib` and `biblatex` citation commands.
 use super::builder::{Inlines, string};
 use super::parser::{Parsed, Parser};
+use super::tokens::Kind;
 use folio_core::model::{Block, Citation, CitationMode, Inline, MetaValue};
 
 struct Command {
@@ -137,6 +138,35 @@ impl Parser<'_> {
         })
     }
 
+    /// The keys of a citation as written. `\bgroup` and `\egroup` can stand for
+    /// the braces around them.
+    fn citation_keys(&mut self) -> Parsed<String> {
+        self.skip_spaces()?;
+        let marked = self.peek_mark("bgroup")?;
+        self.open_group()?;
+        let mut depth = 0usize;
+        let mut keys = String::new();
+        loop {
+            if depth == 0 && (self.peek_is('}')? || self.peek_mark("egroup")?) {
+                self.close_group()?;
+                return Ok(keys);
+            }
+            let Some(token) = self.next()? else {
+                return self.unexpected();
+            };
+            if marked && token.kind == Kind::Control {
+                // Then it is no key but text.
+                return self.unexpected();
+            }
+            if token.is(&self.text, '{') {
+                depth += 1;
+            } else if token.is(&self.text, '}') {
+                depth -= 1;
+            }
+            keys.push_str(token.text(&self.text));
+        }
+    }
+
     /// `[prefix][suffix]{key,key}`; one option alone is the suffix.
     pub(super) fn cite_group(&mut self, mode: CitationMode) -> Parsed<Vec<Citation>> {
         let first = self.option()?;
@@ -150,7 +180,7 @@ impl Parser<'_> {
             (Some(suffix), None) => (Vec::new(), suffix),
             _ => (Vec::new(), Vec::new()),
         };
-        let keys = self.group_text()?;
+        let keys = self.citation_keys()?;
         let mut citations: Vec<Citation> = keys
             .split(',')
             .map(str::trim)
@@ -195,12 +225,20 @@ impl Parser<'_> {
 
     /// `\citetext{see \citealp{key}}`: the citations in the text.
     fn cite_text(&mut self) -> Parsed<Option<Inline>> {
-        let (tokens, source) = self.recorded(|parser| {
+        let (inlines, source) = self.recorded(|parser| {
             parser.next_raw()?;
-            parser.group_tokens()
+            parser.skip_spaces()?;
+            parser.expect('{')?;
+            let mut inner = Inlines::default();
+            let scope = parser.group_scope();
+            parser.with_local_macros(|parser| {
+                parser.scoped(scope, |parser| parser.inlines(&mut inner))
+            })?;
+            parser.skip_white()?;
+            parser.expect('}')?;
+            Ok(inner.0)
         })?;
-        let citations: Vec<Citation> = self
-            .inlines_of(tokens)?
+        let citations: Vec<Citation> = inlines
             .into_iter()
             .filter_map(|inline| match inline {
                 Inline::Cite(cited, _) => Some(cited),

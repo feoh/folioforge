@@ -23,10 +23,10 @@ impl Parser<'_> {
     /// The table after `\begin{name}`, up to and including its end.
     pub(super) fn tabular(&mut self, name: &str) -> Parsed<Table> {
         if matches!(name, "tabular*" | "tabularx") {
-            self.group_tokens()?;
+            self.declaration_group()?;
         }
         self.option_tokens()?;
-        let declaration = self.raw_argument()?;
+        let declaration = self.declaration_group()?;
         let columns = self.columns(declaration, true)?;
         self.table_caption()?;
         self.rules()?;
@@ -78,6 +78,38 @@ impl Parser<'_> {
                 rows: Vec::new(),
             },
         })
+    }
+
+    /// The tokens of a group as written. `\bgroup` and `\egroup`
+    /// can stand for the braces around it.
+    fn declaration_group(&mut self) -> Parsed<Vec<Token>> {
+        self.skip_raw_spaces()?;
+        self.open_group()?;
+        let mut depth = 0usize;
+        let mut tokens = Vec::new();
+        loop {
+            let Some(token) = self.next_raw()? else {
+                return self.unexpected();
+            };
+            let is_mark = self.name(token) == "egroup";
+            self.met_marks |= is_mark;
+            if token.is(&self.text, '{') {
+                depth += 1;
+            } else if token.is(&self.text, '}') {
+                if depth == 0 {
+                    return Ok(tokens);
+                }
+                depth -= 1;
+            } else if is_mark && self.mixes_marks && depth == 0 {
+                // Pandoc drops the text of a table that starts with a `}`.
+                self.skip_raw_spaces()?;
+                if self.peek_is('}')? {
+                    return self.unexpected();
+                }
+                return Ok(tokens);
+            }
+            tokens.push(token);
+        }
     }
 
     /// Report the mistakes after the first `count` once more, as Pandoc does
