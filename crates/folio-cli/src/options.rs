@@ -1389,7 +1389,8 @@ fn parse_syntax_highlighting(value: &str) -> Result<SyntaxHighlighting, Failure>
     Err(failure::option(format!("Unknown highlight-style {value}")))
 }
 
-/// Names of the engines that `--pdf-engine` accepts, bare or as a path.
+/// Names of the engines that `--pdf-engine` accepts, bare or as a path, and
+/// in no other case.
 const PDF_ENGINES: &[&str] = &[
     "weasyprint",
     "wkhtmltopdf",
@@ -1412,9 +1413,8 @@ fn parse_pdf_engine(value: &str) -> Result<String, Failure> {
     let name = Path::new(value)
         .file_stem()
         .and_then(|name| name.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if PDF_ENGINES.contains(&name.as_str()) {
+        .unwrap_or_default();
+    if PDF_ENGINES.contains(&name) {
         return Ok(value.to_owned());
     }
     Err(failure::option(format!(
@@ -1500,6 +1500,8 @@ mod tests {
             "--top-level-division=nonesuch",
             "--syntax-highlighting=nonesuch",
             "--pdf-engine=nonesuch",
+            "--pdf-engine=XELATEX",
+            "--pdf-engine=/bin/Pdflatex.exe",
             "--variable-json=a:[1",
         ] {
             message(&[wrong]);

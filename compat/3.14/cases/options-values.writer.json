@@ -838,5 +838,25 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "options-html-capital-pdf-engine",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--pdf-engine=XELATEX"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "option-values",
+      "pdf-engine"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Argument of --pdf-engine must be one of"
+    ],
+    "expected_warnings": []
   }
 ]
