@@ -306,7 +306,7 @@ impl State<'_> {
                 if blocks.is_empty() {
                     return cat![">", blankline()];
                 }
-                let mut contents = self.inner_blocks(blocks).chomp();
+                let mut contents = self.inner_blocks(blocks).chomp_after_line_feeds();
                 if contents.is_empty() {
                     contents.push(blankline());
                 }
@@ -356,7 +356,7 @@ impl State<'_> {
                         }
                         whole.push(part);
                     }
-                    contents.push(item(":", whole.chomp()));
+                    contents.push(item(":", whole.chomp_after_line_feeds()));
                 }
                 finish_list(contents, tight)
             }
@@ -370,14 +370,20 @@ impl State<'_> {
         let mut contents = Vec::new();
         let tight = is_tight_list(items);
         for (blocks, marker) in items.iter().zip(markers) {
-            let body = self.inner_blocks(blocks).chomp();
+            let body = self.inner_blocks(blocks);
+            let body = if crate::layout::blocks::is_text_over_tight_list(blocks) {
+                body.chomp()
+            } else {
+                body.chomp_after_line_feeds()
+            };
             // An item whose text is empty keeps the space after its marker in a
             // loose list, and so does one that is only a space.
             let is_blank = |inlines: &[Inline]| {
                 (!tight || !inlines.is_empty())
                     && inlines.iter().all(|inline| matches!(inline, Inline::Space))
             };
-            if matches!(blocks.as_slice(), [Block::Para(inlines)] if inlines.is_empty())
+            let is_empty = |inline: &Inline| matches!(inline, Inline::Str(text) if text.is_empty());
+            if matches!(blocks.as_slice(), [Block::Para(inlines)] if inlines.iter().all(is_empty))
                 || matches!(blocks.as_slice(), [Block::Plain(inlines)] if is_blank(inlines))
             {
                 contents.push(text(&format!("{marker} ")));

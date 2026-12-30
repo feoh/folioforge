@@ -1543,8 +1543,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Line feeds that end the text of the last block of a list item: Pandoc writes a further empty line for three of them, Folioforge none. Outside a list both keep it. A title of this shape in opml differs for the same reason. Seen while closing the last sweep rows; measured, no fix tried. Task: tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c"
+    "expected_warnings": []
   },
   {
     "id": "markdown-writer-last-line-feeds-in-quotation",
@@ -1558,7 +1557,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Line feeds that end the text of the last block of a quotation: Pandoc writes a further line \">\" for three of them, Folioforge none. Outside a quotation both keep it. A title of this shape in opml differs for the same reason. Seen while closing the last sweep rows; measured, no fix tried. Task: tk-close-the-ledger-s-parity-gaps-for-markdown-comm-ccf41c"
+    "expected_warnings": []
   }
 ]
