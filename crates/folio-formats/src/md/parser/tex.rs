@@ -196,10 +196,11 @@ enum Part {
 /// command is text if one of them is missing. No other command needs an argument.
 #[rustfmt::skip]
 const SIGNATURES: &[(&[Part], &[&str])] = &{
-    use GroupText::{Any, Keys, Paragraphs, Prose};
+    use GroupText::{Address, Any, Keys, Paragraphs, Prose};
     use Part::*;
     [
-        (&[Overlay, Group(Any)], &["Ac", "Acf", "Acfp", "Acl", "Aclp", "Acp", "Acrfull", "Acrlong", "Acrshort", "Acs", "Acsp", "GLSdesc", "GLSdescplural", "Gls", "Glsdesc", "Glsdescplural", "Glspl", "ac", "acf", "acfp", "acl", "aclp", "acp", "acrfull", "acrlong", "acrshort", "acs", "acsp", "bibstring", "ensuremath", "gls", "glsdesc", "glsdescplural", "glspl", "newtoggle", "nolinkurl", "togglefalse", "toggletrue", "url"]),
+        (&[Overlay, Group(Address)], &["nolinkurl", "url"]),
+        (&[Overlay, Group(Any)], &["Ac", "Acf", "Acfp", "Acl", "Aclp", "Acp", "Acrfull", "Acrlong", "Acrshort", "Acs", "Acsp", "GLSdesc", "GLSdescplural", "Gls", "Glsdesc", "Glsdescplural", "Glspl", "ac", "acf", "acfp", "acl", "aclp", "acp", "acrfull", "acrlong", "acrshort", "acs", "acsp", "bibstring", "ensuremath", "gls", "glsdesc", "glsdescplural", "glspl", "newtoggle", "togglefalse", "toggletrue"]),
         (&[Group(Any)], &["fancybreak", "plainbreak", "theoremstyle", "write"]),
         (&[Options, Group(Any)], &["addbibresource", "ang", "bibliography", "documentclass", "num", "numlist"]),
         (&[Overlay, SameLineOption(Any), Group(Any)], &["includegraphics", "includesvg"]),
@@ -207,7 +208,8 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Overlay, Group(Any), Group(Any)], &["addtocounter"]),
         (&[SameLineOption(Any), Group(Any), Group(Any)], &["inputminted"]),
         (&[Options, Group(Any), Options, Group(Any), Options], &["numrange"]),
-        (&[Overlay, Group(Any), Token(Prose)], &["foreignlanguage", "href", "hyperlink"]),
+        (&[Overlay, Group(Address), Token(Prose)], &["href"]),
+        (&[Overlay, Group(Any), Token(Prose)], &["foreignlanguage", "hyperlink"]),
         (&[Overlay, Option, Group(Any), Verbatim], &["mintinline"]),
         (&[Overlay, Group(Any), Token(Paragraphs)], &["hypertarget"]),
         (&[Options, Group(Any), Token(Paragraphs)], &["colorbox", "textcolor"]),
@@ -244,6 +246,18 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
 
 /// Commands that take one group at most, and need none.
 const OPTIONAL_ARGUMENT: &[&str] = &["include", "input", "subfile", "usepackage"];
+
+/// Commands that are text without an argument in Org.
+const ORG_SIGNATURES: &[(&[Part], &[&str])] = &[
+    (
+        &[Part::Overlay, Part::Group(GroupText::Any)],
+        &["Cref", "autoref", "cref", "eqref", "label", "ref", "vref"],
+    ),
+    (
+        &[Part::Options, Part::Group(GroupText::Any)],
+        &["expandableinput", "input"],
+    ),
+];
 
 /// Commands that switch the font for the text after them, which belongs to them.
 const FONT_SWITCHES: &[&str] = &[
@@ -367,12 +381,15 @@ pub(super) fn verbatim_command(text: &str) -> Option<usize> {
     Groups::new(text).verbatim(name, length)
 }
 
+/// Whether empty braces after a command only end its name.
+pub(crate) fn stands_alone(name: &str) -> bool {
+    SWITCHES.contains(&name) || crate::latex::is_symbol(name)
+}
+
 /// Whether a number or a length can be the first argument of a command. It cannot
 /// if the command needs an argument or stands for a character of text.
 fn takes_number(name: &str) -> bool {
-    !needs_argument(name)
-        && !SWITCHES.contains(&name)
-        && !(INLINE_COMMANDS.contains(&name) && crate::latex::is_symbol(name))
+    !needs_argument(name) && !SWITCHES.contains(&name) && !crate::latex::is_symbol(name)
 }
 
 /// The length of the number at the start of `text`, with its unit.
@@ -431,6 +448,8 @@ pub(super) fn group(text: &str, open: char, close: char) -> Option<usize> {
 /// What the text of a group can hold.
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum GroupText {
+    /// An address, in which a percent sign starts no comment.
+    Address,
     /// Anything: Pandoc does not read the argument of an unknown command.
     Any,
     /// Anything but a blank line.
@@ -531,10 +550,22 @@ pub(super) struct SearchesFrom<'a> {
     pub from: usize,
 }
 
+/// The reader that a command is for, since Pandoc reads some differently for each.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Dialect {
+    /// Here Pandoc repeats the text after a percent sign in an address. The command
+    /// stays text instead.
+    Markdown,
+    Textile,
+    /// References need their argument.
+    Org,
+}
+
 /// Finds where groups end, in one pass. Positions are offsets in `text`.
 pub(super) struct Groups<'a> {
     text: &'a str,
     searches: Option<SearchesFrom<'a>>,
+    dialect: Dialect,
     /// Groups open around the current place.
     depth: usize,
     /// Commands without braces around the current place.
@@ -550,6 +581,7 @@ impl<'a> Groups<'a> {
         Self {
             text,
             searches: None,
+            dialect: Dialect::Markdown,
             depth: 0,
             commands: 0,
             skipped: 0,
@@ -615,7 +647,9 @@ impl<'a> Groups<'a> {
             return None;
         }
         match holds {
-            GroupText::Any | GroupText::Lines => self.balanced(at, '{', '}', holds),
+            GroupText::Any | GroupText::Lines | GroupText::Address => {
+                self.balanced(at, '{', '}', holds)
+            }
             GroupText::Keys => self.keys(at + 1),
             GroupText::Prose | GroupText::Paragraphs => {
                 self.enter()?;
@@ -645,12 +679,12 @@ impl<'a> Groups<'a> {
                     blank = false;
                     continue;
                 }
-                '%' => {
+                '%' if holds != GroupText::Address || self.dialect == Dialect::Markdown => {
                     at = self.comment(at)?;
                     blank = false;
                     continue;
                 }
-                '\n' if blank && holds != GroupText::Any => return None,
+                '\n' if blank && holds == GroupText::Lines => return None,
                 '\n' => blank = true,
                 // A bracket within braces does not close options.
                 '{' if open == '[' => {
@@ -1236,10 +1270,20 @@ impl<'a> Groups<'a> {
 
     /// The arguments of the command `name`, which start at `at`, if complete.
     fn invocation(&mut self, name: &str, at: usize) -> Option<Invocation> {
-        if needs_argument(name) {
+        let org_signatures = match self.dialect {
+            Dialect::Org => ORG_SIGNATURES,
+            _ => &[],
+        };
+        let org_parts = org_signatures
+            .iter()
+            .find(|(_, names)| names.contains(&name))
+            .map(|(parts, _)| *parts);
+        if org_parts.is_some() || needs_argument(name) {
             // The blanks after its name belong to a command.
             let start = skip_spaces(self.text, at);
-            let end = signatures(name)
+            let end = org_parts
+                .into_iter()
+                .chain(signatures(name))
                 .find_map(|parts| self.attempt(|reader| reader.signed(parts, start)))?;
             return (self.skipped <= MAX_GROUP_DEPTH).then_some(Invocation {
                 end,
@@ -1449,9 +1493,20 @@ struct Invocation {
 
 /// A command usable inside a paragraph, with its arguments.
 pub(crate) fn inline_command(text: &str) -> Option<usize> {
-    Groups::new(text)
-        .inline_invocation(0)
-        .map(|parsed| parsed.end)
+    let mut groups = Groups {
+        dialect: Dialect::Textile,
+        ..Groups::new(text)
+    };
+    groups.inline_invocation(0).map(|parsed| parsed.end)
+}
+
+/// The same for Org. The command can end in white space.
+pub(super) fn org_inline_command(text: &str, searches: SearchesFrom<'_>) -> Option<usize> {
+    let mut groups = Groups {
+        dialect: Dialect::Org,
+        ..Groups::within(text, Some(searches))
+    };
+    groups.inline_invocation(0).map(|parsed| parsed.end)
 }
 
 /// Return the raw span and consumed length. After options or a star, a single newline
@@ -1494,7 +1549,10 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
         return Some(length);
     }
     let (name, length) = command(text)?;
-    if matches!(name, "begin" | "end") || INLINE_COMMANDS.contains(&name) || ACCENTS.contains(&name)
+    if matches!(name, "begin" | "end")
+        || INLINE_COMMANDS.contains(&name)
+        || ACCENTS.contains(&name)
+        || crate::latex::is_symbol(name)
     {
         return None;
     }
@@ -1555,7 +1613,12 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
 
 /// Whether the rest of the document belongs to the command at the start of `text`.
 pub(super) fn starts_document(text: &str) -> bool {
-    command(text).is_some_and(|(name, _)| matches!(name, "documentclass" | "endinput"))
+    command(text).is_some_and(|(name, _)| name == "documentclass")
+}
+
+/// Whether all text after the start of `text` is unread TeX.
+pub(super) fn ends_input(text: &str) -> bool {
+    command(text).is_some_and(|(name, _)| name == "endinput")
 }
 
 /// Whether the body of a document begins at the start of `text`.
@@ -1627,6 +1690,12 @@ mod tests {
             "\\foo{a\n\n",
             "a \\foo{b\n\n",
             "\\foo[",
+            "\\foo[a ",
+            "\\url{%",
+            "\\cites[a]{b}",
+            "\\enquote[a ",
+            "\\SIrange{",
+            "\\emph%a\n",
             "# a \\foo{b\n\n",
             "# a \\begin{b}\n",
             "a \\begin{equation} ",

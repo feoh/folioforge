@@ -198,5 +198,7 @@
     "json_document": "crates/folio-formats/tests/compat/sweep/textile-reader-sweep-d6d4c079.expected.json",
     "reader": "textile",
     "writer": "json"
-  }
+  },
+  {"id": "textile-reader-tex-percent-sign-in-address", "reader": "textile+raw_tex", "writer": "json", "input": "crates/folio-formats/tests/compat/textile/reader/tex-percent-sign-in-address.textile", "json_document": "crates/folio-formats/tests/compat/textile/reader/tex-percent-sign-in-address.expected.json", "compare_as": "json", "feature_ids": ["tex-percent-sign-in-address"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "textile-reader-tex-argument-after-empty-line", "reader": "textile+raw_tex", "writer": "json", "input": "crates/folio-formats/tests/compat/textile/reader/tex-argument-after-empty-line.textile", "json_document": "crates/folio-formats/tests/compat/textile/reader/tex-argument-after-empty-line.expected.json", "compare_as": "json", "feature_ids": ["tex-argument-after-empty-line"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "In Textile a command that takes a bare argument looks for it after an empty line too, and \\endinput takes the rest of the document: \\rule{x}, \\href{x}, \\SI{x}, \\textcolor{x} and \\endinput{x} before an empty line read the next paragraph. Folioforge gives the scanner the text up to the empty line only. 5 of 520 inputs tried (52 commands in 10 shapes) show it. Not tried: the whole rest of the text for each backslash would take quadratic time. Task: tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac."}
 ]
