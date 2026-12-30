@@ -733,5 +733,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "textile-writer-two-notes-in-note",
+    "reader": "json",
+    "writer": "textile",
+    "input": "crates/folio-formats/tests/compat/textile/writer/two-notes-in-note.json",
+    "json_document": "crates/folio-formats/tests/compat/textile/writer/two-notes-in-note.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "textile-writer-two-notes-in-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc loses the text of notes inside a note: the outer note, stored last, replaces them. Of `x[1]y[2]` in note 1 it writes neither `first` nor `second`, and the `[2]` there leads to the unrelated note `last`. Folioforge writes `second` as note 2 and `last` as note 3. The note `first` takes the number of the outer note and is lost in both."
   }
 ]

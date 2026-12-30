@@ -389,6 +389,8 @@ struct Renderer<'a> {
     changes: Vec<Change>,
     /// Each note, and whether it is in a table cell.
     notes: Vec<(Vec<Block>, bool)>,
+    /// The number of the next note inside the one that is written. Like Pandoc,
+    /// count on from the outer note.
     active_note: Option<usize>,
     in_link: bool,
     in_definition: bool,
@@ -665,6 +667,11 @@ impl Renderer<'_> {
     }
 
     fn figure(&mut self, caption: &Caption, content: &[Block]) -> Doc {
+        // The notes of the caption are numbered before those of the content.
+        let caption = self
+            .inlines(&crate::wiki::blocks_to_inlines(&caption.long))
+            .chomp_blank()
+            .nest(2);
         let outer = std::mem::replace(&mut self.in_figure, true);
         let body = match content {
             // An image alone is not followed by the reset that ends a paragraph.
@@ -683,10 +690,6 @@ impl Renderer<'_> {
             }
         };
         self.in_figure = outer;
-        let caption = self
-            .inlines(&crate::wiki::blocks_to_inlines(&caption.long))
-            .chomp_blank()
-            .nest(2);
         body.above_blank(caption)
     }
 
@@ -695,7 +698,7 @@ impl Renderer<'_> {
         let mut contents = Vec::new();
         while index < self.notes.len() {
             let (note, in_cell) = std::mem::take(&mut self.notes[index]);
-            let outer_note = self.active_note.replace(index);
+            let outer_note = self.active_note.replace(index + 1);
             self.in_cell = in_cell;
             contents.push(self.blocks(&note));
             self.active_note = outer_note;
@@ -981,8 +984,11 @@ impl Renderer<'_> {
                 self.inlines(alt).inside(open, "]")
             }
             Inline::Note(content) => {
-                let index = match self.active_note {
-                    Some(index) => index + 1,
+                let index = match &mut self.active_note {
+                    Some(next) => {
+                        *next += 1;
+                        *next - 1
+                    }
                     None => {
                         self.notes.push((content.clone(), self.in_cell));
                         self.notes.len()
