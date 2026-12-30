@@ -32,11 +32,6 @@ impl Renderer<'_> {
             .filter(|notes| *notes != BookNotes::Web)
     }
 
-    /// Whether attributes that only direct the writer are left out.
-    pub(super) fn omits_directives(&self) -> bool {
-        self.epub_notes() == Some(BookNotes::Epub2)
-    }
-
     /// The address of an identifier that may be in another file of the book.
     pub(super) fn fragment_url(&self, fragment: &str) -> String {
         if let Some(file) = self.book.and_then(|book| book.files.get(fragment)) {

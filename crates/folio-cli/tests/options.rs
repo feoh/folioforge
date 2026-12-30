@@ -287,6 +287,34 @@ fn what_a_reader_does_not_understand_is_a_warning() {
 }
 
 #[test]
+fn repeated_attributes_are_warned_of_and_logged() {
+    let source = "# [h]{b=1 b=2}\n\n[x]{a=1 a=\"é2\\\\\"} ![i](data:image/png;base64,iVBORw0KGgo=){width=1 width=2}\n";
+    let files = Workspace::new("repeated-attributes", &[("a.md", source)]);
+    let run = |extra: &[&str]| files.run(&[&["a.md", "--log=log.json"][..], extra].concat());
+    let warnings = "folioforge: warning: Ignoring duplicate attribute b=\"2\".\n\
+                    folioforge: warning: Ignoring duplicate attribute a=\"\\233\\&2\\\\\".\n";
+    let output = run(&["-t", "html"]);
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), warnings);
+    let log = fs::read_to_string(files.path("log.json")).unwrap();
+    let log: Vec<serde_json::Value> = serde_json::from_str(&log).unwrap();
+    assert_eq!(log.len(), 2);
+    assert_eq!(log[1]["type"], "DuplicateAttribute");
+    assert_eq!(log[1]["attribute"], "a");
+    assert_eq!(log[1]["value"], "é2\\");
+    for format in ["html4", "revealjs", "epub2", "epub3", "chunkedhtml"] {
+        let output = run(&["-t", format, "-o", "out", "--fail-if-warnings"]);
+        assert_eq!(output.status.code(), Some(3), "{format}");
+    }
+    // Other writers keep these attributes or have no use for them.
+    for format in ["markdown", "latex"] {
+        let output = run(&["-t", format, "--fail-if-warnings"]);
+        assert!(output.status.success(), "{format}");
+        assert_eq!(output.stderr, b"", "{format}");
+    }
+}
+
+#[test]
 fn what_a_writer_leaves_out_is_shown_on_request_and_always_logged() {
     let files = Workspace::new("notices", &[("a.md", "`x`{=foo}\n")]);
     let args = ["a.md", "-t", "html", "-s", "--log=log.json"];

@@ -91,11 +91,7 @@ impl Renderer<'_> {
         let number_lines =
             crate::highlight::numbers_lines(&self.options.syntax_definition, &attr.classes, source);
         if !self.highlighting() || (highlighted.is_none() && !number_lines) {
-            let mut attributes = attributes(attr, self.naming());
-            if self.omits_directives() {
-                attributes.retain(|(name, _)| name != "startFrom");
-            }
-            out.open("pre", &attributes);
+            out.open("pre", &attributes(attr, self.naming()));
             out.raw("<code>");
             out.verbatim(&format!("{}</code></pre>", escape_attribute(source)));
             return;
@@ -115,11 +111,7 @@ impl Renderer<'_> {
             ("class".into(), "sourceCode".into()),
             ("id".into(), id.clone()),
         ];
-        let omits_directives = self.omits_directives();
-        wrapper.extend(key_values(
-            borrow_pairs(attr).filter(|(name, _)| !(omits_directives && *name == "startFrom")),
-            self.html5,
-        ));
+        wrapper.extend(key_values(borrow_pairs(attr), self.naming()));
         out.open("div", &wrapper);
         let own = attr.classes.iter().map(String::as_str);
         let classes = ["sourceCode"]
@@ -174,7 +166,7 @@ impl Renderer<'_> {
                 .chain(own.filter(|class| *class != language));
             inline.push(("class".into(), each_once(classes).join(" ")));
             inline.sort_by_key(|(name, _)| name != "class");
-            inline.extend(key_values(borrow_pairs(attr), self.html5));
+            inline.extend(key_values(borrow_pairs(attr), self.naming()));
             if let Some(tag) = tag {
                 out.open(tag, &[]);
             }

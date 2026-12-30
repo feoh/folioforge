@@ -721,6 +721,15 @@ enum Started {
     },
 }
 
+/// The text of a single string literal.
+pub(super) fn string_literal(source: &str) -> Option<String> {
+    let (mut tokens, _) = Lexer::new(source).tokens().ok()?;
+    match (tokens.pop(), tokens.is_empty()) {
+        (Some((_, Token::Str(text))), true) => Some(text),
+        _ => None,
+    }
+}
+
 /// Parse a complete source into one value; only whitespace may follow it.
 /// Brackets, parentheses and braces may nest at most `max_depth` levels.
 pub(super) fn parse(source: &str, max_depth: usize) -> Result<Value, ParseError> {

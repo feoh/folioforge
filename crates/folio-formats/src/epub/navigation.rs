@@ -4,7 +4,6 @@ use super::{
     chapters::FileIndex,
     metadata::Version,
     page::PageStyle,
-    walk::{self, Rewrite},
     xml::{Node, element, parse, text_element},
 };
 use crate::html::{contents::Entry, markup::escape_text};
@@ -40,10 +39,9 @@ impl Contents<'_> {
         for entry in entries {
             *next += 1;
             let id = format!("toc-li-{next}");
-            let mut label_inlines = without_links_and_notes(&entry.title);
-            if style.version == Version::Epub2 {
-                walk::inlines(&mut label_inlines, &mut OmitWrapper);
-            }
+            // Pandoc renders the entries below this one before its own label.
+            let below = self.list(style, &entry.children, next);
+            let label_inlines = without_links_and_notes(&entry.title);
             let mut label = if last_line_break_is_alone(&label_inlines) {
                 style.inlines(&label_inlines)
             } else {
@@ -61,7 +59,7 @@ impl Contents<'_> {
                 &[("href", &self.target(entry))],
                 parse(&label),
             )];
-            children.extend(self.list(style, &entry.children, next));
+            children.extend(below);
             items.push(element("li", &[("id", &id)], children));
         }
         Some(element("ol", &[("class", "toc")], items))
@@ -197,20 +195,6 @@ fn last_line_break_is_alone(inlines: &[Inline]) -> bool {
     let is_empty = |inline: &&Inline| matches!(inline, Inline::Str(text) if text.is_empty());
     let mut inlines = inlines.iter().rev().skip_while(is_empty);
     matches!(inlines.next(), Some(Inline::LineBreak)) && inlines.all(is_navigation_whitespace)
-}
-
-struct OmitWrapper;
-
-impl Rewrite for OmitWrapper {
-    fn inline(&mut self, inline: &mut Inline) {
-        if let Inline::Code(attr, _)
-        | Inline::Link(attr, _, _)
-        | Inline::Image(attr, _, _)
-        | Inline::Span(attr, _) = inline
-        {
-            attr.key_values.retain(|(name, _)| name != "wrapper");
-        }
-    }
 }
 
 fn without_links_and_notes(inlines: &[Inline]) -> Vec<Inline> {

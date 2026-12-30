@@ -21,7 +21,7 @@ use crate::registry::{
 };
 use crate::slides::SlideFormat;
 use crate::template;
-pub(crate) use attributes::{is_html5_attribute, output_identifier};
+pub(crate) use attributes::{RepeatedAttributes, is_html5_attribute, output_identifier};
 pub(crate) use contents::without_links_and_notes;
 use flow::{FlowBuilder, Source};
 use folio_core::model::{Attr, Document, MathType};
@@ -155,10 +155,13 @@ impl Writer for HtmlWriter {
             options,
             context,
         );
-        let mut renderer = Renderer::new(self.format, self.html5(), self.slides, options);
+        let repeated = RepeatedAttributes::default();
+        let mut renderer =
+            Renderer::new(self.format, self.html5(), self.slides, options, &repeated);
         let variables = template::begin(document, options, &mut renderer)?;
         let wants_contents = variables.is_some() && options.table_of_contents;
         let (body, contents) = self.body(document, options, &mut renderer, wants_contents)?;
+        repeated.warn(context);
         let output = if let Some(mut variables) = variables {
             page::define_variables(
                 &mut variables,

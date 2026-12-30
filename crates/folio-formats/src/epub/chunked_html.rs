@@ -7,6 +7,7 @@ use super::{
 };
 use crate::{
     html::{
+        RepeatedAttributes,
         book::{Book, BookNotes},
         contents::{self, Entry},
         flow::{Flow, FlowBuilder, Source, flatten},
@@ -112,7 +113,8 @@ impl Writer for ChunkedHtmlWriter {
             index.add_chapter(chunk, &page.file);
         }
 
-        let site = Site::new(document, has_math, options, context)?;
+        let repeated = RepeatedAttributes::default();
+        let site = Site::new(document, has_math, options, context, &repeated)?;
         // Every page can show the contents, but only the index does by itself.
         let is_custom = options.template.template.is_some();
         let contents = (options.table_of_contents || is_custom)
@@ -188,6 +190,7 @@ impl Writer for ChunkedHtmlWriter {
             )?;
             Ok(Cow::Owned(html.into_bytes()))
         })?;
+        repeated.warn(context);
         sink.write_main(&archive).map_err(fail)
     }
 
@@ -530,6 +533,7 @@ struct Site<'a> {
     template: Template,
     has_math: bool,
     source_name: String,
+    repeated: &'a RepeatedAttributes,
 }
 
 impl<'a> Site<'a> {
@@ -538,6 +542,7 @@ impl<'a> Site<'a> {
         has_math: bool,
         options: &'a FormatOptions,
         context: &ConversionContext,
+        repeated: &'a RepeatedAttributes,
     ) -> Result<Self, FormatError> {
         Ok(Self {
             document,
@@ -545,11 +550,12 @@ impl<'a> Site<'a> {
             template: options.template.load(FORMAT).map_err(fail)?,
             has_math,
             source_name: super::writer::source_name(context),
+            repeated,
         })
     }
 
     fn renderer(&self) -> Renderer<'a> {
-        Renderer::new(FORMAT, true, None, self.options)
+        Renderer::new(FORMAT, true, None, self.options, self.repeated)
     }
 
     /// Start a page with the metadata, whose notes come first. The name of the
@@ -575,7 +581,9 @@ impl<'a> Site<'a> {
     /// The title of a linked page. Its notes come along, as in Pandoc, and its
     /// lines are broken before it is put in place.
     fn link_title(&self, title: &[Inline]) -> Doc {
-        let mut renderer = self.renderer();
+        // What is wrong in it was reported where the title stands.
+        let repeated = RepeatedAttributes::default();
+        let mut renderer = Renderer::new(FORMAT, true, None, self.options, &repeated);
         let mut out = Markup::default();
         renderer.inlines(title, &mut out);
         renderer.append_footnotes(&mut out);

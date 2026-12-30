@@ -2,7 +2,6 @@
 
 use super::{
     chapters::{self, FileIndex},
-    html4::Html4Attributes,
     media::{Media, MediaFile},
     metadata::{Metadata, Version},
     navigation::{Contents, landmarks},
@@ -11,7 +10,10 @@ use super::{
     xml::{Node, element},
 };
 use crate::{
-    html::flow::{Flow, FlowBuilder, Source},
+    html::{
+        RepeatedAttributes,
+        flow::{Flow, FlowBuilder, Source},
+    },
     image_size::ImageSize,
     package::write_deterministic_with_first_stored,
     registry::{ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, Writer},
@@ -146,9 +148,6 @@ impl Writer for EpubWriter {
         let mut media = Media::new(document, context, self.format);
         // This looks at attributes that HTML 4 does not have.
         media.collect(&mut blocks)?;
-        if self.version == Version::Epub2 {
-            walk::blocks(&mut blocks, &mut Html4Attributes);
-        }
         let cover = match (&options.book.cover_image, &metadata.cover_image) {
             (Some((name, bytes)), _) => Some((name.clone(), media.add(name, bytes)?)),
             (None, Some(url)) => media.new_file(url)?.map(|index| (url.clone(), index)),
@@ -171,7 +170,8 @@ impl Writer for EpubWriter {
             .build(blocks.iter().map(Source::Block))
             .map_err(|message| self.fail(message))?;
         let entries = crate::html::contents::outline(&flows);
-        let chapters = chapters::split(flows, options.book.split_level.unwrap_or(1));
+        let split_level = options.book.split_level.unwrap_or(1);
+        let chapters = chapters::split(flows, split_level);
         let names = (1..=chapters.len())
             .map(|number| format!("ch{number:03}.xhtml"))
             .collect::<Vec<_>>();
@@ -195,11 +195,13 @@ impl Writer for EpubWriter {
         // Pandoc names an untitled book after its input file in some places.
         let source_name = source_name(context);
         let no_files = HashMap::new();
+        let repeated = RepeatedAttributes::default();
         let style = PageStyle {
             version: self.version,
             language: &metadata.language,
             stylesheets: &stylesheet_paths,
             options: &page_options,
+            repeated: &repeated,
             template: options
                 .template
                 .load(self.format)
@@ -222,11 +224,6 @@ impl Writer for EpubWriter {
             .unwrap_or_else(|| crate::xml_doc::escape(&source_name));
         let mut front = Document::empty();
         front.metadata.clone_from(&document.metadata);
-        if self.version == Version::Epub2 {
-            for value in front.metadata.values_mut() {
-                walk::metadata(value, &mut Html4Attributes);
-            }
-        }
         if let Some((_, file)) = &cover {
             let mut page = style.page(&front, "../")?;
             let file = &files[*file];
@@ -240,8 +237,10 @@ impl Writer for EpubWriter {
             pages.push(("cover.xhtml".to_owned(), style.finish_front(page)?));
         }
         let has_title_page = !options.book.omit_title_page;
+        // Pandoc renders this page also for a book without it, and warns of what is
+        // wrong in the metadata.
+        let mut page = style.page(&front, "../")?;
         if has_title_page {
-            let mut page = style.page(&front, "../")?;
             page.set("titlepage", true);
             page.set("pagetitle", page_title.as_str());
             page.set("body-type", "frontmatter");
@@ -249,7 +248,9 @@ impl Writer for EpubWriter {
         }
         for (chapter, name) in chapters.iter().zip(&names) {
             let heading = match chapter.first() {
-                Some(Flow::Section(section)) => without_notes(section.heading.title),
+                Some(Flow::Section(section)) if section.heading.level <= split_level => {
+                    without_notes(section.heading.title)
+                }
                 _ => Vec::new(),
             };
             let mut page = style.titled_page(heading, "../")?;
@@ -269,10 +270,11 @@ impl Writer for EpubWriter {
             files: &index,
         };
         let marks = landmarks(has_title_page, options.table_of_contents, cover.is_some());
+        let navigation = contents.navigation(&style, &contents_title, &marks);
         let mut page = style.titled_page(title_inlines, "")?;
         page.set("body-type", "frontmatter");
-        let navigation =
-            style.finish_navigation(page, &contents.navigation(&style, &contents_title, &marks))?;
+        let navigation = style.finish_navigation(page, &navigation)?;
+        repeated.warn(context);
         let cover_source = cover.as_ref().map(|(source, _)| item_id(source));
         let ncx = contents.ncx(
             metadata.identifier(),

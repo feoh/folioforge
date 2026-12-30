@@ -10,6 +10,7 @@ use crate::html::render::{Renderer, heading_tag};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use folio_core::model::{Attr, Block, Document};
 use folio_core::resource::ConversionContext;
+use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SlideFormat {
@@ -146,8 +147,9 @@ impl Renderer<'_> {
             out.open("section", &[]);
             out.newline();
         }
-        self.slide_element(section, content, is_title_slide, out);
+        let own = self.slide_element(section, content, is_title_slide, out);
         if !is_title_slide {
+            self.repeated.move_to_end(own);
             return;
         }
         out.newline();
@@ -156,6 +158,7 @@ impl Renderer<'_> {
             self.flows(inner, out);
             self.in_slide_stack = outer;
         }
+        self.repeated.move_to_end(own);
         if stacks {
             out.close("section");
         } else if !inner.is_empty() {
@@ -163,13 +166,15 @@ impl Renderer<'_> {
         }
     }
 
+    /// Render the element of a slide, and tell where the attributes that it
+    /// repeats are recorded.
     fn slide_element(
         &mut self,
         section: &Section<'_>,
         content: &[Flow<'_>],
         is_title_slide: bool,
         out: &mut Markup,
-    ) {
+    ) -> Range<usize> {
         let level = format!("level{}", section.heading.level);
         let mut kinds = vec!["slide"];
         if is_title_slide {
@@ -179,7 +184,8 @@ impl Renderer<'_> {
             kinds.push("section");
         }
         kinds.push(&level);
-        let attributes = self.section_attributes(section, &kinds);
+        let repeated = self.repeated;
+        let (attributes, own) = repeated.during(|| self.section_attributes(section, &kinds));
         let tag = self.section_tag();
         out.open(tag, &attributes);
         out.newline();
@@ -207,6 +213,7 @@ impl Renderer<'_> {
         }
         out.newline();
         out.close(tag);
+        own
     }
 }
 

@@ -1,0 +1,74 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "Figure",
+   "c": [
+    [
+     "",
+     [],
+     []
+    ],
+    [
+     null,
+     [
+      {
+       "t": "Plain",
+       "c": [
+        {
+         "t": "Str",
+         "c": "caption"
+        },
+        {
+         "t": "Note",
+         "c": [
+          {
+           "t": "Para",
+           "c": [
+            {
+             "t": "Str",
+             "c": "of the caption"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    ],
+    [
+     {
+      "t": "Para",
+      "c": [
+       {
+        "t": "Str",
+        "c": "body"
+       },
+       {
+        "t": "Note",
+        "c": [
+         {
+          "t": "Para",
+          "c": [
+           {
+            "t": "Str",
+            "c": "of the body"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   ]
+  }
+ ]
+}

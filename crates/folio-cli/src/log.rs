@@ -2,7 +2,7 @@
 //! Pandoc 3.14.
 
 use folio_core::model::{Block, Diagnostic, DiagnosticCode, Document};
-use folio_formats::native::quoted;
+use folio_formats::native::{quoted, unquoted};
 use folio_formats::notices::{Notice, shown, shown_inline, shown_table};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Value, json};
@@ -131,6 +131,16 @@ fn missing_term(text: &str) -> Option<&str> {
         .strip_suffix(" has no translation defined.")
 }
 
+/// The name and the value of an attribute that an element has already, if the
+/// warning is about one.
+fn duplicate_attribute(text: &str) -> Option<(&str, String)> {
+    let attribute = text
+        .strip_prefix("Ignoring duplicate attribute ")?
+        .strip_suffix('.')?;
+    let (name, value) = attribute.split_at(attribute.find("=\"")?);
+    Some((name, unquoted(&value[1..])?))
+}
+
 /// The type of a warning and its fields, by its text without the source.
 fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
     if let Some(rest) = after(text, "could not fetch resource ") {
@@ -187,6 +197,9 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
     }
     if let Some(option) = text.strip_prefix("Ignoring unknown Org export option: ") {
         return Some(("UnknownOrgExportOption", vec![("option", option.into())]));
+    }
+    if let Some((name, _)) = duplicate_attribute(text) {
+        return Some(("DuplicateAttribute", vec![("attribute", name.into())]));
     }
     if let Some(message) = text.strip_prefix("Citeproc: ") {
         return Some(("CiteprocWarning", vec![("message", message.into())]));
@@ -258,6 +271,9 @@ impl Warning {
             .and_then(|rest| rest.split_once(". "));
         if let Some((thing, _)) = thing {
             entry.push(("thing", thing.into()));
+        }
+        if let Some((_, value)) = duplicate_attribute(plain) {
+            entry.push(("value", value.into()));
         }
         Self {
             text,

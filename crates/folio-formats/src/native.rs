@@ -387,6 +387,11 @@ pub fn quoted(value: &str) -> String {
     output
 }
 
+/// The text of a literal that [`quoted`] wrote.
+pub fn unquoted(literal: &str) -> Option<String> {
+    haskell::string_literal(literal)
+}
+
 fn control_escape(character: char) -> Option<&'static str> {
     Some(match character {
         '\0' => "NUL",

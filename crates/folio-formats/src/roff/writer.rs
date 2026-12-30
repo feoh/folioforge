@@ -10,7 +10,7 @@ use crate::latex::engine::{attribute, has_class, token_lines, without_notes};
 use crate::layout::blocks::{escape_uri, is_uri};
 use crate::math::UnconvertedMath;
 use crate::registry::{ExtensionOverride, FormatError, FormatOptions, SyntaxHighlighting};
-use crate::template;
+use crate::template::{self, TemplateValue};
 use crate::tex_layout::{Doc, stack};
 use crate::tiki::identifiers::ascii_residue;
 use crate::walk;
@@ -98,9 +98,21 @@ fn postscript_outline(text: &str) -> String {
     outline
 }
 
+/// The variable `pdf-engine` counts before the option of that name. Without a
+/// text, such as a list, it takes the engine away.
+fn pdf_engine(options: &FormatOptions) -> Option<String> {
+    match options.template.variables.value("pdf-engine") {
+        Some(TemplateValue::Text(engine)) => Some(engine.render(None)),
+        Some(_) => None,
+        None => options.pdf_engine.clone(),
+    }
+}
+
 pub(crate) struct Roff<'a> {
     options: &'a FormatOptions,
     dialect: Dialect,
+    /// The program that is to make a PDF file of the output.
+    pdf_engine: Option<String>,
     font: Font,
     small_caps: bool,
     /// The next paragraph starts a run and takes no indent.
@@ -148,6 +160,7 @@ impl<'a> Roff<'a> {
         Self {
             options,
             dialect,
+            pdf_engine: pdf_engine(options),
             font: Font::default(),
             small_caps: false,
             first_paragraph: true,
@@ -198,14 +211,15 @@ impl<'a> Roff<'a> {
     }
 
     fn has_pdf_links(&self) -> bool {
-        self.options.pdf_engine.is_some()
+        self.pdf_engine.is_some()
     }
 
     /// The macros of pdfroff put the outline into PostScript strings, which
-    /// need UTF-16. gropdf reads the text itself.
+    /// need UTF-16. gropdf reads the text itself, also if groff is given with
+    /// its path, where Pandoc writes strings that it cannot read.
     fn has_postscript_outline(&self) -> bool {
-        let engine = self.options.pdf_engine.as_deref().map(Path::new);
-        engine.and_then(Path::file_stem) == Some(OsStr::new("pdfroff"))
+        let engine = self.pdf_engine.as_deref().map(Path::new);
+        engine.and_then(Path::file_stem) != Some(OsStr::new("groff"))
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {

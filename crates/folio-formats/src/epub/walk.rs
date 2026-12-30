@@ -1,29 +1,11 @@
 //! In-place traversal of document content.
 
-use folio_core::model::{Block, Caption, Inline, MetaValue, Row};
+use folio_core::model::{Attr, Block, Caption, Inline, Row};
 
 /// Changes nodes after their children.
 pub(super) trait Rewrite {
     fn block(&mut self, _block: &mut Block) {}
     fn inline(&mut self, _inline: &mut Inline) {}
-}
-
-pub(super) fn metadata(value: &mut MetaValue, rewrite: &mut dyn Rewrite) {
-    match value {
-        MetaValue::Inlines(content) => inlines(content, rewrite),
-        MetaValue::Blocks(content) => blocks(content, rewrite),
-        MetaValue::List(values) => {
-            for value in values {
-                metadata(value, rewrite);
-            }
-        }
-        MetaValue::Map(fields) => {
-            for value in fields.values_mut() {
-                metadata(value, rewrite);
-            }
-        }
-        MetaValue::String(_) | MetaValue::Bool(_) => {}
-    }
 }
 
 pub(super) fn blocks(blocks: &mut [Block], rewrite: &mut dyn Rewrite) {
@@ -118,5 +100,48 @@ pub(super) fn inlines(content: &mut [Inline], rewrite: &mut dyn Rewrite) {
             | Inline::RawInline(..) => {}
         }
         rewrite.inline(inline);
+    }
+}
+
+/// Visit the attributes of a block and of the parts of a table.
+pub(super) fn visit_block_attributes(block: &mut Block, visit: &mut dyn FnMut(&mut Attr)) {
+    match block {
+        Block::Header(_, attr, _)
+        | Block::Div(attr, _)
+        | Block::CodeBlock(attr, _)
+        | Block::Figure(attr, ..) => visit(attr),
+        Block::Table(table) => {
+            visit(&mut table.attr);
+            visit(&mut table.head.attr);
+            visit(&mut table.foot.attr);
+            let mut rows = table
+                .head
+                .rows
+                .iter_mut()
+                .chain(&mut table.foot.rows)
+                .collect::<Vec<_>>();
+            for body in &mut table.bodies {
+                visit(&mut body.attr);
+                rows.extend(&mut body.intermediate_head);
+                rows.extend(&mut body.body_rows);
+            }
+            for row in rows {
+                visit(&mut row.attr);
+                for cell in &mut row.cells {
+                    visit(&mut cell.attr);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn visit_inline_attributes(inline: &mut Inline, visit: &mut dyn FnMut(&mut Attr)) {
+    if let Inline::Code(attr, _)
+    | Inline::Link(attr, _, _)
+    | Inline::Image(attr, _, _)
+    | Inline::Span(attr, _) = inline
+    {
+        visit(attr);
     }
 }

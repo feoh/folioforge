@@ -1,7 +1,7 @@
 //! Mail links that address harvesters cannot read.
 
-use super::attributes::attributes;
-use super::markup::{Markup, escape_attribute};
+use super::attributes::{attributes, borrow_pairs, is_writable_name, push_identifier};
+use super::markup::{Attributes, Markup, escape_attribute};
 use super::render::Renderer;
 use super::tags::decode_text;
 use crate::registry::EmailObfuscation;
@@ -58,10 +58,12 @@ impl Renderer<'_> {
             classes.push(' ');
             classes.push_str(&escape_attribute(class));
         }
-        let mut others = Attr::empty();
-        others.identifier.clone_from(&attr.identifier);
-        others.key_values.clone_from(&attr.key_values);
-        let others = attributes(&others, self.naming())
+        let mut others = Attributes::new();
+        push_identifier(&mut others, self.naming(), &attr.identifier);
+        // The script gets these as they are, also those with the same name.
+        let pairs = borrow_pairs(attr).filter(|(name, _)| is_writable_name(name));
+        others.extend(pairs.map(|(name, value)| (name.to_owned(), value.to_owned())));
+        let others = others
             .iter()
             .map(|(name, value)| format!(" {name}=\"{}\"", escape_attribute(value)))
             .collect::<String>();

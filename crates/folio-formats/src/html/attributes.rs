@@ -2,6 +2,9 @@
 
 use super::markup::Attributes;
 use folio_core::model::Attr;
+use folio_core::resource::ConversionContext;
+use std::cell::RefCell;
+use std::ops::Range;
 
 /// Attribute names that HTML 5 output keeps as they are, sorted. Any other
 /// name without a namespace gets a `data-` prefix.
@@ -40,14 +43,71 @@ const HTML5_ATTRIBUTES: &[&str] = &[
     "vocab", "width", "wrap",
 ];
 
+/// Attribute names that EPUB 2 output keeps, sorted: those of HTML 4, RDFa and
+/// XML that Pandoc knows.
+#[rustfmt::skip]
+const EPUB2_ATTRIBUTES: &[&str] = &[
+    "abbr", "accept", "accept-charset", "accesskey", "action", "align", "alink", "alt", "archive",
+    "axis", "background", "bgcolor", "border", "cellpadding", "cellspacing", "char", "charoff",
+    "charset", "checked", "cite", "class", "classid", "clear", "code", "codebase", "codetype",
+    "color", "cols", "colspan", "compact", "content", "coords", "data", "datetime", "declare",
+    "defer", "dir", "disabled", "enctype", "face", "for", "frame", "frameborder", "headers",
+    "height", "href", "hreflang", "hspace", "http-equiv", "id", "ismap", "label", "lang",
+    "language", "link", "longdesc", "marginheight", "marginwidth", "maxlength", "media", "method",
+    "multiple", "name", "nohref", "noresize", "noshade", "nowrap", "object", "onblur", "onchange",
+    "onclick", "ondblclick", "onfocus", "onkeydown", "onkeypress", "onkeyup", "onload",
+    "onmousedown", "onmousemove", "onmouseout", "onmouseover", "onmouseup", "onreset", "onselect",
+    "onsubmit", "onunload", "prefix", "profile", "prompt", "readonly", "rel", "rev", "rows",
+    "rowspan",
+    "rules", "scheme", "scope", "scrolling", "selected", "shape", "size", "span", "src", "standby",
+    "start", "style", "summary", "tabindex", "target", "text", "title", "usemap", "valign",
+    "value", "valuetype", "version", "vlink", "vocab", "vspace", "width", "xml:base",
+    "xml:lang", "xml:space",
+];
+
+/// Attributes that are left out because their element already has one of that
+/// name, in the order in which Pandoc warns of them.
+#[derive(Default)]
+pub(crate) struct RepeatedAttributes(RefCell<Vec<String>>);
+
+impl RepeatedAttributes {
+    fn record(&self, name: &str, value: &str) {
+        let attribute = format!("{name}={}", crate::native::quoted(value));
+        self.0.borrow_mut().push(attribute);
+    }
+
+    /// Make the attributes of an element, and tell where those that it repeats
+    /// are recorded.
+    pub fn during<T>(&self, make: impl FnOnce() -> T) -> (T, Range<usize>) {
+        let start = self.0.borrow().len();
+        let made = make();
+        (made, start..self.0.borrow().len())
+    }
+
+    /// Put what an element repeats behind what was recorded since. Pandoc looks
+    /// at the content of an element before its attributes.
+    pub fn move_to_end(&self, own: Range<usize>) {
+        self.0.borrow_mut()[own.start..].rotate_left(own.len());
+    }
+
+    pub fn warn(&self, context: &mut ConversionContext) {
+        for attribute in self.0.take() {
+            context.warn_of_mistake(format!("Ignoring duplicate attribute {attribute}."));
+        }
+    }
+}
+
 /// How a page writes identifiers and attribute names.
 #[derive(Clone, Copy)]
 pub(super) struct Naming<'a> {
     pub html5: bool,
+    /// Whether only the attributes that EPUB 2 knows are written.
+    pub epub2: bool,
     /// Whether identifiers are written as they are.
     pub keeps_identifiers: bool,
     /// Put before every identifier, so that pages can be combined.
     pub prefix: &'a str,
+    pub repeated: &'a RepeatedAttributes,
 }
 
 impl Naming<'_> {
@@ -61,7 +121,7 @@ impl Naming<'_> {
 }
 
 /// Whether a name can be written without breaking out of the tag.
-fn is_writable_name(name: &str) -> bool {
+pub(super) fn is_writable_name(name: &str) -> bool {
     !name.is_empty()
         && !name.chars().any(|character| {
             character.is_whitespace()
@@ -90,17 +150,25 @@ fn output_name(name: &str, html5: bool) -> String {
 /// Key-value attributes in order. A repeated name keeps its first value.
 pub(super) fn key_values<'a>(
     pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
-    html5: bool,
+    naming: Naming<'_>,
 ) -> Attributes {
     let mut seen = std::collections::HashSet::new();
-    pairs
-        .into_iter()
-        .filter(|(name, _)| is_writable_name(name) && seen.insert(name.to_owned()))
-        .map(|(name, value)| (output_name(name, html5), value.to_owned()))
-        .collect()
+    let mut output = Attributes::new();
+    for (name, value) in pairs {
+        if !seen.insert(name) {
+            naming.repeated.record(name, value);
+        } else if is_writable_name(name)
+            && (!naming.epub2 || EPUB2_ATTRIBUTES.binary_search(&name).is_ok())
+        {
+            output.push((output_name(name, naming.html5), value.to_owned()));
+        }
+    }
+    output
 }
 
-pub(super) fn borrow_pairs(attr: &Attr) -> impl Iterator<Item = (&str, &str)> {
+pub(super) fn borrow_pairs(
+    attr: &Attr,
+) -> impl DoubleEndedIterator<Item = (&str, &str)> + ExactSizeIterator {
     attr.key_values
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
@@ -156,7 +224,7 @@ pub(super) fn push_classes<'a>(
 
 pub(super) fn attributes(attr: &Attr, naming: Naming<'_>) -> Attributes {
     let mut output = identifier_and_classes(attr, naming);
-    output.extend(key_values(borrow_pairs(attr), naming.html5));
+    output.extend(key_values(borrow_pairs(attr), naming));
     output
 }
 
@@ -255,11 +323,12 @@ fn parse_style(style: &str) -> Option<Vec<(&str, &str)>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Dimension, HTML5_ATTRIBUTES, dimension, merge_style};
+    use super::{Dimension, EPUB2_ATTRIBUTES, HTML5_ATTRIBUTES, dimension, merge_style};
 
     #[test]
     fn known_attribute_names_are_sorted_for_binary_search() {
         assert!(HTML5_ATTRIBUTES.is_sorted());
+        assert!(EPUB2_ATTRIBUTES.is_sorted());
     }
 
     #[test]

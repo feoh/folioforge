@@ -1,4 +1,5 @@
 use folio_formats::registry::{BufferedOutput, FormatOptions, FormatRegistry};
+use folio_formats::template::TemplateValue;
 use folio_formats::{ConversionContext, ResourceOptions};
 use std::path::PathBuf;
 
@@ -24,22 +25,21 @@ fn context() -> ConversionContext {
 }
 
 fn write(bytes: &[u8], standalone: bool, pdf_engine: Option<&str>) -> String {
+    let options = FormatOptions {
+        standalone,
+        pdf_engine: pdf_engine.map(str::to_owned),
+        ..Default::default()
+    };
+    write_with(bytes, &options)
+}
+
+fn write_with(bytes: &[u8], options: &FormatOptions) -> String {
     let document = folio_formats::json::decode(bytes).unwrap();
-    let mut context = context();
     let mut output = BufferedOutput::default();
     FormatRegistry::builtins()
         .writer("ms")
         .unwrap()
-        .write(
-            &document,
-            &FormatOptions {
-                standalone,
-                pdf_engine: pdf_engine.map(str::to_owned),
-                ..Default::default()
-            },
-            &mut context,
-            &mut output,
-        )
+        .write(&document, options, &mut context(), &mut output)
         .unwrap();
     String::from_utf8(output.main).unwrap()
 }
@@ -159,4 +159,36 @@ fn headings_and_identifiers_cannot_start_an_equation() {
     }
     let text = write(source, false, Some("groff"));
     assert!(text.contains(r#".pdfhref O 1 "a \[u0040]include /f\[u0040] \[u005C] \[u0022]""#));
+}
+
+/// Pandoc 3.14 reads the engine from the variable, which the option only sets.
+#[test]
+fn the_variable_pdf_engine_counts_before_the_option() {
+    let source = r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[
+        {"t":"Header","c":[1,["a",[],[]],[{"t":"Str","c":"é"}]]}]}"#;
+    let write = |option: Option<&str>, variable: Option<TemplateValue>| {
+        let mut options = FormatOptions {
+            pdf_engine: option.map(str::to_owned),
+            ..FormatOptions::default()
+        };
+        if let Some(value) = variable {
+            options.template.variables.insert("pdf-engine", value);
+        }
+        write_with(source.as_bytes(), &options)
+    };
+    let as_text = ".pdfhref O 1 \"é\"";
+    let as_postscript = ".pdfhref O 1 \"\\376\\377\\000\\351\"";
+    for (option, variable, outline) in [
+        (None, Some("groff".into()), Some(as_text)),
+        (Some("pdfroff"), Some("groff".into()), Some(as_text)),
+        (Some("groff"), Some("pdfroff".into()), Some(as_postscript)),
+        (None, Some("".into()), Some(as_postscript)),
+        (None, Some("false".into()), Some(as_postscript)),
+        (Some("groff"), Some(TemplateValue::List(Vec::new())), None),
+        (Some("groff"), Some(false.into()), None),
+    ] {
+        let text = write(option, variable.clone());
+        assert_eq!(text.contains(".pdfhref"), outline.is_some(), "{variable:?}");
+        assert!(text.contains(outline.unwrap_or_default()), "{text}");
+    }
 }

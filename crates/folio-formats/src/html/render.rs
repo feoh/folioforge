@@ -1,8 +1,8 @@
 //! Rendering of document blocks and inlines as HTML.
 
 use super::attributes::{
-    Dimension, Naming, attributes, borrow_pairs, dimension, identifier_and_classes, key_values,
-    merge_style, push_classes, push_identifier,
+    Dimension, Naming, RepeatedAttributes, attributes, borrow_pairs, dimension,
+    identifier_and_classes, key_values, merge_style, push_classes, push_identifier,
 };
 use super::flow::{Flow, Heading, Section};
 use super::markup::{Attributes, Markup};
@@ -21,6 +21,8 @@ pub(crate) struct Renderer<'a> {
     /// Deepest heading level that starts a slide.
     pub slide_level: i64,
     pub options: &'a FormatOptions,
+    /// Shared by the renderers of all parts of the output.
+    pub(crate) repeated: &'a RepeatedAttributes,
     /// Put before every identifier.
     pub identifier_prefix: String,
     /// Whether lists here are revealed one item at a time.
@@ -71,6 +73,7 @@ impl<'a> Renderer<'a> {
         html5: bool,
         slides: Option<SlideFormat>,
         options: &'a FormatOptions,
+        repeated: &'a RepeatedAttributes,
     ) -> Self {
         Self {
             format,
@@ -78,6 +81,7 @@ impl<'a> Renderer<'a> {
             slides,
             slide_level: 0,
             options,
+            repeated,
             identifier_prefix: options.identifier_prefix.clone(),
             incremental: options.incremental.unwrap_or(false),
             in_slide_stack: false,
@@ -191,9 +195,11 @@ impl<'a> Renderer<'a> {
             Flow::Empty | Flow::SectionEnd => {}
             Flow::Block(block) => self.block(block, out),
             Flow::Heading(heading) => {
-                let mut attributes = self.heading_attributes(heading);
+                let repeated = self.repeated;
+                let (mut attributes, own) = repeated.during(|| self.heading_attributes(heading));
                 push_identifier(&mut attributes, self.naming(), heading.identifier);
                 self.heading(heading, heading_tag(heading.level), attributes, out);
+                repeated.move_to_end(own);
             }
             Flow::Section(section) => {
                 if self.slides.is_some() && self.is_slide(section) {
@@ -395,8 +401,11 @@ impl<'a> Renderer<'a> {
                 };
                 let mut attributes = Attributes::new();
                 push_identifier(&mut attributes, self.naming(), &attr.identifier);
-                attributes.extend(self.heading_attributes(&heading));
+                let repeated = self.repeated;
+                let (others, own) = repeated.during(|| self.heading_attributes(&heading));
+                attributes.extend(others);
                 self.heading(&heading, heading_tag(*level), attributes, out);
+                repeated.move_to_end(own);
             }
             Block::LineBlock(lines) => {
                 out.open("div", &[("class".into(), "line-block".into())]);
@@ -515,16 +524,29 @@ impl<'a> Renderer<'a> {
         };
         let mut attributes = Attributes::new();
         push_identifier(&mut attributes, self.naming(), &attr.identifier);
-        attributes.extend(self.heading_attributes(&heading));
+        let repeated = self.repeated;
+        let (others, own) = repeated.during(|| self.heading_attributes(&heading));
+        attributes.extend(others);
         if attr.identifier.is_empty() {
             push_identifier(&mut attributes, self.naming(), identifier);
         }
         self.heading(&heading, heading_tag(level), attributes, out);
+        repeated.move_to_end(own);
     }
 
     /// Heading attributes apart from the identifier, whose place depends on
     /// where the heading stands.
     fn heading_attributes(&self, heading: &Heading<'_>) -> Attributes {
+        self.heading_attributes_with(heading, |_| true)
+    }
+
+    /// The attributes of a heading whose names are wanted.
+    fn heading_attributes_with(
+        &self,
+        heading: &Heading<'_>,
+        is_wanted: impl Fn(&str) -> bool,
+    ) -> Attributes {
+        let own = borrow_pairs(heading.attr).filter(|(name, _)| is_wanted(name));
         let mut attributes = Attributes::new();
         let deep = (heading.level > 6).then_some("heading");
         push_classes(
@@ -533,14 +555,11 @@ impl<'a> Renderer<'a> {
                 .chain(heading.attr.classes.iter().map(String::as_str)),
         );
         if self.html5 {
-            attributes.extend(key_values(
-                number_pair(heading).chain(borrow_pairs(heading.attr)),
-                true,
-            ));
+            attributes.extend(key_values(number_pair(heading).chain(own), self.naming()));
         } else {
             attributes.extend(key_values(
-                borrow_pairs(heading.attr).filter(|(name, _)| is_html4_heading_attribute(name)),
-                false,
+                own.filter(|(name, _)| is_html4_heading_attribute(name)),
+                self.naming(),
             ));
         }
         attributes
@@ -577,13 +596,13 @@ impl<'a> Renderer<'a> {
         {
             push_identifier(&mut attributes, self.naming(), heading_id);
         }
+        let repeated = self.repeated;
         // The role belongs to the section.
-        attributes.extend(
-            self.heading_attributes(&section.heading)
-                .into_iter()
-                .filter(|(name, _)| !is_role(name)),
-        );
+        let (others, own) = repeated
+            .during(|| self.heading_attributes_with(&section.heading, |name| !is_role(name)));
+        attributes.extend(others);
         self.heading(&section.heading, tag, attributes, out);
+        repeated.move_to_end(own);
     }
 
     /// Attributes of a section element, with the classes of its kind first.
@@ -616,25 +635,34 @@ impl<'a> Renderer<'a> {
                     .filter(|class| *class != "section"),
             );
         push_classes(&mut attributes, classes);
-        let mut pairs = borrow_pairs(div)
+        // Of the attributes of a Div that became one with its heading, the last
+        // one with a name counts.
+        let mut names = std::collections::HashSet::new();
+        let mut own = borrow_pairs(div)
+            .rev()
             .filter(|(name, _)| attribute(heading, name).is_none())
-            .chain(number_pair(&section.heading).filter(|_| !self.omits_directives()))
+            .filter(|(name, _)| section.keeps_heading || names.insert(*name))
+            .collect::<Vec<_>>();
+        own.reverse();
+        let mut pairs = own
+            .into_iter()
+            .chain(number_pair(&section.heading))
             .chain(borrow_pairs(heading))
             .collect::<Vec<_>>();
-        // EPUB 2 keeps the number of a heading for the contents only, and leaves
-        // out what directs the writer.
-        if self.format == "epub2" {
-            pairs.retain(|(name, _)| !matches!(*name, "number" | "wrapper"));
+        // In the parts of a book the last role and the last epub:type count, and
+        // come first.
+        if matches!(self.format, "epub2" | "epub3" | "chunkedhtml") {
+            let (mut roles, others) = pairs
+                .into_iter()
+                .partition::<Vec<_>, _>(|(name, _)| is_role(name));
+            let mut names = std::collections::HashSet::new();
+            roles.reverse();
+            roles.retain(|(name, _)| names.insert(*name));
+            roles.reverse();
+            roles.extend(others);
+            pairs = roles;
         }
-        // In the parts of a book the last role counts, and comes first.
-        if matches!(self.format, "epub2" | "epub3" | "chunkedhtml")
-            && let Some(at) = pairs.iter().rposition(|(name, _)| is_role(name))
-        {
-            let role = pairs.remove(at);
-            pairs.retain(|(name, _)| !is_role(name));
-            pairs.insert(0, role);
-        }
-        attributes.extend(key_values(pairs, self.html5));
+        attributes.extend(key_values(pairs, self.naming()));
         attributes
     }
 
@@ -658,7 +686,8 @@ impl<'a> Renderer<'a> {
             (false, true) => &[&level],
             (false, false) => &["section", &level],
         };
-        let attributes = self.section_attributes(section, kinds);
+        let repeated = self.repeated;
+        let (attributes, own) = repeated.during(|| self.section_attributes(section, kinds));
         let tag = self.section_tag();
         out.open(tag, &attributes);
         out.newline();
@@ -668,6 +697,7 @@ impl<'a> Renderer<'a> {
         self.section_notes(out);
         out.newline();
         out.close(tag);
+        repeated.move_to_end(own);
     }
 
     /// Render items that follow something already on the current line.
@@ -690,14 +720,18 @@ impl<'a> Renderer<'a> {
         out: &mut Markup,
         render: impl FnOnce(&mut Self, &T, &mut Markup),
     ) {
-        let mut own = identifier_and_classes(attr, self.naming());
-        own.extend(key_values(
-            borrow_pairs(attr).filter(|(name, _)| *name != "wrapper"),
-            self.html5,
-        ));
-        let mut part = out.part_with_attributes(own);
+        let mut attributes = identifier_and_classes(attr, self.naming());
+        let (others, own) = self.repeated.during(|| {
+            key_values(
+                borrow_pairs(attr).filter(|(name, _)| *name != "wrapper"),
+                self.naming(),
+            )
+        });
+        attributes.extend(others);
+        let mut part = out.part_with_attributes(attributes);
         render(self, child, &mut part);
         out.append(part);
+        self.repeated.move_to_end(own);
     }
 
     fn div(
@@ -738,12 +772,12 @@ impl<'a> Renderer<'a> {
         } else {
             Spacing::Lines
         };
-        if classes.is_empty()
+        let is_bare = classes.is_empty()
             && !attr.classes.is_empty()
             && !is_section
             && attr.identifier.is_empty()
-            && attr.key_values.is_empty()
-        {
+            && attr.key_values.is_empty();
+        if is_bare || notes == Some(crate::slides::SpeakerNotes::Dropped) {
             content(self, spacing, out);
             self.incremental = outer;
             self.in_bibliography_entry = outer_entry;
@@ -752,31 +786,27 @@ impl<'a> Renderer<'a> {
         let mut attributes = Attributes::new();
         push_identifier(&mut attributes, self.naming(), &attr.identifier);
         push_classes(&mut attributes, classes);
-        let width = attr
-            .key_values
-            .iter()
-            .find(|(name, _)| has_class("column") && name == "width")
-            .map(|(_, width)| format!("width:{width};"));
-        // Only the stylesheet of an EPUB 2 page uses the spacing.
-        let is_epub2 = self
-            .book
-            .as_ref()
-            .is_some_and(|book| matches!(book.notes, super::book::BookNotes::Epub2));
+        let is_width = |name: &str| has_class("column") && name == "width";
+        let widths = borrow_pairs(attr)
+            .filter(|(name, _)| is_width(name))
+            .map(|(_, width)| format!("width:{width};"))
+            .collect::<Vec<_>>();
         let computed = [
-            width.as_deref().map(|style| ("style", style)),
             (self.html5 && (attr.identifier == "refs" || has_class("csl-bib-body")))
                 .then_some(("role", "list")),
             (self.html5 && has_class("csl-entry")).then_some(("role", "listitem")),
             (notes == Some(crate::slides::SpeakerNotes::Div)).then_some(("role", "note")),
         ];
-        // EPUB2 omits the internal wrapper marker even when its Div remains a container.
-        attributes.extend(key_values(
-            borrow_pairs(attr)
-                .filter(|(name, _)| width.is_none() || *name != "width")
-                .filter(|(name, _)| !is_epub2 || !matches!(*name, "entry-spacing" | "wrapper"))
-                .chain(computed.into_iter().flatten()),
-            self.html5,
-        ));
+        let (others, own) = self.repeated.during(|| {
+            key_values(
+                borrow_pairs(attr)
+                    .filter(|(name, _)| !is_width(name))
+                    .chain(widths.iter().map(|style| ("style", style.as_str())))
+                    .chain(computed.into_iter().flatten()),
+                self.naming(),
+            )
+        });
+        attributes.extend(others);
         let tag = match notes {
             Some(crate::slides::SpeakerNotes::Aside) => "aside",
             _ if is_section => "section",
@@ -787,6 +817,7 @@ impl<'a> Renderer<'a> {
         content(self, spacing, out);
         out.newline();
         out.close(tag);
+        self.repeated.move_to_end(own);
         self.incremental = outer;
         self.in_bibliography_entry = outer_entry;
     }
@@ -937,10 +968,16 @@ impl<'a> Renderer<'a> {
         out.open(tag, &attributes_);
         out.newline();
         let above = self.options.markup.figure_caption_position == Some(CaptionPosition::Above);
-        if !above {
-            self.blocks(blocks, out);
-            out.newline();
-        }
+        // A caption above comes later too, so that its notes have higher numbers.
+        let mut content = Markup::default();
+        self.blocks(blocks, &mut content);
+        content.newline();
+        let below = if above {
+            Some(content)
+        } else {
+            out.append(content);
+            None
+        };
         if !caption.long.is_empty() {
             let mut caption_attributes = Attributes::new();
             if !self.html5 {
@@ -954,9 +991,8 @@ impl<'a> Renderer<'a> {
             out.close(caption_tag);
             out.newline();
         }
-        if above {
-            self.blocks(blocks, out);
-            out.newline();
+        if let Some(content) = below {
+            out.append(content);
         }
         out.close(tag);
     }
@@ -1048,9 +1084,11 @@ impl<'a> Renderer<'a> {
     fn link(&mut self, attr: &Attr, children: &[Inline], target: &Target, out: &mut Markup) {
         if self.in_link {
             // HTML forbids nested links.
-            out.open("span", &attributes(attr, self.naming()));
+            let (attributes, own) = self.repeated.during(|| attributes(attr, self.naming()));
+            out.open("span", &attributes);
             self.inlines(children, out);
             out.close("span");
+            self.repeated.move_to_end(own);
             return;
         }
         let url = match target.url.strip_prefix('#') {
@@ -1061,7 +1099,8 @@ impl<'a> Renderer<'a> {
             return;
         }
         let mut link = vec![("href".into(), self.url(&url))];
-        link.extend(attributes(attr, self.naming()));
+        let (others, own) = self.repeated.during(|| attributes(attr, self.naming()));
+        link.extend(others);
         if self.html5 && self.in_citation && self.book.is_none() && target.url.starts_with("#ref-")
         {
             link.push(("role".into(), "doc-biblioref".into()));
@@ -1074,20 +1113,23 @@ impl<'a> Renderer<'a> {
         self.inlines(children, out);
         self.in_link = false;
         out.close("a");
+        self.repeated.move_to_end(own);
     }
 
     pub(super) fn naming(&self) -> Naming<'_> {
         Naming {
             html5: self.html5,
+            epub2: self.format == "epub2",
             keeps_identifiers: self.keeps_identifiers(),
             prefix: &self.identifier_prefix,
+            repeated: self.repeated,
         }
     }
 
     /// EPUB 2 pages get identifiers that the book has already made valid, and
     /// the ones made from titles stay as they are.
     pub(super) fn keeps_identifiers(&self) -> bool {
-        self.html5 || self.omits_directives()
+        self.html5 || self.epub_notes() == Some(super::book::BookNotes::Epub2)
     }
 
     /// The identifier of generated content such as a note.
@@ -1160,7 +1202,7 @@ impl<'a> Renderer<'a> {
         }
         image.extend(key_values(
             borrow_pairs(attr).filter(|(name, _)| !matches!(*name, "width" | "height" | "style")),
-            self.html5,
+            self.naming(),
         ));
         image.extend(pixels);
         let text = plain_text(children);
@@ -1184,11 +1226,7 @@ impl<'a> Renderer<'a> {
         image.push(("controls".into(), String::new()));
         out.open(tag, &image);
         out.open("a", &[("href".into(), self.url(&target.url))]);
-        if children.is_empty() {
-            out.text(fallback);
-        } else {
-            self.inlines(children, out);
-        }
+        out.text(if children.is_empty() { fallback } else { &text });
         out.close("a");
         out.close(tag);
     }
@@ -1238,16 +1276,16 @@ impl<'a> Renderer<'a> {
             .filter(|(name, _)| attr.classes.iter().any(|class| class == name))
             .map(|(_, style)| *style)
             .collect();
-        attributes.extend(key_values(
-            (!style.is_empty())
-                .then_some(("style", style.as_str()))
-                .into_iter()
-                .chain(
-                    borrow_pairs(attr)
-                        .filter(|(name, _)| !self.omits_directives() || *name != "wrapper"),
-                ),
-            self.html5,
-        ));
+        let (others, own) = self.repeated.during(|| {
+            key_values(
+                (!style.is_empty())
+                    .then_some(("style", style.as_str()))
+                    .into_iter()
+                    .chain(borrow_pairs(attr)),
+                self.naming(),
+            )
+        });
+        attributes.extend(others);
         if tags.is_empty() {
             tags.push("span");
         }
@@ -1265,6 +1303,7 @@ impl<'a> Renderer<'a> {
         for tag in tags.iter().rev() {
             out.close(if *tag == "smallcaps" { "span" } else { tag });
         }
+        self.repeated.move_to_end(own);
     }
 
     fn note(&mut self, blocks: &[Block], out: &mut Markup) {
@@ -1458,34 +1497,28 @@ impl<'a> Renderer<'a> {
     pub(super) fn cell_style(&self, attr: &Attr, align: Option<&str>) -> Attributes {
         let mut attributes = identifier_and_classes(attr, self.naming());
         let Some(align) = align else {
-            attributes.extend(key_values(borrow_pairs(attr), self.html5));
+            attributes.extend(key_values(borrow_pairs(attr), self.naming()));
             return attributes;
         };
-        if !self.html5 {
-            attributes.push(("align".into(), align.into()));
-            attributes.extend(key_values(
-                borrow_pairs(attr).filter(|(name, _)| *name != "align"),
-                false,
-            ));
-            return attributes;
-        }
-        let style = merge_style(
-            attribute(attr, "style").unwrap_or_default(),
-            "text-align",
-            align,
-        );
-        let leading = attribute(attr, "style")
-            .is_none()
-            .then_some(("style", style.as_str()));
-        attributes.extend(key_values(
-            leading
-                .into_iter()
-                .chain(borrow_pairs(attr).map(|(name, value)| match name {
-                    "style" => (name, style.as_str()),
-                    _ => (name, value),
-                })),
-            true,
-        ));
+        let style;
+        let (name, value) = if self.html5 {
+            let existing = attribute(attr, "style").unwrap_or_default();
+            style = merge_style(existing, "text-align", align);
+            ("style", style.as_str())
+        } else {
+            ("align", align)
+        };
+        // It takes the place of the attribute with this name, if there is one.
+        let place = attr.key_values.iter().position(|(key, _)| key == name);
+        let leading = place.is_none().then_some((name, value));
+        let others = borrow_pairs(attr).enumerate().map(|(at, pair)| {
+            if place == Some(at) {
+                (name, value)
+            } else {
+                pair
+            }
+        });
+        attributes.extend(key_values(leading.into_iter().chain(others), self.naming()));
         attributes
     }
 }
@@ -1577,9 +1610,11 @@ impl Item for Flow<'_> {
 }
 
 fn number_pair<'h>(heading: &'h Heading<'_>) -> impl Iterator<Item = (&'h str, &'h str)> {
+    // A number that the heading has itself is the one to show.
     heading
         .number
         .as_deref()
+        .filter(|_| attribute(heading.attr, "number").is_none())
         .map(|number| ("number", number))
         .into_iter()
 }

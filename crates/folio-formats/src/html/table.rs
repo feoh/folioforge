@@ -4,6 +4,7 @@ use super::attributes::{attributes, borrow_pairs, identifier_and_classes, key_va
 use super::markup::Markup;
 use super::render::{Renderer, attribute};
 use folio_core::model::{Alignment, Attr, Cell, ColumnSpec, Row, Table, TableBody};
+use std::ops::Range;
 
 /// A cell after its spans are cut to the space that is free on the grid.
 pub(super) struct PlacedCell<'a> {
@@ -80,14 +81,17 @@ impl Renderer<'_> {
         let style = (total > 0.0 && total < 1.0)
             .then(|| format!("width:{}%;", percent(total)))
             .filter(|_| attribute(&table.attr, "style").is_none());
-        table_attributes.extend(key_values(
-            style
-                .as_deref()
-                .map(|style| ("style", style))
-                .into_iter()
-                .chain(borrow_pairs(&table.attr)),
-            self.html5,
-        ));
+        let (others, own) = self.repeated.during(|| {
+            key_values(
+                style
+                    .as_deref()
+                    .map(|style| ("style", style))
+                    .into_iter()
+                    .chain(borrow_pairs(&table.attr)),
+                self.naming(),
+            )
+        });
+        table_attributes.extend(others);
         out.open("table", &table_attributes);
         out.newline();
         if !table.caption.long.is_empty() {
@@ -101,10 +105,10 @@ impl Renderer<'_> {
         }
         // Without columns, even populated header rows have no renderable cells.
         if !table.columns.is_empty() && table.head.rows.iter().any(has_content) {
-            out.open("thead", &attributes(&table.head.attr, self.naming()));
-            out.newline();
+            let own = self.open_part("thead", &table.head.attr, out);
             self.rows(&table.head.rows, &table.columns, HeadCells::All, out);
             out.close("thead");
+            self.repeated.move_to_end(own);
             out.newline();
         }
         for (index, body) in table.bodies.iter().enumerate() {
@@ -114,14 +118,24 @@ impl Renderer<'_> {
             self.table_body(body, &table.columns, out);
         }
         if table.foot.rows.iter().any(|row| !row.cells.is_empty()) {
-            out.open("tfoot", &attributes(&table.foot.attr, self.naming()));
-            out.newline();
+            let own = self.open_part("tfoot", &table.foot.attr, out);
             self.rows(&table.foot.rows, &table.columns, HeadCells::Leading(0), out);
             out.close("tfoot");
+            self.repeated.move_to_end(own);
             out.newline();
         }
         out.newline();
         out.close("table");
+        self.repeated.move_to_end(own);
+    }
+
+    /// Start a part of a table on a line of its own, and tell where the
+    /// attributes that it repeats are recorded.
+    fn open_part(&self, tag: &str, attr: &Attr, out: &mut Markup) -> Range<usize> {
+        let (attributes, own) = self.repeated.during(|| attributes(attr, self.naming()));
+        out.open(tag, &attributes);
+        out.newline();
+        own
     }
 
     fn column_group(&mut self, columns: &[ColumnSpec], out: &mut Markup) {
@@ -144,8 +158,7 @@ impl Renderer<'_> {
     }
 
     fn table_body(&mut self, body: &TableBody, columns: &[ColumnSpec], out: &mut Markup) {
-        out.open("tbody", &attributes(&body.attr, self.naming()));
-        out.newline();
+        let own = self.open_part("tbody", &body.attr, out);
         if !body.intermediate_head.is_empty() {
             self.rows(&body.intermediate_head, columns, HeadCells::All, out);
             out.newline();
@@ -158,6 +171,7 @@ impl Renderer<'_> {
             out,
         );
         out.close("tbody");
+        self.repeated.move_to_end(own);
     }
 
     fn rows(&mut self, rows: &[Row], columns: &[ColumnSpec], head: HeadCells, out: &mut Markup) {
@@ -169,8 +183,7 @@ impl Renderer<'_> {
             .iter()
             .zip(place_rows(rows, columns.len(), head_columns))
         {
-            out.open("tr", &attributes(&row.attr, self.naming()));
-            out.newline();
+            let own = self.open_part("tr", &row.attr, out);
             for cell in cells {
                 let is_head = match head {
                     HeadCells::All => true,
@@ -180,6 +193,7 @@ impl Renderer<'_> {
                 out.newline();
             }
             out.close("tr");
+            self.repeated.move_to_end(own);
             out.newline();
         }
     }
@@ -212,12 +226,15 @@ impl Renderer<'_> {
             }
         }
         let empty = folio_core::model::Attr::empty();
-        attributes.extend(self.cell_style(placed.cell.map_or(&empty, |cell| &cell.attr), align));
+        let attr = placed.cell.map_or(&empty, |cell| &cell.attr);
+        let (others, own) = self.repeated.during(|| self.cell_style(attr, align));
+        attributes.extend(others);
         out.open(tag, &attributes);
         if let Some(cell) = placed.cell {
             self.blocks(&cell.blocks, out);
         }
         out.close(tag);
+        self.repeated.move_to_end(own);
     }
 }
 

@@ -2,6 +2,7 @@
 
 use super::metadata::Version;
 use crate::html::{
+    RepeatedAttributes,
     book::{Book, BookNotes},
     contents,
     flow::Flow,
@@ -24,6 +25,7 @@ pub(super) struct PageStyle<'a> {
     pub stylesheets: &'a [String],
     /// The options without metadata, which the book already contains.
     pub options: &'a FormatOptions,
+    pub repeated: &'a RepeatedAttributes,
     pub template: Template,
     /// The files of the book, for links from one to another.
     pub files: &'a HashMap<String, String>,
@@ -44,7 +46,7 @@ impl<'a> PageStyle<'a> {
     pub(super) fn renderer(&self) -> Renderer<'a> {
         let html5 = self.version == Version::Epub3;
         let format = if html5 { "epub3" } else { "epub2" };
-        Renderer::new(format, html5, None, self.options)
+        Renderer::new(format, html5, None, self.options, self.repeated)
     }
 
     pub(super) fn inlines(&self, inlines: &[Inline]) -> String {
@@ -144,8 +146,10 @@ impl<'a> PageStyle<'a> {
         chapter: &[Flow<'a>],
     ) -> Result<String, FormatError> {
         let mut out = Markup::default();
-        page.renderer.flows(chapter, &mut out);
-        page.renderer.append_footnotes(&mut out);
+        let ((), body) = self.repeated.during(|| {
+            page.renderer.flows(chapter, &mut out);
+            page.renderer.append_footnotes(&mut out);
+        });
         if self.options.table_of_contents {
             // Links within the page do not name its file.
             page.renderer.book = None;
@@ -155,6 +159,8 @@ impl<'a> PageStyle<'a> {
                 page.set("toc", contents.clone());
                 page.set("table-of-contents", contents);
             }
+            // Pandoc makes the contents first.
+            self.repeated.move_to_end(body);
         }
         self.finish(page, out.into_doc(WrapMode::Auto))
     }

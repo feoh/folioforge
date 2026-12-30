@@ -183,11 +183,11 @@ fn fix_identifier(attr: &mut Attr) {
 
 impl Rewrite for XmlIdentifiers {
     fn block(&mut self, block: &mut Block) {
-        super::html4::visit_block_attributes(block, &mut fix_identifier);
+        super::walk::visit_block_attributes(block, &mut fix_identifier);
     }
 
     fn inline(&mut self, inline: &mut Inline) {
-        super::html4::visit_inline_attributes(inline, &mut fix_identifier);
+        super::walk::visit_inline_attributes(inline, &mut fix_identifier);
         if let Inline::Link(_, _, target) = inline
             && let Some(fragment) = target.url.strip_prefix('#')
             && !fragment.is_empty()
