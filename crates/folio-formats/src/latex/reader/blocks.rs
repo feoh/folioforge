@@ -141,6 +141,12 @@ impl Parser<'_> {
             out.extend(paragraph);
             return Ok(true);
         }
+        if is_colored(&name)
+            && let Some(division) = self.attempt(|parser| parser.colored_division(&name))?
+        {
+            out.push(division);
+            return Ok(true);
+        }
         if !token.is(&self.text, '{') {
             return self.unexpected();
         }
@@ -162,6 +168,13 @@ impl Parser<'_> {
             identifier,
             ..Attr::empty()
         };
+        Ok(Block::Div(attr, self.block_argument()?))
+    }
+
+    /// Text with a color that cannot be read as inline text.
+    fn colored_division(&mut self, name: &str) -> Parsed<Block> {
+        self.next_raw()?;
+        let attr = self.color(name)?;
         Ok(Block::Div(attr, self.block_argument()?))
     }
 

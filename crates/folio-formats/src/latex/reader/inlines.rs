@@ -579,18 +579,18 @@ impl Parser<'_> {
                 out.append(inlines);
             }
             "textcolor" | "colorbox" => {
-                self.option_tokens()?;
-                let color = self.group_text()?;
-                let property = if name == "textcolor" {
-                    "color"
-                } else {
-                    "background-color"
+                let attr = self.color(name)?;
+                let start = self.input.peek().map_or(usize::MAX, Token::start);
+                // A macro reads the same source again with other arguments.
+                let place = (start, self.last_expansion);
+                if self.colored_blocks.contains(&place) {
+                    return self.unexpected();
+                }
+                let Some(inlines) = self.attempt(Self::argument)? else {
+                    self.colored_blocks.insert(place);
+                    return self.unexpected();
                 };
-                let inlines = self.argument()?;
-                out.push(Inline::Span(
-                    attributes(&[("style", &format!("{property}: {color}"))]),
-                    inlines,
-                ));
+                out.push(Inline::Span(attr, inlines));
             }
             "alert" => {
                 self.skip_overlay()?;
@@ -857,6 +857,18 @@ impl Parser<'_> {
             }
         }
         Ok(true)
+    }
+
+    /// The attributes for the color of `\textcolor` or `\colorbox`.
+    pub(super) fn color(&mut self, name: &str) -> Parsed<Attr> {
+        self.option_tokens()?;
+        let color = self.group_text()?;
+        let property = if name == "textcolor" {
+            "color"
+        } else {
+            "background-color"
+        };
+        Ok(attributes(&[("style", &format!("{property}: {color}"))]))
     }
 
     fn enquote(&mut self, double: bool, out: &mut Inlines) -> Parsed<()> {
