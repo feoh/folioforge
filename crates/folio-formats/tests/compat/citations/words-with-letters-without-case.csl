@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>words-with-letters-without-case</title>
+    <id>words-with-letters-without-case</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation>
+    <layout>
+      <text variable="title"/>
+    </layout>
+  </citation>
+  <bibliography>
+    <layout>
+      <group delimiter=" | ">
+        <text variable="title" text-case="capitalize-first"/>
+        <text variable="title" text-case="capitalize-all"/>
+        <text variable="title" text-case="sentence"/>
+        <text variable="title" text-case="title"/>
+        <text variable="title" text-case="uppercase"/>
+      </group>
+    </layout>
+  </bibliography>
+</style>

@@ -2700,5 +2700,24 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "`quotes=\"true\"` on the `<layout>` of a bibliography, which CSL does not allow: Pandoc puts the prefix and the suffix of the layout inside the quotation marks (“(T;”), Folioforge outside: (“T”; with a full stop and a semicolon, in en-US and en-GB. From there Pandoc moves a comma or full stop into a quotation inside as usual (“‘T.’”). Found by hand beside the commas in nested quotes; the build from before that fix does the same. No fix tried."
+  },
+  {
+    "id": "citations-words-with-letters-without-case",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/words-with-letters-without-case.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/words-with-letters-without-case.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=words-with-letters-without-case.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-words-with-letters-without-case"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
