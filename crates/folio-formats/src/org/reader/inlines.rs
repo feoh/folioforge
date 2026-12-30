@@ -6,7 +6,7 @@ use crate::layout::blocks::stringify;
 use crate::repetition;
 use crate::rst::is_uri;
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::collections::{HashMap, HashSet};
 
 /// Markup nested deeper than this is read as text.
@@ -95,6 +95,8 @@ struct Parser<'a> {
     /// markup around it.
     unended_code: HashMap<(char, Vec<char>), usize>,
     note_depth: usize,
+    /// The text again, with the place of each character in it.
+    source: OnceCell<(String, Vec<usize>)>,
 }
 
 fn attr(classes: &[&str]) -> Attr {
@@ -125,7 +127,16 @@ impl<'a> Parser<'a> {
             absent: HashMap::new(),
             unended_code: HashMap::new(),
             note_depth: 0,
+            source: OnceCell::new(),
         }
+    }
+
+    fn source_text(&self) -> &(String, Vec<usize>) {
+        self.source.get_or_init(|| {
+            let source: String = self.chars.iter().collect();
+            let places = source.char_indices().map(|(place, _)| place).collect();
+            (source, places)
+        })
     }
 
     /// Read one object. What is none is text, so this always moves on.
@@ -822,30 +833,18 @@ impl<'a> Parser<'a> {
         }
         let letters = self.chars[self.place.at + 1..]
             .iter()
-            .take_while(|ch| ch.is_ascii_alphabetic())
+            .take_while(|ch| ch.is_alphabetic())
             .count();
         if letters == 0 {
             return None;
         }
         let mut end = self.place.at + 1 + letters;
         let name = self.slice(self.place.at + 1, end);
-        let is_starred = self.chars.get(end) == Some(&'*');
-        if name == "par" {
-            let mut literal_end = end + usize::from(is_starred);
-            if let Some(open @ ('[' | '{')) = self.chars.get(literal_end).copied() {
-                let close = if open == '[' { "]" } else { "}" };
-                if let Some(argument) = self.find(literal_end, close) {
-                    literal_end = argument + 1;
-                }
-            }
-            let source = self.slice(self.place.at, literal_end);
-            self.place.at = literal_end;
-            return Some(Inlines::one(Inline::Str(source)));
-        }
-        if let Some(text) = entity(&name) {
-            if self.chars[end..].starts_with(&['{', '}']) {
-                end += 2;
-            }
+        let has_empty_group = self.chars[end..].starts_with(&['{', '}']);
+        if (has_empty_group || self.chars.get(end) != Some(&'{'))
+            && let Some(text) = entity(&name)
+        {
+            end += if has_empty_group { 2 } else { 0 };
             self.place.at = end;
             let found = Inline::Str(text);
             return Some(Inlines::one(found));
@@ -858,66 +857,14 @@ impl<'a> Parser<'a> {
             let found = Inline::RawInline("latex".into(), format!("\\{name}"));
             return Some(Inlines::one(found));
         }
-        if name == "u" {
-            let spaces = self.chars[end..]
-                .iter()
-                .take_while(|ch| is_space(**ch) && **ch != '\n')
-                .count();
-            let argument = end + spaces;
-            if self.chars.get(argument) == Some(&'{')
-                && let Some(close) = self.find(argument + 1, "}")
-            {
-                let content = self.slice(argument + 1, close);
-                self.place.at = close + 1;
-                return Some(Inlines::one(Inline::Str(content)));
-            }
-            if self.chars.get(argument).is_some_and(|ch| !is_space(*ch)) {
-                self.place.at = argument;
-                return Some(Inlines::default());
-            }
-        }
-        // The ends of an environment are no commands.
-        if matches!(name.as_str(), "begin" | "end") {
-            self.place.at = end;
-            return Some(Inlines::one(Inline::Str(format!("\\{name}"))));
-        }
-        end += usize::from(is_starred);
-        let mut has_argument = false;
-        loop {
-            let spaces = self.chars[end..]
-                .iter()
-                .take_while(|ch| is_space(**ch))
-                .count();
-            let Some(open @ ('[' | '{')) = self.chars.get(end + spaces).copied() else {
-                break;
-            };
-            let close = if open == '[' { "]" } else { "}" };
-            let Some(argument) = self.find(end, close) else {
-                break;
-            };
-            end = argument + 1;
-            has_argument = true;
-        }
-        if name == "paragraph" {
-            let source = self.slice(self.place.at, end);
-            self.place.at = end;
-            return Some(Inlines::one(Inline::Str(source)));
-        }
-        if !has_argument {
-            end += self.chars[end..]
-                .iter()
-                .take_while(|ch| {
-                    !is_space(**ch)
-                        && !ch.is_ascii_punctuation()
-                        && !matches!(
-                            **ch,
-                            '。' | '、' | '，' | '！' | '？' | '：' | '；' | '」' | '』' | '】'
-                        )
-                })
-                .count();
-        }
-        let source = self.slice(self.place.at, end);
-        self.place.at = end;
+        let (text, places) = self.source_text();
+        let start = places[self.place.at];
+        let rest = &text[start..];
+        let length = crate::md::parser::inline_definition_length(rest)
+            .or_else(|| crate::md::parser::tex::inline_command(rest))?;
+        // Blanks after the command are read as text.
+        let source = rest[..length].trim_end_matches(is_space).to_owned();
+        self.place.at = places.partition_point(|place| *place < start + source.len());
         // Pandoc tries the command as math first.
         let mut found = Inlines::default();
         match crate::texmath::tex_to_inlines(&source) {
@@ -1225,7 +1172,7 @@ fn address(source: &str) -> Inline {
 fn plain_target(target: &str) -> Inline {
     match link_path(target) {
         Some(path) if is_image(&path) => image_of(path),
-        _ => link_to(target, text(target).0),
+        _ => link_to(target, vec![Inline::Str(target.to_owned())]),
     }
 }
 
