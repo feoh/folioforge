@@ -1793,7 +1793,30 @@ pub(crate) fn is_math_environment(format: &str, source: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{MediaKind, media_kind};
+    use super::{MediaKind, is_math_environment, media_kind};
+
+    #[test]
+    fn math_environments_are_those_of_pandoc() {
+        // Each name was checked against Pandoc 3.14.
+        let is_math = |name: &str| {
+            is_math_environment("latex", &format!("\\begin{{{name}}}z\\end{{{name}}}"))
+        };
+        for name in [
+            "align", "align*", "cases", "matrix", "aligned", "split", "CD",
+        ] {
+            assert!(is_math(name), "{name}");
+        }
+        for name in [
+            "math",
+            "displaymath",
+            "flalign",
+            "dmath",
+            "cases*",
+            "tabular",
+        ] {
+            assert!(!is_math(name), "{name}");
+        }
+    }
 
     #[test]
     fn fragment_targets_with_leading_ascii_whitespace_use_path_media_types() {
