@@ -2569,7 +2569,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The Markdown reader of Pandoc does not count a footnote whose only citation turns out to be an example label, so the citation after it has note number 2; Folioforge counts it (3). The text is the same."
+    "expected_warnings": []
   }
 ]

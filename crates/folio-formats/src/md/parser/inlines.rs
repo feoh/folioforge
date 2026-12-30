@@ -1273,7 +1273,8 @@ impl Parser<'_> {
                     && !cites
                 {
                     self.source.pos += 1 + length;
-                    self.note_number += i64::from(self.ext.citations && forward);
+                    self.note_number +=
+                        i64::from(self.ext.citations && forward && !self.in_inline_note);
                     sequence::text(out, &number.to_string());
                     return true;
                 }
