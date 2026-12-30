@@ -624,27 +624,26 @@ impl State<'_> {
             if index > 0 {
                 whole.push("; ");
             }
-            if !citation.prefix.is_empty() {
+            let is_empty = |inline: &Inline| matches!(inline, Inline::Str(text) if text.is_empty());
+            if !citation.prefix.iter().all(is_empty) {
                 let mut prefix = self.inlines(&citation.prefix);
                 prefix.replace_in_text("\u{a0}", " ");
                 whole.push(prefix);
                 whole.push(space());
             }
             whole.push(format!("@{}", citation.id));
-            let mut had_locator = false;
             let suffix = match crate::csl::org_locator(&citation.suffix) {
                 Some((locator, rest)) => {
                     if !locator.is_empty() {
                         whole.push(space());
                         whole.push(locator);
-                        had_locator = true;
                     }
                     rest
                 }
                 None => {
                     let mut suffix = citation.suffix.clone();
                     let is_joined = match suffix.first() {
-                        Some(Inline::Space | Inline::SoftBreak) | None => true,
+                        Some(Inline::Space) | None => true,
                         Some(Inline::Str(text)) => {
                             text.starts_with(|ch: char| ch.is_ascii_punctuation() || !ch.is_ascii())
                         }
@@ -656,17 +655,9 @@ impl State<'_> {
                     suffix
                 }
             };
-            let suffix = trim_empty(&suffix);
             if !suffix.is_empty() {
                 whole.push(space());
-                whole.push(self.inlines(suffix));
-            } else if had_locator
-                && citation
-                    .suffix
-                    .last()
-                    .is_some_and(|inline| matches!(inline, Inline::Space | Inline::SoftBreak))
-            {
-                whole.push(space());
+                whole.push(self.inlines(&suffix));
             }
         }
         whole.push("]");
@@ -690,18 +681,6 @@ fn markers(attributes: ListAttributes, count: usize) -> Vec<String> {
         },
         count,
     )
-}
-
-/// Drop leading spaces and empty text.
-fn trim_empty(mut inlines: &[Inline]) -> &[Inline] {
-    while let [first, rest @ ..] = inlines {
-        match first {
-            Inline::Space | Inline::SoftBreak => inlines = rest,
-            Inline::Str(text) if text.is_empty() => inlines = rest,
-            _ => break,
-        }
-    }
-    inlines
 }
 
 fn tag_name(attr: &Attr) -> Option<&str> {

@@ -937,5 +937,19 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "org-writer-citation-text-in-headings",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/org/writer/citation-text-in-headings.json",
+    "json_document": "crates/folio-formats/tests/compat/org/writer/citation-text-in-headings.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "org-writer-citation-text-in-headings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
