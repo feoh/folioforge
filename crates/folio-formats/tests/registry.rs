@@ -320,7 +320,7 @@ fn shared_options_project_to_direction_and_pass_owned_types() {
         toc_depth: 2,
         slide_level: Some(3),
         book: Default::default(),
-        bibliography: false,
+        bibliography_language: None,
         identifier_prefix: String::new(),
         email_obfuscation: folio_formats::registry::EmailObfuscation::None,
         html_q_tags: false,

@@ -888,5 +888,51 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc reads `|jar|__` as the reference `|jar|_` with an underscore after it. It writes a link without an address, warns that there is no reference `jar` and leaves `_` in the text. Folioforge writes the anonymous link to http://example.org/jar. Task: tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac"
+  },
+  {
+    "id": "rst-reader-raw-files",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/raw-files.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/raw-files.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "raw-directive"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-classes",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/classes.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/classes.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "class-directive"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-named-class-of-a-heading",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/rst/reader/named-class-of-a-heading.rst",
+    "json_document": "crates/folio-formats/tests/compat/rst/reader/named-class-of-a-heading.rst",
+    "compare_as": "json",
+    "feature_ids": [
+      "rst-reader",
+      "class-directive"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: a class directive with a :name: before a heading. Pandoc joins the name to the identifier of the heading, `id=\"tidelow\"`, but still writes the links to the heading as `#tide`, which leads nowhere. Folioforge keeps both identifiers, `low` on a Div around the heading and `tide` on the heading."
   }
 ]

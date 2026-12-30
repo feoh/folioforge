@@ -549,6 +549,21 @@
     "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. For an SVG picture Pandoc runs rsvg-convert to store a PNG beside it, and warns `Could not convert image broken-image.svg: ...` when that fails or the program is missing; what follows the colon depends on the machine. Folioforge runs no other program for pictures by design (option-gaps.md), stores the SVG alone and has nothing that could fail."
   },
   {
+    "id": "rst-writer-extension-with-both-signs",
+    "reader": "markdown",
+    "writer": "rst+smart-smart",
+    "input": "crates/folio-formats/tests/compat/options/repeated-extensions.md",
+    "json_document": "crates/folio-formats/tests/compat/options/repeated-extensions.md",
+    "compare_as": "text",
+    "feature_ids": [
+      "rst-writer",
+      "extensions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "options-html-print-default-template-of-script",
     "reader": "markdown",
     "writer": "html",

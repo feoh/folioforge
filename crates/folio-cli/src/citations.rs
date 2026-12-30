@@ -4,9 +4,11 @@ use crate::failure::{self, Failure};
 use crate::read_local_file;
 use folio_core::model::{DiagnosticCode, Document, MetaValue};
 use folio_core::resource::ConversionContext;
-use folio_formats::csl::{Abbreviations, citeproc};
+use folio_formats::csl::Abbreviations;
+use folio_formats::csl::citeproc::{self, CitationStyle, StyleError};
 use folio_formats::markdown::parse_metadata_file;
 use folio_formats::registry::{CiteMethod, FormatOptions, FormatRegistry};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
@@ -80,16 +82,24 @@ impl CitationOptions {
             Some(mut style) => {
                 let is_address = failure::is_address(&style.path.to_string_lossy());
                 if style.path.extension().is_none() && !is_address {
-                    style.path.set_extension("csl");
+                    style.path.as_mut_os_string().push(".csl");
                 }
                 let bytes = read(&style, data_dir, context, "CSL style")?;
                 let text = String::from_utf8(bytes).map_err(|_| {
-                    format!("CSL style {} is not valid UTF-8", style.path.display())
+                    let name = style.path.display();
+                    Failure::new(92, format!("CSL style {name} is not valid UTF-8"))
                 })?;
                 Some(text)
             }
             None => None,
         };
+        let style = CitationStyle::parse(style.as_deref()).map_err(|error| {
+            let status = match error {
+                StyleError::Invalid(_) => 4,
+                StyleError::Dependent(_) => 1,
+            };
+            Failure::new(status, format!("citeproc: {error}"))
+        })?;
         let abbreviations = match abbreviations {
             Some(source) => {
                 let bytes = read(&source, None, context, "abbreviations file")?;
@@ -103,11 +113,14 @@ impl CitationOptions {
             None => Abbreviations::default(),
         };
         let own = document.metadata.get("references").cloned();
-        load_bibliographies(&bibliographies, registry, document, context)?;
-        let mut result = citeproc::process(document, style.as_deref(), abbreviations.clone());
+        let language = style
+            .language(document)
+            .map_err(|error| format!("citeproc: {error}"))?;
+        let listed = load_bibliographies(&bibliographies, &language, registry, document, context)?;
+        let mut result = citeproc::process(document, &style, abbreviations.clone(), &listed);
         for _ in 1..self.citeproc {
             let Ok(first) = result else { break };
-            result = citeproc::process(document, style.as_deref(), abbreviations.clone()).map(
+            result = citeproc::process(document, &style, abbreviations.clone(), &listed).map(
                 |mut report| {
                     report.warnings.splice(..0, first.warnings);
                     report
@@ -159,10 +172,11 @@ fn read(
         .zip(name)
         .map(|(directory, name)| directory.join("csl").join(name))
         .filter(|path| path.is_file());
+    let place = context.resource_base().join(&source.path);
     match installed {
         Some(path) => Ok(read_local_file(&path, kind)?),
         None if error.code == DiagnosticCode::ResourceNotFound
-            && !context.resource_base().join(&source.path).exists() =>
+            && (place.is_dir() || !place.exists()) =>
         {
             Err(failure::not_found(&source.path.to_string_lossy()))
         }
@@ -170,11 +184,13 @@ fn read(
     }
 }
 
+/// Pandoc takes only `.bib` and `.json` in capitals too.
 fn bibliography_format(path: &Path) -> Result<&'static str, Failure> {
     match path.extension().and_then(|extension| extension.to_str()) {
-        Some("bib" | "biblatex") => Ok("biblatex"),
+        Some("biblatex") => Ok("biblatex"),
+        Some(extension) if extension.eq_ignore_ascii_case("bib") => Ok("biblatex"),
         Some("bibtex") => Ok("bibtex"),
-        Some("json") => Ok("csljson"),
+        Some(extension) if extension.eq_ignore_ascii_case("json") => Ok("csljson"),
         Some("ris") => Ok("ris"),
         _ => Err(Failure::new(
             4,
@@ -208,47 +224,58 @@ fn yaml_references(bytes: &[u8], path: &Path) -> Result<Vec<MetaValue>, Failure>
     })
 }
 
+/// Put the references of the files before those of the document: the last one
+/// with an id counts. Returns the places of the references from RIS files, which
+/// the bibliography lists even if nothing cites them, as in Pandoc.
 fn load_bibliographies(
     sources: &[Source],
+    language: &str,
     registry: &FormatRegistry,
     document: &mut Document,
     context: &mut ConversionContext,
-) -> Result<(), Failure> {
-    let mut external_references = Vec::new();
-    // Pandoc gives a duplicate key from a later bibliography file precedence.
-    // citeproc retains the first item for each id, so visit files in reverse.
-    for source in sources.iter().rev() {
+) -> Result<HashSet<usize>, Failure> {
+    let mut references = Vec::new();
+    let mut listed = HashSet::new();
+    for source in sources {
         let path = &source.path;
         let bytes = read(source, None, context, "bibliography")?;
         if matches!(
             path.extension().and_then(|extension| extension.to_str()),
             Some("yaml" | "yml")
         ) {
-            external_references.extend(yaml_references(&bytes, path)?);
+            references.extend(yaml_references(&bytes, path)?);
             continue;
         }
         let format = bibliography_format(path)?;
         let reader = registry.reader(format).map_err(|error| error.to_string())?;
         let options = FormatOptions {
-            bibliography: true,
+            bibliography_language: Some(language.to_owned()),
             ..FormatOptions::default()
         };
-        let parsed = reader
-            .read(&bytes, &options, context)
-            .map_err(|error| format!("bibliography {}: {error}", path.display()))?;
-        if let Some(MetaValue::List(references)) = parsed.metadata.get("references") {
-            external_references.extend(references.iter().cloned());
+        let parsed = reader.read(&bytes, &options, context).map_err(|error| {
+            let status = match format {
+                "csljson" => 25,
+                _ if std::str::from_utf8(&bytes).is_err() => 92,
+                "ris" => 64,
+                _ => 25,
+            };
+            Failure::new(status, format!("bibliography {}: {error}", path.display()))
+        })?;
+        let first = references.len();
+        if let Some(MetaValue::List(own)) = parsed.metadata.get("references") {
+            references.extend(own.iter().cloned());
+        }
+        if format == "ris" {
+            listed.extend(first..references.len());
         }
     }
-    if !external_references.is_empty() {
-        let mut references = match document.metadata.get("references") {
-            Some(MetaValue::List(references)) => references.clone(),
-            _ => Vec::new(),
-        };
-        references.extend(external_references);
+    if !references.is_empty() {
+        if let Some(MetaValue::List(own)) = document.metadata.get("references") {
+            references.extend(own.iter().cloned());
+        }
         document
             .metadata
             .insert("references".into(), MetaValue::List(references));
     }
-    Ok(())
+    Ok(listed)
 }

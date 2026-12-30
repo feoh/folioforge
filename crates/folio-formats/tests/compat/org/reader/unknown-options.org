@@ -1,0 +1,9 @@
+#+OPTIONS: toc:nil tide:t H:2 d:(not "LOGBOOK") ebb:
+
+Text[fn:1]
+
+[fn:1] A note
+#+OPTIONS: flood:t
+
+- item
+  #+OPTIONS: neap:nil num:t

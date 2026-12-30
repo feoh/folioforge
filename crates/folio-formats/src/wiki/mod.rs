@@ -32,6 +32,14 @@ fn stringify_into(inlines: &[Inline], soft_break: &str, out: &mut String) {
                 stringify_into(children, soft_break, out);
                 out.push(close);
             }
+            // Pandoc writes what belongs to each citation before their text.
+            Inline::Cite(citations, children) => {
+                for citation in citations {
+                    stringify_into(&citation.prefix, soft_break, out);
+                    stringify_into(&citation.suffix, soft_break, out);
+                }
+                stringify_into(children, soft_break, out);
+            }
             Inline::Emph(children)
             | Inline::Underline(children)
             | Inline::Strong(children)
@@ -39,7 +47,6 @@ fn stringify_into(inlines: &[Inline], soft_break: &str, out: &mut String) {
             | Inline::Superscript(children)
             | Inline::Subscript(children)
             | Inline::SmallCaps(children)
-            | Inline::Cite(_, children)
             | Inline::Span(_, children)
             | Inline::Link(_, children, _)
             | Inline::Image(_, children, _) => stringify_into(children, soft_break, out),

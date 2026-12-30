@@ -23,6 +23,7 @@ use folio_core::{
     resource::{ConversionContext, ResolvedResource},
 };
 use sha2::{Digest, Sha256};
+use std::path::Path;
 use std::{
     collections::{BTreeMap, HashMap},
     fmt::Write,
@@ -365,15 +366,8 @@ pub(super) fn first_title(value: &MetaValue) -> Vec<folio_core::model::Inline> {
 
 /// The input file without its extension, or `-` when there is none.
 pub(crate) fn source_name(context: &ConversionContext) -> String {
-    context.source_path().map_or_else(
-        || "-".to_owned(),
-        |path| {
-            path.file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()
-        },
-    )
+    let name = Path::new(context.source().unwrap_or("-")).file_stem();
+    name.unwrap_or_default().to_string_lossy().into_owned()
 }
 
 fn source_seconds() -> u64 {

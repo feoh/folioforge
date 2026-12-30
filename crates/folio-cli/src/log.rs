@@ -177,6 +177,14 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
         let page = rest.split_once('.')?.0.parse::<i64>().ok()?;
         return Some(("UnsupportedCodePage", vec![("codepage", page.into())]));
     }
+    if let Some(rest) = text.strip_prefix("Unexpected XML element ") {
+        let (element, parent) = rest.split_once(" in ")?;
+        let fields = vec![("element", element.into()), ("parent", parent.into())];
+        return Some(("UnexpectedXmlElement", fields));
+    }
+    if let Some(option) = text.strip_prefix("Ignoring unknown Org export option: ") {
+        return Some(("UnknownOrgExportOption", vec![("option", option.into())]));
+    }
     if let Some(message) = text.strip_prefix("Citeproc: ") {
         return Some(("CiteprocWarning", vec![("message", message.into())]));
     }

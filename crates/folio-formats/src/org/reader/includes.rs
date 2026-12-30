@@ -40,9 +40,9 @@ pub(super) struct Files<'c> {
     /// Where relative paths of the current file start.
     directory: PathBuf,
     text: Text,
-    /// Warnings of files that cannot be read, each with its line in the
-    /// current text. Notes are read before the text around them.
-    missing: Vec<(usize, String)>,
+    /// Warnings, each with its line in the current text. Notes are read before
+    /// the text around them.
+    warnings: Vec<(usize, String)>,
     /// The files that are being read, the current one last.
     open: Vec<PathBuf>,
     /// Bytes that included files hold so far.
@@ -58,7 +58,7 @@ impl<'c> Files<'c> {
     pub(super) fn new(context: &'c mut ConversionContext, lines: &[&str]) -> Self {
         Self {
             text: Text::new(SourceName::of_input(context), lines),
-            missing: Vec::new(),
+            warnings: Vec::new(),
             directory: context.input_base().to_owned(),
             open: context.source_path().into_iter().collect(),
             context,
@@ -68,11 +68,18 @@ impl<'c> Files<'c> {
         }
     }
 
-    pub(super) fn warn_of_missing(&mut self) {
-        self.missing.sort_by_key(|(line, _)| *line);
-        for (_, warning) in std::mem::take(&mut self.missing) {
+    pub(super) fn report_warnings(&mut self) {
+        self.warnings.sort_by_key(|(line, _)| *line);
+        for (_, warning) in std::mem::take(&mut self.warnings) {
             self.context.warn_of_mistake(warning);
         }
+    }
+
+    /// The warning of an export option that Pandoc does not know, in the line
+    /// that holds the address `at`.
+    pub(super) fn warn_of_option(&mut self, option: &str, at: usize) {
+        let warning = format!("Ignoring unknown Org export option: {option}");
+        self.warnings.push((self.text.line(at), warning));
     }
 
     fn report_missing(&mut self, target: &str, at: usize) {
@@ -80,7 +87,7 @@ impl<'c> Files<'c> {
         if let Some((name, first)) = self.text.names.last() {
             // Pandoc has read on to the next line.
             let place = name.place((line + 1).saturating_sub(*first), 0);
-            self.missing.push((line, missing_include(target, &place)));
+            self.warnings.push((line, missing_include(target, &place)));
         }
     }
 }
@@ -333,7 +340,7 @@ impl State<'_> {
         let preserve_tabs = std::mem::replace(&mut self.extensions.preserve_tabs, true);
         self.files.open.push(path);
         let outer = std::mem::replace(&mut self.files.text, Text::new(name, &lines));
-        let missing = std::mem::take(&mut self.files.missing);
+        let warnings = std::mem::take(&mut self.files.warnings);
         let note_settings = std::mem::take(&mut self.note_settings);
         self.include_places.push(at);
         let body = self.read_notes(&lines, true)?;
@@ -347,11 +354,11 @@ impl State<'_> {
         self.last_line = last_line;
         self.files.open.pop();
         self.files.text = outer;
-        let mut inner = std::mem::replace(&mut self.files.missing, missing);
+        let mut inner = std::mem::replace(&mut self.files.warnings, warnings);
         inner.sort_by_key(|(line, _)| *line);
         let line = self.files.text.line(at);
         let inner = inner.into_iter().map(|(_, warning)| (line, warning));
-        self.files.missing.extend(inner);
+        self.files.warnings.extend(inner);
         self.extensions.preserve_tabs = preserve_tabs;
         self.files.directory = directory;
         let ends_open = body.last().is_some_and(|line| {

@@ -214,12 +214,15 @@ fn parse(
     registry
         .validate_options(direction, base, &options)
         .map_err(|error| Failure::new(23, error.to_string()))?;
+    // Of an extension with both signs, the plus counts, in whatever order.
+    options.extensions.sort_by_key(|change| change.enabled);
     Ok((canonical.to_owned(), options))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{pdf_source, resolve};
+    use folio_formats::extensions::Extensions;
     use folio_formats::registry::{Direction, FormatRegistry};
 
     fn output(requested: Option<&str>, files: &[&str]) -> (Result<String, i32>, usize) {
@@ -258,6 +261,25 @@ mod tests {
         }
         assert_eq!(source(Some("html"), "a.pdf", Some("xelatex")), Err(4));
         assert_eq!(output(Some("PDF"), &["a.txt"]), (Err(22), 0));
+    }
+
+    #[test]
+    fn an_extension_with_both_signs_is_on() {
+        for changes in ["+smart-smart", "-smart+smart", "-smart+smart-smart"] {
+            let format = format!("rst{changes}-east_asian_line_breaks");
+            let registry = FormatRegistry::builtins();
+            let (_, options) = resolve(
+                Some(&format),
+                &[],
+                Direction::Input,
+                &registry,
+                &mut Vec::new(),
+            )
+            .unwrap();
+            let extensions = Extensions::of_reader("rst", &options).unwrap();
+            assert!(extensions.has("smart"), "{changes}");
+            assert!(!extensions.has("east_asian_line_breaks"));
+        }
     }
 
     #[test]

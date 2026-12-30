@@ -215,6 +215,7 @@ impl Parser<'_, '_> {
         match directive.label.as_str() {
             "include" => self.include(&directive),
             "toctree" => Some(self.toctree(&directive)),
+            "class" => self.class(&directive),
             _ => Some(self.interpret(directive)),
         }
     }
@@ -243,10 +244,10 @@ impl Parser<'_, '_> {
         let alt = alt.trimmed();
         let directive = self.directive_parts()?;
         // Pages of a `toctree` are documents, which cannot stand in a line.
-        let mut blocks = if directive.label == "include" {
-            self.include(&directive)?
-        } else {
-            self.interpret(directive)
+        let mut blocks = match directive.label.as_str() {
+            "include" => self.include(&directive)?,
+            "class" => self.class(&directive)?,
+            _ => self.interpret(directive),
         };
         if let [Block::Para(inlines)] = blocks.as_mut_slice()
             && let Some(image_alt) = only_image_alt(inlines)
@@ -290,8 +291,11 @@ impl Parser<'_, '_> {
         while let Some(field) = self.raw_field_item(1) {
             fields.push(field);
         }
+        let label = label.to_lowercase();
+        // Such a directive ends here, and what follows is a block quote.
+        let has_file = label == "raw" && fields.iter().any(|(name, _)| name == "file");
         let save = self.pos;
-        let body = if self.blank_lines().is_some() {
+        let body = if !has_file && self.blank_lines().is_some() {
             match self.indented_block() {
                 Some(body) => body,
                 None => {
@@ -304,7 +308,7 @@ impl Parser<'_, '_> {
         };
         self.blank_lines();
         Some(Directive {
-            label: label.to_lowercase(),
+            label,
             top,
             fields,
             body,
@@ -368,6 +372,35 @@ impl Parser<'_, '_> {
         self.st.roles.insert(name.to_owned(), role);
     }
 
+    /// `.. class::`, for its body or the next block. Pandoc sees a comment if
+    /// there is neither.
+    fn class(&mut self, directive: &Directive) -> Option<Vec<Block>> {
+        let attr = Attr {
+            identifier: directive.name(),
+            classes: words(&directive.top),
+            key_values: directive
+                .fields
+                .iter()
+                .map(|(key, value)| (key.clone(), value.trim_end_matches(is_space).to_owned()))
+                .collect(),
+        };
+        if !directive.body.is_empty() {
+            let children = self.parse_blocks_text(&directive.body_text(), false);
+            return Some(vec![Block::Div(attr, children)]);
+        }
+        let mut children = self.block()?;
+        // Pandoc joins a name to the identifier of the heading, which breaks the
+        // links to both.
+        if attr.identifier.is_empty()
+            && let [Block::Header(_, own, _)] = children.as_mut_slice()
+        {
+            own.classes.extend(attr.classes);
+            own.key_values.extend(attr.key_values);
+            return Some(children);
+        }
+        Some(vec![Block::Div(attr, children)])
+    }
+
     fn interpret(&mut self, directive: Directive) -> Vec<Block> {
         let label = directive.label.as_str();
         let name = directive.name();
@@ -388,10 +421,10 @@ impl Parser<'_, '_> {
                 };
                 Vec::new()
             }
-            "raw" => vec![Block::RawBlock(
-                top,
-                strip_trailing_newlines(&directive.body),
-            )],
+            "raw" => {
+                let text = self.raw_text(&directive);
+                vec![Block::RawBlock(top, strip_trailing_newlines(&text))]
+            }
             "container" => {
                 let mut all = vec!["container".to_owned()];
                 all.extend(words(&top));
@@ -644,25 +677,6 @@ impl Parser<'_, '_> {
                     Vec::new()
                 }
             },
-            "class" => {
-                let attr = Attr {
-                    identifier: name,
-                    classes: words(&top),
-                    key_values: directive
-                        .fields
-                        .iter()
-                        .map(|(key, value)| {
-                            (key.clone(), value.trim_end_matches(is_space).to_owned())
-                        })
-                        .collect(),
-                };
-                let children = if directive.body.is_empty() {
-                    self.block().unwrap_or_default()
-                } else {
-                    self.parse_blocks_text(&body, false)
-                };
-                vec![Block::Div(attr, children)]
-            }
             _ if ADMONITIONS.contains(&label) || label == "admonition" => {
                 let mut contents = Vec::new();
                 if label != "admonition" {

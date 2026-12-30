@@ -184,6 +184,8 @@ impl Parser<'_> {
                 && self.code_fence(at).is_some())
             || (!self.ext.blank_before_header
                 && (self.source.text[at..].starts_with(self.atx_mark())
+                    && (self.ext.lists_without_preceding_blankline
+                        || self.atx_level(at).is_some())
                     || !self.blank_at(at) && self.setext_underline(at).is_some()))
             || (self.ext.lists_without_preceding_blankline
                 && !self.in_list_item
@@ -267,6 +269,11 @@ impl Parser<'_> {
         let mut close = content;
         while close < text.len() {
             let end = self.line_end(close);
+            // Pandoc wants the end of the line, which only a string in the
+            // metadata can lack.
+            if end == text.len() {
+                break;
+            }
             let line = text[close..end].trim_start_matches(' ');
             let run = line.chars().take_while(|ch| *ch == fence).count();
             if end - close - line.len() < self.options.tab_stop
@@ -364,9 +371,12 @@ impl Parser<'_> {
         let mut end = at;
         while at < text.len() {
             let next = self.next_line(at);
+            // Without an indentation, code is a line with an end, which only
+            // the last one of a string in the metadata lacks.
+            let is_code = self.options.tab_stop > 0 || text[..next].ends_with('\n');
             if self.blank_at(at) {
                 code.push('\n');
-            } else if let Some(start) = self.after_indent(at) {
+            } else if let Some(start) = self.after_indent(at).filter(|_| is_code) {
                 code.push_str(&text[start..next]);
                 end = next;
             } else {
@@ -601,21 +611,23 @@ impl Parser<'_> {
         if self.ext.literate_haskell { '=' } else { '#' }
     }
 
+    /// The number of marks that start a heading at `at`, unless something after
+    /// them says that it is none.
+    fn atx_level(&self, at: usize) -> Option<usize> {
+        let marks = self.source.text[at..].chars();
+        let level = marks.take_while(|ch| *ch == self.atx_mark()).count();
+        let next = self.source.text[at + level..].chars().next();
+        let is_text = (self.ext.fancy_lists && matches!(next, Some('.' | ')')))
+            || (self.ext.space_in_atx_header && next.is_some_and(|ch| !scan::BLANK.contains(&ch)));
+        (!is_text).then_some(level)
+    }
+
     fn atx_heading(&mut self, out: &mut Vec<Block>) -> bool {
-        let text = self.text();
         let start = self.source.pos;
-        let level = text[start..]
-            .chars()
-            .take_while(|ch| *ch == self.atx_mark())
-            .count();
-        let after = start + level;
-        let next = text[after..].chars().next();
-        if (self.ext.fancy_lists && matches!(next, Some('.' | ')')))
-            || (self.ext.space_in_atx_header && next.is_some_and(|ch| !scan::BLANK.contains(&ch)))
-        {
+        let Some(level) = self.atx_level(start) else {
             return false;
-        }
-        let Some((mut attr, inlines, raw)) = self.heading_text(after, true) else {
+        };
+        let Some((mut attr, inlines, raw)) = self.heading_text(start + level, true) else {
             return false;
         };
         self.source.pos = self.skip_blank_lines(self.next_line(self.source.pos));

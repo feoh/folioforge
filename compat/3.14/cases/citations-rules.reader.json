@@ -2889,5 +2889,418 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-titles-keep-their-case-in-german",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/titles-by-language-german.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/titles-by-language-german.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=titles-by-language.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-titles-keep-their-case-in-german"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-titles-in-sentence-case-in-english",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/titles-by-language-american.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/titles-by-language-american.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles-german.csl",
+      "--bibliography=titles-by-language.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-titles-in-sentence-case-in-english"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-titles-keep-their-case-by-language-of-style",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/titles-by-language.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/titles-by-language.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles-german.csl",
+      "--bibliography=titles-by-language.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-titles-keep-their-case-by-language-of-style"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-titles-for-title-case-in-german",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/titles-by-language-german.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/titles-by-language-german.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=titles-by-language.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-titles-for-title-case-in-german"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-bibliography-suffix-in-capitals",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-in-capitals.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-in-capitals.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=suffix-in-capitals.BIB",
+      "--bibliography=suffix-in-capitals.Json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-bibliography-suffix-in-capitals"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-ris-suffix-in-capitals",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-in-capitals.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-in-capitals.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=suffix-in-capitals.RIS"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-ris-suffix-in-capitals"
+    ],
+    "expected_exit": 4,
+    "expected_errors": [
+      "bibliography format for suffix-in-capitals.RIS"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-ris-entries-without-citation",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=uncited-entries.ris"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-ris-entries-without-citation"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-ris-entries-before-other-bibliography",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/uncited-entries.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/uncited-entries.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=uncited-entries.ris",
+      "--bibliography=uncited-entries.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-ris-entries-before-other-bibliography"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-ris-entries-after-other-bibliography",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/uncited-entries.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/uncited-entries.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=uncited-entries.bib",
+      "--bibliography=uncited-entries.ris"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-ris-entries-after-other-bibliography"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-last-of-repeated-ids",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/last-of-repeated-ids.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/last-of-repeated-ids.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=numbered-titles.csl",
+      "--bibliography=last-of-repeated-ids.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-last-of-repeated-ids"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-broken-style",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=broken-style.csl",
+      "--bibliography=broken-bibliography.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-broken-style"
+    ],
+    "expected_exit": 4,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-file-that-is-no-style",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=no-style.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-file-that-is-no-style"
+    ],
+    "expected_exit": 4,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-style-not-utf-8",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=latin-1.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-style-not-utf-8"
+    ],
+    "expected_exit": 92,
+    "expected_errors": [
+      "latin-1.csl",
+      "UTF-8"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-style-without-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl="
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-style-without-name"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File '.csl' not found"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-broken-bibtex-bibliography",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=broken-bibliography.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-broken-bibtex-bibliography"
+    ],
+    "expected_exit": 25,
+    "expected_errors": [
+      "broken-bibliography.bib"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-broken-json-bibliography",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=broken-bibliography.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-broken-json-bibliography"
+    ],
+    "expected_exit": 25,
+    "expected_errors": [
+      "broken-bibliography.json"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-broken-ris-bibliography",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=broken-bibliography.ris"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-broken-ris-bibliography"
+    ],
+    "expected_exit": 64,
+    "expected_errors": [
+      "line 1"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-bibliography-not-utf-8",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=latin-1.bib"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-bibliography-not-utf-8"
+    ],
+    "expected_exit": 92,
+    "expected_errors": [
+      "latin-1.bib",
+      "UTF-8"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-directory-as-bibliography",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography=../citations"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-directory-as-bibliography"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File '../citations' not found"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-bibliography-without-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/no-citation.md",
+    "writer_options": [
+      "--citeproc",
+      "--bibliography="
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-bibliography-without-name"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "File '' not found"
+    ],
+    "expected_warnings": []
   }
 ]
