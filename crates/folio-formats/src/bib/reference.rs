@@ -2,7 +2,7 @@
 //! following the reference's field mapping.
 //!
 //! Field values are LaTeX. Titles are converted to sentence case when the
-//! entry's language is English (the default). Names are split into given,
+//! citations are in English and the entry names no other language. Names are split into given,
 //! particle, family and suffix parts; dates come from EDTF `date`-style
 //! fields or from `year`/`month`/`day`. The two profiles differ in how
 //! publisher and place lists are joined and in whether `addendum` is read.
@@ -19,14 +19,22 @@ use std::collections::BTreeMap;
 type Options = Vec<(String, String)>;
 
 /// The reference metadata for `item`, or `None` for an `@xdata` entry.
-pub(super) fn reference(item: &Item, profile: Profile) -> Option<BTreeMap<String, MetaValue>> {
+/// `language` is that of the citations.
+pub(super) fn reference(
+    item: &Item,
+    profile: Profile,
+    language: &str,
+) -> Option<BTreeMap<String, MetaValue>> {
     if item.entry_type == "xdata" {
         return None;
     }
     let mut entry = Entry {
         item,
         profile,
-        sentence_case: true,
+        sentence_case: language
+            .split(['-', '_'])
+            .next()
+            .is_some_and(|primary| primary.eq_ignore_ascii_case("en")),
         variables: BTreeMap::new(),
     };
     entry.read();
@@ -306,7 +314,7 @@ impl<'a> Entry<'a> {
         self.set_text("other-ids", self.raw("ids"));
 
         let language = self.language();
-        self.sentence_case = language.as_ref().is_none_or(|tag| tag.starts_with("en-"));
+        self.sentence_case &= language.as_ref().is_none_or(|tag| tag.starts_with("en-"));
         self.set_text("language", language.as_deref());
 
         let options = self.raw("options").map(parse_options).unwrap_or_default();

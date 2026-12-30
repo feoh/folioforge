@@ -753,6 +753,9 @@ impl ConversionContext {
                 None,
             ));
         }
+        if is_granted && is_stream(&requested) {
+            return self.read_stream(requested, fragment);
+        }
         let candidates = self.resource_candidates(&requested);
         let mut last_error = None;
         let mut denied = false;
@@ -845,6 +848,43 @@ impl ConversionContext {
                 last_error,
             ))
         }
+    }
+
+    /// Read a pipe that the user named, such as `<(COMMAND)`. It can be read
+    /// only once, so its content is kept.
+    fn read_stream(
+        &mut self,
+        requested: PathBuf,
+        fragment: Option<String>,
+    ) -> Result<ResolvedResource, Diagnostic> {
+        if let Some(asset) = self.cache.get(&requested) {
+            return Ok(ResolvedResource::Embedded {
+                asset: asset.clone(),
+                fragment,
+            });
+        }
+        let limit = self.quotas.max_resource_bytes;
+        let mut bytes = Vec::new();
+        File::open(&requested)
+            .and_then(|file| file.take(limit.saturating_add(1)).read_to_end(&mut bytes))
+            .map_err(|error| {
+                diag(
+                    DiagnosticCode::ResourceUnreadable,
+                    "resource could not be read",
+                    self.source.as_deref(),
+                    Some(error.to_string()),
+                )
+            })?;
+        self.check_resource_size(bytes.len() as u64)?;
+        let name = requested.to_string_lossy().into_owned();
+        let logical = requested
+            .file_name()
+            .map_or_else(|| name.clone(), |name| name.to_string_lossy().into_owned());
+        let mime = crate::media_types::of_path(&name);
+        let mut asset = self.register_asset(logical, mime.clone(), bytes)?;
+        asset.media_type = mime;
+        self.cache.insert(requested, asset.clone());
+        Ok(ResolvedResource::Embedded { asset, fragment })
     }
 
     fn logical_path(&self, canonical: &Path) -> Result<String, Diagnostic> {
@@ -1020,6 +1060,15 @@ fn is_symlink_cycle(error: &io::Error) -> bool {
             .contains("symbolic link")
     }
 }
+/// Whether the path names a pipe, a device or a file that is open already, as
+/// `/dev/stdin` can.
+fn is_stream(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|file| {
+        !file.is_dir()
+            && (!file.is_file() || path == Path::new("/dev/stdin") || path.starts_with("/dev/fd"))
+    })
+}
+
 fn canonical_dir(path: &Path, source: Option<&str>) -> Result<PathBuf, Diagnostic> {
     let canonical = std::fs::canonicalize(path).map_err(|e| {
         diag(

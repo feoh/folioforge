@@ -215,6 +215,78 @@ fn the_log_file_has_the_place_of_a_missing_include() {
 }
 
 #[test]
+fn ignored_inputs_are_not_read_but_name_the_document() {
+    let files = Workspace::new(
+        "ignored-inputs",
+        &[
+            ("a.md", "Not read\n"),
+            ("defaults.yaml", "ignore-args: true\ninput-files: [a.md]\n"),
+            (
+                "names.html",
+                "$for(sourcefile)$<$sourcefile$>$endfor$ $pagetitle$ $body$\n",
+            ),
+        ],
+    );
+    let shown =
+        |args: &[&str]| files.text(&[args, &["-t", "html", "--template=names.html"]].concat());
+    assert_eq!(
+        shown(&["--ignore-args", "a.md", "none.md"]),
+        "<a.md><none.md> a \n"
+    );
+    assert_eq!(
+        shown(&["--defaults=defaults.yaml", "b.md"]),
+        "<a.md><b.md> a \n"
+    );
+    assert_eq!(shown(&["--ignore-args"]), "<-> - \n");
+}
+
+#[test]
+fn what_a_reader_does_not_understand_is_a_warning() {
+    let files = Workspace::new(
+        "reader-warnings",
+        &[
+            ("a.djot", "[x][y]\n"),
+            ("a.org", "#+OPTIONS: zz:t\nx\n"),
+            (
+                "a.fb2",
+                "<FictionBook><nosuch/><body><section><p>x</p></section></body></FictionBook>",
+            ),
+            ("a.rst", ".. raw:: html\n   :file: none.html\n\nx\n"),
+            ("b.rst", ".. raw:: html\n   :url: http://a.invalid/\n\nx\n"),
+        ],
+    );
+    for (name, kind, field, value) in [
+        ("a.djot", "ReferenceNotFound", "contents", "y"),
+        ("a.org", "UnknownOrgExportOption", "option", "zz:t"),
+        ("a.fb2", "UnexpectedXmlElement", "element", "nosuch"),
+        ("a.rst", "CouldNotLoadIncludeFile", "path", "none.html"),
+        (
+            "b.rst",
+            "CouldNotFetchResource",
+            "path",
+            "http://a.invalid/",
+        ),
+    ] {
+        let format = name.split_once('.').unwrap().1;
+        let run = |extra: &[&str]| {
+            let args = [name, "-f", format, "-t", "html", "--log=log.json"];
+            files.run(&[&args[..], extra].concat())
+        };
+        let output = run(&[]);
+        assert!(output.status.success(), "{name}");
+        assert!(String::from_utf8(output.stdout).unwrap().contains('x'));
+        let log = fs::read_to_string(files.path("log.json")).unwrap();
+        let log: Vec<serde_json::Value> = serde_json::from_str(&log).unwrap();
+        assert_eq!(log.len(), 1, "{name}");
+        assert_eq!(
+            (&log[0]["type"], &log[0][field]),
+            (&kind.into(), &value.into())
+        );
+        assert_eq!(run(&["--fail-if-warnings"]).status.code(), Some(3));
+    }
+}
+
+#[test]
 fn what_a_writer_leaves_out_is_shown_on_request_and_always_logged() {
     let files = Workspace::new("notices", &[("a.md", "`x`{=foo}\n")]);
     let args = ["a.md", "-t", "html", "-s", "--log=log.json"];
@@ -252,6 +324,11 @@ fn the_default_template_goes_to_the_output_named_before_it() {
     assert!(!files.path("a.tex").exists());
     assert_eq!(files.text(&["-o", "a.tex", "-Dlatex", "-D", "html"]), "");
     assert_eq!(fs::read_to_string(files.path("a.tex")).unwrap(), template);
+    // A conversion makes the directories of its output, this does not.
+    let output = files.run(&["-o", "new/a.tex", "-Dlatex"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(!files.path("new").exists());
     let output = files.run(&["-D", "pptx"]);
     assert_eq!(output.status.code(), Some(97));
     assert_eq!(
@@ -281,6 +358,10 @@ fn formats_and_options_fail_with_their_own_statuses() {
         (&["-t", "a.lua"], 84),
         (&["--metadata-file=none.yaml"], 98),
         (&["-t", "docx", "--reference-doc=none.docx"], 99),
+        (
+            &["-t", "docx", "--reference-doc=http://localhost/a.docx"],
+            61,
+        ),
     ] {
         let output = files.run(&[&["a.md"], args].concat());
         assert_eq!(output.status.code(), Some(status), "{args:?}");
@@ -376,6 +457,9 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
     }
     for (arguments, status) in [
         (["-H", "zz"], 99),
+        (["-B", "HTTPS://localhost/x"], 61),
+        (["-A", "//localhost/x"], 61),
+        (["-A", "c:/x"], 99),
         (["--template", "zz"], 97),
         (["--template", "no-partial.html"], 97),
         (["--template", "unclosed.html"], 5),
@@ -435,6 +519,30 @@ fn templates_come_from_the_data_directory_of_the_user() {
     install("own");
     assert_eq!(run(&["-s", "-t", "html", "--data-dir=own"]), "own\n");
     fs::remove_dir_all(home).unwrap();
+}
+
+/// The shell has opened the file, so no link leads out of a directory.
+#[cfg(unix)]
+#[test]
+fn a_metadata_file_can_be_the_standard_input_from_a_file() {
+    let files = Workspace::new(
+        "redirected-metadata",
+        &[("a.md", "a\n"), ("sub/m.yaml", "quay: low *tide*\n")],
+    );
+    for name in ["/dev/stdin", "/dev/fd/0"] {
+        let output = isolated_command(&files.0)
+            .current_dir(&files.0)
+            .args(["a.md", "-s", "-t", "markdown", "--metadata-file", name])
+            .stdin(fs::File::open(files.path("sub/m.yaml")).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "---\nquay: low *tide*\n---\n\na\n",
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 #[test]
@@ -824,4 +932,43 @@ fn a_reference_document_among_the_data_files_is_the_default_one() {
     fs::write(files.path("data/reference.docx"), "x").unwrap();
     let output = files.run(&["a.md", "-t", "docx", "--data-dir=data"]);
     assert_eq!(output.status.code(), Some(64));
+}
+
+/// Only the user may name a pipe: a document that does could take what is
+/// meant for something else.
+#[cfg(unix)]
+#[test]
+fn pages_embed_a_stylesheet_from_a_pipe_that_the_user_names() {
+    let files = Workspace::new(
+        "piped-stylesheet",
+        &[
+            ("a.md", "a\n"),
+            ("b.html", "<link rel=\"stylesheet\" href=\"/dev/stdin\">"),
+            ("s.css", "b { color: teal }\n"),
+        ],
+    );
+    let run = |arguments: &[&str], input: std::process::Stdio| {
+        isolated_command(&files.0)
+            .current_dir(&files.0)
+            .arg("--embed-resources")
+            .args(arguments)
+            .stdin(input)
+            .output()
+            .unwrap()
+    };
+    let named = ["-s", "a.md", "-c", "/dev/stdin"];
+    let expected = "<style type=\"text/css\">b { color: teal }\n</style>";
+    let redirected = fs::File::open(files.path("s.css")).unwrap();
+    let output = run(&named, redirected.into());
+    assert!(String::from_utf8_lossy(&output.stdout).contains(expected));
+
+    let (reader, mut writer) = std::io::pipe().unwrap();
+    std::io::Write::write_all(&mut writer, b"b { color: teal }\n").unwrap();
+    drop(writer);
+    let output = run(&named, reader.into());
+    assert!(String::from_utf8_lossy(&output.stdout).contains(expected));
+
+    let redirected = fs::File::open(files.path("s.css")).unwrap();
+    let output = run(&["b.html"], redirected.into());
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("teal"));
 }

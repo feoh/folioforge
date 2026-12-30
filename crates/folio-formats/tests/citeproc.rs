@@ -5,12 +5,13 @@ use folio_core::model::{
 use folio_formats::csl::{Abbreviations, citeproc};
 use folio_formats::json;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
 fn process(document: &mut Document, style: &str) -> Result<citeproc::CiteprocReport, String> {
-    citeproc::process(document, Some(style), Abbreviations::default())
+    let style = citeproc::CitationStyle::parse(Some(style)).map_err(|error| error.to_string())?;
+    citeproc::process(document, &style, Abbreviations::default(), &HashSet::new())
 }
 
 fn rendered_text(blocks: &[Block]) -> String {

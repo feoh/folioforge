@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+<tide/>
+<body>
+<ebb/>
+<section>
+<title><p>Water</p></title>
+<p>It <flood>rises</flood>.</p>
+<table><tr><td>low</td></tr></table>
+<cite><p>So they say.</p><image/></cite>
+</section>
+</body>
+<body name="notes"><section id="n"><title><p>1</p></title><neap/></section></body>
+</FictionBook>

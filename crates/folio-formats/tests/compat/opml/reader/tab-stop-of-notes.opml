@@ -1,0 +1,8 @@
+<opml version="2.0">
+<body>
+<outline text="Spaces" _note="  Two spaces.&#10;&#10;    Four spaces."/>
+<outline text="List" _note="* tide&#10;&#10;    ebb&#10;&#10;        flood"/>
+<outline text="Tab"
+_note="	One tab."/>
+</body>
+</opml>

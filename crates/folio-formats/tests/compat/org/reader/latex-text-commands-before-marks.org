@@ -1,0 +1,3 @@
+a \textbf[o]{x} b \textit. c
+
+a \mbox. b \textbf*{x} c \textrm+ d

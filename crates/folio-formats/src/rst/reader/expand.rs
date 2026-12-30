@@ -112,13 +112,18 @@ impl<'c> Sources<'c> {
     /// left out with a warning that names `line`, counted from 0; loops and
     /// exceeded quotas are failures.
     fn included(&mut self, target: &str, line: usize) -> Option<(PathBuf, String)> {
+        let (path, text) = self.source_text(target, line)?;
+        self.charged(path, text)
+    }
+
+    fn source_text(&mut self, target: &str, line: usize) -> Option<(PathBuf, String)> {
         if self.failure.is_some() {
             return None;
         }
         match self.context.read_source_file(&self.base, Path::new(target)) {
             Ok((path, bytes)) => {
                 if let Ok(text) = String::from_utf8(bytes) {
-                    return self.charged(path, text);
+                    return Some((path, text));
                 }
             }
             Err(error)
@@ -132,6 +137,15 @@ impl<'c> Sources<'c> {
         let warning = missing_include(target, &place);
         self.findings.push(Finding::MissingFile(warning));
         None
+    }
+
+    /// Text of the file that stands for the body of a `raw` directive. Pandoc
+    /// says nothing if the file cannot be read, which would lose text silently.
+    fn raw(&mut self, target: &str, line: usize) -> Option<String> {
+        let (path, text) = self.source_text(target, line)?;
+        let text = self.charged_bytes(text)?;
+        self.charge_repeat(&path, &text)?;
+        Some(text)
     }
 
     fn page(&mut self, target: &str) -> Option<(PathBuf, String)> {
@@ -180,12 +194,17 @@ impl<'c> Sources<'c> {
         }
     }
 
-    fn charged(&mut self, path: PathBuf, text: String) -> Option<(PathBuf, String)> {
+    fn charged_bytes(&mut self, text: String) -> Option<String> {
         let cost = text.len().saturating_add(FILE_COST);
         let Some(remaining) = self.remaining_bytes.checked_sub(cost) else {
             return self.fail("source expansion byte limit exceeded");
         };
         self.remaining_bytes = remaining;
+        Some(text)
+    }
+
+    fn charged(&mut self, path: PathBuf, text: String) -> Option<(PathBuf, String)> {
+        let text = self.charged_bytes(text)?;
         if self.open.contains(&path) {
             return self.fail(format!(
                 "source expansion cycle detected at {}",
@@ -262,6 +281,23 @@ impl Parser<'_, '_> {
         } else {
             self.source_blocks(SourceName::of_file(target), path, &selected)
         })
+    }
+
+    /// The text of `.. raw::`, from the directive or from another file. An
+    /// address is not fetched, which Pandoc does not do either.
+    pub(super) fn raw_text(&mut self, directive: &Directive) -> String {
+        let line = self.lines.lines_before(&self.c, self.pos);
+        if let Some(address) = directive.field("url") {
+            let warning = format!(
+                "Could not fetch resource {address}: raw text is not fetched from the network"
+            );
+            self.st.sources.findings.push(Finding::MissingFile(warning));
+        }
+        let Some(target) = directive.field("file") else {
+            return directive.body.clone();
+        };
+        let text = self.st.sources.raw(&target, line).unwrap_or_default();
+        text.trim_start_matches('\u{feff}').replace('\r', "")
     }
 
     /// `.. csv-table::`, with its data in the directive or in another file.
@@ -681,6 +717,38 @@ mod tests {
                 format!("Could not load include file {target} at stdin.rst line 5 column 1")
             );
         }
+    }
+
+    #[test]
+    fn raw_text_comes_from_allowed_files_and_never_from_an_address() {
+        let tree = TempTree::new();
+        let outside = TempTree::new();
+        fs::write(outside.path().join("secret.html"), "secret").unwrap();
+        fs::write(tree.path().join("a.html"), "\u{feff}<b>tide</b>\r\n\n").unwrap();
+        fs::write(tree.path().join("latin.html"), b"caf\xe9").unwrap();
+        let raw = |field: &str| format!(".. raw:: html\n   {field}\n\n   Body\n\nAfter\n");
+
+        let mut context = new_context(&tree, "stdin.rst");
+        let blocks = read(&raw(":file: a.html"), &mut context).unwrap();
+        assert!(blocks.contains(r#"RawBlock("html", "<b>tide</b>"), BlockQuote("#));
+        assert!(blocks.contains("Body") && blocks.contains("After"));
+        assert!(context.take_warnings().is_empty());
+
+        let secret = outside.path().join("secret.html").display().to_string();
+        for target in ["missing.html", "latin.html", &secret] {
+            let mut context = new_context(&tree, "stdin.rst");
+            let blocks = read(&raw(&format!(":file: {target}")), &mut context).unwrap();
+            assert!(blocks.contains("Body") && blocks.contains("After"));
+            assert!(!blocks.contains("secret"));
+            assert_eq!(
+                context.take_warnings()[0].to_string(),
+                format!("Could not load include file {target} at stdin.rst line 4 column 1")
+            );
+        }
+        let mut context = new_context(&tree, "stdin.rst");
+        let blocks = read(&raw(":url: http://e.org/a.html"), &mut context).unwrap();
+        assert!(blocks.contains(r#"RawBlock("html", "Body")"#));
+        assert_eq!(context.take_warnings().len(), 1);
     }
 
     #[test]

@@ -139,8 +139,16 @@ fn markup<'s>(
     rest
 }
 
-/// Addresses that change move to the end of the tag.
+/// Addresses that change move to the end of the tag. Those of an element with
+/// the attribute `data-external` stay, whatever its value.
 fn replace_media(tag: &mut StartTag<'_>, replace: &mut dyn FnMut(&str) -> String) {
+    if tag
+        .attributes
+        .iter()
+        .any(|(name, _)| *name == "data-external")
+    {
+        return;
+    }
     for name in ["src", "poster"] {
         let address = tag
             .attributes
@@ -238,6 +246,10 @@ mod tests {
             (
                 "<video poster=p src=v></video>",
                 "<video src=\"m/v\" poster=\"m/p\"></video>",
+            ),
+            (
+                "<img src=a.png data-external='0'><img src=b.png>",
+                "<img src=\"a.png\" data-external=\"0\"><img src=\"m/b.png\">",
             ),
             ("<object data=\"x\">", "<object data=\"x\">"),
             ("a &lt; \"b\" <3", "a &lt; &quot;b&quot; &lt;3"),

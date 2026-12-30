@@ -70,7 +70,7 @@ pub(super) fn read_document(
     };
     let body = state.read_notes(lines, false);
     let blocks = body.and_then(|body| state.sections(&body));
-    state.files.warn_of_missing();
+    state.files.report_warnings();
     let mut blocks = blocks?;
     let mut metadata = state.joined_metadata();
     state.name_headings(metadata.get("title"), &mut blocks);
@@ -245,6 +245,73 @@ fn export_options(value: &str) -> impl Iterator<Item = (&str, &str)> {
     value
         .split_whitespace()
         .filter_map(|option| option.rsplit_once(':'))
+}
+
+/// What Pandoc does not understand in an `#+options:` line.
+fn unknown_options(value: &str) -> Vec<&str> {
+    /// Options that are read, or passed over without a word, with any value.
+    const KNOWN: &[&str] = &[
+        "'",
+        "*",
+        "-",
+        ":",
+        "<",
+        "\\n",
+        "^",
+        "arch",
+        "author",
+        "c",
+        "creator",
+        "date",
+        "e",
+        "email",
+        "f",
+        "inline",
+        "num",
+        "p",
+        "pri",
+        "prop",
+        "stat",
+        "tags",
+        "tasks",
+        "tex",
+        "timestamp",
+        "title",
+        "toc",
+        "todo",
+        "|",
+    ];
+    let mut unknown = Vec::new();
+    let mut rest = value.trim_start();
+    while !rest.is_empty() {
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let option = &rest[..end];
+        let mut next = end;
+        if let Some(drawers) = rest.strip_prefix("d:(") {
+            // A list with spaces in it.
+            let close = drawers.find(')').map_or(end, |close| "d:(".len() + close);
+            next = rest[close..]
+                .find(char::is_whitespace)
+                .map_or(rest.len(), |end| close + end);
+        } else if let Some(level) = option.strip_prefix("H:")
+            && level.starts_with(|ch: char| ch.is_ascii_digit())
+        {
+            let after = level.trim_start_matches(|ch: char| ch.is_ascii_digit());
+            unknown.extend(Some(after).filter(|after| !after.is_empty()));
+        } else {
+            let is_known = |name: &&str| {
+                let value = option
+                    .strip_prefix(*name)
+                    .and_then(|rest| rest.strip_prefix(':'));
+                value.is_some_and(|value| !value.is_empty())
+            };
+            if !KNOWN.iter().chain(&["d"]).any(is_known) {
+                unknown.push(option);
+            }
+        }
+        rest = rest[next..].trim_start();
+    }
+    unknown
 }
 
 pub(super) fn block_start(line: &str) -> Option<(String, &str)> {
@@ -818,7 +885,13 @@ impl State<'_> {
                 MetaValue::String(value.to_owned())
             }
             "todo" | "seq_todo" | "typ_todo" => return !value.is_empty(),
-            "options" | "macro" | "link" => return true,
+            "options" => {
+                for option in unknown_options(value) {
+                    self.files.warn_of_option(option, value.as_ptr() as usize);
+                }
+                return true;
+            }
+            "macro" | "link" => return true,
             name if is_inline_metadata(name) => {
                 let context = Notes {
                     later: Some(&self.labels),

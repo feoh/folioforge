@@ -6562,5 +6562,423 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "options-epub-external-media",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/options/external-pictures.json",
+    "json_document": "crates/folio-formats/tests/compat/options/external-pictures.json",
+    "writer_options": [],
+    "compare_as": "zip",
+    "feature_ids": [
+      "resource-path",
+      "external-media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "options-epub2-external-media",
+    "reader": "json",
+    "writer": "epub2",
+    "input": "crates/folio-formats/tests/compat/options/external-pictures.json",
+    "json_document": "crates/folio-formats/tests/compat/options/external-pictures.json",
+    "writer_options": [],
+    "compare_as": "zip",
+    "feature_ids": [
+      "resource-path",
+      "external-media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ]
+  },
+  {
+    "id": "options-fb2-extract-media-archive",
+    "reader": "json",
+    "writer": "fb2",
+    "input": "crates/folio-formats/tests/compat/options/picture-in-other-directory.json",
+    "json_document": "crates/folio-formats/tests/compat/options/picture-in-other-directory.json",
+    "writer_options": [
+      "--extract-media=../../../../../target/case-extracted-fb2.zip"
+    ],
+    "compare_as": "xml",
+    "feature_ids": [
+      "extract-media"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: The picture is not below the working directory, so --extract-media stores it in the archive under a name made from its content. Pandoc then looks for a file of that name, but the archive is not unpacked: fb2 shows the text `gate` in its place, with a warning, and docx, odt, fodt, rtf and icml lose it likewise. Folioforge still has the picture and puts it into the output."
+  },
+  {
+    "id": "options-ipynb-extract-media-archive",
+    "reader": "json",
+    "writer": "ipynb",
+    "input": "crates/folio-formats/tests/compat/options/picture-in-other-directory.json",
+    "json_document": "crates/folio-formats/tests/compat/options/picture-in-other-directory.json",
+    "writer_options": [
+      "--extract-media=../../../../../target/case-extracted-ipynb.zip"
+    ],
+    "compare_as": "ipynb",
+    "feature_ids": [
+      "extract-media"
+    ],
+    "expected_exit": 99,
+    "expected_errors": [
+      "not found in resource path"
+    ],
+    "expected_warnings": [],
+    "known_gap": "deliberate: The picture is not below the working directory, so --extract-media stores it in the archive under a name made from its content. Pandoc then looks for a file of that name, but the archive is not unpacked: the conversion ends with exit 99 and writes nothing, and that to chunkedhtml likewise. Folioforge still has the picture and puts it into the output."
+  },
+  {
+    "id": "options-org-narrow-lists-1",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=1"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-org-narrow-lists-3",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-org-narrow-lists-5",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=5"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-muse-narrow-lists-1",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=1"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-muse-narrow-lists-3",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-muse-narrow-lists-5",
+    "reader": "json",
+    "writer": "muse",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=5"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-djot-narrow-lists-1",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=1"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-djot-narrow-lists-3",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-djot-narrow-lists-5",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=5"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-narrow-lists-1",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=1"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-narrow-lists-3",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=3"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ansi-narrow-lists-5",
+    "reader": "json",
+    "writer": "ansi",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=5"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-columns-beyond-64-bits",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=99999999999999999999"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-rst-columns-beyond-64-bits",
+    "reader": "json",
+    "writer": "rst",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=99999999999999999999"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-columns-wrap-to-negative",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-lists.json",
+    "writer_options": [
+      "--columns=18446744073709551615"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Argument of --columns must be a number greater than 0"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-ms-narrow-markup",
+    "reader": "json",
+    "writer": "ms",
+    "input": "crates/folio-formats/tests/compat/options/narrow-markup.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-markup.json",
+    "writer_options": [
+      "--columns=2"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: With --columns=5 or less Pandoc breaks the line inside the request `.SH 1`. ms then has a heading without a level whose text starts with `1`. Folioforge keeps a request and its argument on one line."
+  },
+  {
+    "id": "options-man-narrow-markup",
+    "reader": "json",
+    "writer": "man",
+    "input": "crates/folio-formats/tests/compat/options/narrow-markup.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-markup.json",
+    "writer_options": [
+      "--columns=2"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: With --columns=5 or less Pandoc breaks the line inside `.UE \\c`. The link then ends without its `\\c`, so that a space comes before the text that follows it, and `\\c` stands on a line of its own. Folioforge keeps a request and its argument on one line."
+  },
+  {
+    "id": "options-vimdoc-narrow-markup",
+    "reader": "json",
+    "writer": "vimdoc",
+    "input": "crates/folio-formats/tests/compat/options/narrow-markup.json",
+    "json_document": "crates/folio-formats/tests/compat/options/narrow-markup.json",
+    "writer_options": [
+      "--columns=2"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: With a line shorter than a tag, Pandoc cuts the target of a note into pieces, here `*foo`, `tnot` and `e1*`, and the reference to it leads nowhere. Folioforge writes it whole on a line that is too long."
+  },
+  {
+    "id": "options-org-narrow-empty-item",
+    "reader": "json",
+    "writer": "org",
+    "input": "crates/folio-formats/tests/compat/options/empty-numbered-item.json",
+    "json_document": "crates/folio-formats/tests/compat/options/empty-numbered-item.json",
+    "writer_options": [
+      "--columns=2"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "columns",
+      "lists"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. The number of an item without text keeps the space after it in a line that has no room for it, where Pandoc drops it. muse and djot do the same for some empty items. Only lines of up to three columns show it."
   }
 ]
