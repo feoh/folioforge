@@ -865,18 +865,28 @@ impl<'a> Parser<'a> {
         }
         let length = length?;
         // Blanks after the command are read as text.
-        let source = text[start..start + length]
+        let mut source = text[start..start + length]
             .trim_end_matches(is_space)
             .to_owned();
         self.place.at = places.partition_point(|place| *place < start + source.len());
         // The whole command can name an entity, as `\frac12` does.
         let entity_name = source[1..].trim_end_matches("{}");
-        if let Some(text) = entity(entity_name) {
+        // Empty braces after a symbol that is no named entity count in the formula.
+        let found = if source.ends_with("{}") {
+            named_entity(entity_name)
+        } else {
+            entity(entity_name)
+        };
+        if let Some(text) = found {
             return Some(Inlines::one(Inline::Str(text)));
         }
         if matches!(entity_name, "LaTeX" | "TeX") {
             let found = Inline::RawInline("latex".into(), format!("\\{entity_name}"));
             return Some(Inlines::one(found));
+        }
+        // They only end the name of a command that takes no argument.
+        if crate::md::parser::tex::stands_alone(entity_name) {
+            source.truncate(1 + entity_name.len());
         }
         // Otherwise Pandoc tries it as math first.
         let mut found = Inlines::default();
@@ -1105,8 +1115,8 @@ fn citations(
     (!result.is_empty()).then_some(result)
 }
 
-/// The Unicode text of an Org entity or a TeX symbol.
-fn entity(name: &str) -> Option<String> {
+/// The Unicode text of an Org entity.
+fn named_entity(name: &str) -> Option<String> {
     if !name.chars().all(|ch| ch.is_ascii_alphanumeric()) {
         return None;
     }
@@ -1127,11 +1137,16 @@ fn entity(name: &str) -> Option<String> {
     if !special.is_empty() {
         return Some(special.to_owned());
     }
-    if let Some(text) = crate::common::decode_named_entity(name) {
+    crate::common::decode_named_entity(name)
+}
+
+/// The same, or that of a TeX symbol.
+fn entity(name: &str) -> Option<String> {
+    if let Some(text) = named_entity(name) {
         return Some(text);
     }
-    // A number after a symbol is a part of the formula.
-    if name.contains(|ch: char| ch.is_ascii_digit()) {
+    // Anything after a symbol is a part of the formula.
+    if !name.chars().all(|ch| ch.is_ascii_alphabetic()) {
         return None;
     }
     let inlines = crate::texmath::tex_to_inlines(&format!("\\{name}")).ok()?;

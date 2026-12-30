@@ -706,8 +706,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The shared TeX scanner md/parser/tex.rs does not know all commands; the Markdown reader has the same differences. (1) A command that needs an argument is text without one: \\Cref, \\autoref, \\ref, \\vref, \\eqref, \\label, \\input, \\rule, \\ang, \\and, \\write, \\special, \\hyperdef, \\centerline, \\epigraph, \\minisec, \\frametitle, \\addbibresource, the acronym and glossary commands (\\ac.., \\Ac.., \\acr.., \\gls.., \\Gls..), the quotation commands (\\blockcquote ..) and the title page commands of KOMA-Script (\\publishers, \\dedication ..). (2) \\G, \\U, \\f, \\h, \\newtie, \\textcircled and \\textogonekcentered are accents, which take the next letter. (3) A percent sign in the argument of \\url and \\href starts no comment. (4) Options end at the first closing bracket outside braces, also after an inner opening one. (5) Symbols take options after {}. Found by trying all 2677 entity and command names; the Org reader itself was changed to use this scanner, the scanner belongs to the Markdown reader and was left as it is."
+    "expected_warnings": []
   },
   {
     "id": "org-reader-formulas-over-blocks",
@@ -778,5 +777,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "org-reader-latex-commands-that-formulas-know", "reader": "org", "writer": "json", "input": "crates/folio-formats/tests/compat/org/reader/latex-commands-that-formulas-know.org", "json_document": "crates/folio-formats/tests/compat/org/reader/latex-commands-that-formulas-know.expected.json", "compare_as": "json", "feature_ids": ["latex-commands-that-formulas-know"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "Pandoc's Org reader reads a command as a formula first, and its formula reader knows more than ours: \\ang{x}, \\si{x}, \\SI{x}{y} become text with units (\\SI{x} b takes b for the unit), and \\textbf before a bracket, a star or a full stop takes that one character. Our formula reader (texmath) fails there, so the command stays raw TeX; the scanner finds the right end. Of 520 inputs tried (52 commands in 10 shapes) 16 show it. Two more, `\\href{x}` and `\\textcolor{x}` before an empty line, take the first word of the next paragraph as their argument, and `\\label{x}` alone leaves an empty paragraph. Not tried: it needs siunitx in the formula reader. Task: tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac."},
+  {"id": "org-reader-latex-references-and-symbols", "reader": "org", "writer": "json", "input": "crates/folio-formats/tests/compat/org/reader/latex-references-and-symbols.org", "json_document": "crates/folio-formats/tests/compat/org/reader/latex-references-and-symbols.expected.json", "compare_as": "json", "feature_ids": ["latex-references-and-symbols"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]
