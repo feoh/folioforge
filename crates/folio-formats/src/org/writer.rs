@@ -233,18 +233,18 @@ impl State<'_> {
             title_inlines = &title_inlines[..title_inlines.len() - 1];
         }
         let mut heading = self.inlines(title_inlines);
+        let stars = "*".repeat(usize::try_from(level).unwrap_or(0).min(512));
         if !tags.is_empty() {
             let tags = format!(":{}:", tags.join(":"));
-            let depth = usize::try_from(level).unwrap_or(0).min(512) + 1;
+            // The stars count for the first line of the heading only.
             let gap = self
                 .options
                 .columns
-                .saturating_sub(depth + heading.offset() + width(&tags))
+                .saturating_sub(cat![stars.as_str(), " ", heading.clone()].offset() + width(&tags))
                 .max(1);
             heading.push(" ".repeat(gap));
             heading.push(tags);
         }
-        let stars = "*".repeat(usize::try_from(level).unwrap_or(0).min(512));
         let mut whole = cat![stars, " ", heading.nowrap(), cr()];
         if *attr != Attr::empty() {
             whole.push(drawer(attr));
