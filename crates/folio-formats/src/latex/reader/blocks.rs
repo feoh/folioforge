@@ -431,15 +431,23 @@ impl Parser<'_> {
             "lstinputlisting" => {
                 let at = self.next_place();
                 let options = self.option_pairs()?;
-                let attr = listing_attributes(options, None);
-                vec![Block::CodeBlock(attr, self.included_code(at)?)]
+                let path = self.group_text()?;
+                let has_language = options.iter().any(|(key, _)| key == "language");
+                let class = (!has_language)
+                    .then(|| crate::highlight::class_of_file(&path))
+                    .flatten();
+                let code = selected_lines(&self.included_code(path, at), &options);
+                let mut attr = listing_attributes(options, None);
+                attr.classes.splice(..0, class);
+                vec![Block::CodeBlock(attr, code)]
             }
             "inputminted" => {
                 let at = self.next_place();
                 let options = self.option_pairs()?;
                 let language = self.group_text()?;
                 let attr = listing_attributes(options, Some(language));
-                vec![Block::CodeBlock(attr, self.included_code(at)?)]
+                let path = self.group_text()?;
+                vec![Block::CodeBlock(attr, self.included_code(path, at))]
             }
             "newtheorem" => {
                 self.new_theorem()?;
@@ -1177,13 +1185,11 @@ impl Parser<'_> {
     }
 
     /// The text of a listing whose command ends at `at`.
-    fn included_code(&mut self, at: usize) -> Parsed<String> {
-        let path = self.group_text()?;
-        let code = (self.include)(&path).unwrap_or_else(|| {
+    fn included_code(&mut self, path: String, at: usize) -> String {
+        (self.include)(&path).unwrap_or_else(|| {
             self.mistakes.push((at, Mistake::MissingInclude(path)));
             String::new()
-        });
-        Ok(code.strip_suffix('\n').unwrap_or(&code).to_owned())
+        })
     }
 }
 
@@ -1238,6 +1244,20 @@ fn item_label(label: &str) -> Option<(ListNumberStyle, ListNumberDelimiter)> {
         return None;
     };
     Some((style, delimiter))
+}
+
+/// The lines of a listing from `firstline` to `lastline`.
+fn selected_lines(code: &str, options: &[(String, String)]) -> String {
+    let option = |name: &str| {
+        let (_, value) = options.iter().find(|(key, _)| key == name)?;
+        value.trim().parse::<i64>().ok()
+    };
+    let count = |lines: i64| usize::try_from(lines).unwrap_or(0);
+    let first = count(option("firstline").unwrap_or(1).saturating_sub(1));
+    let last = option("lastline").map_or(usize::MAX, count);
+    let lines = code.strip_suffix('\n').unwrap_or(code).split('\n');
+    let lines: Vec<&str> = lines.take(last).skip(first).collect();
+    lines.join("\n")
 }
 
 /// Attributes of a code block from the options of `listings`, `minted` and

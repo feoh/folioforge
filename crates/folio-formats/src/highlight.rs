@@ -19,6 +19,7 @@ pub(crate) mod preamble;
 mod theme;
 mod tokenizer;
 
+pub(crate) use bundled::class_of_file;
 pub use theme::{HighlightTheme, parse_theme};
 
 pub use definition::{
