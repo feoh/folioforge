@@ -1,0 +1,17 @@
+.TH outer 1
+.SH NAME
+outer \- a page
+.so included-page.inc
+goes on in the paragraph.
+.so missing-after.man
+.nf
+.so included-lines.inc
+.fi
+.TS
+l l.
+T{
+.so included-page.inc
+T}	b
+.so included-lines.inc	c
+.TE
+\*[known] is a string of the file above.

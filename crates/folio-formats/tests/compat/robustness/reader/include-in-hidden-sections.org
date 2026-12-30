@@ -1,0 +1,7 @@
+* Shown
+
+Text.
+
+* Kept as a heading :ARCHIVE:
+
+#+INCLUDE: "missing-archived.org"

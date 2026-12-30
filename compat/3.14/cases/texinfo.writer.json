@@ -1280,5 +1280,33 @@
     "writer_options": [
       "--standalone"
     ]
+  },
+  {
+    "id": "texinfo-writer-figure-with-empty-caption",
+    "reader": "json",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-label-that-writes-nothing.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-label-that-writes-nothing.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "texinfo-writer-figure-with-empty-caption"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "texinfo-writer-captions-that-write-nothing",
+    "reader": "json",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/xml/writer/captions-that-write-nothing.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/captions-that-write-nothing.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "texinfo-writer-captions-that-write-nothing"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

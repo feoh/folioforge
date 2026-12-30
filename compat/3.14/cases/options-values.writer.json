@@ -355,5 +355,97 @@
   "expected_exit": 24,
   "expected_errors": ["abbreviations file harbour-abbreviations-malformed.json"],
   "expected_warnings": []
- }
+ },
+  {
+    "id": "options-rtf-image-of-unknown-size",
+    "reader": "markdown",
+    "writer": "rtf",
+    "input": "crates/folio-formats/tests/compat/options/image-of-unknown-size.md",
+    "json_document": "crates/folio-formats/tests/compat/options/image-of-unknown-size.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "ould not determine image size for no-image.png: could not determine image type"
+    ]
+  },
+  {
+    "id": "options-icml-image-of-unknown-size",
+    "reader": "markdown",
+    "writer": "icml",
+    "input": "crates/folio-formats/tests/compat/options/image-of-unknown-size.md",
+    "json_document": "crates/folio-formats/tests/compat/options/image-of-unknown-size.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "ould not determine image size for no-image.png: could not determine image type"
+    ]
+  },
+  {
+    "id": "options-html-formula-warning-text",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/formula-without-argument.md",
+    "json_document": "crates/folio-formats/tests/compat/options/formula-without-argument.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "unexpected eof"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc's warning quotes the error of its formula parser: the source up to the mistake, a caret below it, what was not expected and a list of everything that its grammar accepts there. Folioforge says in its own words what is wrong (`missing TeX argument`), also in the field `message` of the log file. The list comes from the inner rules of a parser that Folioforge does not have, so the text cannot be derived."
+  },
+  {
+    "id": "options-html-print-default-template",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "json_document": "crates/folio-formats/tests/compat/options/one-letter.md",
+    "writer_options": [
+      "--print-default-template=plain"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "templates"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. `-D FORMAT` and --print-default-template=FORMAT print the template of a format and read no input. Folioforge does not know the option (exit 6). Its templates are its own, so only those of small formats could be equal. Not tried: it is an option of its own, outside the work on warnings."
+  },
+  {
+    "id": "options-docx-broken-svg-warning",
+    "reader": "markdown",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/options/broken-svg.md",
+    "json_document": "crates/folio-formats/tests/compat/options/broken-svg.md",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "compare_as": "zip-default-look",
+    "feature_ids": [
+      "warnings",
+      "svg"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not convert image broken-image.svg"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. For an SVG picture Pandoc runs rsvg-convert to store a PNG beside it, and warns `Could not convert image broken-image.svg: ...` when that fails or the program is missing; what follows the colon depends on the machine. Folioforge runs no other program for pictures by design (option-gaps.md), stores the SVG alone and has nothing that could fail."
+  }
 ]

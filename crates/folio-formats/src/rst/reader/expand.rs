@@ -7,6 +7,7 @@ use super::Parser;
 use super::directives::Directive;
 use crate::delim::{self, Dialect};
 use crate::registry::FormatError;
+use crate::source_place::{SourceName, missing_include};
 use folio_core::model::{Attr, Block, DiagnosticCode};
 use folio_core::resource::ConversionContext;
 use std::path::{Path, PathBuf};
@@ -21,11 +22,14 @@ const FILE_COST: usize = 1024;
 /// The files being read and what they may still bring in.
 pub(in crate::rst) struct Sources<'c> {
     context: &'c mut ConversionContext,
+    /// The text that is being read.
+    pub(super) name: SourceName,
     /// Directory of the current file.
     base: PathBuf,
     /// Files being read, outermost first.
     open: Vec<PathBuf>,
     remaining_bytes: usize,
+    pub(super) warnings: Vec<String>,
     pub(super) tab_stop: usize,
     /// The first problem that ends the conversion.
     failure: Option<FormatError>,
@@ -38,16 +42,21 @@ impl<'c> Sources<'c> {
         context: &'c mut ConversionContext,
     ) -> Self {
         Self {
+            name: SourceName::of_input(context),
             base: context.input_base().to_owned(),
             open: context.source_path().into_iter().collect(),
             remaining_bytes: MAX_EXPANDED_BYTES.saturating_sub(source_bytes),
             tab_stop,
+            warnings: Vec::new(),
             failure: None,
             context,
         }
     }
 
     pub(super) fn into_result(self) -> Result<(), FormatError> {
+        for warning in self.warnings {
+            self.context.warn_of_mistake(warning);
+        }
         self.failure.map_or(Ok(()), Err)
     }
 
@@ -58,31 +67,27 @@ impl<'c> Sources<'c> {
     }
 
     /// Text of a file named by an `include`. A file that cannot be read is
-    /// left out with a warning; loops and exceeded quotas are failures.
-    fn included(&mut self, target: &str) -> Option<(PathBuf, String)> {
+    /// left out with a warning that names `line`, counted from 0; loops and
+    /// exceeded quotas are failures.
+    fn included(&mut self, target: &str, line: usize) -> Option<(PathBuf, String)> {
         if self.failure.is_some() {
             return None;
         }
-        let cause = match self.context.read_source_file(&self.base, Path::new(target)) {
-            Ok((path, bytes)) => match String::from_utf8(bytes) {
-                Ok(text) => return self.charged(path, text),
-                Err(error) => error.to_string(),
-            },
+        match self.context.read_source_file(&self.base, Path::new(target)) {
+            Ok((path, bytes)) => {
+                if let Ok(text) = String::from_utf8(bytes) {
+                    return self.charged(path, text);
+                }
+            }
             Err(error)
                 if matches!(
                     error.code,
                     DiagnosticCode::ResourceNotFound | DiagnosticCode::ResourceDenied
-                ) =>
-            {
-                error.to_string()
-            }
+                ) => {}
             Err(error) => return self.fail(error.to_string()),
-        };
-        self.context.warn(
-            DiagnosticCode::ResourceNotFound,
-            format!("could not load include file {target}"),
-            Some(cause),
-        );
+        }
+        let place = self.name.place(line, 0);
+        self.warnings.push(missing_include(target, &place));
         None
     }
 
@@ -111,7 +116,7 @@ impl<'c> Sources<'c> {
         if self.failure.is_some() {
             return None;
         }
-        match self.context.read_source_file(&self.base, Path::new(target)) {
+        match self.context.find_source_file(Path::new(target)) {
             Ok((path, bytes)) => match String::from_utf8(bytes) {
                 Ok(text) => {
                     let (path, text) = self.charged(path, text)?;
@@ -120,7 +125,15 @@ impl<'c> Sources<'c> {
                 }
                 Err(error) => self.fail(format!("{target} is not UTF-8: {error}")),
             },
-            Err(error) => self.fail(error.to_string()),
+            Err(error) if error.code == DiagnosticCode::ResourceNotFound => {
+                let missing = FormatError::missing_resource("rst", target);
+                self.failure.get_or_insert(FormatError {
+                    file_access_denied: !missing.resource_missing,
+                    ..missing
+                });
+                None
+            }
+            Err(error) => self.fail(format!("{target}: {error}")),
         }
     }
 
@@ -163,7 +176,8 @@ impl Parser<'_, '_> {
         if target.is_empty() || !directive.body.is_empty() {
             return None;
         }
-        let loaded = self.st.sources.included(target);
+        let line = self.lines.lines_before(&self.c, self.pos);
+        let loaded = self.st.sources.included(target, line);
         let is_code = ["code", "literal"]
             .iter()
             .any(|name| directive.field(name).is_some());
@@ -191,7 +205,7 @@ impl Parser<'_, '_> {
         Some(if is_code {
             vec![included_code(directive, &selected)]
         } else {
-            self.source_blocks(path, &selected)
+            self.source_blocks(SourceName::of_file(target), path, &selected)
         })
     }
 
@@ -269,14 +283,14 @@ impl Parser<'_, '_> {
         let mut blocks = Vec::new();
         for entry in entries {
             if let Some((path, text)) = self.st.sources.page(&entry) {
-                blocks.extend(self.source_blocks(path, &text));
+                blocks.extend(self.source_blocks(SourceName::of_file(entry), path, &text));
             }
         }
         blocks
     }
 
     /// Blocks of another file, whose own includes start from its directory.
-    fn source_blocks(&mut self, path: PathBuf, text: &str) -> Vec<Block> {
+    fn source_blocks(&mut self, name: SourceName, path: PathBuf, text: &str) -> Vec<Block> {
         let text = match super::normalize(text, true, self.st.sources.tab_stop) {
             Ok(text) => text,
             Err(message) => {
@@ -288,7 +302,7 @@ impl Parser<'_, '_> {
         let base = path.parent().unwrap_or(Path::new("")).to_owned();
         let outer = std::mem::replace(&mut self.st.sources.base, base);
         self.st.sources.open.push(path);
-        let blocks = self.parse_blocks_text(&text, false);
+        let blocks = self.parse_named_text(name, &text, false);
         self.st.sources.open.pop();
         self.st.sources.base = outer;
         blocks
@@ -588,14 +602,8 @@ mod tests {
         let outside = TempTree::new();
         fs::write(outside.path().join("secret.rst"), "secret").unwrap();
         fs::write(tree.path().join("latin.rst"), b"caf\xe9").unwrap();
-        for (target, reason) in [
-            ("missing.rst".to_owned(), "not found"),
-            ("latin.rst".to_owned(), "utf-8"),
-            (
-                outside.path().join("secret.rst").display().to_string(),
-                "outside explicitly allowed roots",
-            ),
-        ] {
+        let secret = outside.path().join("secret.rst").display().to_string();
+        for target in ["missing.rst", "latin.rst", &secret] {
             let mut context = new_context(&tree, "stdin.rst");
             let source = format!("Before\n\n.. include:: {target}\n\nAfter\n");
             let blocks = read(&source, &mut context).unwrap();
@@ -603,9 +611,10 @@ mod tests {
             assert!(!blocks.contains("secret"));
             let warnings = context.take_warnings();
             assert_eq!(warnings.len(), 1, "{target}");
-            let warning = warnings[0].to_string();
-            assert!(warning.contains("could not load include file"), "{warning}");
-            assert!(warning.contains(reason), "{warning}");
+            assert_eq!(
+                warnings[0].to_string(),
+                format!("Could not load include file {target} at stdin.rst line 5 column 1")
+            );
         }
     }
 

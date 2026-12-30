@@ -17,6 +17,9 @@
     ],
     "crates/folio-formats/tests/compat/options/control-characters.json": [
       "plain-writer-sweep-80acc123"
+    ],
+    "crates/folio-formats/tests/compat/xml/writer/control-characters-in-filled-lines.json": [
+      "plain-writer-control-character"
     ]
   },
   "asciidoc": {
@@ -261,6 +264,9 @@
     ],
     "crates/folio-formats/tests/compat/options/control-characters.json": [
       "plain-writer-sweep-80acc123"
+    ],
+    "crates/folio-formats/tests/compat/xml/writer/control-characters-in-filled-lines.json": [
+      "plain-writer-control-character"
     ]
   },
   "pptx": {

@@ -172,6 +172,79 @@ fn warnings_can_be_silenced_logged_or_fatal() {
 }
 
 #[test]
+fn the_log_file_has_the_place_of_a_missing_include() {
+    let files = Workspace::new(
+        "include-places",
+        &[
+            ("a.tex", "a\n\n\\include{none}\n"),
+            ("a.rst", "a\n\n.. include:: none.rst\n\nb\n"),
+            ("a.org", "- a\n\n  #+INCLUDE: \"none.org\"\n"),
+            ("a.man", ".SH a\n.so none.man\nb\n"),
+        ],
+    );
+    for (format, input, source, line, column) in [
+        ("latex", "a.tex", "a.tex", 3, 15),
+        ("rst", "a.rst", "a.rst", 5, 1),
+        ("org", "a.org", "a.org_chunk", 4, 1),
+        ("man", "a.man", "a.man", 3, 1),
+    ] {
+        let output = files.run(&["-f", format, input, "-t", "plain", "--log=log.json"]);
+        let path = input.replace('a', "none").replace("mnonen", "man");
+        let text =
+            format!("Could not load include file {path} at {source} line {line} column {column}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            format!("folioforge: warning: {text}\n")
+        );
+        let log = fs::read_to_string(files.path("log.json")).unwrap();
+        let expected = format!(
+            r#"[
+    {{
+        "type": "CouldNotLoadIncludeFile",
+        "verbosity": "WARNING",
+        "path": "{path}",
+        "source": "{source}",
+        "line": {line},
+        "column": {column},
+        "pretty": "{text}"
+    }}
+]"#
+        );
+        assert_eq!(log.trim_end(), expected);
+    }
+}
+
+#[test]
+fn what_a_writer_leaves_out_is_shown_on_request_and_always_logged() {
+    let files = Workspace::new("notices", &[("a.md", "`x`{=foo}\n")]);
+    let args = ["a.md", "-t", "html", "-s", "--log=log.json"];
+    let run = |extra: &[&str]| {
+        let output = files.run(&[&args[..], extra].concat());
+        let log = fs::read_to_string(files.path("log.json")).unwrap();
+        let log: Vec<serde_json::Value> = serde_json::from_str(&log).unwrap();
+        assert_eq!(log.len(), 3, "{extra:?}");
+        assert_eq!(log[0]["type"], "InlineNotRendered");
+        assert_eq!(log[0]["contents"]["c"], serde_json::json!(["foo", "x"]));
+        assert_eq!(log[1]["type"], "NoLangSpecified");
+        assert_eq!(log[2]["fallback"], "a");
+        // Nothing of this is a warning.
+        assert!(output.status.success(), "{extra:?}");
+        String::from_utf8(output.stderr).unwrap()
+    };
+    assert_eq!(run(&["--fail-if-warnings"]), "");
+    assert_eq!(run(&["--verbose", "--quiet"]), "");
+    assert_eq!(
+        run(&["--verbose", "--fail-if-warnings"]),
+        "folioforge: info: Not rendering RawInline (Format \"foo\") \"x\"\n\
+         folioforge: info: No value for 'lang' was specified in the metadata.\n  \
+         It is recommended that lang be specified for this format.\n\
+         folioforge: info: This document format requires a nonempty <title> element.\n  \
+         Defaulting to 'a' as the title.\n  \
+         To specify a title, use --variable pagetitle=\"...\".\n"
+    );
+}
+
+#[test]
 fn line_endings_follow_the_option() {
     let files = Workspace::new("eol", &[("a.md", "# A\n\nb\n")]);
     assert_eq!(

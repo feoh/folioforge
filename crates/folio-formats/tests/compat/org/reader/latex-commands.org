@@ -16,3 +16,5 @@ Accents: \u{e}, \v c, \tdot, \epsilon and \varepsilon, \bar{a}, \hat{a}.
 Fonts: \textit x, \verb|a b|, \bf x y
 
 Links without text: [[Page Name|the title]], [[a *b*  c]], [[http://x y]].
+
+Links in formulas: \hyperref[a]{b} and $\hyperref[a] {b+c}$.

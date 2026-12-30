@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>substitute-inside-a-substitute-is-ignored</title>
+    <id>substitute-inside-a-substitute-is-ignored</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <macro name="translator">
+    <names variable="translator">
+      <substitute>
+        <text value="deep in a macro"/>
+      </substitute>
+    </names>
+  </macro>
+  <citation>
+    <layout>
+      <names variable="author">
+        <substitute>
+          <names variable="editor">
+            <substitute>
+              <names variable="translator"/>
+              <text value="deep"/>
+            </substitute>
+          </names>
+          <text macro="translator"/>
+          <text value="outer"/>
+        </substitute>
+      </names>
+    </layout>
+  </citation>
+</style>

@@ -1,0 +1,17 @@
+\newcommand{\get}[1]{\input{#1} and more}
+Text \input{missing-first} and \get{missing-second}.
+
+\include{missing-third.part}
+
+\begin{itemize}
+\item \input{missing-fourth}
+\end{itemize}
+
+\lstinputlisting[language=C]{missing-fifth.c}
+
+\begin{tabular}{ll}
+\input{missing-sixth} & b \\
+c & d
+\end{tabular}
+
+\input{missing-last}

@@ -229,5 +229,75 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "man-reader-missing-include-places",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/missing-include-places.man",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/missing-include-places.man",
+    "compare_as": "json",
+    "feature_ids": [
+      "man-reader",
+      "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "missing-include-places.man line 4 column 1",
+      "missing-include-places.man line 6 column 24",
+      "missing-include-places.man line 11 column 1",
+      "missing-include-places.man line 13 column 23"
+    ]
+  },
+  {
+    "id": "man-reader-include-page",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/include-page.man",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/include-page.man",
+    "compare_as": "json",
+    "feature_ids": [
+      "man-reader",
+      "so-request"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "include-page.man line 13 column 1"
+    ]
+  },
+  {
+    "id": "man-reader-table-cells-after-pp",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/table-cells-after-pp.man",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/table-cells-after-pp.man",
+    "compare_as": "json",
+    "feature_ids": [
+      "man-reader",
+      "tbl-text-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "man-reader-include-resource-path",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/include-resource-path.man",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/include-resource-path.man",
+    "reader_options": [
+      "--resource-path=include-path"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "man-reader",
+      "resource-path"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

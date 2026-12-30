@@ -851,6 +851,18 @@ impl Parser {
             "bcancel" => Expr::Struck(Strike::Down, self.boxed_argument()?),
             "xcancel" => Expr::Struck(Strike::Cross, self.boxed_argument()?),
             "ensuremath" => self.argument()?,
+            // A link in a formula is its text.
+            "hyperref" => {
+                self.skip_space();
+                if self.eat('[') {
+                    while self.next().ok_or("missing end of the label")? != ']' {}
+                    self.skip_space();
+                }
+                if self.peek() != Some('{') {
+                    return Err("missing TeX argument".into());
+                }
+                self.argument()?
+            }
             "medspace" => Expr::Symbol(Class::Ordinary, "\u{205f}".into()),
             "hspace" => Expr::Space(self.length()?),
             "mspace" => Expr::Space(self.math_units()?),

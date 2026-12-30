@@ -2,13 +2,18 @@
 //! Pandoc 3.14.
 
 use folio_core::model::{Diagnostic, DiagnosticCode};
+use folio_formats::native::quoted;
+use folio_formats::notices::{Notice, shown};
 use serde::ser::{Serialize, SerializeMap, Serializer};
-use serde_json::Value;
+use serde_json::{Value, json};
+use std::path::Path;
 
-/// A warning, with the fields that the log gives it.
+/// A warning or a notice, with the fields that the log gives it.
 pub(crate) struct Warning {
     /// The text on standard error.
     pub text: String,
+    /// Whether this is of the level INFO: always logged, never a failure.
+    pub is_notice: bool,
     entry: Entry,
 }
 
@@ -84,11 +89,23 @@ fn placed_fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>
         fields.push(("key", key.into()));
         return Some(("NoteDefinedButNotUsed", fields));
     }
+    if let Some(rest) = text.strip_prefix("Could not load include file ") {
+        let (path, at) = rest.rsplit_once(" at ")?;
+        let mut fields = vec![("path", path.into())];
+        fields.extend(place(at)?);
+        return Some(("CouldNotLoadIncludeFile", fields));
+    }
     if let Some(rest) = text.strip_prefix("Macro '") {
         let (name, at) = rest.split_once("' already defined, ignoring at ")?;
         let mut fields = place(at)?;
         fields.push(("name", name.into()));
         return Some(("MacroAlreadyDefined", fields));
+    }
+    if let Some(rest) = text.strip_prefix("Reference not found for '") {
+        let (contents, at) = rest.rsplit_once("' at ")?;
+        let mut fields = vec![("contents", contents.into())];
+        fields.extend(place(at)?);
+        return Some(("ReferenceNotFound", fields));
     }
     for (start, kind) in [
         ("Duplicate identifier '", "DuplicateIdentifier"),
@@ -112,10 +129,6 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
         let fields = vec![("message", message.into()), ("path", path.into())];
         return Some(("CouldNotFetchResource", fields));
     }
-    if let Some(rest) = after(text, "could not load include file ") {
-        let path = rest.split_once(": ").map_or(rest, |(path, _)| path);
-        return Some(("CouldNotLoadIncludeFile", vec![("path", path.into())]));
-    }
     if let Some(rest) = text.strip_prefix("Could not convert TeX math ") {
         let (formula, message) = rest.split_once(", rendering as TeX:\n")?;
         let fields = vec![("contents", formula.into()), ("message", message.into())];
@@ -135,6 +148,15 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
         ];
         return Some(("CouldNotDeduceFormat", fields));
     }
+    if let Some(rest) = after(text, "could not determine image size for ") {
+        let (path, message) = rest.rsplit_once(": ")?;
+        let fields = vec![("message", message.into()), ("path", path.into())];
+        return Some(("CouldNotDetermineImageSize", fields));
+    }
+    if let Some(rest) = text.strip_prefix("Unsupported code page ") {
+        let page = rest.split_once('.')?.0.parse::<i64>().ok()?;
+        return Some(("UnsupportedCodePage", vec![("codepage", page.into())]));
+    }
     if let Some(message) = text.strip_prefix("Citeproc: ") {
         return Some(("CiteprocWarning", vec![("message", message.into())]));
     }
@@ -144,6 +166,9 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
     }
     placed_fields(text)
 }
+
+/// What Pandoc says of a file that it opens and that is not there.
+const NO_FILE: &str = "withBinaryFile: does not exist (No such file or directory)";
 
 /// The text of a warning as the log has it: Pandoc starts with a capital
 /// letter, and names a missing resource instead of the system's error.
@@ -155,10 +180,31 @@ fn as_logged(text: &str) -> String {
         .and_then(|rest| rest.split_once(": "))
         .filter(|(_, reason)| reason.contains("resource was not found in input base"));
     match missing {
-        Some((path, _)) => {
-            format!("Could not fetch resource {path}: PandocResourceNotFound {path:?}")
+        // Pandoc opens an absolute path itself.
+        Some((path, _)) if Path::new(path).is_absolute() => {
+            format!(
+                "Could not fetch resource {path}: PandocIOError {} {path}: {NO_FILE}",
+                quoted(path)
+            )
         }
-        None => format!("Could not {rest}"),
+        Some((path, _)) => {
+            format!(
+                "Could not fetch resource {path}: PandocResourceNotFound {}",
+                quoted(path)
+            )
+        }
+        None => {
+            let absent = rest
+                .strip_prefix("fetch resource ")
+                .and_then(|rest| rest.strip_suffix(": replacing image with description"))
+                .filter(|path| Path::new(path).is_absolute() && !Path::new(path).exists());
+            match absent {
+                Some(path) => format!(
+                    "Could not fetch resource {path}: {path}: {NO_FILE}\nReplacing image with description."
+                ),
+                None => format!("Could not {rest}"),
+            }
+        }
     }
 }
 
@@ -181,7 +227,63 @@ impl Warning {
         }
         Self {
             text,
+            is_notice: false,
             entry: Entry(entry),
+        }
+    }
+
+    fn notice(kind: &str, fields: Vec<(&'static str, Field)>, plain: &str) -> Self {
+        let mut entry = vec![("type", kind.into()), ("verbosity", "INFO".into())];
+        entry.extend(fields);
+        entry.push(("pretty", plain.into()));
+        Self {
+            text: plain.replace('\n', "\n  "),
+            is_notice: true,
+            entry: Entry(entry),
+        }
+    }
+
+    /// What was read for an address or an option.
+    pub fn loaded(address: &str, path: &str) -> Self {
+        let fields = vec![("for", address.into()), ("from", path.into())];
+        let plain = format!("Loaded {address} from {path}");
+        Self::notice("LoadedResource", fields, &plain)
+    }
+}
+
+impl From<Notice> for Warning {
+    fn from(notice: Notice) -> Self {
+        let left_out = |kind, tag: &str, format: &str, text: &str| {
+            let contents = json!({"c": [format, text], "t": tag});
+            let plain = format!(
+                "Not rendering {tag} (Format {}) {}",
+                shown(format),
+                shown(text)
+            );
+            Self::notice(kind, vec![("contents", contents.into())], &plain)
+        };
+        match notice {
+            Notice::RawBlock(format, text) => {
+                left_out("BlockNotRendered", "RawBlock", &format, &text)
+            }
+            Notice::RawInline(format, text) => {
+                left_out("InlineNotRendered", "RawInline", &format, &text)
+            }
+            Notice::Image(name) | Notice::File(name) => Self::loaded(&name, &name),
+            Notice::NoLanguage => Self::notice(
+                "NoLangSpecified",
+                Vec::new(),
+                "No value for 'lang' was specified in the metadata.\n\
+                 It is recommended that lang be specified for this format.",
+            ),
+            Notice::NoTitle(name) => {
+                let plain = format!(
+                    "This document format requires a nonempty <title> element.\n\
+                     Defaulting to '{name}' as the title.\n\
+                     To specify a title, use --variable pagetitle=\"...\"."
+                );
+                Self::notice("NoTitleElement", vec![("fallback", name.into())], &plain)
+            }
         }
     }
 }
@@ -198,6 +300,9 @@ impl From<Diagnostic> for Warning {
     fn from(warning: Diagnostic) -> Self {
         let text = warning.to_string();
         let mut plain = warning.message;
+        if warning.code == DiagnosticCode::SourceMistake {
+            plain = plain.replace("\n  ", "\n");
+        }
         if let Some(cause) = &warning.cause {
             let separator = match warning.code {
                 DiagnosticCode::MathConversionFallback => ":\n",
@@ -205,9 +310,26 @@ impl From<Diagnostic> for Warning {
             };
             plain = format!("{plain}{separator}{cause}");
         } else if warning.code == DiagnosticCode::HighlightingFallback {
-            plain = plain.replacen(": ", ":\n", 1);
+            // On standard error, later lines are indented.
+            plain = plain.replacen(":\n  ", ": ", 1).replacen(": ", ":\n", 1);
         }
-        Self::new(text, &plain)
+        let DiagnosticCode::HeadingFallback(level) = warning.code else {
+            return Self::new(text, &plain);
+        };
+        let plain = plain.replace("\n  ", "\n");
+        let mut entry = vec![("type", "ATXHeadingInLHS".into())];
+        entry.push(("verbosity", "WARNING".into()));
+        let contents = plain
+            .strip_prefix("Rendering heading '")
+            .and_then(|rest| rest.rsplit_once("' as a paragraph.\n"));
+        entry.extend(contents.map(|(contents, _)| ("contents", contents.into())));
+        entry.push(("level", level.into()));
+        entry.push(("pretty", plain.into()));
+        Self {
+            text,
+            entry: Entry(entry),
+            is_notice: false,
+        }
     }
 }
 
@@ -268,10 +390,16 @@ mod tests {
     }
 
     #[test]
-    fn warnings_of_the_markdown_reader_have_their_places() {
+    fn warnings_of_the_readers_have_their_places() {
         let place =
             |source: &str, line| serde_json::json!({ "source": source, "line": line, "column": 1 });
         for (text, kind, field, value) in [
+            (
+                "Could not load include file a at b.tex at x y.md line 3 column 1",
+                "CouldNotLoadIncludeFile",
+                "path",
+                "a at b.tex",
+            ),
             (
                 r"Macro '\a' already defined, ignoring at x y.md line 3 column 1",
                 "MacroAlreadyDefined",

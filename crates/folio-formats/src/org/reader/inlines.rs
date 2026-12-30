@@ -3,6 +3,7 @@
 use super::Extensions;
 use crate::dokuwiki::builder::{Inlines, text};
 use crate::layout::blocks::stringify;
+use crate::md::parser::InlineCommands;
 use crate::repetition;
 use crate::rst::is_uri;
 use folio_core::model::{Attr, Block, Inline, MathType, QuoteType, Target};
@@ -108,6 +109,7 @@ struct Source {
     /// There are percent signs. A command that takes one for a comment looks for
     /// the end of the line, maybe in vain.
     has_comments: bool,
+    commands: InlineCommands,
 }
 
 fn attr(classes: &[&str]) -> Attr {
@@ -148,6 +150,7 @@ impl<'a> Parser<'a> {
             Source {
                 places: text.char_indices().map(|(place, _)| place).collect(),
                 has_comments: text.contains('%'),
+                commands: InlineCommands::new(&text),
                 text,
             }
         })
@@ -853,17 +856,18 @@ impl<'a> Parser<'a> {
             text,
             places,
             has_comments,
+            commands,
         } = self.source_text();
         let start = places[self.place.at];
-        let rest = &text[start..];
-        let length = crate::md::parser::inline_definition_length(rest)
-            .or_else(|| crate::md::parser::tex::inline_command(rest));
+        let length = commands.length(text, start);
         if length.is_none() && *has_comments {
-            self.spend(rest.len() / COMMENT_SCAN);
+            self.spend((text.len() - start) / COMMENT_SCAN);
         }
         let length = length?;
         // Blanks after the command are read as text.
-        let source = rest[..length].trim_end_matches(is_space).to_owned();
+        let source = text[start..start + length]
+            .trim_end_matches(is_space)
+            .to_owned();
         self.place.at = places.partition_point(|place| *place < start + source.len());
         // The whole command can name an entity, as `\frac12` does.
         let entity_name = source[1..].trim_end_matches("{}");
@@ -1213,4 +1217,39 @@ fn link_to(target: &str, label: Vec<Inline>) -> Inline {
             title: String::new(),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commands_whose_arguments_do_not_end_take_linear_time() {
+        for unit in [
+            "\\emph\\begin{equation} ",
+            "\\emph\\begin{equation} {\\end{equation} ",
+            "\\foo{\\begin{equation}} ",
+            "\\footnote{\\begin{q}} ",
+            "\\begin{equation} ",
+            "\\foo[{x ",
+            "\\emph\\emph",
+        ] {
+            let limit = std::time::Duration::from_secs(10);
+            crate::linear_time::assert_linear(unit, 20_000, limit, |size| {
+                let steps = Cell::new(usize::MAX);
+                let notes = Notes {
+                    definitions: &HashMap::new(),
+                    links: &HashMap::new(),
+                    macros: &HashMap::new(),
+                    steps: &steps,
+                };
+                let extensions = Extensions {
+                    entities: true,
+                    ..Extensions::default()
+                };
+                let inlines = parse(&unit.repeat(size), extensions, &notes);
+                assert!(!inlines.is_empty());
+            });
+        }
+    }
 }

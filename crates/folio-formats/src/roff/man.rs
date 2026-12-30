@@ -210,9 +210,26 @@ impl<'a> Parser<'a> {
         };
         let head_rows: Option<Vec<Row>> = head.into_iter().map(&mut cells_of).collect();
         let body_rows: Option<Vec<Row>> = body.iter().map(&mut cells_of).collect();
-        let (Some(head_rows), Some(body_rows)) = (head_rows, body_rows) else {
+        let (Some(mut head_rows), Some(mut body_rows)) = (head_rows, body_rows) else {
             return placeholder;
         };
+        let rows = || head_rows.iter().chain(&body_rows);
+        let is_simple = rows().flat_map(|row| &row.cells).all(|cell| {
+            matches!(
+                cell.blocks.as_slice(),
+                [] | [Block::Plain(_) | Block::Para(_)]
+            )
+        });
+        if is_simple {
+            let rows = head_rows.iter_mut().chain(&mut body_rows);
+            for cell in rows.flat_map(|row| &mut row.cells) {
+                if let [block @ Block::Para(_)] = cell.blocks.as_mut_slice()
+                    && let Block::Para(inlines) = block
+                {
+                    *block = Block::Plain(std::mem::take(inlines));
+                }
+            }
+        }
         let width = (!plain).then(|| 1.0 / alignments.len() as f64);
         Block::Table(Box::new(folio_core::model::Table {
             attr: Attr::empty(),
@@ -281,7 +298,8 @@ impl<'a> Parser<'a> {
             }
         }
         *plain = false;
-        // A lone paragraph is still shown as plain inlines, unless `.PP` starts it.
+        // A lone paragraph is still shown as plain inlines. After `.PP` it
+        // depends on the other cells of the table.
         if starts_paragraph {
             return Some(blocks);
         }

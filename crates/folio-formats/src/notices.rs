@@ -1,0 +1,753 @@
+//! What Pandoc says about a conversion at the level INFO: the raw text that a
+//! writer leaves out, the images that it loads, and the language and title that
+//! a page lacks.
+//!
+//! The writers do not record this themselves. Which raw text a format takes and
+//! in which order its writer goes through a document is all that differs, so
+//! both are described here for each writer.
+
+use crate::extensions::Extensions;
+use crate::registry::{FormatOptions, MathMethod};
+use folio_core::model::{Block, Caption, Document, Inline, MetaValue, Row, Table};
+use folio_core::resource::ConversionContext;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Notice {
+    /// Format and text of a raw block that is left out.
+    RawBlock(String, String),
+    RawInline(String, String),
+    /// The address of an image that the writer looks for.
+    Image(String),
+    /// A file that an option names.
+    File(String),
+    NoLanguage,
+    /// The title that stands in for the missing one.
+    NoTitle(String),
+}
+
+/// Haskell's `show` of a string.
+pub fn shown(text: &str) -> String {
+    crate::native::quoted(text)
+}
+
+/// The notices of a writer in Pandoc's order.
+pub fn of_writer(
+    document: &Document,
+    writer: &str,
+    options: &FormatOptions,
+    context: &ConversionContext,
+) -> Vec<Notice> {
+    let mut notices = Walk::new(writer, options).document(document);
+    let family = Family::of(writer);
+    let is_page = match family {
+        Family::Html | Family::Slides => options.standalone,
+        Family::Epub => true,
+        _ => false,
+    };
+    if is_page && options.template.template.is_none() {
+        let variables = &options.template.variables;
+        let has_language =
+            document.metadata.contains_key("lang") || variables.value("lang").is_some();
+        if family != Family::Epub && !has_language {
+            notices.push(Notice::NoLanguage);
+        }
+        let has_title = variables.is_set("pagetitle")
+            || ["title", "pagetitle"].iter().any(|name| {
+                document.metadata.get(*name).is_some_and(|title| {
+                    !matches!(title, MetaValue::String(text) if text.is_empty())
+                        && !matches!(title, MetaValue::Inlines(content) if content.is_empty())
+                })
+            });
+        if !has_title {
+            notices.push(Notice::NoTitle(crate::epub::source_name(context)));
+        }
+    }
+    notices
+}
+
+/// Writers that go through a document in the same way.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Family {
+    Html,
+    Slides,
+    Epub,
+    Latex,
+    Markdown,
+    CommonMark,
+    Plain,
+    Markua,
+    Ipynb,
+    Docx,
+    OpenDocument,
+    Asciidoc,
+    /// Any other writer, by its name.
+    Other,
+}
+
+impl Family {
+    fn of(writer: &str) -> Self {
+        match writer {
+            "html" | "html4" | "html5" => Self::Html,
+            "s5" | "slidy" | "slideous" | "dzslides" | "revealjs" => Self::Slides,
+            "epub" | "epub2" | "epub3" => Self::Epub,
+            "latex" | "beamer" => Self::Latex,
+            "commonmark" | "commonmark_x" | "gfm" => Self::CommonMark,
+            "plain" => Self::Plain,
+            "markua" => Self::Markua,
+            "ipynb" => Self::Ipynb,
+            "docx" => Self::Docx,
+            "odt" | "fodt" | "opendocument" => Self::OpenDocument,
+            "asciidoc" | "asciidoctor" | "asciidoc_legacy" => Self::Asciidoc,
+            name if name.starts_with("markdown") => Self::Markdown,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// Where a writer puts the contents of a note.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Notes {
+    InPlace,
+    AfterBlock,
+    AtEnd,
+    /// In place if it is one paragraph, otherwise nowhere.
+    OneParagraph,
+}
+
+/// A step through a document.
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    Field(&'static str),
+    /// All fields except these.
+    Fields(&'static [&'static str]),
+    Headings,
+    /// The headings again if there is a table of contents.
+    Contents,
+    Body,
+}
+
+struct Walk<'a> {
+    writer: &'a str,
+    family: Family,
+    options: &'a FormatOptions,
+    extensions: Extensions,
+    notes: Notes,
+    waiting_notes: Vec<&'a [Block]>,
+    /// The images of reStructuredText that stand in a line of text.
+    replaced: Vec<&'a [Inline]>,
+    /// Most writers look for all images before they write.
+    images: Vec<Notice>,
+    notices: Vec<Notice>,
+}
+
+impl<'a> Walk<'a> {
+    fn new(writer: &'a str, options: &'a FormatOptions) -> Self {
+        let family = Family::of(writer);
+        let notes = match (family, writer) {
+            (
+                Family::Markdown
+                | Family::CommonMark
+                | Family::Plain
+                | Family::Markua
+                | Family::Ipynb,
+                _,
+            )
+            | (_, "rst" | "man" | "org" | "haddock" | "pptx") => Notes::AtEnd,
+            (_, "ms") => Notes::AfterBlock,
+            (Family::Asciidoc, _) => Notes::OneParagraph,
+            _ => Notes::InPlace,
+        };
+        Self {
+            writer,
+            family,
+            options,
+            extensions: Extensions::of_writer(writer, options),
+            notes,
+            waiting_notes: Vec::new(),
+            replaced: Vec::new(),
+            images: Vec::new(),
+            notices: Vec::new(),
+        }
+    }
+
+    fn document(mut self, document: &'a Document) -> Vec<Notice> {
+        for step in self.steps() {
+            match step {
+                Step::Field(name) => {
+                    if let Some(value) = document.metadata.get(name) {
+                        self.metadata(value);
+                    }
+                }
+                Step::Fields(except) => {
+                    for (name, value) in &document.metadata {
+                        if !except.contains(&name.as_str()) {
+                            self.metadata(value);
+                        }
+                    }
+                }
+                Step::Headings => self.headings(&document.blocks),
+                Step::Contents if self.options.table_of_contents => {
+                    self.headings(&document.blocks);
+                }
+                Step::Contents => {}
+                Step::Body => {
+                    for (index, block) in document.blocks.iter().enumerate() {
+                        self.block_before(block, document.blocks.get(index + 1));
+                        if self.notes == Notes::AfterBlock {
+                            self.finish_notes();
+                        }
+                    }
+                    self.finish_notes();
+                    // The descriptions of the replacements for images.
+                    for description in std::mem::take(&mut self.replaced) {
+                        self.inlines(description);
+                    }
+                }
+            }
+        }
+        self.images.append(&mut self.notices);
+        self.images
+    }
+
+    fn steps(&self) -> Vec<Step> {
+        use Step::{Body, Contents, Field, Fields, Headings};
+        // The parts of a package and the page around them are always there.
+        let is_standalone = self.options.standalone
+            || self.options.template.template.is_some()
+            || matches!(self.writer, "odt" | "fodt" | "docx" | "pptx" | "fb2")
+            || self.family == Family::Epub;
+        match (self.family, self.writer) {
+            (Family::Ipynb, _) => vec![Contents, Body],
+            // The text itself is Markdown, which takes everything.
+            (_, "opml") => vec![Headings],
+            (_, "texinfo") if !is_standalone => vec![Headings, Body],
+            (_, "rtf") if !is_standalone => vec![Body, Headings],
+            _ if !is_standalone => vec![Body],
+            (Family::Epub, _) => {
+                vec![
+                    Fields(&[]),
+                    Headings,
+                    Contents,
+                    Body,
+                    Headings,
+                    Field("title"),
+                ]
+            }
+            (Family::Docx, _) => vec![
+                Field("title"),
+                Field("date"),
+                Field("author"),
+                Body,
+                Fields(&[]),
+            ],
+            (Family::OpenDocument, _) => vec![
+                Field("author"),
+                Field("date"),
+                Field("title"),
+                Fields(&["abstract", "author", "date", "title"]),
+                Field("abstract"),
+                Body,
+            ],
+            (_, "pptx") => vec![
+                Field("title"),
+                Field("author"),
+                Field("date"),
+                Body,
+                Contents,
+            ],
+            (_, "fb2") => vec![Field("title"), Field("date"), Field("title"), Body],
+            (_, "rst" | "ms") => vec![Field("title"), Fields(&[]), Body],
+            (_, "man") => vec![Field("title"), Fields(&["title"]), Body],
+            (_, "docbook" | "docbook4" | "docbook5") => {
+                vec![Field("author"), Fields(&["author"]), Body]
+            }
+            (_, "texinfo") => vec![Headings, Fields(&[]), Field("title"), Body],
+            (_, "rtf") => vec![Fields(&[]), Body, Headings],
+            (_, "haddock") => vec![Body, Fields(&[])],
+            (_, "vimdoc") => vec![Fields(&[]), Body, Field("title"), Field("author")],
+            (_, name) if name.starts_with("jats") => vec![Fields(&[]), Body, Field("title")],
+            (_, name) if name.starts_with("bbcode") => vec![Body, Fields(&[])],
+            (
+                Family::Html
+                | Family::Markdown
+                | Family::CommonMark
+                | Family::Plain
+                | Family::Markua,
+                _,
+            )
+            | (_, "revealjs" | "slidy" | "slideous" | "dzslides") => {
+                vec![Fields(&[]), Contents, Body]
+            }
+            _ => vec![Fields(&[]), Body],
+        }
+    }
+
+    fn metadata(&mut self, value: &'a MetaValue) {
+        match value {
+            MetaValue::Map(fields) => fields.values().for_each(|value| self.metadata(value)),
+            MetaValue::List(values) => values.iter().for_each(|value| self.metadata(value)),
+            MetaValue::Inlines(content) => self.inlines(content),
+            MetaValue::Blocks(content) => self.blocks(content),
+            MetaValue::Bool(_) | MetaValue::String(_) => {}
+        }
+        self.finish_notes();
+    }
+
+    fn headings(&mut self, blocks: &'a [Block]) {
+        for block in blocks {
+            match block {
+                Block::Header(_, _, content) => self.inlines(content),
+                Block::Div(_, content) => self.headings(content),
+                _ => {}
+            }
+        }
+    }
+
+    fn finish_notes(&mut self) {
+        let mut next = 0;
+        // A note can have notes of its own.
+        while let Some(note) = self.waiting_notes.get(next).copied() {
+            self.blocks(note);
+            next += 1;
+        }
+        self.waiting_notes.clear();
+    }
+
+    fn blocks(&mut self, blocks: &'a [Block]) {
+        for (index, block) in blocks.iter().enumerate() {
+            self.block_before(block, blocks.get(index + 1));
+        }
+    }
+
+    fn block_before(&mut self, block: &'a Block, next: Option<&Block>) {
+        let Block::RawBlock(format, text) = block else {
+            self.block(block);
+            return;
+        };
+        if self.keeps_block(format, text) {
+            return;
+        }
+        // The Markdown writers end raw text with a line end, unless what
+        // follows can go on in the same line.
+        let is_markdown = matches!(
+            self.family,
+            Family::Markdown | Family::CommonMark | Family::Plain | Family::Markua | Family::Ipynb
+        );
+        let ends_line = is_markdown
+            && !text.ends_with('\n')
+            && next.is_some_and(|next| !matches!(next, Block::Plain(_) | Block::RawBlock(..)));
+        let end = if ends_line { "\n" } else { "" };
+        self.notices
+            .push(Notice::RawBlock(format.clone(), format!("{text}{end}")));
+    }
+
+    fn block(&mut self, block: &'a Block) {
+        match block {
+            Block::Plain(content) | Block::Para(content) => self.inlines(content),
+            Block::LineBlock(lines) => lines.iter().for_each(|line| self.inlines(line)),
+            Block::RawBlock(..) => self.block_before(block, None),
+            Block::BlockQuote(content) | Block::Div(_, content) => self.blocks(content),
+            Block::OrderedList(_, items) | Block::BulletList(items) => {
+                items.iter().for_each(|item| self.blocks(item));
+            }
+            Block::DefinitionList(items) => {
+                for (term, definitions) in items {
+                    if self.writer != "fb2" {
+                        self.inlines(term);
+                    }
+                    definitions
+                        .iter()
+                        .for_each(|definition| self.blocks(definition));
+                    if self.writer == "fb2" {
+                        self.inlines(term);
+                    }
+                }
+            }
+            Block::Header(_, _, content) => {
+                let times = match self.writer {
+                    "dokuwiki" | "t2t" => 0,
+                    "ms" | "texinfo" => 2,
+                    _ => 1,
+                };
+                (0..times).for_each(|_| self.inlines(content));
+            }
+            Block::Table(table) => self.table(table),
+            Block::Figure(_, caption, content) => self.figure(caption, content),
+            Block::CodeBlock(..) | Block::HorizontalRule => {}
+        }
+    }
+
+    fn figure(&mut self, caption: &'a Caption, content: &'a [Block]) {
+        // `c` is the caption, `a` the content with the description of its
+        // image and `x` the content without it.
+        let order = match (self.family, self.writer) {
+            (Family::Docx, _)
+            | (_, "odt" | "fodt" | "rst" | "man" | "dokuwiki" | "tei" | "zimwiki" | "t2t") => "ac",
+            (Family::Asciidoc, _)
+            | (_, "texinfo" | "textile" | "docbook" | "docbook4" | "docbook5" | "bbcode_fluxbb") => {
+                "ca"
+            }
+            (_, "mediawiki" | "xwiki" | "pptx") => "a",
+            (Family::Plain, _) => "xcc",
+            (Family::Markua, _) => "aac",
+            (Family::Ipynb, _) | (_, "vimdoc" | "fb2") => "",
+            _ => "xc",
+        };
+        for part in order.chars() {
+            if part == 'c' {
+                self.blocks(&caption.long);
+                continue;
+            }
+            for block in content {
+                match block {
+                    Block::Plain(inlines) | Block::Para(inlines) => match inlines.as_slice() {
+                        [Inline::Image(_, description, target)] => {
+                            self.load(&target.url);
+                            if part == 'a' {
+                                self.inlines(description);
+                            }
+                        }
+                        inlines => self.inlines(inlines),
+                    },
+                    block => self.block(block),
+                }
+            }
+        }
+    }
+
+    fn table(&mut self, table: &'a Table) {
+        // Caption, head, bodies, foot, and all rows column by column.
+        let order = match (self.family, self.writer) {
+            // A caption is on the first page only, so the head is there twice.
+            (Family::Latex, _) if !table.caption.long.is_empty() => "chhbf",
+            // Without widths, the columns are measured after the rows.
+            (_, "texinfo") if table.columns.iter().all(|column| column.width.is_none()) => "hcbfw",
+            (_, "bbcode_fluxbb" | "bbcode_phpbb") => "c",
+            (Family::Plain, _) | (_, "typst" | "haddock") => "chfb",
+            (_, "icml" | "fb2") => "hbfc",
+            (_, name) if name.starts_with("jats") => "hbfc",
+            (Family::Asciidoc, _) => "cbhf",
+            (_, "tei" | "xwiki") => "hbf",
+            (Family::CommonMark, "commonmark") | (_, "markdown_strict") => "cchbf",
+            (_, "zimwiki") => "cbf",
+            _ => "chbf",
+        };
+        for part in order.chars() {
+            match part {
+                'c' => self.blocks(&table.caption.long),
+                'h' => self.rows(&table.head.rows),
+                'b' => {
+                    for body in &table.bodies {
+                        self.rows(&body.intermediate_head);
+                        self.rows(&body.body_rows);
+                    }
+                }
+                'f' => self.rows(&table.foot.rows),
+                _ => self.columns(table),
+            }
+        }
+    }
+
+    fn columns(&mut self, table: &'a Table) {
+        let rows: Vec<&Row> = table
+            .head
+            .rows
+            .iter()
+            .chain(
+                table
+                    .bodies
+                    .iter()
+                    .flat_map(|body| body.intermediate_head.iter().chain(&body.body_rows)),
+            )
+            .chain(&table.foot.rows)
+            .collect();
+        for column in 0..table.columns.len() {
+            for cell in rows.iter().filter_map(|row| row.cells.get(column)) {
+                self.blocks(&cell.blocks);
+            }
+        }
+    }
+
+    fn rows(&mut self, rows: &'a [Row]) {
+        for cell in rows.iter().flat_map(|row| &row.cells) {
+            self.blocks(&cell.blocks);
+        }
+    }
+
+    fn inlines(&mut self, inlines: &'a [Inline]) {
+        for inline in inlines {
+            match inline {
+                Inline::Underline(content) => {
+                    let times = if self.family == Family::Markua { 2 } else { 1 };
+                    (0..times).for_each(|_| self.inlines(content));
+                }
+                Inline::Emph(content)
+                | Inline::Strong(content)
+                | Inline::Strikeout(content)
+                | Inline::Superscript(content)
+                | Inline::Subscript(content)
+                | Inline::SmallCaps(content)
+                | Inline::Quoted(_, content)
+                | Inline::Span(_, content) => self.inlines(content),
+                Inline::Link(_, content, _) => {
+                    if !matches!(self.writer, "zimwiki" | "haddock") {
+                        self.inlines(content);
+                    }
+                }
+                Inline::Cite(citations, content) => match self.writer {
+                    "typst" | "org" => {
+                        for citation in citations {
+                            if self.writer == "org" {
+                                self.inlines(&citation.prefix);
+                            }
+                            self.inlines(&citation.suffix);
+                        }
+                    }
+                    _ => self.inlines(content),
+                },
+                Inline::Image(_, description, target) => {
+                    self.load(&target.url);
+                    (0..self.descriptions()).for_each(|_| self.inlines(description));
+                    if self.writer == "rst" {
+                        self.replaced.push(description);
+                    }
+                }
+                Inline::Note(content) => match self.notes {
+                    Notes::InPlace => self.blocks(content),
+                    Notes::OneParagraph => {
+                        if let [Block::Para(_) | Block::Plain(_)] = content.as_slice() {
+                            self.blocks(content);
+                        }
+                    }
+                    Notes::AtEnd | Notes::AfterBlock => self.waiting_notes.push(content),
+                },
+                Inline::RawInline(format, text) => {
+                    if !self.keeps_inline(format, text) {
+                        self.notices
+                            .push(Notice::RawInline(format.clone(), text.clone()));
+                    }
+                }
+                Inline::Str(_)
+                | Inline::Code(..)
+                | Inline::Space
+                | Inline::SoftBreak
+                | Inline::LineBreak
+                | Inline::Math(..) => {}
+            }
+        }
+    }
+
+    /// How often the description of an image in the text is written.
+    fn descriptions(&self) -> usize {
+        match (self.family, self.writer) {
+            (Family::Markdown | Family::CommonMark | Family::Plain | Family::Markua, _) => 2,
+            (Family::Docx | Family::Asciidoc, _)
+            | (
+                _,
+                "odt" | "fodt" | "rst" | "man" | "texinfo" | "mediawiki" | "textile" | "ansi"
+                | "dokuwiki" | "tei" | "xwiki" | "zimwiki" | "pptx" | "t2t" | "bbcode_fluxbb",
+            ) => 1,
+            _ => 0,
+        }
+    }
+
+    fn load(&mut self, address: &str) {
+        let notice = Notice::Image(address.to_owned());
+        let is_loaded = match (self.family, self.writer) {
+            (Family::Docx | Family::Epub, _) => !self.images.contains(&notice),
+            (_, "odt" | "fodt" | "rtf" | "ipynb") => true,
+            _ => false,
+        };
+        if self.writer == "icml" {
+            self.notices.push(notice);
+        } else if is_loaded {
+            self.images.push(notice);
+        }
+    }
+
+    fn keeps_block(&self, format: &str, text: &str) -> bool {
+        // These leave raw blocks out without a word.
+        matches!(self.writer, "rst" | "docx" | "fb2")
+            || self.keeps(format, text)
+            || self.writer == "org" && format.eq_ignore_ascii_case("html")
+            || self.family == Family::CommonMark && is_html(format)
+    }
+
+    fn keeps_inline(&self, format: &str, text: &str) -> bool {
+        let is_reference = matches!(self.options.math_method, Some(MathMethod::MathJax { .. }))
+            && matches!(self.family, Family::Html | Family::Slides | Family::Epub)
+            && is_tex(format)
+            && (text.starts_with("\\ref{") || text.starts_with("\\eqref{"));
+        is_reference || self.keeps(format, text)
+    }
+
+    /// Whether the writer takes raw text of this format.
+    fn keeps(&self, format: &str, text: &str) -> bool {
+        let format = format.to_ascii_lowercase();
+        let format = format.as_str();
+        let is_on = |name: &str| self.extensions.has(name);
+        match (self.family, self.writer) {
+            (Family::Html | Family::Slides | Family::Epub, writer) => match format {
+                "html" | "html4" | "s5" | "slidy" | "slideous" | "dzslides" | "revealjs" => true,
+                "html5" => !matches!(writer, "html4" | "s5" | "slidy" | "slideous" | "epub2"),
+                "epub" => self.family == Family::Epub,
+                "epub2" | "epub3" => format == writer || format == "epub3" && writer == "epub",
+                _ => {
+                    !matches!(self.options.math_method, Some(MathMethod::GladTeX { .. }))
+                        && crate::html::is_math_environment(format, text)
+                }
+            },
+            (Family::Latex, writer) => is_tex(format) || format == "beamer" && writer == "beamer",
+            (_, "context") => matches!(format, "tex" | "context"),
+            (_, "texinfo") => is_tex(format) || format == "texinfo",
+            (_, "org") => is_tex(format) || format == "org",
+            (_, "rst") => is_tex(format) || format == "rst",
+            (Family::Markdown | Family::CommonMark | Family::Ipynb | Family::Plain, _)
+                if is_on("raw_attribute") =>
+            {
+                true
+            }
+            (Family::Markdown | Family::Ipynb, _) => {
+                is_on("raw_html") && is_html(format)
+                    || is_on("raw_tex") && is_tex(format)
+                    || format.starts_with("markdown")
+            }
+            (Family::Plain, _) => {
+                is_on("raw_html") && is_html(format)
+                    || is_on("raw_tex") && is_tex(format)
+                    || format == "plain"
+            }
+            (Family::CommonMark, _) => {
+                is_on("raw_html") && is_html(format)
+                    || matches!(format, "markdown" | "commonmark" | "commonmark_x" | "gfm")
+            }
+            (Family::Asciidoc, _) => format == "asciidoc",
+            (Family::OpenDocument, _) => format == "opendocument",
+            (Family::Docx, _) | (_, "pptx") => format == "openxml",
+            (_, "docbook" | "docbook4" | "docbook5") => matches!(format, "docbook" | "html"),
+            (_, "mediawiki" | "textile" | "zimwiki") => format == self.writer || format == "html",
+            (_, "t2t") => matches!(format, "html" | "txt2tags"),
+            (_, "opml") => {
+                is_html(format)
+                    || matches!(
+                        format,
+                        "s5" | "slidy" | "slideous" | "dzslides" | "revealjs"
+                    )
+            }
+            (
+                _,
+                "typst" | "icml" | "man" | "ms" | "rtf" | "dokuwiki" | "tei" | "vimdoc" | "xwiki"
+                | "haddock",
+            ) => format == self.writer,
+            (_, name) if name.starts_with("jats") => format == "jats",
+            (_, name) if name.starts_with("bbcode") => format == "bbcode",
+            (Family::Markua, _) | (_, "ansi" | "fb2") => false,
+            // Interchange formats take everything. The pages of `chunkedhtml`
+            // are written several times over, which nothing here describes.
+            _ => true,
+        }
+    }
+}
+
+fn is_html(format: &str) -> bool {
+    ["html", "html4", "html5"]
+        .iter()
+        .any(|name| format.eq_ignore_ascii_case(name))
+}
+
+fn is_tex(format: &str) -> bool {
+    ["tex", "latex"]
+        .iter()
+        .any(|name| format.eq_ignore_ascii_case(name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Notice, Walk};
+    use crate::registry::FormatOptions;
+    use folio_core::model::{Attr, Block, Document, Inline, MetaValue, Target};
+
+    fn raw(name: &str) -> Inline {
+        Inline::RawInline("foo".into(), name.into())
+    }
+
+    fn document() -> Document {
+        let note = vec![
+            Block::Para(vec![raw("note")]),
+            Block::RawBlock("foo".into(), "block".into()),
+        ];
+        let target = Target {
+            url: "u".into(),
+            title: String::new(),
+        };
+        let mut document = Document {
+            blocks: vec![
+                Block::RawBlock("html".into(), "kept".into()),
+                Block::Header(1, Attr::empty(), vec![raw("heading")]),
+                Block::Para(vec![
+                    Inline::Note(note),
+                    raw("text"),
+                    Inline::Image(Attr::empty(), vec![raw("label")], target),
+                ]),
+            ],
+            ..Document::empty()
+        };
+        document
+            .metadata
+            .insert("title".into(), MetaValue::Inlines(vec![raw("title")]));
+        document
+    }
+
+    fn order(writer: &str, options: &FormatOptions) -> String {
+        let notices = Walk::new(writer, options).document(&document());
+        let names = notices.iter().map(|notice| match notice {
+            Notice::RawBlock(_, text) | Notice::RawInline(_, text) => text.as_str(),
+            Notice::Image(address) => address,
+            _ => unreachable!(),
+        });
+        names.collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn raw_text_is_named_in_the_order_of_the_writer() {
+        let part = FormatOptions::default();
+        for (writer, expected) in [
+            ("html", "heading note block text"),
+            ("latex", "kept heading note block text"),
+            ("man", "kept heading text label note block"),
+            ("ms", "kept heading heading text note block"),
+            ("rst", "heading text label note label"),
+            ("odt", "u title kept heading note block text label"),
+            ("docx", "u title heading note text label title"),
+            ("asciidoc", "kept heading text label"),
+            ("json", ""),
+        ] {
+            assert_eq!(order(writer, &part), expected, "{writer}");
+        }
+        let page = FormatOptions {
+            standalone: true,
+            table_of_contents: true,
+            ..FormatOptions::default()
+        };
+        assert_eq!(
+            order("html", &page),
+            "title heading heading note block text"
+        );
+    }
+
+    #[test]
+    fn markdown_ends_a_raw_block_before_another_paragraph() {
+        let raw_block = || Block::RawBlock("foo".into(), "x".into());
+        let document = Document {
+            blocks: vec![raw_block(), raw_block(), Block::Para(vec![])],
+            ..Document::empty()
+        };
+        let options = FormatOptions::default();
+        let notice = |text: &str| Notice::RawBlock("foo".into(), text.into());
+        assert_eq!(
+            Walk::new("gfm", &options).document(&document),
+            [notice("x"), notice("x\n")]
+        );
+        assert_eq!(Walk::new("markdown", &options).document(&document), []);
+    }
+}

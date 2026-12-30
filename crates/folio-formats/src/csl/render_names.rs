@@ -179,6 +179,7 @@ fn merged(own: &Format, outer: &Format) -> Format {
         vertical: own.vertical.or(outer.vertical),
         text_case: own.text_case.or(outer.text_case),
         strip_periods: own.strip_periods || outer.strip_periods,
+        quotes: own.quotes || outer.quotes,
         ..own.clone()
     }
 }
@@ -208,7 +209,8 @@ impl Evaluator<'_> {
             Names {
                 options,
                 variables: names.variables.clone(),
-                substitute: names.substitute.clone(),
+                // Only the outermost element has substitutes.
+                substitute: Rc::default(),
                 label,
                 label_first,
                 et_al: names.et_al.clone().or_else(|| inherited.et_al.clone()),

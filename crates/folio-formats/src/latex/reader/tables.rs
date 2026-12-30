@@ -16,6 +16,8 @@ struct Column {
 
 const MAX_COLUMNS: usize = 1000;
 const MAX_CELLS: usize = 1_000_000;
+/// Tables inside each other would double the warnings at each level.
+const MAX_REPEATED_MISTAKES: usize = 1_000;
 
 impl Parser<'_> {
     /// The table after `\begin{name}`, up to and including its end.
@@ -31,6 +33,7 @@ impl Parser<'_> {
         let mut head = Vec::new();
         let mut has_head = false;
         let mut rows = Vec::new();
+        let mistakes = self.mistakes.len();
         while !self.at_end()? {
             rows.push(self.row(&columns)?);
             self.table_cells += columns.len();
@@ -42,6 +45,9 @@ impl Parser<'_> {
             if self.rules()? && rows.len() == 1 && !has_head {
                 head = std::mem::take(&mut rows);
                 has_head = true;
+            } else if rows.len() == 1 && !has_head {
+                // Pandoc first reads the row as a head, in vain.
+                self.repeat_mistakes(mistakes);
             }
         }
         self.end(name)?;
@@ -72,6 +78,14 @@ impl Parser<'_> {
                 rows: Vec::new(),
             },
         })
+    }
+
+    /// Report the mistakes after the first `count` once more, as Pandoc does
+    /// when it reads something twice.
+    fn repeat_mistakes(&mut self, count: usize) {
+        if self.mistakes.len() < MAX_REPEATED_MISTAKES {
+            self.mistakes.extend_from_within(count..);
+        }
     }
 
     fn at_end(&mut self) -> Parsed<bool> {
@@ -357,12 +371,18 @@ impl Parser<'_> {
         let mut all = around.0;
         all.extend(tokens);
         all.extend(around.1);
+        let mistakes = self.mistakes.len();
+        let holds_environment = all.iter().any(|token| self.name(*token) == "begin");
         // Whatever a cell holds after its readable part is dropped.
         let blocks = self.parse_tokens(all, scope, |parser| {
             let blocks = parser.blocks()?;
             while parser.next_raw()?.is_some() {}
             Ok(blocks)
         })?;
+        if holds_environment {
+            // Pandoc first reads such a cell as text, in vain.
+            self.repeat_mistakes(mistakes);
+        }
         Ok(Cell {
             attr: Attr::empty(),
             alignment,

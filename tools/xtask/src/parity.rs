@@ -27,6 +27,12 @@ const TASK_PDF_ENGINES: &str = "tk-accept-images-and-formulas-on-the-pdf-engines
 const TASK_LEFT_OUT_DEFINITIONS: &str =
     "tk-highlight-the-12-programming-languages-whose-pan-fd4be1";
 
+const TASK_OVERLAPPING_CITATIONS: &str =
+    "tk-match-the-given-names-pandoc-leaves-out-when-gro-ab6cc9";
+
+/// The feature of the rare by-cite difference that has a task of its own.
+const OVERLAPPING_CITATIONS: &str = "citations-given-name-from-an-overlapping-group";
+
 /// The feature of cases that need a syntax definition that Folioforge cannot
 /// bundle, because of its license (LICENSES.md).
 const LEFT_OUT_DEFINITION: &str = "left-out-syntax-definition";
@@ -45,6 +51,7 @@ const OWNERS: &[&str] = &[
     TASK_PDF,
     TASK_PDF_ENGINES,
     TASK_LEFT_OUT_DEFINITIONS,
+    TASK_OVERLAPPING_CITATIONS,
 ];
 
 pub(super) fn is_owner(task: &str) -> bool {
@@ -59,6 +66,7 @@ fn feature_task(feature: &str) -> Option<&'static str> {
     }
     match feature {
         LEFT_OUT_DEFINITION => Some(TASK_LEFT_OUT_DEFINITIONS),
+        OVERLAPPING_CITATIONS => Some(TASK_OVERLAPPING_CITATIONS),
         "embedded-media" => Some(TASK_CROSS_FORMAT_OPTIONS),
         "citations" | "citeproc" | "repeated-and-missing-citations" | "nocite-wildcard" => {
             Some(TASK_CITATIONS)
@@ -197,6 +205,10 @@ fn case_task(case: &Case, reader: &str, writer: &str) -> Result<&'static str, St
     // Such a case is about highlighting too, but only a definition closes it.
     if case.features.iter().any(|id| id == LEFT_OUT_DEFINITION) {
         return Ok(TASK_LEFT_OUT_DEFINITIONS);
+    }
+    // It is about citations too, which come first in its features.
+    if case.features.iter().any(|id| id == OVERLAPPING_CITATIONS) {
+        return Ok(TASK_OVERLAPPING_CITATIONS);
     }
     case.features
         .iter()
@@ -1183,6 +1195,18 @@ mod tests {
         assert_eq!(feature_task("citations"), Some(TASK_CITATIONS));
         assert_eq!(feature_task("citeproc"), Some(TASK_CITATIONS));
         assert_eq!(feature_task("unmapped-feature"), None);
+    }
+
+    #[test]
+    fn only_the_overlapping_citations_case_belongs_to_its_task() {
+        let owned: Vec<_> = parse_cases()
+            .expect("cases parse")
+            .into_iter()
+            .filter(|case| owner_of(case) == Ok(super::TASK_OVERLAPPING_CITATIONS))
+            .map(|case| case.id)
+            .collect();
+        assert_eq!(owned, [super::OVERLAPPING_CITATIONS]);
+        assert!(is_owner(super::TASK_OVERLAPPING_CITATIONS));
     }
 
     #[test]

@@ -462,7 +462,7 @@ impl<'a> Engine<'a> {
         let outer = std::mem::replace(&mut self.in_quote, true);
         let content = self.blocks(children);
         self.in_quote = outer;
-        environment("quote", content.chomp())
+        environment("quote", content.chomp_keeping_line_ends())
     }
 
     fn with_incremental(
@@ -482,7 +482,7 @@ impl<'a> Engine<'a> {
     fn div(&mut self, attr: &Attr, children: &[Block]) -> Doc {
         if self.slides.is_some() && has_class(attr, "notes") {
             let content = self.blocks(children);
-            return command("note", content.chomp());
+            return command("note", content.chomp_keeping_line_ends());
         }
         let incremental = crate::writer::div_incremental(attr, self.incremental());
         self.with_incremental(incremental, |engine| engine.div_content(attr, children))
@@ -576,7 +576,7 @@ impl<'a> Engine<'a> {
                     options.push("onlytextwidth".into());
                 }
                 content = Doc::from(format!("\\begin{{columns}}[{}]", options.join(",")))
-                    .above(content.chomp())
+                    .above(content.chomp_keeping_line_ends())
                     .above("\\end{columns}");
             } else if has_class(attr, "column") {
                 let width = attribute(attr, "width")
@@ -586,7 +586,7 @@ impl<'a> Engine<'a> {
                     .map(|align| format!("[{align}]"))
                     .unwrap_or_default();
                 content = Doc::from(format!("\\begin{{column}}{align}{{{width}}}"))
-                    .above(content.chomp())
+                    .above(content.chomp_keeping_line_ends())
                     .above("\\end{column}");
             }
         }
@@ -944,7 +944,7 @@ impl<'a> Engine<'a> {
             };
             parts.push(
                 Doc::from(format!("\\begin{{{name}}}[t]{{{width}\\linewidth}}"))
-                    .above(body.chomp())
+                    .above(body.chomp_keeping_line_ends())
                     .above(format!("\\end{{{name}}}")),
             );
         }
@@ -1337,7 +1337,7 @@ impl<'a> Engine<'a> {
         let outer_minipage = self.in_minipage;
         let defer_this_note = self.defer_notes || outer_note;
         let held = std::mem::take(&mut self.deferred_notes);
-        let body = self.blocks(content).chomp();
+        let body = self.blocks(content).chomp_nested_blank();
         let nested = std::mem::take(&mut self.deferred_notes);
         self.deferred_notes = held;
         self.in_minipage = outer_minipage;
