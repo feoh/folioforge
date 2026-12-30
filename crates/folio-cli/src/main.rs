@@ -485,7 +485,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         let template = folio_formats::template::default_template(format, is_writer)
             .map_err(|error| Failure::new(97, error.message))?;
         let output = cli.output.as_deref().filter(|path| path.as_os_str() != "-");
-        return print_text(output, "template", &template);
+        return print_text(output, "template", template);
     }
     if cli.dump_args {
         println!(
