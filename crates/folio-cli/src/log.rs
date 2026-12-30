@@ -2,13 +2,16 @@
 //! Pandoc 3.14.
 
 use folio_core::model::{Diagnostic, DiagnosticCode};
+use folio_formats::notices::{Notice, shown};
 use serde::ser::{Serialize, SerializeMap, Serializer};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-/// A warning, with the fields that the log gives it.
+/// A warning or a notice, with the fields that the log gives it.
 pub(crate) struct Warning {
     /// The text on standard error.
     pub text: String,
+    /// Whether this is of the level INFO: always logged, never a failure.
+    pub is_notice: bool,
     entry: Entry,
 }
 
@@ -84,6 +87,12 @@ fn placed_fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>
         fields.push(("key", key.into()));
         return Some(("NoteDefinedButNotUsed", fields));
     }
+    if let Some(rest) = text.strip_prefix("Could not load include file ") {
+        let (path, at) = rest.rsplit_once(" at ")?;
+        let mut fields = vec![("path", path.into())];
+        fields.extend(place(at)?);
+        return Some(("CouldNotLoadIncludeFile", fields));
+    }
     if let Some(rest) = text.strip_prefix("Macro '") {
         let (name, at) = rest.split_once("' already defined, ignoring at ")?;
         let mut fields = place(at)?;
@@ -111,10 +120,6 @@ fn fields(text: &str) -> Option<(&'static str, Vec<(&'static str, Field)>)> {
         let (path, message) = rest.split_once(": ").unwrap_or((rest, ""));
         let fields = vec![("message", message.into()), ("path", path.into())];
         return Some(("CouldNotFetchResource", fields));
-    }
-    if let Some(rest) = after(text, "could not load include file ") {
-        let path = rest.split_once(": ").map_or(rest, |(path, _)| path);
-        return Some(("CouldNotLoadIncludeFile", vec![("path", path.into())]));
     }
     if let Some(rest) = text.strip_prefix("Could not convert TeX math ") {
         let (formula, message) = rest.split_once(", rendering as TeX:\n")?;
@@ -181,7 +186,63 @@ impl Warning {
         }
         Self {
             text,
+            is_notice: false,
             entry: Entry(entry),
+        }
+    }
+
+    fn notice(kind: &str, fields: Vec<(&'static str, Field)>, plain: &str) -> Self {
+        let mut entry = vec![("type", kind.into()), ("verbosity", "INFO".into())];
+        entry.extend(fields);
+        entry.push(("pretty", plain.into()));
+        Self {
+            text: plain.replace('\n', "\n  "),
+            is_notice: true,
+            entry: Entry(entry),
+        }
+    }
+
+    /// What was read for an address or an option.
+    pub fn loaded(address: &str, path: &str) -> Self {
+        let fields = vec![("for", address.into()), ("from", path.into())];
+        let plain = format!("Loaded {address} from {path}");
+        Self::notice("LoadedResource", fields, &plain)
+    }
+}
+
+impl From<Notice> for Warning {
+    fn from(notice: Notice) -> Self {
+        let left_out = |kind, tag: &str, format: &str, text: &str| {
+            let contents = json!({"c": [format, text], "t": tag});
+            let plain = format!(
+                "Not rendering {tag} (Format {}) {}",
+                shown(format),
+                shown(text)
+            );
+            Self::notice(kind, vec![("contents", contents.into())], &plain)
+        };
+        match notice {
+            Notice::RawBlock(format, text) => {
+                left_out("BlockNotRendered", "RawBlock", &format, &text)
+            }
+            Notice::RawInline(format, text) => {
+                left_out("InlineNotRendered", "RawInline", &format, &text)
+            }
+            Notice::Image(name) | Notice::File(name) => Self::loaded(&name, &name),
+            Notice::NoLanguage => Self::notice(
+                "NoLangSpecified",
+                Vec::new(),
+                "No value for 'lang' was specified in the metadata.\n\
+                 It is recommended that lang be specified for this format.",
+            ),
+            Notice::NoTitle(name) => {
+                let plain = format!(
+                    "This document format requires a nonempty <title> element.\n\
+                     Defaulting to '{name}' as the title.\n\
+                     To specify a title, use --variable pagetitle=\"...\"."
+                );
+                Self::notice("NoTitleElement", vec![("fallback", name.into())], &plain)
+            }
         }
     }
 }
@@ -268,10 +329,16 @@ mod tests {
     }
 
     #[test]
-    fn warnings_of_the_markdown_reader_have_their_places() {
+    fn warnings_of_the_readers_have_their_places() {
         let place =
             |source: &str, line| serde_json::json!({ "source": source, "line": line, "column": 1 });
         for (text, kind, field, value) in [
+            (
+                "Could not load include file a at b.tex at x y.md line 3 column 1",
+                "CouldNotLoadIncludeFile",
+                "path",
+                "a at b.tex",
+            ),
             (
                 r"Macro '\a' already defined, ignoring at x y.md line 3 column 1",
                 "MacroAlreadyDefined",

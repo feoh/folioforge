@@ -415,7 +415,13 @@ impl<'c> Session<'c> {
         let (path, bytes) = self
             .context
             .read_source_file(&directory, Path::new(target))
-            .map_err(|error| failure(error.to_string()))?;
+            .map_err(|error| Failure {
+                file_access_denied: !error.code.is_limit(),
+                ..failure(match error.cause {
+                    Some(cause) => format!("{target}: {}: {cause}", error.message),
+                    None => format!("{target}: {}", error.message),
+                })
+            })?;
         if self.include_stack.contains(&path) {
             return Err(failure(format!("cyclic include of {target}")));
         }

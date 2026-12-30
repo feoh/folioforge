@@ -1,0 +1,18 @@
+.TS
+l l.
+T{
+.PP
+Text
+T}	b
+.TE
+.TS
+l l.
+T{
+.PP
+Text
+T}	T{
+a
+.PP
+b
+T}
+.TE

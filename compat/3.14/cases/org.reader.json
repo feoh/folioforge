@@ -723,5 +723,45 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "In a paragraph Pandoc looks for the end of a formula ($..$ with at most two line ends in it, $$..$$, \\(..\\), \\[..\\]), of a snippet @@..@@, of a math environment and of a command's argument in the rest of the text around it, so these run over empty lines, headings, keywords, list markers, tables and blocks, all of which become part of the formula. Only the end of a list item, of a delimited block or of the document stops them; the last cell of a table can run on, too. Folioforge splits the text into sections, notes and paragraphs first and reads the objects of each afterwards, so the end is not found and the start is text. No words are lost. No code was tried: following Pandoc needs block splitting that depends on the objects, with the scans for headings, notes and settings after it."
+  },
+  {
+    "id": "org-reader-missing-include-places",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/missing-include-places.org",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/missing-include-places.org",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "missing-include-places.org line 4 column 1",
+      "missing-include-places.org_chunk line 4 column 1",
+      "missing-include-places.org_chunk_chunk line 3 column 1",
+      "missing-include-places.org_chunk line 3 column 1",
+      "missing-include-places.org line 22 column 1",
+      "missing-include-places.org line 25 column 1"
+    ]
+  },
+  {
+    "id": "org-reader-include-in-hidden-sections",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/include-in-hidden-sections.org",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/include-in-hidden-sections.org",
+    "compare_as": "json",
+    "feature_ids": [
+      "org-reader",
+      "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "include-in-hidden-sections.org line 8 column 1"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc reads the text of a section with the tag ARCHIVE, or whose title starts with COMMENT, and throws it away afterwards, so a missing include in it draws a warning. Folioforge does not read such a section, so it gives none; the output is the same. Reading it as well would let its notes and identifiers reach the document. Not tried."
   }
 ]

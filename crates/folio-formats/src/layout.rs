@@ -762,10 +762,8 @@ impl Layout {
         let outer = self.prefix.len();
         let indent = self.column.saturating_sub(width(&self.prefix));
         self.prefix.push_str(&" ".repeat(indent));
+        let mut is_first = true;
         for row in 0..height {
-            if row > 0 && self.newlines == 0 {
-                self.newline();
-            }
             let mut line = String::new();
             // Measured piece by piece: a wide table has thousands of them.
             let mut used = 0;
@@ -786,11 +784,15 @@ impl Layout {
                 used += length;
                 target += size.unwrap_or(length);
             }
+            // Rows with nothing in them leave no empty line.
             if line.is_empty() {
-                self.newline();
-            } else {
-                self.text(&line);
+                continue;
             }
+            if !is_first && self.newlines == 0 {
+                self.newline();
+            }
+            is_first = false;
+            self.text(&line);
         }
         self.prefix.truncate(outer);
     }

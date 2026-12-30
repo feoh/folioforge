@@ -968,5 +968,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "context-writer-figure-with-empty-caption",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-label-that-writes-nothing.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-label-that-writes-nothing.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "context-writer-figure-with-empty-caption"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A figure whose caption writes nothing: Pandoc writes `\\startplacefigure[]`, Folioforge an empty `title={}`. Older than this case: `sweep --check` found it. Not tried."
   }
 ]

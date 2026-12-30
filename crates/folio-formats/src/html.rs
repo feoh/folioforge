@@ -29,6 +29,7 @@ use folio_core::resource::ConversionContext;
 use markup::Markup;
 pub use reader::HtmlReader;
 use render::Renderer;
+pub(crate) use render::is_math_environment;
 pub use self_contained::embed_resources;
 pub(crate) use tags::decode_text;
 

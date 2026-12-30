@@ -22,8 +22,9 @@ mod units;
 
 use crate::registry::{FormatError, FormatOptions, Reader};
 use crate::repetition;
+use crate::source_place::SourceName;
 use crate::tiki::identifiers::IdentifierOptions;
-use folio_core::model::{Block, DiagnosticCode, Document, MediaStore, MetaValue};
+use folio_core::model::{Block, Document, MediaStore, MetaValue};
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use parser::{Miss, Parser};
 use std::collections::BTreeMap;
@@ -50,7 +51,7 @@ pub(crate) fn is_math_environment(name: &str) -> bool {
 
 pub(crate) fn math_environment(name: &str, contents: &str) -> Option<folio_core::model::Inline> {
     let source = format!("\\begin{{{name}}}{contents}\\end{{{name}}}");
-    let mut parser = Parser::new(source, Extensions::default(), Box::new(|_, _| None));
+    let mut parser = Parser::new(source, Extensions::default(), Box::new(|_| None));
     parser.math_environment().ok().flatten()
 }
 
@@ -62,7 +63,7 @@ pub(crate) fn quantity_inlines(
         return None;
     }
     let source = format!("\\{name}{arguments}");
-    let mut parser = Parser::new(source, Extensions::default(), Box::new(|_, _| None));
+    let mut parser = Parser::new(source, Extensions::default(), Box::new(|_| None));
     parser.quantity(name).ok().flatten()
 }
 
@@ -156,31 +157,28 @@ fn parse(
     extensions: Extensions,
     context: &mut ConversionContext,
 ) -> Result<Parsed, FormatError> {
-    let inputs = context.named_inputs();
-    let mut parser = Parser::new(
-        text,
-        extensions,
-        Box::new(|path, report| include(path, report, context)),
-    );
+    let input = SourceName::of_input(context);
+    let mut parser = Parser::new(text, extensions, Box::new(|path| include(path, context)));
     let blocks = parser.blocks();
     let complete = blocks.is_ok() && matches!(parser.peek(), Ok(None));
-    match blocks {
+    let result = match blocks {
         Ok(mut blocks) if complete => {
             let metadata = parser.finish(&mut blocks, extensions.identifiers);
-            let warnings = parser.warnings(&inputs);
-            drop(parser);
-            for warning in warnings {
-                context.warn_of_mistake(warning);
-            }
             Ok((metadata, blocks))
         }
         Err(Miss::Fatal(failure)) => Err(failure),
         _ => Err(parser.failure()),
+    };
+    let warnings = parser.warnings(&input);
+    drop(parser);
+    for warning in warnings {
+        context.warn_of_mistake(warning);
     }
+    result
 }
 
 /// The text of a file included by the document, if a granted root holds it.
-fn include(path: &str, report: bool, context: &mut ConversionContext) -> Option<String> {
+fn include(path: &str, context: &mut ConversionContext) -> Option<String> {
     let resolved = context.resolve(path);
     if let Ok(ResolvedResource::Embedded { asset, .. }) = &resolved
         && let Ok(text) = decode(&asset.bytes)
@@ -191,13 +189,6 @@ fn include(path: &str, report: bool, context: &mut ConversionContext) -> Option<
             return None;
         }
         return Some(text);
-    }
-    if report {
-        context.warn(
-            DiagnosticCode::ResourceNotFound,
-            format!("could not load include file {path}"),
-            resolved.err().map(|diagnostic| diagnostic.to_string()),
-        );
     }
     None
 }

@@ -8,7 +8,9 @@
 - `tbl.rs` lexes tbl(1) tables (`.TS`/`.TE`); their cells are then lexed as roff and parsed like ordinary content.
 - `glyphs.rs` and `compose.rs` hold the named-glyph table and the NFC composition used by composite glyphs; `unicode.rs` holds the Haskell character classes used for header identifiers.
 
-Reading never opens `.so` include files, runs programs, or touches the network, and it evaluates no troff request other than the definitions and constant conditions listed above. Every other request is skipped, as the reference skips it.
+`includes.rs` puts the text of a file that `.so` names in the place of the request. As in the reference, a relative path starts from the working directory or a `--resource-path` directory, never from the directory of the page, and a file that is missing or not UTF-8 draws a warning with its place. By design only files below the directories that the conversion may read are opened: `..`, absolute paths and symbolic links that lead elsewhere draw the same warning. A file that includes itself, more than 16 files inside each other, more than 16 MiB of included text and text that is repeated too often are errors; the reference never ends on a file that includes itself.
+
+Reading never runs programs or touches the network, and it evaluates no troff request other than `.so` and the definitions and constant conditions listed above. Every other request is skipped, as the reference skips it.
 
 ## Supported input
 
@@ -44,13 +46,12 @@ cargo run --locked --offline -p xtask -- compat reader man \
   --archive /path/to/pandoc-3.14-linux-amd64.tar.gz
 ```
 
-`crates/folio-formats/tests/man_reader.rs` checks the same fixtures offline against the pinned snapshots, plus the `auto_identifiers` on/off and `east_asian_line_breaks` cases, the malformed inputs, inputs that must not panic, and the `.so` case.
+`crates/folio-formats/tests/man_reader.rs` checks the same fixtures offline against the pinned snapshots, plus the `auto_identifiers` on/off and `east_asian_line_breaks` cases, the malformed inputs, inputs that must not panic, and the limits of `.so`.
 
 During development the reader was also compared with the reference on every manual page installed on the development machine: about 28,000 pages across all sections, excluding `.so` redirect stubs. Every page produced identical JSON, or the same error exit when the reference rejects the page. These pages are third-party material, so they are not committed and are not part of the pinned evidence.
 
 ## Limitations
 
-- `.so` includes are never read. The reference tries to load the file and warns when it cannot; Folioforge skips the request without a warning.
 - Invalid UTF-8 is decoded as Latin-1 like the reference, but without its warning.
 - Composite glyphs are normalized exactly for the thirteen combining marks that roff accent names denote. Other combining characters given as `uXXXX` accents are appended without NFC reordering or composition.
 - Condition expressions other than the constants `1`, `n` and `t` (and their parenthesized forms) are treated as unknown, so the body is skipped, as the reference does. Registers (`.nr`, `\n`) are not evaluated.

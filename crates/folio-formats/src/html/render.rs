@@ -1766,7 +1766,7 @@ pub(crate) fn is_uri_reference(text: &str) -> bool {
 }
 
 /// Whether raw TeX is a math environment, which is rendered as display math.
-fn is_math_environment(format: &str, source: &str) -> bool {
+pub(crate) fn is_math_environment(format: &str, source: &str) -> bool {
     matches!(format.to_ascii_lowercase().as_str(), "tex" | "latex")
         && source
             .strip_prefix("\\begin{")

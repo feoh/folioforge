@@ -269,7 +269,9 @@ fn parse(
         .map_err(|error| error.to_string())?
         .read(normalized.as_deref().unwrap_or(bytes), options, context)
         .map_err(|error| {
-            let status = if error.file_access_denied {
+            let status = if error.resource_missing {
+                99
+            } else if error.file_access_denied {
                 1
             } else {
                 reader_failure_status(format)
