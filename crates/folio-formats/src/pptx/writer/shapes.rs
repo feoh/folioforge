@@ -277,7 +277,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
                 self.text(paragraphs, slot, placed.then_some(frame));
                 Ok(())
             }
-            Shape::Picture(picture) => self.picture(picture, frame),
+            Shape::Picture(picture) => self.picture(picture, slot, frame),
             Shape::Table(grid) => {
                 self.table(grid, frame);
                 Ok(())
@@ -440,11 +440,15 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
         )
     }
 
-    fn picture(&mut self, picture: &Picture, area: Frame) -> Result<(), String> {
+    fn picture(&mut self, picture: &Picture, slot: &Slot, area: Frame) -> Result<(), String> {
         let has_caption = !picture.description.is_empty();
         let Some(index) = self.output.image(&picture.source)? else {
             if has_caption {
-                self.caption(&picture.description, area);
+                let description = Paragraph {
+                    format: ParagraphFormat::default(),
+                    pieces: picture.description.clone(),
+                };
+                self.text(&[description], slot, None);
             }
             return Ok(());
         };

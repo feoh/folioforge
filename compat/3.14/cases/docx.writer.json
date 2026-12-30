@@ -2151,5 +2151,45 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: An image of zero by zero pixels with one side given. Pandoc divides zero by zero and writes cy with a negative number of more than 300 digits, which Word does not open. Folioforge takes such an image for one of unknown size. A decoder that accepts zero pixels makes the size zero without a side given, which shows nothing, and gives the broken numbers with one."
+  },
+  {
+    "id": "docx-writer-mislabelled-images",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "json_document": "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-mislabelled-images"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
+  },
+  {
+    "id": "docx-writer-image-data-address-with-space",
+    "reader": "json",
+    "writer": "docx",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-data-address-with-space.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "docx-writer-image-data-address-with-space"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
   }
 ]
