@@ -668,6 +668,36 @@
     "expect_empty_stderr": true
   },
   {
+    "id": "latex-reader-text-after-group-end",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/text-after-group-end.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/text-after-group-end.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Found with --verbose: an `\\egroup` without a partner in the middle of a paragraph means nothing to Pandoc, and the paragraph goes on. Folioforge starts a new one. Changing it changes converted documents, which the task that found it did not allow."
+  },
+  {
+    "id": "latex-reader-paragraphs-in-color",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/paragraphs-in-color.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/paragraphs-in-color.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Found with --verbose: Pandoc reads a `\\textcolor` or `\\colorbox` that holds several paragraphs or other blocks as a division with the color. Folioforge stops with an error. Changing it changes converted documents, which the task that found it did not allow."
+  },
+  {
     "id": "options-latex-reader-verbose-definition-at-end-of-commands",
     "reader": "latex",
     "writer": "json",
