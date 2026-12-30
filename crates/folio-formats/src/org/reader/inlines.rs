@@ -877,7 +877,8 @@ impl<'a> Parser<'a> {
                 note
             }
             ':' => {
-                if self.note_depth >= MAX_DEPTH {
+                let is_empty = self.chars.get(after + 1) == Some(&']');
+                if is_empty || self.note_depth >= MAX_DEPTH {
                     return None;
                 }
                 self.place.at = after + 1;
