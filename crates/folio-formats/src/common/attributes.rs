@@ -54,17 +54,20 @@ pub(super) fn append_attributes(base: &mut Attr, added: Attr) {
     }
 }
 
-/// Parse `{=format}`; returns the format name and bytes consumed.
+/// Parse `{=format}`, which can have spaces and line ends before the equals
+/// sign and after the name; returns the format name and bytes consumed.
 pub(super) fn parse_raw_attribute(text: &str) -> Option<(String, usize)> {
-    let body = text.strip_prefix("{=")?;
-    let length = body
-        .bytes()
-        .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-        .count();
-    if length == 0 || body.as_bytes().get(length) != Some(&b'}') {
+    let mut index = 1 + whitespace_len(text.strip_prefix('{')?);
+    let name = text[index..].strip_prefix('=')?;
+    let length = run_len(name, char::is_alphanumeric);
+    if length == 0 {
         return None;
     }
-    Some((body[..length].to_owned(), 2 + length + 1))
+    index += 1 + length;
+    index += whitespace_len(&text[index..]);
+    text[index..]
+        .starts_with('}')
+        .then(|| (name[..length].to_owned(), index + 1))
 }
 
 fn whitespace_len(text: &str) -> usize {

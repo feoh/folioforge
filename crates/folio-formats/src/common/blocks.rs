@@ -4,7 +4,9 @@
 //! remaining text is appended to the innermost leaf. Inline content is kept as raw
 //! text here and parsed only after every link reference definition is known.
 use super::Extensions;
-use super::attributes::{append_attributes, drop_repeated_classes, parse_attributes};
+use super::attributes::{
+    append_attributes, drop_repeated_classes, parse_attributes, parse_raw_attribute,
+};
 use super::scan::{
     LinkRefDefinition, footnote_label, normalize_label, parse_link_reference_definition,
 };
@@ -141,8 +143,13 @@ struct Parser<'e> {
     nodes: Vec<Node>,
     references: HashMap<String, LinkRefDefinition>,
     tip: usize,
+    source: &'e str,
     line: Vec<u8>,
     line_number: usize,
+    /// Where this line ends in the source.
+    line_end: usize,
+    /// Attributes that go on in the lines below are read up to here.
+    read_until: usize,
     /// All lines are read, and only open blocks are left to close.
     is_at_end: bool,
     offset: usize,
@@ -160,15 +167,22 @@ struct Parser<'e> {
     continued: Vec<usize>,
 }
 
-pub(super) fn parse_blocks(source: &str, ext: &Extensions, names: &SourceNames) -> BlockTree {
+pub(super) fn parse_blocks<'e>(
+    source: &'e str,
+    ext: &'e Extensions,
+    names: &'e SourceNames,
+) -> BlockTree {
     let mut parser = Parser {
         ext,
         names,
         nodes: vec![Node::new(Kind::Document, None, 0, 0)],
         references: HashMap::new(),
         tip: BlockTree::ROOT,
+        source,
         line: Vec::new(),
         line_number: 0,
+        line_end: 0,
+        read_until: 0,
         is_at_end: false,
         offset: 0,
         column: 0,
@@ -182,7 +196,12 @@ pub(super) fn parse_blocks(source: &str, ext: &Extensions, names: &SourceNames) 
         continued: Vec::new(),
     };
     for line in split_lines(source) {
-        parser.process_line(line);
+        if line.start < parser.read_until {
+            parser.line_number += 1;
+            continue;
+        }
+        parser.line_end = line.end;
+        parser.process_line(&source[line]);
         if parser.depth_exceeded {
             break;
         }
@@ -190,6 +209,7 @@ pub(super) fn parse_blocks(source: &str, ext: &Extensions, names: &SourceNames) 
     // Pandoc's CommonMark reader sees one more (empty) line after the final newline,
     // so unclosed fenced code and HTML blocks keep a trailing line ending.
     if source.ends_with('\n') {
+        parser.line_end = source.len();
         parser.process_line("");
     }
     parser.is_at_end = true;
@@ -205,7 +225,7 @@ pub(super) fn parse_blocks(source: &str, ext: &Extensions, names: &SourceNames) 
 }
 
 /// Split on LF, CR or CRLF; a final line terminator does not start another line.
-fn split_lines(source: &str) -> Vec<&str> {
+fn split_lines(source: &str) -> Vec<Range<usize>> {
     let mut lines = Vec::new();
     let bytes = source.as_bytes();
     let mut start = 0;
@@ -213,11 +233,11 @@ fn split_lines(source: &str) -> Vec<&str> {
     while index < bytes.len() {
         match bytes[index] {
             b'\n' => {
-                lines.push(&source[start..index]);
+                lines.push(start..index);
                 start = index + 1;
             }
             b'\r' => {
-                lines.push(&source[start..index]);
+                lines.push(start..index);
                 if bytes.get(index + 1) == Some(&b'\n') {
                     index += 1;
                 }
@@ -228,7 +248,7 @@ fn split_lines(source: &str) -> Vec<&str> {
         index += 1;
     }
     if start < bytes.len() {
-        lines.push(&source[start..]);
+        lines.push(start..source.len());
     }
     lines
 }
@@ -345,6 +365,28 @@ impl Parser<'_> {
 
     fn rest(&self) -> &[u8] {
         &self.line[self.offset.min(self.line.len())..]
+    }
+
+    /// Read attributes with `parse` from `offset` of this line on. They can go
+    /// on in the lines below, whose marks of quotations and lists Pandoc takes
+    /// for a part of them.
+    fn read_attributes<T>(
+        &mut self,
+        offset: usize,
+        parse: impl FnOnce(&str) -> Option<(T, usize)>,
+    ) -> Option<T> {
+        let rest = &self.line[offset.min(self.line.len())..];
+        if !rest.starts_with(b"{") && !rest.starts_with(b":::") {
+            return None;
+        }
+        // The line differs from its source where that has a NUL.
+        if !self.source.as_bytes()[..self.line_end].ends_with(rest) {
+            return parse(std::str::from_utf8(rest).ok()?).map(|(read, _)| read);
+        }
+        let start = self.line_end - rest.len();
+        let (read, length) = parse(&self.source[start..])?;
+        self.read_until = start + length;
+        Some(read)
     }
 
     /// The source place of an offset in this line.
@@ -621,7 +663,8 @@ impl Parser<'_> {
                 Kind::AttributeBlock(_) => {
                     // Consecutive attribute lines accumulate into one block.
                     if self.indent < CODE_INDENT
-                        && let Some(added) = attribute_line(&self.line[self.first_nonspace..])
+                        && let Some(added) =
+                            self.read_attributes(self.first_nonspace, attribute_line)
                     {
                         if let Kind::AttributeBlock(attr) = &mut self.nodes[container].kind {
                             append_attributes(attr, added);
@@ -702,6 +745,15 @@ impl Parser<'_> {
                 .flatten()
             {
                 let fence_offset = self.first_nonspace - self.offset;
+                let after_fence = &rest_from_nonspace[fence_len..];
+                let spaces = after_fence
+                    .iter()
+                    .take_while(|byte| matches!(byte, b' ' | b'\t'));
+                let info_offset = self.first_nonspace + fence_len + spaces.count();
+                let raw = (self.ext.raw_attribute && info.starts_with('{'))
+                    .then(|| self.read_attributes(info_offset, raw_attribute_line))
+                    .flatten();
+                let info = raw.map_or(info, |format| format!("{{={format}}}"));
                 *container = self.add_child(
                     *container,
                     Kind::CodeBlock(CodeFence {
@@ -751,13 +803,13 @@ impl Parser<'_> {
             } else if let Some(attr) = (!indented
                 && self.ext.attributes
                 && !matches!(self.nodes[*container].kind, Kind::Paragraph))
-            .then(|| attribute_line(&rest_from_nonspace))
+            .then(|| self.read_attributes(self.first_nonspace, attribute_line))
             .flatten()
             {
                 *container = self.add_child(*container, Kind::AttributeBlock(attr));
                 self.advance_to_end();
             } else if let Some((fence, attr)) = (!indented && self.ext.fenced_divs)
-                .then(|| div_opener(&rest_from_nonspace))
+                .then(|| self.read_attributes(self.first_nonspace, div_opener))
                 .flatten()
             {
                 let indent = self.indent;
@@ -1319,23 +1371,32 @@ fn definition_marker(rest: &[u8]) -> bool {
     matches!(rest.first(), Some(b':' | b'~')) && matches!(rest.get(1), None | Some(b' ' | b'\t'))
 }
 
-/// A line holding only `{attributes}`.
-fn attribute_line(rest: &[u8]) -> Option<Attr> {
-    let text = std::str::from_utf8(rest)
-        .ok()?
-        .trim_end_matches([' ', '\t']);
-    let (attr, consumed) = parse_attributes(text)?;
-    (consumed == text.len()).then_some(attr)
+/// Whether only spaces are left of the line that `text` starts in.
+fn ends_line(text: &str) -> bool {
+    let text = text.trim_start_matches([' ', '\t']);
+    text.is_empty() || text.starts_with(['\n', '\r'])
 }
 
-/// `:::` (three or more colons) followed by attributes or one bare class word.
-fn div_opener(rest: &[u8]) -> Option<(usize, Attr)> {
-    let colons = rest.iter().take_while(|byte| **byte == b':').count();
+/// `{=format}` with nothing after it in the line, and its length.
+fn raw_attribute_line(text: &str) -> Option<(String, usize)> {
+    parse_raw_attribute(text).filter(|(_, consumed)| ends_line(&text[*consumed..]))
+}
+
+/// `{attributes}` with nothing after them in the line, and their length.
+fn attribute_line(text: &str) -> Option<(Attr, usize)> {
+    parse_attributes(text).filter(|(_, consumed)| ends_line(&text[*consumed..]))
+}
+
+/// `:::` (three or more colons) followed by attributes or one bare class word,
+/// and the length of all that.
+fn div_opener(source: &str) -> Option<((usize, Attr), usize)> {
+    let text = source.trim_start_matches(':');
+    let colons = source.len() - text.len();
     if colons < 3 {
         return None;
     }
-    let text = std::str::from_utf8(&rest[colons..]).ok()?;
     let text = text.trim_start_matches([' ', '\t']);
+    let start = source.len() - text.len();
     let (attr, consumed) = parse_attributes(text).or_else(|| {
         let word = text.find(char::is_whitespace).unwrap_or(text.len());
         (word > 0).then(|| {
@@ -1344,10 +1405,7 @@ fn div_opener(rest: &[u8]) -> Option<(usize, Attr)> {
             (attr, word)
         })
     })?;
-    text[consumed..]
-        .trim_matches([' ', '\t'])
-        .is_empty()
-        .then_some((colons, attr))
+    ends_line(&text[consumed..]).then_some(((colons, attr), start + consumed))
 }
 
 fn closing_div_fence(rest: &[u8]) -> Option<usize> {

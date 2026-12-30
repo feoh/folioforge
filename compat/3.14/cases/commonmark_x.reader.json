@@ -498,5 +498,6 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "commonmark-x-reader-no-break-spaces", "reader": "commonmark_x", "writer": "json", "input": "crates/folio-formats/tests/compat/common/reader/no-break-spaces.md", "json_document": "crates/folio-formats/tests/compat/common/reader/no-break-spaces.commonmark_x.expected.json", "compare_as": "json", "feature_ids": ["no-break-spaces"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "commonmark-x-reader-no-break-spaces", "reader": "commonmark_x", "writer": "json", "input": "crates/folio-formats/tests/compat/common/reader/no-break-spaces.md", "json_document": "crates/folio-formats/tests/compat/common/reader/no-break-spaces.commonmark_x.expected.json", "compare_as": "json", "feature_ids": ["no-break-spaces"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "commonmark_x-reader-attributes-over-several-lines", "reader": "commonmark_x", "writer": "json", "input": "crates/folio-formats/tests/compat/commonmark/reader/attributes-over-several-lines.md", "json_document": "crates/folio-formats/tests/compat/commonmark/reader/attributes-over-several-lines.expected.json", "compare_as": "json", "feature_ids": ["commonmark_x-reader-attributes-over-several-lines"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]
