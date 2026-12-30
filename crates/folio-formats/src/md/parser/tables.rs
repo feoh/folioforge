@@ -635,13 +635,26 @@ impl Parser<'_> {
         }
         let mut lines = Vec::new();
         let mut at = start;
+        let mut last_border = (0, start);
+        let mut has_open_row = false;
         while at < text.len() {
             let line = text[at..self.line_end(at)].trim_matches(scan::BLANK);
-            if !line.starts_with(['+', '|']) || !line.ends_with(['+', '|']) {
+            let is_open = is_open_row(line);
+            if !line.starts_with(['+', '|']) || !line.ends_with(['+', '|']) && !is_open {
                 break;
             }
             lines.push(line);
             at = self.next_line(at);
+            if is_grid_border(line) {
+                last_border = (lines.len(), at);
+                has_open_row = false;
+            }
+            has_open_row |= is_open;
+        }
+        // Pandoc would drop such a row below the table.
+        if has_open_row {
+            lines.truncate(last_border.0);
+            at = last_border.1;
         }
         let grid = Grid::trace(&lines)?;
         self.source.pos = at;
@@ -725,6 +738,11 @@ fn is_grid_border(line: &str) -> bool {
             .all(|byte| matches!(byte, b'+' | b'-' | b'=' | b':'))
 }
 
+/// Whether the row of a grid table lacks its closing bar.
+fn is_open_row(line: &str) -> bool {
+    line == "|" || line.starts_with('|') && !line.ends_with(['+', '|'])
+}
+
 struct GridCell {
     row: usize,
     row_span: usize,
@@ -761,7 +779,12 @@ impl Grid {
                 cells
             })
             .collect();
-        let width = raster.iter().map(Vec::len).max()?;
+        // An open row needs room for its bar. Pandoc puts the bar in the place of
+        // the last character if there is none.
+        let widths = raster.iter().zip(lines);
+        let width = widths
+            .map(|(line, source)| line.len() + usize::from(is_open_row(source)))
+            .max()?;
         let height = raster.len();
         if height < 3 || width * height > MAX_GRID_AREA || !is_grid_border(lines[height - 1]) {
             return None;
@@ -786,7 +809,7 @@ impl Grid {
                     line.push('+');
                 }
             } else {
-                let closes_row = source.ends_with('|');
+                let closes_row = source.ends_with('|') || is_open_row(source);
                 line.resize(width, ' ');
                 if closes_row {
                     line[width - 1] = '|';
@@ -819,6 +842,13 @@ impl Grid {
             return None;
         }
         let mut column_edges: Vec<usize> = found.iter().flat_map(|c| [c.1, c.3]).collect();
+        // A border as wide as the table divides columns that no row divides.
+        for (line, source) in raster.iter().zip(lines) {
+            if is_grid_border(source) && source.len() == width {
+                let marks = line.iter().enumerate().filter(|(_, ch)| **ch == '+');
+                column_edges.extend(marks.map(|(column, _)| column));
+            }
+        }
         let mut row_edges: Vec<usize> = found.iter().flat_map(|c| [c.0, c.2]).collect();
         for edges in [&mut column_edges, &mut row_edges] {
             edges.sort_unstable();
