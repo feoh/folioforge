@@ -2357,8 +2357,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In sentence case, Pandoc lowers a capital that follows markup inside a word (\"*H*Oo\" becomes \"*H*oo\"); Folioforge keeps the rest of the word as it is."
+    "expected_warnings": []
   },
   {
     "id": "citations-names-that-only-differ-in-hidden-given-names",
@@ -2510,8 +2509,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "With `collapse=\"citation-number\"`, Pandoc keeps the comma of a delimiter and that of a prefix after an item without its author (\"Aa,,\"); Folioforge writes one (\"Aa,\")."
+    "expected_warnings": []
   },
   {
     "id": "citations-prefix-comma-before-collapsed-years",
@@ -2530,8 +2528,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "With `collapse=\"year\"` and linked citations, Pandoc writes one comma for prefixes that are only a comma and the delimiters between them (\",\"); Folioforge writes two (\",,\")."
+    "expected_warnings": []
   },
   {
     "id": "citations-item-without-its-author-leads-a-group",
@@ -2570,7 +2567,6 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The Markdown reader of Pandoc does not count a footnote whose only citation turns out to be an example label, so the citation after it has note number 2; Folioforge counts it (3). The text is the same."
+    "expected_warnings": []
   }
 ]

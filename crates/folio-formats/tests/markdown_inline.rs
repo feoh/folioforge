@@ -207,6 +207,21 @@ fn citation_note_numbers_advance_by_citation_group() {
 }
 
 #[test]
+fn an_example_label_in_an_inline_note_adds_no_note_number() {
+    for note in ["See @k0", "@k0 @k0", "See @k0 and *@k0*"] {
+        let source = format!("Text^[{note}].\n\n@k0.\n\n[@k4]");
+        let parsed = parse(&source, &MarkdownOptions::default()).unwrap();
+        let Some(Block::Para(last)) = parsed.document.blocks.last() else {
+            panic!("expected paragraph");
+        };
+        let Inline::Cite(citations, _) = &last[0] else {
+            panic!("expected citation, got {last:?}");
+        };
+        assert_eq!(citations[0].note_number, 2, "{note}");
+    }
+}
+
+#[test]
 fn heading_identifiers_are_generated_from_parsed_inline_text() {
     let parsed = parse(
         "# [Hello](https://example.test) *World*\n",
