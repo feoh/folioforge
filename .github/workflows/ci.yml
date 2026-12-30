@@ -333,6 +333,6 @@ jobs:
           cargo clippy --workspace --all-targets --locked
           --offline -- -D warnings
       - name: Test (offline)
-        run: cargo test --workspace --locked --offline
+        run: cargo test --workspace --locked --offline --no-fail-fast
       - name: Verify CLI version
         run: cargo run --locked --offline -p folio-cli -- --version
