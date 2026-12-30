@@ -103,6 +103,9 @@ impl Context {
                 let end = if code.ends_with('\n') { "" } else { "\n" };
                 format!("```\n{code}{end}```\n")
             }
+            Block::BlockQuote(blocks) | Block::Div(_, blocks) if self.in_cell => {
+                self.spaced_blocks(blocks)
+            }
             Block::BlockQuote(blocks) => self.blocks(blocks),
             Block::BulletList(items) => self.list("- ", items),
             Block::OrderedList(_, items) => self.list("+ ", items),
@@ -130,6 +133,15 @@ impl Context {
                 format!("{}{close}", lines.join("\n"))
             }
             Block::Div(_, blocks) => format!("{}{close}", self.blocks(blocks)),
+            // In a cell the caption is apart from the content even if its
+            // paragraph is empty.
+            Block::Figure(_, caption, content) if self.in_cell => {
+                let contents = self.spaced_blocks(content);
+                let is_alone = content.is_empty() || caption.long.is_empty();
+                let caption = self.spaced_blocks(&caption.long);
+                let separator = if is_alone { "" } else { "\n\n" };
+                format!("{contents}{separator}{caption}")
+            }
             Block::Figure(_, caption, content) => {
                 let contents = self.blocks(content);
                 if caption.long.is_empty() {
@@ -269,7 +281,22 @@ impl Context {
     fn spaced_blocks(self, blocks: &[Block]) -> String {
         merge_raw(blocks)
             .iter()
-            .map(|block| self.block(block).trim_end_matches('\n').to_owned())
+            .map(|block| {
+                let source = self.block(block);
+                match block {
+                    Block::Figure(..) | Block::Div(..) | Block::BlockQuote(_) => source,
+                    // Text without a paragraph loses the line break at its end.
+                    Block::Plain(_) | Block::Para(_) => {
+                        let ends = 1 + usize::from(matches!(block, Block::Plain(_)));
+                        (0..ends)
+                            .fold(source.as_str(), |rest, _| {
+                                rest.strip_suffix('\n').unwrap_or(rest)
+                            })
+                            .to_owned()
+                    }
+                    _ => source.trim_end_matches('\n').to_owned(),
+                }
+            })
             .collect::<Vec<_>>()
             .join("\n\n")
     }

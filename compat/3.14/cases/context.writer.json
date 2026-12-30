@@ -1010,5 +1010,33 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "context-writer-figures-in-figure-in-table-cell",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figures-in-figure-in-table-cell.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figures-in-figure-in-table-cell.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "context-writer-figures-in-figure-in-table-cell"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "context-writer-figure-in-note-in-figure",
+    "reader": "json",
+    "writer": "context",
+    "input": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/figure-in-note-in-figure.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "context-writer-figure-in-note-in-figure"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
