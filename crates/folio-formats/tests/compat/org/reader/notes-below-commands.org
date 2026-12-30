@@ -1,0 +1,2 @@
+Sum \alpha
+[fn:1] kept words
