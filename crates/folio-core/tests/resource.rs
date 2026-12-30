@@ -1,4 +1,3 @@
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use folio_core::model::{Attr, Block, DiagnosticCode, Document, Inline};
 use folio_core::resource::{
     ConversionContext, RemoteReference, ResolvedResource, ResourceOptions, ResourceQuotas,
