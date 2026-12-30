@@ -113,10 +113,11 @@ impl Renderer<'_> {
             } else {
                 out.push(self.inline(inline)?);
             }
-            // A digit after `$` would keep it from closing the formula.
-            if matches!(inline, Inline::Math(MathType::InlineMath, _))
+            // A digit after `$` would keep it from closing the formula. Pandoc
+            // takes an empty text for one, and does so after every formula.
+            if matches!(inline, Inline::Math(..))
                 && let Some(Inline::Str(after)) = next
-                && after.starts_with(|ch: char| ch.is_ascii_digit())
+                && after.chars().next().is_none_or(|ch| ch.is_ascii_digit())
                 && !unescaped
             {
                 out.push(self.raw_inline("html", "<!-- -->"));
