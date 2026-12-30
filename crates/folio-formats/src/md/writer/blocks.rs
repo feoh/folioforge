@@ -3,6 +3,7 @@ use super::html;
 use super::markdown_attribute::{ends_in_tag, with_markdown_attribute};
 use super::{MAX_DEPTH, Renderer, Variant, escape};
 use crate::docx::writer::tables::stringify_blocks;
+use crate::highlight::{CustomSyntaxDefinition, find_custom_syntax};
 use crate::layout::{
     Doc, Node, blankline, blanklines, blocks as shape, cat, cr, hang, nest, prefixed, space, text,
 };
@@ -727,7 +728,7 @@ const LANGUAGE_EXTENSIONS: &[&str] = &[
     "zsh",
 ];
 
-fn is_known_language(class: &str) -> bool {
+fn is_known_language(class: &str, definitions: &[CustomSyntaxDefinition]) -> bool {
     let extension = class
         .rsplit_once('.')
         .map_or(class, |(_, extension)| extension);
@@ -735,6 +736,7 @@ fn is_known_language(class: &str) -> bool {
         .binary_search(&class.to_lowercase().as_str())
         .is_ok()
         || LANGUAGE_EXTENSIONS.binary_search(&extension).is_ok()
+        || find_custom_syntax(definitions, class).is_some()
 }
 
 /// A task-list box at the start of an item, which here may stand alone.
@@ -1442,7 +1444,9 @@ impl Renderer<'_> {
                 ),
             };
         }
-        match attr.classes.iter().find(|class| is_known_language(class)) {
+        let definitions = &self.options.syntax_definition;
+        let mut classes = attr.classes.iter();
+        match classes.find(|class| is_known_language(class, definitions)) {
             Some(language) => format!(" {language}"),
             None => attr.classes.first().cloned().unwrap_or_default(),
         }
