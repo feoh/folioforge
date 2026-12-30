@@ -1,0 +1,23 @@
+\begin{foo}
+[fn:1] in the environment
+* no heading
+\end{foo}
+After it
+
+[fn:2] A note
+\begin{bar}
+
+
+#+begin_quote
+[fn:3] raw
+\end{bar}
+#+title: Set
+
+
+* Real heading
+\begin{foo}
+:PROPERTIES:
+* no heading
+\end{foo}
+
+See[fn:2] and[fn:1].

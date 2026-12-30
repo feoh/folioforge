@@ -1,0 +1,7 @@
+\w4.word and \w4. End \w4.5 b
+
+\w
+12. word
+
+* \w
+5 head

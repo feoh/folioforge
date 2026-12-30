@@ -203,7 +203,8 @@ enum Part {
     AdjacentGroup,
     /// An argument in braces, also after empty lines and comments.
     Branch,
-    /// The blanks, the group or the character that comes next, if one does.
+    /// The blanks, the group or the character that comes next. A command that ends
+    /// its paragraph or the braces around it is no text.
     Following,
     /// All text up to the end of a condition.
     Condition,
@@ -269,6 +270,14 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Unreadable], &["and"]),
     ]
 };
+
+/// What `\iftoggle` takes at the end of its paragraph, where it is a block.
+const LAST_TOGGLE: &[Part] = &[
+    Part::Overlay,
+    Part::AdjacentGroup,
+    Part::Branch,
+    Part::Branch,
+];
 
 /// Commands that take one group at most, and need none.
 const OPTIONAL_ARGUMENT: &[&str] = &[
@@ -536,6 +545,10 @@ fn number(text: &str) -> Option<usize> {
         .find(|unit| text[fraction..].starts_with(*unit));
     let end = match unit {
         Some(unit) => fraction + unit.len(),
+        // Pandoc gives up a number with a letter after its full stop.
+        None if fraction == point && text[point..].starts_with(char::is_alphabetic) => {
+            return None;
+        }
         // Without digits after it, a full stop ends the sentence.
         None if fraction == point => whole,
         None => fraction,
@@ -624,7 +637,6 @@ impl Part {
                 | Self::Option(_)
                 | Self::SameLineOption(_)
                 | Self::RawToken
-                | Self::Following
                 | Self::Punctuation
                 | Self::Repeat
         )
@@ -1184,8 +1196,19 @@ impl<'a> Groups<'a> {
             let start = skip_spaces(self.text, self.after_star(end));
             return self.signed(parts, start);
         }
-        self.invocation(name, self.after_star(end))
-            .map(|parsed| parsed.end)
+        let start = self.after_star(end);
+        let parsed = self.invocation(name, start).map(|parsed| parsed.end);
+        if name == "iftoggle" && holds == GroupText::Paragraphs {
+            return parsed.or_else(|| self.last_toggle(start));
+        }
+        parsed
+    }
+
+    /// The end of an `\iftoggle` at the end of its line, whose name ends at `at`.
+    fn last_toggle(&mut self, at: usize) -> Option<usize> {
+        let start = skip_spaces(self.text, at);
+        let end = self.attempt(|reader| reader.signed(LAST_TOGGLE, start))?;
+        self.text[end..].starts_with('\n').then_some(end)
     }
 
     /// The place after the star of the command whose name ends at `at`, if it has
@@ -1538,8 +1561,14 @@ impl<'a> Groups<'a> {
                 Part::Branch => self.group(self.skip_to_token(at), GroupText::Any),
                 Part::Following => match self.at(at) {
                     Some(' ' | '\t') => Some(skip_spaces(self.text, at)),
-                    Some('{') => self.attempt(|reader| reader.group(at, GroupText::Any)),
-                    Some('\n' | '\\' | '}' | '%' | '$') | None => None,
+                    Some('{') => self
+                        .attempt(|reader| reader.group(at, GroupText::Any))
+                        .or(Some(at)),
+                    Some('}') | None => None,
+                    Some('\n') => (self.skip_line_end(at) > at).then_some(at),
+                    // These stay outside, where Pandoc takes them in or, before a
+                    // line end, drops the whole command.
+                    Some('\\' | '%' | '$') => Some(at),
                     Some(ch) => Some(at + ch.len_utf8()),
                 },
                 Part::Condition => self.condition(at),
@@ -1628,6 +1657,9 @@ impl<'a> Groups<'a> {
     /// arguments, if complete. Blanks after it are not part of it.
     fn used_command(&mut self, name: &str, at: usize) -> Option<Invocation> {
         let is_block = is_listed(BLOCK_COMMANDS, name);
+        if is_block && makes_block(name) {
+            return None;
+        }
         if needs_argument(name) && !is_block {
             let end = signatures(name)
                 .iter()
@@ -1662,6 +1694,22 @@ impl<'a> Groups<'a> {
             end,
             joins_next_line: groups == 0 && has_options,
         })
+    }
+
+    /// The end of the block that the command `name` is, which `\UseName` made and
+    /// whose name ends at `at`. Only arguments that it needs can come after blanks.
+    fn used_block(&mut self, name: &str, at: usize) -> Option<usize> {
+        let next = skip_spaces(self.text, at);
+        if next > at {
+            let is_starred = self.text[next..].starts_with('*');
+            if needs_argument(name) && is_starred {
+                return None;
+            }
+            if !needs_argument(name) && (is_starred || self.text[next..].starts_with(['{', '<'])) {
+                return Some(at);
+            }
+        }
+        self.command(name, at).map(|parsed| parsed.end)
     }
 
     /// The end of the arguments of an unknown command from `at` on, how many groups
@@ -2076,7 +2124,19 @@ pub(super) fn inline_command(text: &str) -> Option<usize> {
     parsed.map(|parsed| parsed.end)
 }
 
-/// The same for Textile.
+/// The name of the toggle that the `\iftoggle` at the start of `text` asks for, and
+/// the end of its three groups.
+pub(super) fn toggle(text: &str) -> Option<(&str, usize)> {
+    let (_, length) = command(text).filter(|(name, _)| *name == "iftoggle")?;
+    let mut groups = Groups::new(text);
+    let start = skip_spaces(text, groups.after_star(length));
+    let start = groups.overlay(start).unwrap_or(start);
+    let end = groups.signed(LAST_TOGGLE, start)?;
+    let name_end = groups.group(start, GroupText::Any)?;
+    Some((&text[start + 1..name_end - 1], end))
+}
+
+/// The end of a command that a paragraph of Textile can hold.
 pub(super) fn textile_inline_command(text: &str, searches: SearchesFrom<'_>) -> Option<usize> {
     let mut groups = Groups {
         dialect: Dialect::Textile,
@@ -2127,6 +2187,12 @@ fn option_continuation(text: &str, end: usize) -> Option<usize> {
     (!text[next..].is_empty() && !text[next..].starts_with('\n')).then_some(next)
 }
 
+/// Whether a command is a block whatever follows it, also if `\UseName` makes it.
+/// A definition is only found by its own name.
+fn makes_block(name: &str) -> bool {
+    (is_listed(BLOCK_COMMANDS, name) || is_listed(LEADING_COMMANDS, name)) && !is_definition(name)
+}
+
 /// One environment or stand-alone command.
 pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize> {
     if is_math_environment(text) {
@@ -2141,18 +2207,21 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
     if let Some(length) = environment(text) {
         return Some(length);
     }
-    let (name, length) = command(text)?;
-    let is_inline_name = name == "UseName"
-        && Groups::within(text, searches)
-            .used_name(length)
-            .is_some_and(|(used, _)| {
-                is_listed(INLINE_COMMANDS, used)
-                    || needs_argument(used)
-                        && !is_listed(BLOCK_COMMANDS, used)
-                        && !is_listed(LEADING_COMMANDS, used)
-            });
+    let (mut name, mut length) = command(text)?;
+    let used = if name == "UseName" {
+        Groups::within(text, searches).used_name(length)
+    } else {
+        None
+    };
+    let is_made = used.is_some_and(|(used, _)| makes_block(used));
+    if let Some((used, end)) = used {
+        if is_made {
+            (name, length) = (used, end);
+        } else if is_listed(INLINE_COMMANDS, used) || needs_argument(used) {
+            return None;
+        }
+    }
     if matches!(name, "begin" | "end")
-        || is_inline_name
         || is_listed(INLINE_COMMANDS, name)
         || is_listed(ACCENTS, name)
         || crate::latex::is_symbol(name)
@@ -2200,7 +2269,17 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
     {
         at += target;
     }
-    let end = Groups::within(text, searches).command(name, at)?.end;
+    let mut groups = Groups::within(text, searches);
+    let end = if is_made {
+        groups.used_block(name, at)
+    } else {
+        groups.command(name, at).map(|parsed| parsed.end)
+    };
+    let end = match end {
+        Some(end) => end,
+        None if name == "iftoggle" => groups.last_toggle(at)?,
+        None => return None,
+    };
     if is_evaluated(name, &text[at..]) {
         return None;
     }

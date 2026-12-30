@@ -219,7 +219,8 @@ impl Reader for DocBookReader {
         let mut reader = DocBook {
             identified,
             metadata: BTreeMap::new(),
-            at_root: true,
+            fields_count: true,
+            in_field: false,
             verbatim: false,
             copies: CopyBudget::new(limits.max_nodes),
             is_book: false,
@@ -340,8 +341,13 @@ fn visit_note_headings(inlines: &mut [Inline], visit: &mut impl FnMut(&mut i64))
 struct DocBook<'a> {
     identified: HashMap<&'a str, &'a Element>,
     metadata: BTreeMap<String, MetaValue>,
-    /// Whether no element has been read yet.
-    at_root: bool,
+    /// Whether the fields of an article or book here are those of the document:
+    /// at the top and directly inside another one, also in a paragraph
+    /// or footnote there.
+    fields_count: bool,
+    /// Inside a field of the document. Most fields are read again as text, so
+    /// that fields inside each other would double the work at each level.
+    in_field: bool,
     /// Whether spaces and line ends in text are kept.
     verbatim: bool,
     copies: CopyBudget,
@@ -555,11 +561,19 @@ impl DocBook<'_> {
     }
 
     fn content_blocks(&mut self, element: &Element) -> Vec<Block> {
-        element
+        let outer = self.fields_count;
+        self.fields_count = match element.name.as_str() {
+            "article" | "book" => !self.in_field,
+            "footnote" => outer,
+            _ => false,
+        };
+        let blocks = element
             .children
             .iter()
             .flat_map(|child| self.block(child))
-            .collect()
+            .collect();
+        self.fields_count = outer;
+        blocks
     }
 
     fn block(&mut self, content: &Content) -> Vec<Block> {
@@ -612,9 +626,6 @@ impl DocBook<'_> {
             self.note_ignored(name);
         }
         let start = self.ignored_count();
-        if !matches!(name, "article" | "book") {
-            self.at_root = false;
-        }
         match name {
             "bibliodiv" if element.child("title").is_some() => self.section(element, 1),
             _ if is_hidden(name) => Vec::new(),
@@ -748,7 +759,7 @@ impl DocBook<'_> {
             }
             "article" | "book" => {
                 self.is_book |= name == "book";
-                if std::mem::replace(&mut self.at_root, false) {
+                if self.fields_count {
                     for child in element.elements() {
                         self.metadata_field(child);
                     }
@@ -1432,6 +1443,13 @@ impl DocBook<'_> {
     }
 
     fn metadata_field(&mut self, element: &Element) {
+        let outer = (self.fields_count, self.in_field);
+        (self.fields_count, self.in_field) = (false, true);
+        self.read_metadata_field(element);
+        (self.fields_count, self.in_field) = outer;
+    }
+
+    fn read_metadata_field(&mut self, element: &Element) {
         let field = element.name.as_str();
         let (field, value) = match field {
             "title" | "subtitle" | "date" | "releaseinfo" | "address" | "copyright"

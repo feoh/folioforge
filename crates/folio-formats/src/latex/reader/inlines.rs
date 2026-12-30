@@ -299,7 +299,10 @@ impl Parser<'_> {
 
     /// Inline text up to `\egroup`, after `\bgroup`.
     pub(super) fn marked_group(&mut self) -> Parsed<Vec<Inline>> {
-        let scope = self.group_scope();
+        let scope = Scope {
+            marked: true,
+            ..self.group_scope()
+        };
         self.with_local_macros(|parser| {
             let mut inner = Inlines::default();
             parser.scoped(scope, |parser| parser.inlines(&mut inner))?;
@@ -389,11 +392,14 @@ impl Parser<'_> {
     /// One command inside inline text. Returns false if it ends the text.
     pub(super) fn command(&mut self, name: &str, out: &mut Inlines) -> Parsed<bool> {
         match name {
-            "egroup" => {
-                if !out.0.is_empty() {
-                    self.egroup_after_text = self.peek_raw().map(|token| token.start());
+            "egroup" if self.scope.marked => return Ok(false),
+            // For Pandoc a group after it is its argument, whose text is lost.
+            "egroup" if !self.extensions.raw_tex => {
+                self.recall_first_reading();
+                if let Some(token) = self.next_raw()? {
+                    self.skip(token.text(&self.text).to_owned(), Some(token));
                 }
-                return Ok(false);
+                return Ok(true);
             }
             "end" | "and" => return Ok(false),
             "\\" if self.scope.cell => return Ok(false),
@@ -579,18 +585,18 @@ impl Parser<'_> {
                 out.append(inlines);
             }
             "textcolor" | "colorbox" => {
-                self.option_tokens()?;
-                let color = self.group_text()?;
-                let property = if name == "textcolor" {
-                    "color"
-                } else {
-                    "background-color"
+                let attr = self.color(name)?;
+                let start = self.input.peek().map_or(usize::MAX, Token::start);
+                // A macro reads the same source again with other arguments.
+                let place = (start, self.last_expansion);
+                if self.colored_blocks.contains(&place) {
+                    return self.unexpected();
+                }
+                let Some(inlines) = self.attempt(Self::argument)? else {
+                    self.colored_blocks.insert(place);
+                    return self.unexpected();
                 };
-                let inlines = self.argument()?;
-                out.push(Inline::Span(
-                    attributes(&[("style", &format!("{property}: {color}"))]),
-                    inlines,
-                ));
+                out.push(Inline::Span(attr, inlines));
             }
             "alert" => {
                 self.skip_overlay()?;
@@ -857,6 +863,18 @@ impl Parser<'_> {
             }
         }
         Ok(true)
+    }
+
+    /// The attributes for the color of `\textcolor` or `\colorbox`.
+    pub(super) fn color(&mut self, name: &str) -> Parsed<Attr> {
+        self.option_tokens()?;
+        let color = self.group_text()?;
+        let property = if name == "textcolor" {
+            "color"
+        } else {
+            "background-color"
+        };
+        Ok(attributes(&[("style", &format!("{property}: {color}"))]))
     }
 
     fn enquote(&mut self, double: bool, out: &mut Inlines) -> Parsed<()> {

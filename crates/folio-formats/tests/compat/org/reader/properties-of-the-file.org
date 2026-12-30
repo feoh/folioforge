@@ -1,4 +1,11 @@
+# A comment may come first.
 :PROPERTIES:
-:x: file words
+:ID: file words
+:Title: From *the* drawer
+:x:y: colon
+:x:y: again
+:empty: 
 :END:
+#+title: From the keyword
+#+author: Someone
 Text

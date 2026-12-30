@@ -1,1 +1,1 @@
-{"pandoc-api-version":[1,23,1,2],"meta":{"x":{"t":"MetaString","c":"file words"}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Text"}]}]}
+{"pandoc-api-version":[1,23,1,2],"meta":{"author":{"t":"MetaInlines","c":[{"t":"Str","c":"Someone"}]},"empty":{"t":"MetaString","c":""},"id":{"t":"MetaString","c":"file words"},"title":{"t":"MetaString","c":"From *the* drawer"},"x:y":{"t":"MetaString","c":"colon"}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Text"}]}]}
