@@ -1953,6 +1953,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A note of several paragraphs (or with a code block) in emphasis: Pandoc ends the command before the note and starts it again after it, \\emph{e}\\footnote{...}\\emph{f}, also for \\textbf and \\st but not for links. Folioforge keeps the note in the command, and pdflatex stops with \"Paragraph ended before \\text@command was complete\" (latex). A note of one paragraph stays inside in both. Not tried: found while notes in figures were fixed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+    "known_gap": "A note of several paragraphs (or with a code block) in emphasis: Pandoc ends the command before the note and starts it again after it, \\emph{e}\\footnote{...}\\emph{f}, also for \\textbf and \\st but not for links. Folioforge keeps the note in the command, and pdflatex stops with \"Paragraph ended before \\text@command was complete\". In Beamer, Pandoc keeps it inside too. A note of one paragraph stays inside in both. Not tried: found while notes in figures were fixed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
   }
 ]
