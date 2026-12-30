@@ -1206,7 +1206,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A table in a note in the content of a figure: Pandoc counts it as a table in the figure, so it writes no \\begin{figure} and leaves the caption of the figure out. Folioforge keeps the figure and its caption. Not tried: contains_table does not look into notes. Found while notes in figures were fixed. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
+    "known_gap": "deliberate: a table in a note in the content of a figure: Pandoc counts it as a table in the figure, writes no \\begin{figure} and drops the caption of the figure. For the caption \"CAPO\", neither the LaTeX or Beamer source nor the PDF text that pdflatex and pdftotext give holds the word: the text is lost. Folioforge keeps the figure and its caption, and pdflatex prints the note, its table and both captions without an error. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
   },
   {
     "id": "beamer-writer-note-with-paragraphs-in-emphasis",
