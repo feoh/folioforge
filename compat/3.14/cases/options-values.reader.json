@@ -1110,6 +1110,56 @@
     "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A table with a `\\begin` or `\\end` without a partner and a `{` or `\\bgroup` that a `&` cuts: Pandoc cannot read it as a table and writes a div with the text up to the group, here only `l`, and loses `quay` and `low`. Folioforge leaves out the table with all of its text, also words before the group, which Pandoc keeps. Two attempts, to pair the environments of a table by their number and by their names, cured the tables whose braces match; 7 of 13,606 random documents still lose words, those seen with unmatched braces as here. Not tried: to pass over the `\\begin` when the table is read as a div."
   },
   {
+    "id": "latex-reader-definition-after-command",
+    "reader": "latex+raw_tex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/definition-after-command.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/definition-after-command.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. With raw_tex, a line of unknown commands and definitions without text is a run of raw blocks in Pandoc, with the definition as one of them. Folioforge makes the definition and writes the command as a paragraph of raw text. No attempt was made."
+  },
+  {
+    "id": "latex-reader-multicolumn-after-column-command",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/multicolumn-after-column-command.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/multicolumn-after-column-command.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc loses text here: when the column has a command in `>{...}`, it passes over the `\\multicolumn` in the cell with its content, so the word `quay` is lost and the cell is empty. Folioforge writes the cell with `quay`."
+  },
+  {
+    "id": "options-latex-reader-verbose-unescaped-ampersand",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/unescaped-ampersand.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/unescaped-ampersand.tex",
+    "reader_options": [
+      "--verbose"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Parsing unescaped '&' at"
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Only a message differs: with --verbose Pandoc says `Parsing unescaped '&'` with the place of a `&` outside a table; Folioforge says nothing. No attempt was made."
+  },
+  {
     "id": "latex-reader-command-before-heading",
     "reader": "latex+raw_tex",
     "writer": "json",
