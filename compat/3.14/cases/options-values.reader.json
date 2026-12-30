@@ -609,5 +609,20 @@
     "expected_errors": [],
     "expected_warnings": [],
     "expect_empty_stderr": true
+  },
+  {
+    "id": "docbook-reader-article-in-article",
+    "reader": "docbook",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/article-in-article.dbk",
+    "json_document": "crates/folio-formats/tests/compat/options/article-in-article.dbk",
+    "compare_as": "json",
+    "feature_ids": [
+      "metadata"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Found with --verbose: Pandoc takes the title, date and other fields of an article directly inside the outermost one for those of the document, and the later ones win, so that the title is `Pier`. Folioforge keeps `Quay`, the title of the document. An article in a section or chapter sets nothing in either. Changing it changes converted documents, which the task that found it did not allow."
   }
 ]
