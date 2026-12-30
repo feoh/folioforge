@@ -7,7 +7,7 @@
 
 use super::blocks::{
     State, address, block_start, dedent, drawer_start, heading, inline_metadata, is_unread,
-    item_lines, note_start,
+    item_lines, note_start, starts_raw_environment,
 };
 use super::inlines::{self, Beyond, Notes};
 use super::{MAX_NESTING, steps_for};
@@ -136,7 +136,7 @@ enum Place {
 impl State<'_> {
     /// Find the texts of a file that go on over other elements.
     pub(super) fn find_run_ons(&mut self, lines: &[&str]) {
-        if !lines.iter().any(|line| may_open(line)) {
+        if !lines.iter().any(|line| may_open(line, Kind::Heading)) {
             return;
         }
         let source = Source::new(lines);
@@ -281,7 +281,7 @@ impl State<'_> {
         let count = count_from(0);
         if source.steps.get() == 0
             || count == lines.len()
-            || !may_open(first) && !lines[1..count].iter().any(|line| may_open(line))
+            || !may_open(first, kind) && !lines[1..count].iter().any(|line| may_open(line, kind))
         {
             return count;
         }
@@ -293,6 +293,7 @@ impl State<'_> {
         let no_words = HashMap::new();
         let notes = Notes {
             definitions: &no_notes,
+            later: None,
             links: &no_words,
             macros: &no_words,
             steps: &source.steps,
@@ -301,12 +302,16 @@ impl State<'_> {
             chars: &source.chars[..source.line_end(lines[lines.len() - 1])],
             ends: &source.ends,
             end_of: &end_of,
+            is_line: kind != Kind::Paragraph,
+            goes_on: &|place| {
+                lines.get(line_at(place) + 1).is_some_and(|line| {
+                    !self.interrupts(line)
+                        && !starts_raw_environment(line)
+                        && note_start(line).is_none()
+                })
+            },
         };
-        let own_end = if count == 1 {
-            start + first.chars().count()
-        } else {
-            source.line_end(lines[count - 1])
-        };
+        let own_end = source.line_end(lines[count - 1]);
         let end = inlines::end_of_text(
             &beyond,
             start..own_end,
@@ -328,8 +333,13 @@ impl State<'_> {
 }
 
 /// Whether the line has a character that starts an object without an end.
-fn may_open(line: &str) -> bool {
-    line.contains(['$', '\\', '=', '~']) || line.contains("@@")
+fn may_open(line: &str, kind: Kind) -> bool {
+    // A text of one line can go on with any markup.
+    let has_markup = || line.contains(['*', '/', '_', '+', '[']);
+    line.contains(['$', '\\', '=', '~'])
+        || line.contains("@@")
+        || line.contains("][")
+        || kind != Kind::Paragraph && has_markup()
 }
 
 #[cfg(test)]
@@ -357,6 +367,12 @@ mod tests {
             "| \\(x\n",
             "=a\n- b\n",
             "=a\n- b= ",
+            "#+title: *a /b _c\nd\n",
+            "* [fn:: a\nb\n",
+            "* [[a][b\nc\n",
+            "* a\\\\\n",
+            "[fn:1] a\n- b\n#+title: c[fn:1]\n",
+            "#+begin_quote\n[fn:1] a\n",
         ] {
             assert_linear(unit, 8_000, Duration::from_secs(10), |size| {
                 let mut context = ConversionContext::new(ResourceOptions {
