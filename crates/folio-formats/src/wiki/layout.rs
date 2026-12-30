@@ -54,7 +54,16 @@ impl Layout {
                 }
             }
             Gap::Line => self.end_with_newlines(1),
-            Gap::Blank => self.end_with_newlines(2),
+            Gap::Blank => {
+                // The blank line takes in the last line end of the text.
+                let only_line_ends = self.output.bytes().all(|byte| byte == b'\n');
+                if only_line_ends || self.output.ends_with("\n\n\n") {
+                    self.output.pop();
+                }
+                if !only_line_ends {
+                    self.end_with_newlines(2);
+                }
+            }
         }
         self.output.push_str(text);
     }
@@ -147,6 +156,11 @@ impl Layout {
 
     pub(crate) fn finish(mut self) -> String {
         self.chomp(Mark::default());
+        self.output
+    }
+
+    /// The output with the line ends that the last text wrote.
+    pub(crate) fn finish_raw(self) -> String {
         self.output
     }
 

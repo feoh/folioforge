@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info>
+    <title>names-after-one-with-a-hidden-given-name</title>
+    <id>names-after-one-with-a-hidden-given-name</id>
+    <updated>2020-01-01T00:00:00+00:00</updated>
+  </info>
+  <citation et-al-min="3" et-al-use-first="2" disambiguate-add-names="true" disambiguate-add-givenname="true" givenname-disambiguation-rule="primary-name-with-initials">
+    <layout delimiter="; ">
+      <names variable="author">
+        <name form="short" delimiter="+"/>
+      </names>
+    </layout>
+  </citation>
+  <bibliography et-al-min="3" et-al-use-first="1">
+    <layout>
+      <names variable="author">
+        <name delimiter="+"/>
+      </names>
+    </layout>
+  </bibliography>
+</style>

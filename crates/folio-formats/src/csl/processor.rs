@@ -142,6 +142,12 @@ struct Joined {
     collapsed: bool,
     /// Whether the last of them shows nothing, so that a delimiter is last.
     is_open: bool,
+    /// Whether a delimiter goes before the first of them, whatever follows it.
+    takes_delimiter: bool,
+    /// Whether the first of them is only a link without content.
+    starts_blank: bool,
+    /// Whether what follows meets the text before a link without content.
+    meets_across: bool,
 }
 
 /// What decides where an item of a citation goes.
@@ -532,16 +538,27 @@ impl<'a> Processor<'a> {
             } else {
                 !body.is_empty() && !before.is_open
             };
-            if follows && self.takes_delimiter(&joined.inlines) {
+            if follows && joined.takes_delimiter {
                 let delimiter = if by_year || before.collapsed {
                     after
                 } else {
                     layout
                 };
-                output::append_across_links(&mut body, output::style_text(delimiter));
+                append_meeting(
+                    &mut body,
+                    output::style_text(delimiter),
+                    before.meets_across,
+                );
+                before.meets_across = false;
             }
             joined.is_open |= joined.inlines.is_empty();
-            append_pieces(&mut body, std::mem::take(&mut joined.inlines));
+            let inlines = std::mem::take(&mut joined.inlines);
+            if joined.starts_blank {
+                // The text after the link has met its own delimiter.
+                body.extend(inlines);
+            } else {
+                append_meeting(&mut body, inlines, before.meets_across);
+            }
             before = joined;
         }
         if body.is_empty() && author.is_empty() {
@@ -641,27 +658,6 @@ impl<'a> Processor<'a> {
         self.style.citation_options.collapse.is_some() || !is_separated(next)
     }
 
-    /// Append a delimiter between an item and the text of the next. It meets
-    /// what stands before a link without content where items collapse, and
-    /// where that is the prefix of the item.
-    fn append_delimiter(
-        &self,
-        output: &mut Vec<Inline>,
-        delimiter: &str,
-        last: &Piece<'_>,
-        next: &[Inline],
-    ) {
-        if !self.takes_delimiter(next) {
-            return;
-        }
-        let delimiter = output::style_text(delimiter);
-        if self.style.citation_options.collapse.is_some() || !last.item.prefix.is_empty() {
-            output::append_across_links(output, delimiter);
-        } else {
-            append_pieces(output, delimiter);
-        }
-    }
-
     /// Append the items to what stands before them.
     fn join_pieces(&self, pieces: Vec<Piece<'_>>, mut output: Vec<Inline>) -> Joined {
         let options = &self.style.citation_options;
@@ -674,6 +670,11 @@ impl<'a> Processor<'a> {
             let after = options.after_collapse_delimiter.as_ref().unwrap_or(layout);
             let mut index = 0;
             let mut collapsed = false;
+            let mut takes_delimiter = true;
+            let mut starts_blank = false;
+            // What stands before a link without content is the prefix of the
+            // item, if anything.
+            let mut meets_across = false;
             while index < pieces.len() {
                 let end = if ranges {
                     run_end(&pieces, index)
@@ -681,12 +682,17 @@ impl<'a> Processor<'a> {
                     index
                 };
                 let next = self.finished(&pieces[index]);
-                if index > 0 {
+                if index == 0 {
+                    takes_delimiter = self.takes_delimiter(&next);
+                    starts_blank = is_blank_link(&next);
+                } else if self.takes_delimiter(&next) {
                     let delimiter = if collapsed { after } else { layout };
-                    self.append_delimiter(&mut output, delimiter, &pieces[index - 1], &next);
+                    append_meeting(&mut output, output::style_text(delimiter), meets_across);
+                    meets_across = false;
                 }
                 collapsed = end > index + 1;
-                append_pieces(&mut output, next);
+                append_meeting(&mut output, next, meets_across);
+                meets_across = !pieces[end].item.prefix.is_empty();
                 if collapsed {
                     append_pieces(&mut output, vec![Inline::Str("–".into())]);
                     append_pieces(&mut output, self.finished(&pieces[end]));
@@ -698,6 +704,9 @@ impl<'a> Processor<'a> {
                 inlines: output,
                 collapsed,
                 is_open: false,
+                takes_delimiter,
+                starts_blank,
+                meets_across,
             };
         }
         let within = options.cite_group_delimiter.as_deref().unwrap_or(", ");
@@ -706,9 +715,14 @@ impl<'a> Processor<'a> {
             .as_deref()
             .unwrap_or(layout);
         let by_year = options.collapse == Some(Collapse::Year);
+        let mut starts_blank = false;
+        // What stands before a link without content is the prefix of the item
+        // or the rest of its group, if anything.
+        let mut meets_across = false;
         let groups = grouped(pieces);
         let mut collapsed = false;
         let mut is_open = false;
+        let mut takes_delimiter = None;
         let mut last: Option<Piece<'_>> = None;
         for mut group in groups {
             let between: &str = if by_year || collapsed { after } else { layout };
@@ -753,8 +767,10 @@ impl<'a> Processor<'a> {
             let named = group.iter().any(|piece| piece.has_names);
             collapsed = collapse && several && (named || apart);
             let between_years = if apart { after } else { within };
+            let size = group.len();
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
+                takes_delimiter.get_or_insert_with(|| self.takes_delimiter(&next));
                 // Between groups, the delimiter also follows another one, after
                 // a date without text but not after nothing.
                 let after_blank =
@@ -775,30 +791,33 @@ impl<'a> Processor<'a> {
                         }
                         _ => between_years,
                     };
-                    let before = match run.start {
-                        0 => last.as_ref(),
-                        start => group.get(start - 1),
-                    };
-                    match before {
-                        Some(before) => {
-                            self.append_delimiter(&mut output, delimiter, before, &next);
-                        }
+                    let delimiter = output::style_text(delimiter);
+                    if run.start == 0 && last.is_none() {
                         // What the caller put there has its own delimiter.
-                        None => append_pieces(&mut output, output::style_text(delimiter)),
+                        append_pieces(&mut output, delimiter);
+                    } else if self.takes_delimiter(&next) {
+                        append_meeting(&mut output, delimiter, collapse || meets_across);
+                        meets_across = false;
                     }
                 }
                 is_open = next.is_empty();
-                append_pieces(&mut output, next);
+                starts_blank |= !collapse && output.is_empty() && size == 1 && is_blank_link(&next);
+                append_meeting(&mut output, next, !collapse && meets_across);
+                meets_across = !group[run.start].item.prefix.is_empty();
                 let length = output.len();
                 self.append_suffixes(&mut group, run, &mut output);
                 is_open &= output.len() == length;
             }
+            meets_across |= size > 1;
             last = group.pop();
         }
         Joined {
             inlines: output,
             collapsed,
             is_open,
+            takes_delimiter: takes_delimiter.unwrap_or(true),
+            starts_blank,
+            meets_across: collapse || meets_across,
         }
     }
 
@@ -1162,6 +1181,19 @@ fn aligned(nodes: Vec<Node>, format: &Format, budget: &Budget) -> Vec<Inline> {
         output.push(span("csl-right-inline", body));
     }
     output
+}
+
+/// Append inlines to a text that they may meet before links without content.
+fn append_meeting(output: &mut Vec<Inline>, next: Vec<Inline>, across_links: bool) {
+    if across_links {
+        output::append_across_links(output, next);
+    } else {
+        append_pieces(output, next);
+    }
+}
+
+fn is_blank_link(inlines: &[Inline]) -> bool {
+    !inlines.is_empty() && output::past_empty_links(inlines).is_empty()
 }
 
 /// Whether a text starts with punctuation that takes the place of a delimiter.

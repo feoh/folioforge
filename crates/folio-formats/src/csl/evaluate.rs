@@ -331,15 +331,16 @@ impl<'a> Evaluator<'a> {
                 let outer = std::mem::take(&mut self.called);
                 let outer_filled = std::mem::take(&mut self.filled);
                 let mut node = Node::Join(String::new(), self.sequence(children));
-                let called = self.called > 0;
+                let (called, filled) = (self.called > 0, self.filled > 0);
                 // A sort key keeps text that stands in for variables.
                 let is_sort_key = self.mode == Mode::Sort && self.depth == 1;
-                if called && self.filled == 0 && !is_sort_key {
+                if called && !filled && !is_sort_key {
                     node = Node::Empty;
                 }
                 (self.called, self.filled) = (outer, outer_filled);
-                // A macro that asks for no variable never empties a group.
-                self.count(!called || node.is_output());
+                // A macro that asks for no variable never empties a group, and
+                // neither does one that calls such a macro.
+                self.count(!called || filled || node.is_output());
                 self.styled_term(node, format)
             }
             Kind::Term { name, form, plural } => {

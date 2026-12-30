@@ -266,7 +266,7 @@ pub struct ReadingOptions {
     /// Classes of Markdown code blocks marked by indentation.
     pub indented_code_classes: Vec<String>,
     /// Words after which a space does not break; the built-in list if `None`.
-    pub abbreviations: Option<Vec<String>>,
+    pub abbreviations: Option<std::collections::BTreeSet<String>>,
     /// Drop HTML comments instead of keeping them as raw HTML.
     pub strip_comments: bool,
 }

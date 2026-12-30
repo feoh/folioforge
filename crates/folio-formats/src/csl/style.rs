@@ -475,7 +475,8 @@ pub(super) fn parse(source: &str) -> Result<Parsed, String> {
     let outer = name_options(root, true);
     let outer_text = attribute_text(root);
     let mut style = Style {
-        is_note: root.value("class") == "note",
+        // A style without a class counts as a note style.
+        is_note: root.attribute("class").is_none_or(|class| class == "note"),
         varies_by_position: varies_by_position(root),
         default_locale: root.attribute("default-locale").map(str::to_owned),
         demote: match root.value("demote-non-dropping-particle") {

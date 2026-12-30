@@ -3280,6 +3280,30 @@ fn list_commands_advertise_only_live_directional_adapters() {
     );
 }
 
+/// The guide goes into every release package.
+#[test]
+fn packaging_guide_lists_every_format() {
+    let guide = include_str!("../../../docs/release-packaging.md");
+    for (label, option) in [
+        ("**Readers:** ", "--list-input-formats"),
+        ("**Writers:** ", "--list-output-formats"),
+    ] {
+        let line = guide.lines().find_map(|line| line.strip_prefix(label));
+        let mut listed: Vec<_> = line
+            .unwrap()
+            .trim_end_matches('.')
+            .split(", ")
+            .map(|name| name.trim_matches('`'))
+            .collect();
+        listed.sort_unstable();
+        let output = Command::new(binary()).arg(option).output().unwrap();
+        let output = String::from_utf8(output.stdout).unwrap();
+        let mut registered: Vec<_> = output.lines().collect();
+        registered.sort_unstable();
+        assert_eq!(listed, registered, "{option}");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn pdf_suffix_inference_runs_the_selected_engine_and_writes_binary_output() {

@@ -1440,7 +1440,23 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-abbreviations-in-context",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/abbreviations-in-context.md",
+    "json_document": "crates/folio-formats/tests/compat/options/abbreviations-in-context.expected.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "abbreviations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Pandoc puts a no-break space after every word that the file given with --abbreviations lists, also one without a period at its end (`Pier`). Folioforge looks up only words that end in a period: `word` in md/parser/inlines.rs tests `ends_with('.')` before it looks. The list built in holds only words with a period, so nothing changes without the option."
+    "reader_options": [
+      "--abbreviations=abbreviations-in-context.txt"
+    ]
   }
 ]

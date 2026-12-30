@@ -536,12 +536,12 @@ impl Parser<'_> {
             let mut line = if body.trim_matches(scan::BLANK).is_empty() {
                 String::new()
             } else {
-                "\u{a0}".repeat(indent) + body[indent..].trim_end_matches(scan::BLANK)
+                "\u{a0}".repeat(indent) + &body[indent..]
             };
             at = (end + 1).min(text.len());
             while text[at..].starts_with(' ') && !self.blank_at(at) && self.is_ended(at) {
                 line.push(' ');
-                line.push_str(text[at..self.line_end(at)].trim_matches(scan::BLANK));
+                line.push_str(text[at..self.line_end(at)].trim_start_matches(scan::BLANK));
                 at = self.next_line(at);
             }
             lines.push(line);
