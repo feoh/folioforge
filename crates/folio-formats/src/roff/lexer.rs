@@ -7,7 +7,6 @@
 use super::includes::{Includes, OpenFiles};
 use super::{compose, glyphs, tbl};
 use crate::repetition::{Weigh, may_copy, weigh_text};
-use crate::source_place::LineCounter;
 use folio_core::model::Alignment;
 use folio_core::resource::ConversionContext;
 use std::collections::HashMap;
@@ -19,6 +18,9 @@ const EXPANSION_BUDGET: usize = 1_000_000;
 /// Upper bound on strings reread from their text after a one-character
 /// escape (see [`Lexer::escape`]).
 const MAX_REREADS: usize = 10_000;
+
+/// Escapes that are read with what belongs to them and do nothing.
+const DOES_NOTHING: &str = "BDHLNRSXZbhlovwxFMVYgkmnOszdpru";
 
 /// Upper bound on conditions, macro definitions and tables inside each other.
 const MAX_NESTING: usize = 512;
@@ -44,7 +46,12 @@ pub(super) type Arg = Vec<Part>;
 pub(super) enum Token {
     Text(Vec<Part>),
     Empty,
-    Control { name: String, args: Vec<Arg> },
+    Control {
+        name: String,
+        args: Vec<Arg>,
+        /// Index of the dot in the source.
+        at: usize,
+    },
     Table(Table),
 }
 
@@ -53,6 +60,8 @@ pub(super) enum Token {
 pub(super) struct Table {
     pub alignments: Vec<Option<Alignment>>,
     pub rows: Vec<TableRow>,
+    /// Index of the dot of `.TS` in the source.
+    pub at: usize,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -79,11 +88,65 @@ pub(super) fn parts_text(parts: &[Part]) -> String {
         .collect()
 }
 
-/// The tokens of a text and the files that it asks to include and that cannot be
-/// read, each with the line and the column, from 0, where the request ends.
-pub(super) type Tokenized = (Vec<Token>, Vec<(String, usize, usize)>);
+/// What the text has that is left out, and where.
+#[derive(Clone, Debug)]
+pub(super) enum Finding {
+    /// A file to include that cannot be read, where the request ends.
+    Missing(String),
+    /// Markup without a meaning here, recorded only on request.
+    Skipped(String),
+}
 
-pub(super) fn tokenize(text: &str, context: &mut ConversionContext) -> Result<Tokenized, LexError> {
+pub(super) struct Tokenized {
+    pub tokens: Vec<Token>,
+    pub findings: Vec<(Finding, usize)>,
+    pub source: Source,
+}
+
+/// The text after the files that it includes are put into it.
+pub(super) struct Source {
+    chars: Vec<char>,
+    /// Where a string was read again from its text, and the columns that Pandoc
+    /// counts in the rest of that line on top of those of the text.
+    rereads: Vec<(usize, usize)>,
+}
+
+impl Source {
+    /// The line and the column, from 0, of each index, in one pass.
+    pub fn places(&self, indexes: &[usize]) -> Vec<(usize, usize)> {
+        let mut order: Vec<usize> = (0..indexes.len()).collect();
+        order.sort_by_key(|&entry| indexes[entry]);
+        let mut rereads = self.rereads.clone();
+        rereads.sort_unstable();
+        let mut rereads = rereads.into_iter().peekable();
+        let mut places = vec![(0, 0); indexes.len()];
+        let (mut at, mut line, mut column) = (0, 0, 0);
+        for entry in order {
+            let end = indexes[entry].min(self.chars.len());
+            while at < end {
+                while let Some((_, columns)) = rereads.next_if(|(start, _)| *start <= at) {
+                    column += columns;
+                }
+                match self.chars[at] {
+                    '\n' => (line, column) = (line + 1, 0),
+                    // Not the tab stop of the options, in Pandoc either.
+                    '\t' => column += 4 - column % 4,
+                    _ => column += 1,
+                }
+                at += 1;
+            }
+            places[entry] = (line, column);
+        }
+        places
+    }
+}
+
+/// Split a text into tokens. `notes_skipped` asks for the markup that is left out.
+pub(super) fn tokenize(
+    text: &str,
+    notes_skipped: bool,
+    context: &mut ConversionContext,
+) -> Result<Tokenized, LexError> {
     let mut chars: Vec<char> = text.chars().collect();
     // The reference reader always sees one more line ending than the source
     // has, which is observable as a trailing empty line in unterminated `.nf`.
@@ -106,20 +169,22 @@ pub(super) fn tokenize(text: &str, context: &mut ConversionContext) -> Result<To
         rereads: 0,
         nesting: 0,
         budget: EXPANSION_BUDGET,
-        lines: LineCounter::default(),
-        missing: Vec::new(),
+        notes_skipped,
+        findings: Vec::new(),
+        reread_places: Vec::new(),
     };
     let mut tokens = Vec::new();
     while !lexer.at_end() {
         lexer.token(&mut tokens)?;
     }
-    let missing = std::mem::take(&mut lexer.missing);
-    let missing = missing.into_iter().map(|(path, at)| {
-        let (line, column) = lexer.place(at);
-        (path, line, column)
-    });
-    let missing = missing.collect();
-    Ok((tokens, missing))
+    Ok(Tokenized {
+        tokens,
+        findings: lexer.findings,
+        source: Source {
+            chars: lexer.chars,
+            rereads: lexer.reread_places,
+        },
+    })
 }
 
 /// Strings predefined by the reference reader.
@@ -150,13 +215,15 @@ struct Lexer<'f, 'c> {
     group_depth: usize,
     /// The text does not begin a source line (later table cells).
     starts_mid_line: bool,
-    lines: LineCounter,
     files: &'f mut Includes<'c>,
     open: OpenFiles,
     /// The text is a table cell without a line end of its own.
     is_cell_line: bool,
-    /// The files that cannot be read, and where each request ends.
-    missing: Vec<(String, usize)>,
+    /// Whether to record markup that is left out.
+    notes_skipped: bool,
+    findings: Vec<(Finding, usize)>,
+    /// See [`Source::rereads`].
+    reread_places: Vec<(usize, usize)>,
     /// Where the last one-character escape ended.
     simple_escape_end: Option<usize>,
     rereads: usize,
@@ -335,7 +402,17 @@ impl Lexer<'_, '_> {
         text
     }
 
+    /// Record markup that is left out. It is not taken back if the text is read
+    /// again in another way, as in Pandoc.
+    fn note_skipped(&mut self, at: usize, markup: impl FnOnce(&Self) -> String) {
+        if self.notes_skipped {
+            let markup = markup(self);
+            self.findings.push((Finding::Skipped(markup), at));
+        }
+    }
+
     fn control_line(&mut self, out: &mut Vec<Token>) -> Result<(), LexError> {
+        let at = self.pos;
         self.pos += 1;
         self.skip_spaces();
         let start = self.pos;
@@ -356,7 +433,7 @@ impl Lexer<'_, '_> {
         match name.as_str() {
             "" => {}
             "TS" => {
-                let token = self.nested(Self::table)?;
+                let token = self.nested(|lexer| lexer.table(at))?;
                 self.spend(token_size(&token))?;
                 out.push(token);
             }
@@ -383,7 +460,7 @@ impl Lexer<'_, '_> {
                     }));
                     self.budget = remaining;
                 }
-                None => out.push(Token::Control { name, args }),
+                None => out.push(Token::Control { name, args, at }),
             },
         }
         Ok(())
@@ -406,21 +483,17 @@ impl Lexer<'_, '_> {
                     self.chars.pop();
                 }
             }
-            Ok(false) => self.missing.push((target.to_owned(), self.pos)),
+            Ok(false) => {
+                let missing = Finding::Missing(target.to_owned());
+                self.findings.push((missing, self.pos));
+            }
             Err(message) => return Err(self.error_at(request, message)),
         }
         Ok(())
     }
 
-    fn place(&mut self, at: usize) -> (usize, usize) {
-        let line = self.lines.lines_before(&self.chars, at);
-        let before = self.chars[..at].iter().rev();
-        let column = before.take_while(|character| **character != '\n').count();
-        (line, column)
-    }
-
     /// A tbl table starting at the line after `.TS`.
-    fn table(&mut self) -> Result<Token, LexError> {
+    fn table(&mut self, at: usize) -> Result<Token, LexError> {
         self.open.close_before(self.pos, self.chars.len());
         let mut table_lexer = tbl::TblLexer::new(&self.chars, self.pos);
         let raw = table_lexer.table();
@@ -441,6 +514,7 @@ impl Lexer<'_, '_> {
         Ok(Token::Table(Table {
             alignments: raw.alignments,
             rows,
+            at,
         }))
     }
 
@@ -461,7 +535,7 @@ impl Lexer<'_, '_> {
             chars,
             files: &mut *self.files,
             open: self.open.around_part(),
-            is_cell_line: matches!(source, tbl::CellSource::End(_)),
+            is_cell_line: matches!(source, tbl::CellSource::Line { .. }),
             pos: 0,
             definitions: default_definitions(),
             font: Font::default(),
@@ -475,8 +549,10 @@ impl Lexer<'_, '_> {
             rereads: self.rereads,
             nesting: self.nesting,
             budget: self.budget,
-            lines: LineCounter::default(),
-            missing: Vec::new(),
+            // Pandoc says nothing of the text in other cells.
+            notes_skipped: self.notes_skipped && matches!(source, tbl::CellSource::Block(_)),
+            findings: Vec::new(),
+            reread_places: Vec::new(),
         };
         let mut tokens = Vec::new();
         while !lexer.at_end() {
@@ -484,12 +560,18 @@ impl Lexer<'_, '_> {
         }
         self.budget = lexer.budget;
         self.rereads = lexer.rereads;
-        for (path, at) in lexer.missing {
+        for (finding, at) in lexer.findings {
             let at = match source {
                 tbl::CellSource::Block(start) => start + at,
-                tbl::CellSource::End(end) => end,
+                tbl::CellSource::Line { end, .. } => end,
             };
-            self.missing.push((path, at));
+            self.findings.push((finding, at));
+        }
+        for token in &mut tokens {
+            if let Token::Control { at, .. } | Token::Table(Table { at, .. }) = token {
+                let (tbl::CellSource::Block(start) | tbl::CellSource::Line { start, .. }) = source;
+                *at += start;
+            }
         }
         Ok(tokens)
     }
@@ -560,6 +642,7 @@ impl Lexer<'_, '_> {
     }
 
     fn conditional(&mut self, name: &str, out: &mut Vec<Token>) -> Result<(), LexError> {
+        let name_end = self.pos;
         self.skip_spaces();
         let test = if name == "el" {
             self.last_expression.map(|value| !value)
@@ -610,6 +693,9 @@ impl Lexer<'_, '_> {
             };
             self.after_conditional = false;
             result?;
+        }
+        if test.is_none() {
+            self.note_skipped(name_end, |_| format!(".{name}"));
         }
         if test == Some(true) {
             out.extend(body);
@@ -738,6 +824,9 @@ impl Lexer<'_, '_> {
         let start = self.pos;
         let after_simple = self.simple_escape_end == Some(start);
         let parts = self.escape_inner()?;
+        if self.notes_skipped {
+            self.note_skipped_escape(start, after_simple, &parts);
+        }
         let consumed: String = self.chars[start..self.pos].iter().collect();
         let simple = consumed.chars().count() == 2
             && !matches!(
@@ -754,12 +843,44 @@ impl Lexer<'_, '_> {
                 return Err(self.error_at(start, "string reread limit exceeded"));
             }
             self.spend(reread.len().max(1))?;
+            self.reread_places.push((start, self.pos - start));
             self.chars.splice(start..self.pos, reread);
             self.pos = start;
             self.simple_escape_end = None;
             return Ok(Vec::new());
         }
         Ok(parts)
+    }
+
+    /// Record the escape that ends here if it is one that does nothing.
+    fn note_skipped_escape(&mut self, start: usize, after_simple: bool, parts: &[Part]) {
+        let is_doubled = self.copy_mode && self.chars.get(start + 1) == Some(&'\\');
+        let name = start + 1 + usize::from(is_doubled && self.pos > start + 2);
+        let Some(&character) = self.chars.get(name) else {
+            return;
+        };
+        let at = match character {
+            '*' => {
+                let end = self.pos;
+                self.pos = name + 1;
+                let string = self.string_name().unwrap_or_default();
+                self.pos = end;
+                if !self.definitions.contains_key(&string) {
+                    let at = if after_simple { start } else { name + 1 };
+                    self.note_skipped(at, |_| format!("unknown string {string}"));
+                }
+                return;
+            }
+            '(' | '[' | 'C' if matches!(parts, [Part::Str(text)] if text == "\u{FFFD}") => self.pos,
+            _ if DOES_NOTHING.contains(character) => name + 1,
+            _ => return,
+        };
+        self.note_skipped(at, |lexer| {
+            // Pandoc calls `\n` by this name.
+            let shown = if character == 'n' { 'm' } else { character };
+            let rest = lexer.chars[name + 1..lexer.pos].iter();
+            ['\\', shown].iter().chain(rest).collect()
+        });
     }
 
     fn escape_inner(&mut self) -> Result<Vec<Part>, LexError> {
@@ -997,6 +1118,10 @@ impl Lexer<'_, '_> {
             let replacement: Vec<char> = parts_text(&self.string_reference(pos, 'f')?)
                 .chars()
                 .collect();
+            if self.notes_skipped {
+                self.note_skipped_escape(start, true, &[]);
+            }
+            self.reread_places.push((start, self.pos - start));
             self.chars.splice(start..self.pos, replacement);
             self.pos = opener;
         }
@@ -1064,7 +1189,7 @@ impl Weigh for Token {
             + match self {
                 Self::Empty => 0,
                 Self::Text(parts) => parts.weigh(),
-                Self::Control { name, args } => name.len() + args.weigh(),
+                Self::Control { name, args, .. } => name.len() + args.weigh(),
                 Self::Table(table) => {
                     size_of_val(table.alignments.as_slice())
                         + table

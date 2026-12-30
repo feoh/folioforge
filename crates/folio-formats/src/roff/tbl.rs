@@ -23,8 +23,8 @@ pub(super) struct RawCell {
 pub(super) enum CellSource {
     /// A text block, whose text starts here.
     Block(usize),
-    /// Any other cell, which ends here.
-    End(usize),
+    /// Any other cell.
+    Line { start: usize, end: usize },
 }
 
 pub(super) struct RawTable {
@@ -385,13 +385,14 @@ impl<'a> TblLexer<'a> {
     }
 
     fn placed_cell(&mut self, tab: char) -> Result<(String, CellSource), TblError> {
-        let start = self.pos + 2;
+        let start = self.pos;
         let is_block = self.starts_with("T{");
         let text = self.cell(tab)?;
         let source = if is_block {
-            CellSource::Block(start)
+            CellSource::Block(start + 2)
         } else {
-            CellSource::End(self.pos)
+            let end = self.pos;
+            CellSource::Line { start, end }
         };
         Ok((text, source))
     }

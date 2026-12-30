@@ -31,6 +31,11 @@ pub(super) fn typewriter_block(block: Block) -> Block {
     }
 }
 
+/// Commands that can hold text or blocks with a color.
+fn is_colored(name: &str) -> bool {
+    matches!(name, "textcolor" | "colorbox")
+}
+
 impl Parser<'_> {
     /// Blocks up to something that ends them, which is not consumed.
     pub(super) fn blocks(&mut self) -> Parsed<Vec<Block>> {
@@ -57,7 +62,17 @@ impl Parser<'_> {
         match name.as_str() {
             "end" => return Ok(false),
             "egroup" => {
+                let is_after_text = self.egroup_after_text == Some(token.start());
+                if self.records_skipped() && !is_after_text {
+                    self.note_commands_before_text()?;
+                    self.recall_first_reading();
+                }
                 self.next_raw()?;
+                self.skip(token.text(&self.text).to_owned(), Some(token));
+                if is_after_text && let Some(next) = self.peek_raw() {
+                    // For Pandoc the paragraph goes on.
+                    self.read_twice.entry(next.start()).or_default();
+                }
                 if self.extensions.raw_tex {
                     let source = token.text(&self.text).to_owned();
                     out.push(Block::RawBlock("latex".to_owned(), source));
@@ -111,7 +126,7 @@ impl Parser<'_> {
                     return Ok(true);
                 }
             }
-            _ if self.notes_skipped && self.may_be_raw_block(&name) => {
+            _ if self.records_skipped() && self.is_noted_before_text(&name) => {
                 self.note_commands_before_text()?;
             }
             _ => {}
@@ -188,7 +203,7 @@ impl Parser<'_> {
         loop {
             let name = self.peek_name()?;
             let start = self.peek_raw().map_or(0, |token| token.start());
-            if !self.may_be_raw_block(&name) || self.read_twice.contains_key(&start) {
+            if !self.is_noted_before_text(&name) || self.read_twice.contains_key(&start) {
                 break;
             }
             let forms_block = names::is_leading_raw_block(&name)
@@ -198,13 +213,32 @@ impl Parser<'_> {
                 };
             loop {
                 let name = self.peek_name()?;
-                if !self.may_be_raw_block(&name)
-                    || self.attempt(|parser| parser.pass_over(&name))?.is_none()
+                let next = self.peek_raw().map_or(0, |token| token.start());
+                if next != start {
+                    // The text that follows goes on from here.
+                    self.read_twice.entry(next).or_default();
+                }
+                if is_colored(&name) {
+                    // Pandoc looks whether it holds blocks before it reads it.
+                    self.attempt(Self::colored_group)?;
+                    break;
+                }
+                let is_definition = super::macros::is_definition(&name);
+                if !is_definition && !self.is_noted_before_text(&name)
+                    || self
+                        .attempt(|parser| {
+                            if name == "def" {
+                                parser.pass_over_definition()
+                            } else {
+                                parser.pass_over(&name)
+                            }
+                        })?
+                        .is_none()
                 {
                     break;
                 }
             }
-            let notes = self.mistakes.split_off(noted);
+            let notes = self.take_skipped(noted);
             if !forms_block {
                 self.read_twice.insert(start, notes);
                 break;
@@ -216,6 +250,27 @@ impl Parser<'_> {
             }
         }
         self.restore(position);
+        Ok(())
+    }
+
+    fn is_noted_before_text(&self, name: &str) -> bool {
+        self.may_be_raw_block(name) || matches!(name, "bgroup" | "newif") || is_colored(name)
+    }
+
+    fn colored_group(&mut self) -> Parsed<()> {
+        self.next_raw()?;
+        self.option_tokens()?;
+        self.group_text()?;
+        self.skip_spaces()?;
+        self.group().map(drop)
+    }
+
+    /// Take note of a definition without making it.
+    fn pass_over_definition(&mut self) -> Parsed<()> {
+        let (_, tokens) =
+            self.with_local_macros(|parser| parser.recorded_tokens(Self::definition))?;
+        let source = self.source(&tokens);
+        self.skip(source, tokens.last().copied());
         Ok(())
     }
 
@@ -262,7 +317,8 @@ impl Parser<'_> {
             {
                 break true;
             }
-            if !self.may_be_raw_block(&name) {
+            let is_group_mark = name == "bgroup" && self.records_skipped();
+            if !is_group_mark && !self.may_be_raw_block(&name) {
                 break false;
             }
             starts.push(token.start());

@@ -6,10 +6,10 @@
 //! found before the text is split into notes and sections.
 
 use super::blocks::{
-    State, address, block_start, dedent, drawer_start, heading, inline_metadata, is_unread,
-    item_lines, note_start, starts_raw_environment,
+    State, address, block_start, drawer_start, heading, inline_metadata, is_hidden_drawer,
+    is_unread, item_lines, note_start, starts_raw_environment,
 };
-use super::inlines::{self, Beyond, Notes};
+use super::inlines::{self, Beyond, Notes, Opening};
 use super::{MAX_NESTING, steps_for};
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
@@ -81,6 +81,7 @@ impl<'a> Source<'a> {
                 ('$', _) => &["$"],
                 ('@', Some('@')) => &["@@"],
                 ('}', _) => &["}"],
+                (']', _) => &["]"],
                 ('\\', Some(')')) => &["\\)"],
                 ('\\', Some(']')) => &["\\]"],
                 _ => &[],
@@ -148,7 +149,7 @@ enum Place {
 
 impl State<'_> {
     /// Find the texts of a file that go on over other elements.
-    pub(super) fn find_run_ons(&mut self, lines: &[&str]) {
+    pub(super) fn find_run_ons(&mut self, lines: &[&str], included: bool) {
         if !lines.iter().any(|line| may_open(line, Kind::Heading)) {
             return;
         }
@@ -156,7 +157,11 @@ impl State<'_> {
         let lists = std::mem::take(&mut self.lists);
         // Which ends are missing is only known for the elements from there on.
         let unclosed = std::mem::take(&mut self.unclosed);
+        let lost_indentation = std::mem::take(&mut self.lost_indentation);
+        self.starts_part = !included;
         self.look_through(lines, &source, Place::Block, 0);
+        self.starts_part = false;
+        self.lost_indentation = lost_indentation;
         self.unclosed = unclosed;
         self.lists = lists;
     }
@@ -171,20 +176,24 @@ impl State<'_> {
         while at < lines.len() {
             let mut line = lines[at];
             if std::mem::take(&mut starts_text) {
-                at += self.text_length(line, &lines[at..], source, Kind::Paragraph);
+                let opening = self.take_opening(line);
+                at += self.text_length(line, &lines[at..], source, Kind::Paragraph, opening);
                 continue;
             }
             if let Some((_, title)) = heading(line) {
                 if depth > 0 {
                     return;
                 }
-                at += self.text_length(title, &lines[at..], source, Kind::Heading);
+                self.starts_part = false;
+                let opening = Opening::AtStart;
+                at += self.text_length(title, &lines[at..], source, Kind::Heading, opening);
                 continue;
             }
             if place == Place::Block
                 && let Some((_, first)) = self.defined_note(lines, at)
             {
                 line = first;
+                self.starts_part = false;
             }
             if line.as_ptr() != lines[at].as_ptr() && self.item_start(line).is_some() {
                 // A list that starts beside the label of a note.
@@ -206,6 +215,8 @@ impl State<'_> {
         place: Place,
         depth: usize,
     ) -> usize {
+        let starts_part = self.starts_part;
+        let opening = self.take_opening(line);
         if line.trim().is_empty() {
             return 1;
         }
@@ -216,7 +227,10 @@ impl State<'_> {
                 return 1;
             };
             if !is_unread(&name) {
-                self.look_through(&dedent(&rest[1..end]), source, Place::Block, depth + 1);
+                let contents = self.block_contents(&rest[1..end]);
+                self.starts_part = true;
+                self.look_through(&contents, source, Place::Block, depth + 1);
+                self.starts_part = false;
             }
             return end + 1;
         }
@@ -225,7 +239,7 @@ impl State<'_> {
             return 1;
         }
         if line.trim_start().starts_with('|') {
-            return self.text_length(line, rest, source, Kind::Row);
+            return self.text_length(line, rest, source, Kind::Row, Opening::AtStart);
         }
         if self.item_start(line).is_some() {
             return self.list_length(rest, source, depth);
@@ -233,21 +247,24 @@ impl State<'_> {
         if let Some(name) = drawer_start(line)
             && let Some(end) = self.closing_line(rest, ":end:")
         {
-            if !matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES") {
+            if !is_hidden_drawer(name) {
+                self.starts_part = true;
                 self.look_through(&rest[1..end], source, place, depth + 1);
+                self.starts_part = true;
             }
             return end + 1;
         }
         if let Some(value) = inline_metadata(line) {
-            return self.text_length(value, rest, source, Kind::Heading);
+            return self.text_length(value, rest, source, Kind::Heading, Opening::AtStart);
         }
         if self.interrupts(line) {
             return 1;
         }
         if let Some(end) = self.environment(rest) {
+            self.starts_part = starts_part;
             return end + 1;
         }
-        self.text_length(line, rest, source, Kind::Paragraph)
+        self.text_length(line, rest, source, Kind::Paragraph, opening)
     }
 
     fn list_length(&mut self, lines: &[&str], source: &Source<'_>, depth: usize) -> usize {
@@ -270,6 +287,8 @@ impl State<'_> {
                 &blocks,
                 holds_list,
             ));
+            self.keep_lost_indentation(&lines[at..at + length], &body, &item, &blocks);
+            self.starts_part = true;
             self.lists += 1;
             let starts_text = !definitions && self.is_item_text(text);
             let place = if starts_text {
@@ -281,6 +300,7 @@ impl State<'_> {
             self.lists -= 1;
             at += length;
         }
+        self.starts_part = true;
         at.max(1)
     }
 
@@ -292,6 +312,7 @@ impl State<'_> {
         lines: &[&str],
         source: &Source<'_>,
         kind: Kind,
+        opening: Opening,
     ) -> usize {
         let top = source.line(first);
         let count_from = |last: usize| match kind {
@@ -340,6 +361,7 @@ impl State<'_> {
             &beyond,
             start..own_end,
             kind == Kind::Row,
+            opening,
             self.extensions,
             &notes,
         );
@@ -402,6 +424,15 @@ mod tests {
             "a [cite:@k [cite:@k\n\nb]] ",
             "[fn:1] a\n- b\n#+title: c[fn:1]\n",
             "#+begin_quote\n[fn:1] a\n",
+            "a*b",
+            "a*b/c+d",
+            "\\foo\n[fn:1] a\n",
+            "\\foo[a\n[fn:1] ",
+            "\\foo\\foo \\foo\n[1]\n",
+            "a=b~c",
+            "- a=b\n  # c\n",
+            "a_{b}*c",
+            "[[a][b]]/c",
         ] {
             assert_linear(unit, 8_000, Duration::from_secs(10), |size| {
                 let mut context = ConversionContext::new(ResourceOptions {

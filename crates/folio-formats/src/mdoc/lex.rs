@@ -3,7 +3,7 @@
 //! tokenizes them (delimiters and callable macro names are recognised
 //! whether or not the argument is quoted; `\&` defeats both).
 use super::ParseError;
-use super::escape::unescape;
+use super::escape::{self, unescape};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Line {
@@ -97,7 +97,18 @@ fn strip_comment(line: &str) -> (&str, bool) {
     (line, false)
 }
 
-pub(super) fn lex(source: &str) -> Result<Vec<Line>, ParseError> {
+/// Split the source into lines. Escapes that do nothing are recorded in
+/// `skipped`, if there is one, with their line and column from 0.
+pub(super) fn lex(
+    source: &str,
+    mut skipped: Option<&mut Vec<(String, usize, usize)>>,
+) -> Result<Vec<Line>, ParseError> {
+    let mut note = |line: usize, start: usize, text: &str| {
+        if let Some(skipped) = &mut skipped {
+            let found = escape::skipped(text).into_iter();
+            skipped.extend(found.map(|(markup, column)| (markup, line, start + column)));
+        }
+    };
     let mut lines = Vec::new();
     let mut source_lines = source.lines().enumerate();
     while let Some((index, raw)) = source_lines.next() {
@@ -116,6 +127,11 @@ pub(super) fn lex(source: &str) -> Result<Vec<Line>, ParseError> {
             }
             let (name, rest) = control.split_once([' ', '\t']).unwrap_or((control, ""));
             let args = split_args(rest, number)?;
+            note(
+                index,
+                control.chars().count() - rest.chars().count() + 1,
+                rest,
+            );
             lines.push(Line::Macro(MacroLine {
                 name: name.to_owned(),
                 args,
@@ -123,9 +139,11 @@ pub(super) fn lex(source: &str) -> Result<Vec<Line>, ParseError> {
             }));
         } else {
             let (text, mut is_open) = strip_comment(raw);
+            note(index, 0, text);
             let mut text = text.to_owned();
-            while is_open && let Some((_, next)) = source_lines.next() {
+            while is_open && let Some((index, next)) = source_lines.next() {
                 let (more, continues) = strip_comment(next);
+                note(index, 0, more);
                 text.push_str(more);
                 is_open = continues;
             }

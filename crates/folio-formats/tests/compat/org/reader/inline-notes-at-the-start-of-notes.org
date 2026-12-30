@@ -1,0 +1,11 @@
+[fn:1] [fn::inner]outer
+
+[fn:1] [fn::one] and more
+
+[fn:2] [fn:name:two] words
+
+[fn:3] [fn::] empty
+
+[fn:4] [fn::two words] make a note
+
+Text[fn:4] [fn::].
