@@ -1293,7 +1293,20 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A figure whose caption writes nothing: Pandoc writes no `@caption`, Folioforge an empty one. Older than this case: `sweep --check` found it. Not tried."
+    "expected_warnings": []
+  },
+  {
+    "id": "texinfo-writer-captions-that-write-nothing",
+    "reader": "json",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/xml/writer/captions-that-write-nothing.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/captions-that-write-nothing.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "texinfo-writer-captions-that-write-nothing"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

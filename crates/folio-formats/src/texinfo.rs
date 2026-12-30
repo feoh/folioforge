@@ -338,11 +338,11 @@ impl Renderer {
     }
 
     fn caption(&mut self, caption: &Caption) -> Doc {
-        let inlines = crate::wiki::blocks_to_inlines(&caption.long);
-        if inlines.is_empty() {
-            Doc::empty()
+        let content = self.inlines(&crate::wiki::blocks_to_inlines(&caption.long));
+        if content.is_empty() {
+            content
         } else {
-            self.inlines(&inlines).inside("@caption{", "}")
+            content.inside("@caption{", "}")
         }
     }
 

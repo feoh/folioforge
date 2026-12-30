@@ -5972,8 +5972,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Not rendering RawBlock (Format \"foo\") \"x\""
-    ],
-    "known_gap": "With `verbosity: INFO` Pandoc says which raw text the writer leaves out, which resources it loads and which title it assumes. Our writers do not record this, and each leaves out raw text by its own rules."
+    ]
   },
   {
     "id": "options-ansi-standalone-empty-definition",

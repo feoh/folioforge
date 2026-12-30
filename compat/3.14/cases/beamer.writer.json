@@ -1064,7 +1064,20 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A frame whose text ends with line ends in raw TeX: Pandoc writes two empty lines before the end of the frame, Folioforge none. Older than this case: `sweep --check` found it. Not tried."
+    "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-text-that-ends-with-line-ends",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/latex/writer/text-that-ends-with-line-ends.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/text-that-ends-with-line-ends.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-text-that-ends-with-line-ends"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

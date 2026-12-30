@@ -116,7 +116,7 @@ impl<'c> Sources<'c> {
         if self.failure.is_some() {
             return None;
         }
-        match self.context.read_source_file(&self.base, Path::new(target)) {
+        match self.context.find_source_file(Path::new(target)) {
             Ok((path, bytes)) => match String::from_utf8(bytes) {
                 Ok(text) => {
                     let (path, text) = self.charged(path, text)?;

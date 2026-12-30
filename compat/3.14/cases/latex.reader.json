@@ -698,8 +698,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Could not load include file only-there.tex at "
-    ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc searches included files of LaTeX only in the working directory, and those of rst and Org only beside the file that names them; --resource-path has no effect on them and the file counts as missing. ConversionContext::resolve and read_source_file also search the directories of --resource-path, so Folioforge finds the file. The fix belongs in folio-core/src/resource.rs, a lookup without the search paths. Not tried: another worker owns that file."
+    ]
   },
   {
     "id": "latex-reader-listing-name-with-spaces",
