@@ -276,7 +276,7 @@ impl Renderer<'_> {
         multiline: bool,
     ) -> Result<Doc, FormatError> {
         let (head, rows) = self.head_and_body(table)?;
-        let unwrapped = self.options.wrap == WrapMode::None;
+        let unwrapped = self.options.wrap != WrapMode::Auto;
         let is_unsized = table.columns.iter().all(|column| column.width.is_none());
         // Pandoc measures relative widths against one column less.
         let available = self.options.columns.saturating_sub(1);
