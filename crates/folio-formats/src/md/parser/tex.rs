@@ -111,11 +111,14 @@ const LEADING_COMMANDS: &[&str] = &[
 
 /// Commands that never form a block on their own.
 const INLINE_COMMANDS: &[&str] = &[
+    "BooleanFalse",
+    "BooleanTrue",
     "Cref",
     "LaTeX",
     "P",
     "S",
     "TeX",
+    "Verb",
     "aa",
     "ae",
     "autoref",
@@ -145,6 +148,7 @@ const INLINE_COMMANDS: &[&str] = &[
     "o",
     "oe",
     "pounds",
+    "ps",
     "ref",
     "rm",
     "scshape",
@@ -159,6 +163,7 @@ const INLINE_COMMANDS: &[&str] = &[
     "tt",
     "ttfamily",
     "vbox",
+    "verb",
     "vref",
 ];
 
@@ -173,14 +178,16 @@ enum Part {
     Option(GroupText),
     /// The same, but not on the next line.
     SameLineOption(GroupText),
+    /// The same, but the command is text if the brackets have no end.
+    ClosedOption,
     /// Options in brackets that have to be there.
     RequiredOption,
     /// An argument in braces.
     Group(GroupText),
     /// An argument in braces, or a single character or command.
     Token(GroupText),
-    /// An argument in braces, or a character or command without its arguments, if
-    /// one follows.
+    /// An argument in braces, or a word, a character or a command without its
+    /// arguments, if one follows. Braces need an end.
     RawToken,
     /// An argument in braces, or all the text that follows.
     Quantity,
@@ -192,6 +199,8 @@ enum Part {
     Length,
     /// All parts so far, as often as they follow again.
     Repeat,
+    /// An argument in braces, right after what comes before it.
+    AdjacentGroup,
     /// An argument in braces, also after empty lines and comments.
     Branch,
     /// The blanks, the group or the character that comes next, if one does.
@@ -218,17 +227,17 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Overlay, SameLineOption(Settings), Group(Any)], &["includegraphics", "includesvg"]),
         (&[SameLineOption(Settings), Group(Any)], &["lstinputlisting"]),
         (&[Option(Any), Group(Any)], &["setdefaultlanguage", "setmainlanguage"]),
-        (&[Overlay, Group(Any), Group(Any)], &["addtocounter"]),
+        (&[Group(Any), Group(Any)], &["addtocounter"]),
         (&[SameLineOption(Settings), Group(Any), Group(Any)], &["inputminted"]),
         (&[Options, Group(Any), Options, Group(Any), Options], &["numrange"]),
         (&[Overlay, Group(Address), Token(Prose)], &["href"]),
         (&[Overlay, Group(Any), Token(Prose)], &["foreignlanguage", "hyperlink"]),
-        (&[Overlay, Option(Any), Group(Any), Verbatim], &["mintinline"]),
+        (&[Options, Group(Any), Verbatim], &["mintinline"]),
         (&[Overlay, Group(Any), Token(Prose)], &["hypertarget"]),
         (&[Options, Group(Any), Token(Prose)], &["colorbox", "textcolor"]),
         (&[Overlay, Group(Any), Options, Token(Prose)], &["foreignquote", "hyphenquote"]),
         (&[Overlay, RequiredOption, Token(Prose)], &["hyperref"]),
-        (&[Group(Any), Option(Any), RawToken, Option(Any)], &["newtheorem"]),
+        (&[Group(Any), ClosedOption, RawToken, ClosedOption], &["newtheorem"]),
         (&[Overlay, Option(Formulas), Option(Formulas), Group(Keys)], &["Autocite", "Cite", "Footcite", "Parencite", "Smartcite", "Textcite", "autocite", "cite", "citealp", "citealt", "citeauthor", "citep", "citet", "citeyear", "citeyearpar", "footcite", "footcitetext", "nocite", "parencite", "smartcite", "supercite", "textcite"]),
         (&[Overlay, Group(Any), Group(Any), Group(Any), Token(Prose)], &["hyperref"]),
         (&[Overlay, Option(Formulas), Option(Formulas), Group(Keys), Repeat], &["Autocites", "Cites", "Footcites", "Parencites", "Textcites", "autocites", "cites", "footcites", "footcitetexts", "parencites", "supercites", "textcites"]),
@@ -244,10 +253,10 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[SameLineOption(Prose), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["blockquote"]),
         (&[Overlay, SameLineOption(Any), Group(Paragraphs)], &["footnotetext"]),
         (&[Group(Paragraphs), Group(Paragraphs)], &["epigraph"]),
-        (&[Overlay, Option(Any), Group(Any), Group(Paragraphs)], &["parbox"]),
+        (&[Options, Group(Any), Group(Paragraphs)], &["parbox"]),
         (&[Group(Any), SameLineOption(Prose), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockquote", "hyphenblockquote"]),
         (&[Option(Formulas), Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["blockcquote"]),
-        (&[Overlay, SameLineOption(Formulas), Quantity], &["si", "unit"]),
+        (&[Overlay, SameLineOption(Settings), Quantity], &["si", "unit"]),
         (&[Group(Any), Option(Any), Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockcquote", "hyphenblockcquote"]),
         (&[Options, Group(Any), SameLineOption(Any), SameLineOption(Any), Quantity], &["SI", "qty"]),
         (&[Overlay, SameLineOption(Settings), Group(Any), Quantity], &["SIlist", "qtylist"]),
@@ -256,7 +265,7 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Group(Citations)], &["citetext"]),
         (&[Group(Groups)], &["graphicspath"]),
         (&[Condition], &["ifdim"]),
-        (&[Overlay, Branch, Branch, Branch, Following], &["iftoggle"]),
+        (&[Overlay, AdjacentGroup, Branch, Branch, Following], &["iftoggle"]),
         (&[Unreadable], &["and"]),
     ]
 };
@@ -1068,8 +1077,8 @@ impl<'a> Groups<'a> {
     /// follows the name of a command.
     fn verbatim(&mut self, name: &str, at: usize) -> Option<usize> {
         let mut start = skip_spaces(self.text, self.after_star(at));
+        start = self.overlay(start).unwrap_or(start);
         if name == "lstinline" {
-            start = self.overlay(start).unwrap_or(start);
             if let Some(end) = self.option(start, GroupText::Settings) {
                 start = self.skip_comments(end);
             }
@@ -1097,7 +1106,7 @@ impl<'a> Groups<'a> {
     fn between_marks(&mut self, start: usize) -> Option<usize> {
         let mark = self
             .at(start)
-            .filter(|ch| !matches!(ch, '\n' | '%' | '\\') && !ch.is_alphabetic())?;
+            .filter(|ch| !matches!(ch, ' ' | '\t' | '\n' | '%' | '\\') && !ch.is_alphabetic())?;
         let start = start + mark.len_utf8();
         let length = self.text[start..].find([mark, '\n', '%'])?;
         let end = self.skip(start, length)?;
@@ -1307,6 +1316,12 @@ impl<'a> Groups<'a> {
                 previous = ' ';
                 continue;
             }
+            // These belong to the quantity only if more of it follows.
+            if matches!(ch, '.' | '~' | '%') {
+                before = last;
+                previous = ch;
+                continue;
+            }
             if !(ch.is_alphanumeric() && previous.is_alphanumeric()) {
                 before = last;
             }
@@ -1380,15 +1395,15 @@ impl<'a> Groups<'a> {
         loop {
             at = self.skip_comments(at);
             let start = at;
+            // The words of a key can be on several lines.
             while let Some(ch) = self.at(at)
-                && (ch.is_alphanumeric() || matches!(ch, '-' | '_' | ' ' | '\t'))
+                && (ch.is_alphanumeric() || matches!(ch, '-' | '_'))
             {
-                at += ch.len_utf8();
+                at = self.skip_comments(at + ch.len_utf8());
             }
             if at == start {
                 return None;
             }
-            at = self.skip_comments(at);
             if self.text[at..].starts_with('=') {
                 at = self.setting_value(at + 1)?;
             }
@@ -1452,8 +1467,16 @@ impl<'a> Groups<'a> {
             };
             let end = match *part {
                 Part::Overlay => self.overlay(at),
-                Part::Options => self.options(at),
+                Part::Options => self.options(at, index == 0),
                 Part::Option(holds) => self.option(self.skip_comments(at), holds),
+                Part::ClosedOption => {
+                    let next = self.skip_comments(at);
+                    if self.text[next..].starts_with('[') {
+                        self.option(next, GroupText::Any)
+                    } else {
+                        Some(at)
+                    }
+                }
                 Part::RequiredOption => self.option(self.skip_comments(at), GroupText::Any),
                 Part::SameLineOption(holds) => self.option(at, holds),
                 Part::Group(holds) if holds.is_read() => self.group(self.skip_comments(at), holds),
@@ -1465,11 +1488,13 @@ impl<'a> Groups<'a> {
                 }
                 Part::RawToken => {
                     let next = self.skip_comments(at);
-                    self.attempt(|reader| reader.group(next, GroupText::Any))
-                        .or_else(|| match command(&self.text[next..]) {
-                            Some((_, length)) => Some(next + length),
-                            None => self.token(next),
-                        })
+                    match command(&self.text[next..]) {
+                        _ if self.text[next..].starts_with('{') => {
+                            Some(self.group(next, GroupText::Any)?)
+                        }
+                        Some((_, length)) => Some(next + length),
+                        None => self.word(next).or_else(|| self.token(next)),
+                    }
                 }
                 Part::Quantity => {
                     let next = self.skip_comments(at);
@@ -1490,7 +1515,6 @@ impl<'a> Groups<'a> {
                 }
                 Part::Verbatim => match self.at(near) {
                     Some('{') => self.code_group(near),
-                    Some(' ' | '\t') => None,
                     _ => self.between_marks(near),
                 },
                 Part::Punctuation => self
@@ -1510,6 +1534,7 @@ impl<'a> Groups<'a> {
                     }
                     Some(last)
                 }
+                Part::AdjacentGroup => self.group(at, GroupText::Any),
                 Part::Branch => self.group(self.skip_to_token(at), GroupText::Any),
                 Part::Following => match self.at(at) {
                     Some(' ' | '\t') => Some(skip_spaces(self.text, at)),
@@ -1557,16 +1582,86 @@ impl<'a> Groups<'a> {
         }
     }
 
-    /// The end of all options and specifications of slides from `at` on.
-    fn options(&mut self, at: usize) -> Option<usize> {
+    /// The end of all options and specifications of slides from `at` on. If they come
+    /// first, a specification can be on the line after options.
+    fn options(&mut self, at: usize, come_first: bool) -> Option<usize> {
         let mut last = None;
-        while let Some(end) = self.overlay(last.unwrap_or(at)).or_else(|| {
-            let next = self.skip_comments(last.unwrap_or(at));
-            self.option(next, GroupText::Any)
-        }) {
-            last = Some(end);
+        loop {
+            let from = last.unwrap_or(at);
+            let next = self.skip_comments(from);
+            let after_option = come_first && last.is_some() && self.text[..from].ends_with(']');
+            let overlay = self.overlay(if after_option { next } else { from });
+            match overlay.or_else(|| self.option(next, GroupText::Any)) {
+                Some(end) => last = Some(end),
+                None => return last,
+            }
         }
-        last
+    }
+
+    /// The end of the comment that belongs to a block command with options or a star
+    /// at its end, and of one more on the next line.
+    fn trailing_comments(&mut self, end: usize) -> usize {
+        if !self.text[..end].ends_with([']', '*']) {
+            return end;
+        }
+        let first = self.skip_line_end(end);
+        let line_end = |at: usize| {
+            let rest = &self.text[at..];
+            rest.starts_with('%')
+                .then(|| at + rest.find('\n').unwrap_or(rest.len()))
+        };
+        match line_end(first) {
+            Some(end) if end < self.text.len() => line_end(end + 1).unwrap_or(end),
+            Some(end) => end,
+            None => end,
+        }
+    }
+
+    /// The end of the group after `\UseName` at `at`, and the name in it.
+    fn used_name(&mut self, at: usize) -> Option<(&'a str, usize)> {
+        let start = self.skip_to_token(at);
+        let end = self.attempt(|reader| reader.group(start, GroupText::Any))?;
+        Some((&self.text[start + 1..end - 1], end))
+    }
+
+    /// The command `name` whose name `\UseName` made and that ends at `at`, with its
+    /// arguments, if complete. Blanks after it are not part of it.
+    fn used_command(&mut self, name: &str, at: usize) -> Option<Invocation> {
+        let is_block = is_listed(BLOCK_COMMANDS, name);
+        if needs_argument(name) && !is_block {
+            let end = signatures(name)
+                .iter()
+                .find_map(|parts| self.attempt(|reader| reader.signed(parts, at)))?;
+            return Some(Invocation {
+                end,
+                joins_next_line: false,
+            });
+        }
+        let is_apart = self.text[at..].starts_with([' ', '\t']);
+        if VERBATIM_COMMANDS.contains(&name) && is_apart {
+            return None;
+        }
+        let next = skip_spaces(self.text, at);
+        let takes_text = is_listed(FONT_SWITCHES, name) || is_listed(ACCENTS, name);
+        if is_apart && !takes_text && self.text[next..].starts_with(['{', '<', '*']) {
+            return Some(Invocation {
+                end: at,
+                joins_next_line: false,
+            });
+        }
+        if !is_block && !PREFIXES.contains(&name) && name != "UseName" {
+            let mut parsed = self.command(name, at)?;
+            if parsed.end == at + 1 && self.text[at..].starts_with('*') {
+                parsed.joins_next_line = true;
+                parsed.end = skip_spaces(self.text, parsed.end);
+            }
+            return Some(parsed);
+        }
+        let (end, groups, has_options) = self.arguments(at);
+        Some(Invocation {
+            end,
+            joins_next_line: groups == 0 && has_options,
+        })
     }
 
     /// The end of the arguments of an unknown command from `at` on, how many groups
@@ -1699,17 +1794,28 @@ impl<'a> Groups<'a> {
 
     /// The command `name` with its arguments, if complete. Its name ends at `at`.
     fn command(&mut self, name: &str, at: usize) -> Option<Invocation> {
+        if name == "UseName"
+            && self.dialect != Dialect::Org
+            && let Some((used, end)) = self.used_name(at)
+        {
+            return self.used_command(used, end);
+        }
         let starred = self.after_star(at);
         let end = if OPTION_COMMANDS.contains(&name) {
-            self.options(starred).unwrap_or(starred)
-        } else if name == "footnotemark" && !self.text[starred..].starts_with("{}") {
-            let parts = [Part::Overlay, Part::SameLineOption(GroupText::Any)];
             let start = skip_spaces(self.text, starred);
-            self.signed(&parts, start)
-                .filter(|end| *end > start)
-                .unwrap_or(starred)
+            let end = self.options(start, true).unwrap_or(starred);
+            self.trailing_comments(end)
+        } else if name == "footnotemark" && !self.text[starred..].starts_with("{}") {
+            let start = skip_spaces(self.text, starred);
+            let overlay = self.overlay(start).unwrap_or(start);
+            let end = if self.text[overlay..].starts_with('[') {
+                self.option(overlay, GroupText::Any)?
+            } else {
+                overlay
+            };
+            if end > start { end } else { starred }
         } else if is_listed(SWITCHES, name) && is_listed(BLOCK_COMMANDS, name) {
-            starred
+            self.trailing_comments(starred)
         } else if is_listed(SWITCHES, name) || crate::latex::is_symbol(name) {
             let next = self.skip_line_end(starred);
             if self.text[starred..].starts_with("{}") {
@@ -1744,19 +1850,29 @@ impl<'a> Groups<'a> {
         Some(end)
     }
 
+    /// The end of the letters and digits at `at`, if there are any.
+    fn word(&self, at: usize) -> Option<usize> {
+        let rest = &self.text[at..];
+        let length = rest
+            .find(|ch: char| !ch.is_alphanumeric())
+            .unwrap_or(rest.len());
+        (length > 0).then_some(at + length)
+    }
+
     /// The end of what comes after the prefix `name`, which ends at `at`: a group, a
-    /// formula, a command or a character. Letters and digits after `\xspace` stay
-    /// where they are, and so does a line end.
+    /// formula, a command, a word or a character. A word after `\xspace` stays where
+    /// it is, and a line end is left out.
     fn prefixed(&mut self, name: &str, at: usize) -> Option<usize> {
         let next = skip_spaces(self.text, at);
         match self.at(next)? {
-            '\n' => (self.skip_line_end(at) > next).then_some(at),
+            '\n' => (self.skip_line_end(at) > next).then_some(next),
             '}' => None,
             '%' => self.comment(next),
             '{' => self.group(next, GroupText::Prose),
             '$' => self.dollar_math(next),
             '\\' => self.token(next),
             ch if ch.is_alphanumeric() && name == "xspace" => Some(next),
+            ch if ch.is_alphanumeric() => self.word(next),
             '-' => {
                 let rest = &self.text[next..];
                 let dashes = rest.len() - rest.trim_start_matches('-').len();
@@ -1764,6 +1880,22 @@ impl<'a> Groups<'a> {
             }
             ch => Some(next + ch.len_utf8()),
         }
+    }
+
+    /// Whether only blanks and a line end come between `at` and what a prefix takes.
+    fn ends_name(&self, at: usize, end: usize) -> bool {
+        self.text[end..].starts_with('\n') && skip_spaces(self.text, at) == end
+    }
+
+    /// The end of the braces of a command that stands for its value, if they are
+    /// empty: the command vanishes then. Code after it stays code.
+    fn empty_value(&self, name: &str, at: usize) -> Option<usize> {
+        let next = skip_spaces(self.text, at);
+        let is_empty = self.dialect != Dialect::Org
+            && EVALUATIONS.contains(&name)
+            && self.text[next..].starts_with("{}")
+            && !self.text[next + 2..].starts_with('`');
+        is_empty.then_some(next + 2)
     }
 
     /// The command at `at` that can be used inside a paragraph.
@@ -1786,7 +1918,21 @@ impl<'a> Groups<'a> {
             let end = self.attempt(|reader| reader.prefixed(name, at + length))?;
             return Some(Invocation {
                 end,
-                joins_next_line: self.text[end..].starts_with('\n') && end == at + length,
+                joins_next_line: self.ends_name(at + length, end),
+            });
+        }
+        if let Some(value_end) = self.empty_value(name, at + length) {
+            let next = self.at(value_end)?;
+            if matches!(next, ' ' | '\t') {
+                return Some(Invocation {
+                    end: skip_spaces(self.text, value_end),
+                    joins_next_line: false,
+                });
+            }
+            let end = self.attempt(|reader| reader.prefixed(name, value_end))?;
+            return Some(Invocation {
+                end,
+                joins_next_line: self.ends_name(value_end, end),
             });
         }
         // Without an end this is a command like any unknown one.
@@ -1959,6 +2105,12 @@ pub(super) fn markdown_inline_command(
     if parsed.joins_next_line
         && let Some(next) = option_continuation(text, parsed.end)
     {
+        let name = command(text).map_or("", |(name, _)| name);
+        if PREFIXES.contains(&name) || EVALUATIONS.contains(&name) {
+            // The blanks before the line end vanish with it.
+            let raw_end = text[..parsed.end].trim_end_matches([' ', '\t']).len();
+            return Some((raw_end, parsed.end + 1));
+        }
         let raw_end = if next == parsed.end + 1 {
             parsed.end
         } else {
@@ -1990,7 +2142,17 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
         return Some(length);
     }
     let (name, length) = command(text)?;
+    let is_inline_name = name == "UseName"
+        && Groups::within(text, searches)
+            .used_name(length)
+            .is_some_and(|(used, _)| {
+                is_listed(INLINE_COMMANDS, used)
+                    || needs_argument(used)
+                        && !is_listed(BLOCK_COMMANDS, used)
+                        && !is_listed(LEADING_COMMANDS, used)
+            });
     if matches!(name, "begin" | "end")
+        || is_inline_name
         || is_listed(INLINE_COMMANDS, name)
         || is_listed(ACCENTS, name)
         || crate::latex::is_symbol(name)
@@ -2182,6 +2344,16 @@ mod tests {
             "\\lstinline{",
             "\\lstinline[a=[",
             "\\inteval{",
+            "\\inteval{}",
+            "\\UseName{",
+            "\\UseName{x}",
+            "\\UseName{it}",
+            "\\UseName{UseName}",
+            "\\UseName %a\n",
+            "\\newenvironment\n",
+            "\\newtheorem{x}{",
+            "\\item[a]%b\n",
+            "\\footnotemark[",
             "\\xspace",
             "\\ifdim ",
             "\\emph%a\n",
