@@ -752,6 +752,7 @@ fn joined(rendered: RenderedCitation) -> Vec<Inline> {
         push_inline(&mut content, first);
     }
     content.extend(body);
+    output::remove_last_spaces(&mut content);
     content
 }
 

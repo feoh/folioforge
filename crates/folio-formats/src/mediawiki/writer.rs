@@ -43,9 +43,9 @@ impl Writer for MediaWikiWriter {
             renderer.out.line();
             renderer.out.text("<references />");
         }
-        let mut output = renderer.out.finish();
+        let mut output = renderer.out.finish_raw();
         if let Some(variables) = variables {
-            let mut body = text(output.trim_end_matches('\n'));
+            let mut body = text(&output);
             // Other blocks end with a blank line, which merges with line ends of
             // the template and of what it includes.
             let ends_tight = matches!(
@@ -61,8 +61,14 @@ impl Writer for MediaWikiWriter {
                 body.push(crate::layout::blankline());
             }
             output = template::fill("mediawiki", options, variables, body)?;
-        } else if !output.ends_with('\n') {
-            output.push('\n');
+        } else {
+            // The end of the output takes in the last line end of raw text.
+            if output.ends_with("\n\n") {
+                output.pop();
+            }
+            if !output.ends_with('\n') {
+                output.push('\n');
+            }
         }
         sink.write_main(output.as_bytes()).map_err(|error| {
             FormatError::new("mediawiki", format!("failed writing output: {error}"))
