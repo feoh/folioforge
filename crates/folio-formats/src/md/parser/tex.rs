@@ -218,8 +218,8 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Overlay, Group(Address), Token(Prose)], &["href"]),
         (&[Overlay, Group(Any), Token(Prose)], &["foreignlanguage", "hyperlink"]),
         (&[Overlay, Option(Any), Group(Any), Verbatim], &["mintinline"]),
-        (&[Overlay, Group(Any), Token(Paragraphs)], &["hypertarget"]),
-        (&[Options, Group(Any), Token(Paragraphs)], &["colorbox", "textcolor"]),
+        (&[Overlay, Group(Any), Token(Prose)], &["hypertarget"]),
+        (&[Options, Group(Any), Token(Prose)], &["colorbox", "textcolor"]),
         (&[Overlay, Group(Any), Options, Token(Prose)], &["foreignquote", "hyphenquote"]),
         (&[Overlay, RequiredOption, Token(Prose)], &["hyperref"]),
         (&[Group(Any), Option(Any), RawToken, Option(Any)], &["newtheorem"]),
@@ -243,7 +243,7 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Option(Formulas), Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["blockcquote"]),
         (&[Overlay, SameLineOption(Formulas), Quantity], &["si", "unit"]),
         (&[Group(Any), Option(Any), Group(Keys), SameLineOption(Prose), Group(Paragraphs), Punctuation], &["foreignblockcquote", "hyphenblockcquote"]),
-        (&[Options, Group(Any), Options, Quantity], &["SI", "qty"]),
+        (&[Options, Group(Any), SameLineOption(Any), SameLineOption(Any), Quantity], &["SI", "qty"]),
         (&[Overlay, SameLineOption(Settings), Group(Any), Quantity], &["SIlist", "qtylist"]),
         (&[Options, Group(Any), Options, Group(Any), Options, Quantity], &["SIrange", "qtyrange"]),
         (&[Length], &["hskip", "mskip", "vskip"]),
@@ -276,6 +276,31 @@ fn is_evaluated(name: &str, text: &str) -> bool {
 
 /// Commands that change how the text after them is read, which belongs to them.
 const PREFIXES: &[&str] = &["expandafter", "xspace"];
+
+/// Commands that form a block if their last argument can be read as blocks only.
+const BLOCK_FORMS: &[(&[Part], &[&str])] = &[
+    (
+        &[
+            Part::Overlay,
+            Part::Group(GroupText::Any),
+            Part::Group(GroupText::Paragraphs),
+        ],
+        &["hypertarget"],
+    ),
+    (
+        &[
+            Part::Options,
+            Part::Group(GroupText::Any),
+            Part::Group(GroupText::Paragraphs),
+        ],
+        &["colorbox", "textcolor"],
+    ),
+];
+
+fn block_form(name: &str) -> Option<&'static [Part]> {
+    let form = BLOCK_FORMS.iter().find(|(_, names)| names.contains(&name));
+    form.map(|(parts, _)| *parts)
+}
 
 /// Commands that are text without an argument in Org.
 const ORG_SIGNATURES: &[(&[Part], &[&str])] = &[
@@ -520,6 +545,8 @@ enum GroupText {
     Keys,
     /// Text that Pandoc reads as inlines: no blank line and no block.
     Prose,
+    /// The same, but it can hold blank lines.
+    Unit,
     /// Text that Pandoc reads as blocks.
     Paragraphs,
     /// Anything, if each formula in it has an end.
@@ -743,7 +770,7 @@ impl<'a> Groups<'a> {
                 let end = self.group(at, GroupText::Prose)?;
                 cites(&self.text[at + 1..end - 1]).then_some(end)
             }
-            GroupText::Prose | GroupText::Paragraphs => {
+            GroupText::Prose | GroupText::Unit | GroupText::Paragraphs => {
                 self.enter()?;
                 let end = self.inlines(at + 1, '}', holds)?;
                 self.depth -= 1;
@@ -1069,7 +1096,7 @@ impl<'a> Groups<'a> {
         if VERBATIM_COMMANDS.contains(&name) {
             return self.verbatim(name, end);
         }
-        if holds == GroupText::Prose && BLOCK_COMMANDS.contains(&name) {
+        if holds != GroupText::Paragraphs && BLOCK_COMMANDS.contains(&name) {
             return None;
         }
         if SWITCHES.contains(&name)
@@ -1088,6 +1115,12 @@ impl<'a> Groups<'a> {
                 '{' => self.group(next, holds),
                 _ => Some(next),
             };
+        }
+        if holds == GroupText::Paragraphs
+            && let Some(parts) = block_form(name)
+        {
+            let start = skip_spaces(self.text, self.after_star(end));
+            return self.signed(parts, start);
         }
         self.invocation(name, self.after_star(end))
             .map(|parsed| parsed.end)
@@ -1191,7 +1224,7 @@ impl<'a> Groups<'a> {
         while let Some(ch) = self.at(at) {
             let end = match ch {
                 '}' | '$' | '&' | '#' => None,
-                '{' => self.attempt(|groups| groups.group(at, GroupText::Paragraphs)),
+                '{' => self.attempt(|groups| groups.group(at, GroupText::Unit)),
                 '\\' => self.attempt(|groups| groups.control(at, GroupText::Paragraphs)),
                 '%' => self.comment(at),
                 _ => Some(at + ch.len_utf8()),
@@ -1344,11 +1377,19 @@ impl<'a> Groups<'a> {
                 Part::Quantity => {
                     let next = self.skip_comments(at);
                     let start = skip_blank_lines(self.text, at);
-                    let group = self.attempt(|reader| reader.group(next, GroupText::Paragraphs));
-                    // A group without an end has none the second time either, and
-                    // each one inside it would double the time.
-                    let is_group = start == next && self.text[next..].starts_with('{');
-                    group.or_else(|| (!is_group).then(|| self.quantity(start)).flatten())
+                    if self.text[next..].starts_with('{') {
+                        let end = self.attempt(|reader| reader.group(next, GroupText::Unit));
+                        // With one of these in it, the group is the start of longer
+                        // text.
+                        match end {
+                            Some(end) if self.text[next..end].contains(['#', '$', '%', '&']) => {
+                                self.quantity(start)
+                            }
+                            _ => end,
+                        }
+                    } else {
+                        self.quantity(start)
+                    }
                 }
                 Part::Verbatim => match self.at(near) {
                     Some('{') => self.code_group(near),
@@ -1834,6 +1875,17 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
     }
     if needs_definition(name) {
         return None;
+    }
+    if let Some(parts) = block_form(name) {
+        let read = |parts: &[Part]| {
+            let mut groups = Groups::within(text, searches);
+            let start = skip_spaces(text, groups.after_star(length));
+            groups.signed(parts, start)
+        };
+        // In a paragraph such a command is read as text first.
+        let is_text = !LEADING_COMMANDS.contains(&name)
+            && signatures(name).any(|parts| read(parts).is_some());
+        return if is_text { None } else { read(parts) };
     }
     if !BLOCK_COMMANDS.contains(&name) && !LEADING_COMMANDS.contains(&name) && needs_argument(name)
     {
