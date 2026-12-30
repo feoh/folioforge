@@ -203,7 +203,8 @@ enum Part {
     AdjacentGroup,
     /// An argument in braces, also after empty lines and comments.
     Branch,
-    /// The blanks, the group or the character that comes next, if one does.
+    /// The blanks, the group or the character that comes next. A command that ends
+    /// its paragraph or the braces around it is no text.
     Following,
     /// All text up to the end of a condition.
     Condition,
@@ -269,6 +270,14 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Unreadable], &["and"]),
     ]
 };
+
+/// What `\iftoggle` takes at the end of its paragraph, where it is a block.
+const LAST_TOGGLE: &[Part] = &[
+    Part::Overlay,
+    Part::AdjacentGroup,
+    Part::Branch,
+    Part::Branch,
+];
 
 /// Commands that take one group at most, and need none.
 const OPTIONAL_ARGUMENT: &[&str] = &[
@@ -624,7 +633,6 @@ impl Part {
                 | Self::Option(_)
                 | Self::SameLineOption(_)
                 | Self::RawToken
-                | Self::Following
                 | Self::Punctuation
                 | Self::Repeat
         )
@@ -1184,8 +1192,19 @@ impl<'a> Groups<'a> {
             let start = skip_spaces(self.text, self.after_star(end));
             return self.signed(parts, start);
         }
-        self.invocation(name, self.after_star(end))
-            .map(|parsed| parsed.end)
+        let start = self.after_star(end);
+        let parsed = self.invocation(name, start).map(|parsed| parsed.end);
+        if name == "iftoggle" && holds == GroupText::Paragraphs {
+            return parsed.or_else(|| self.last_toggle(start));
+        }
+        parsed
+    }
+
+    /// The end of an `\iftoggle` at the end of its line, whose name ends at `at`.
+    fn last_toggle(&mut self, at: usize) -> Option<usize> {
+        let start = skip_spaces(self.text, at);
+        let end = self.attempt(|reader| reader.signed(LAST_TOGGLE, start))?;
+        self.text[end..].starts_with('\n').then_some(end)
     }
 
     /// The place after the star of the command whose name ends at `at`, if it has
@@ -1538,8 +1557,14 @@ impl<'a> Groups<'a> {
                 Part::Branch => self.group(self.skip_to_token(at), GroupText::Any),
                 Part::Following => match self.at(at) {
                     Some(' ' | '\t') => Some(skip_spaces(self.text, at)),
-                    Some('{') => self.attempt(|reader| reader.group(at, GroupText::Any)),
-                    Some('\n' | '\\' | '}' | '%' | '$') | None => None,
+                    Some('{') => self
+                        .attempt(|reader| reader.group(at, GroupText::Any))
+                        .or(Some(at)),
+                    Some('}') | None => None,
+                    Some('\n') => (self.skip_line_end(at) > at).then_some(at),
+                    // These stay outside, where Pandoc takes them in or, before a
+                    // line end, drops the whole command.
+                    Some('\\' | '%' | '$') => Some(at),
                     Some(ch) => Some(at + ch.len_utf8()),
                 },
                 Part::Condition => self.condition(at),
@@ -2200,7 +2225,12 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
     {
         at += target;
     }
-    let end = Groups::within(text, searches).command(name, at)?.end;
+    let mut groups = Groups::within(text, searches);
+    let end = match groups.command(name, at) {
+        Some(parsed) => parsed.end,
+        None if name == "iftoggle" => groups.last_toggle(at)?,
+        None => return None,
+    };
     if is_evaluated(name, &text[at..]) {
         return None;
     }
