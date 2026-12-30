@@ -1323,6 +1323,22 @@ pub(super) fn starts_document(text: &str) -> bool {
     command(text).is_some_and(|(name, _)| name == "documentclass")
 }
 
+/// Whether the body of a document begins at the start of `text`.
+pub(super) fn begins_document(text: &str) -> bool {
+    text.strip_prefix("\\begin")
+        .is_some_and(|name| name[skip_spaces(name, 0)..].starts_with("{document}"))
+}
+
+/// The place after the brace at `at`, or after the backslash there and the
+/// character that it escapes.
+pub(super) fn after_mark(text: &str, at: usize) -> usize {
+    if text[at..].starts_with('\\') {
+        Groups::new(text).after_escape(at)
+    } else {
+        at + 1
+    }
+}
+
 /// The last opening brace in `text` that no other closes.
 pub(super) fn last_open_brace(text: &str) -> Option<usize> {
     let mut open = Vec::new();
@@ -1590,22 +1606,46 @@ fn substitute(definition: &Macro, text: &str) -> Option<String> {
     Some(out)
 }
 
+/// The body with its parameters replaced. A backslash or another number sign
+/// before the number sign of a parameter makes it text, and a space keeps an
+/// argument from joining a control word before it.
 fn substitution_pieces<'a>(body: &'a str, values: &'a [&str; 9]) -> impl Iterator<Item = &'a str> {
-    let mut chars = body.char_indices().peekable();
+    let mut at = 0;
+    let mut place = Place::Text;
+    let mut held = None;
     std::iter::from_fn(move || {
-        let (start, ch) = chars.next()?;
-        if ch == '#'
-            && let Some(index) = chars.peek().and_then(|(_, ch)| ch.to_digit(10))
-        {
-            chars.next();
-            Some(
-                index
-                    .checked_sub(1)
-                    .map_or("", |index| values[index as usize]),
-            )
-        } else {
-            Some(&body[start..start + ch.len_utf8()])
+        if let Some(value) = held.take() {
+            return Some(value);
         }
+        let rest = &body[at..];
+        let ch = rest.chars().next()?;
+        let next = rest[ch.len_utf8()..].chars().next();
+        let index = next
+            .filter(|_| ch == '#')
+            .and_then(|next| next.to_digit(10));
+        let piece = if let Some(index) = index {
+            at += 2;
+            index
+                .checked_sub(1)
+                .map_or("", |index| values[index as usize])
+        } else {
+            let is_pair = ch == '\\' || (ch == '#' && next == Some('#'));
+            let pair = next.filter(|_| is_pair).map_or(0, char::len_utf8);
+            let length = ch.len_utf8() + pair;
+            at += length;
+            &rest[..length]
+        };
+        let joins = index.is_some()
+            && place == Place::ControlWord
+            && piece.starts_with(char::is_alphanumeric);
+        place = piece
+            .chars()
+            .fold(if joins { Place::Text } else { place }, Place::after);
+        if joins {
+            held = Some(piece);
+            return Some(" ");
+        }
+        Some(piece)
     })
 }
 
@@ -1670,17 +1710,17 @@ mod tests {
             Macro {
                 arguments: 1,
                 default: None,
-                body: r"\#1".into(),
+                body: r"\relax#1\x".into(),
             },
         )]);
         let source = r"\loc{west}quay";
-        let refused = CopyBudget::new(5);
+        let refused = CopyBudget::new(13);
         assert_eq!(refused.clone().within(|| expand(source, &macros)), source);
-        assert!(refused.is_exceeded(), "the separator also uses a byte");
-        let accepted = CopyBudget::new(6);
+        assert!(refused.is_exceeded(), "both separators also use a byte");
+        let accepted = CopyBudget::new(14);
         assert_eq!(
             accepted.clone().within(|| expand(source, &macros)),
-            r"\west quay"
+            r"\relax west\x quay"
         );
         assert!(!accepted.is_exceeded());
     }
