@@ -66,6 +66,24 @@ fn nested_formatting_becomes_one_set_of_run_properties() {
 }
 
 #[test]
+fn carriage_returns_at_the_end_of_code_lines_are_kept() {
+    for class in [None, Some("numberLines")] {
+        let attr = Attr {
+            classes: class.map(str::to_owned).into_iter().collect(),
+            ..Attr::empty()
+        };
+        let mut output = write(vec![Block::CodeBlock(attr, "a\r\n\r\nb\r\n".to_owned())]);
+        let document = output.part("word/document.xml");
+        for line in ["a\r", "\r", "b\r"] {
+            assert!(
+                document.contains(&format!("<w:t xml:space=\"preserve\">{line}</w:t>")),
+                "{class:?} {line:?}: {document}"
+            );
+        }
+    }
+}
+
+#[test]
 fn links_and_headings_agree_on_bookmark_names() {
     let link = |url: &str| {
         Block::Para(vec![Inline::Link(

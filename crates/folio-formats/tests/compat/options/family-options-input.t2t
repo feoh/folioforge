@@ -1,0 +1,44 @@
+Tide tables
+Ada Moor
+2024-05-01
+
+= Harbor =
+
+The harbor master wrote “slack water” in the log(The log is //old//.) and kept [a chart https://example.org/chart] of every berth along the northern quay, café included.
+
+== Ferries ==
+
+Mail <port@example.org> about $x^2 + y$ and see [the log https://example.org/log].
+
+```
+def tide(hour):
+    return hour % 12
+```
+
+[tide.png|Low tide]
+Low tide
+
+
+Depths
+|Berth  |Depth  |
+|North  |4      |
+|South  |6      |
+
+=== Night ===
+
+- one
+- two
+
+= Weather =
+
+Fog.
+
+"""
+<!-- hidden -->
+"""
+
+text ""<!-- in -->"" Mr. Bell and [pic|x]
+
+```
+indented code
+```

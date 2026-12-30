@@ -882,5 +882,28 @@
     "writer_options": [
       "--css=../../../../../crates/folio-formats/reference/epub.css"
     ]
+  },
+  {
+    "id": "epub-writer-nested-wrappers",
+    "reader": "json",
+    "writer": "epub",
+    "input": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "json_document": "crates/folio-formats/tests/compat/djot/writer/nested-wrappers.json",
+    "compare_as": "zip",
+    "feature_ids": [
+      "known-gap",
+      "epub-writer",
+      "wrapper-div"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "writer_options": [
+      "--css=../../../../../../crates/folio-formats/reference/epub.css"
+    ],
+    "normalization_exceptions": [
+      "epub-generated-identity"
+    ],
+    "known_gap": "deliberate: Pandoc adds the attributes of a wrapper Div to the element inside without looking at what that element has, and writes `<div id=\"b\" class=\"l\" data-wrapper=\"1\" data-pos=\"1\" id=\"a\" class=\"k\" data-q=\"r\">`. The same attribute twice is not well-formed in XHTML, so readers refuse the page of the book. Folioforge keeps the first value, as HTML parsers do."
   }
 ]

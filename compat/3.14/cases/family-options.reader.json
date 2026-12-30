@@ -183,5 +183,1264 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-option-strip-comments",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown-reader-option-strip-comments.expected.json",
+    "reader_options": [
+      "--strip-comments"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-option-default-image-extension-png",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown-reader-option-default-image-extension-png.expected.json",
+    "reader_options": [
+      "--default-image-extension=png"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-option-indented-code-classes-python",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown-reader-option-indented-code-classes-python.expected.json",
+    "reader_options": [
+      "--indented-code-classes=python"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-option-shift-heading-level-by-1",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-option-metadata-title-fog",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_github-reader-option-strip-comments",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_github-reader-option-strip-comments.expected.json",
+    "reader_options": [
+      "--strip-comments"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_github-reader-option-default-image-extension-png",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_github-reader-option-default-image-extension-png.expected.json",
+    "reader_options": [
+      "--default-image-extension=png"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_github-reader-option-indented-code-classes-python",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_github-reader-option-indented-code-classes-python.expected.json",
+    "reader_options": [
+      "--indented-code-classes=python"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_github-reader-option-shift-heading-level-by-1",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_github-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_github-reader-option-metadata-title-fog",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_github-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_github-reader-option-standalone",
+    "reader": "markdown_github",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_github-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_mmd-reader-option-strip-comments",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_mmd-reader-option-strip-comments.expected.json",
+    "reader_options": [
+      "--strip-comments"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_mmd-reader-option-default-image-extension-png",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_mmd-reader-option-default-image-extension-png.expected.json",
+    "reader_options": [
+      "--default-image-extension=png"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_mmd-reader-option-indented-code-classes-python",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_mmd-reader-option-indented-code-classes-python.expected.json",
+    "reader_options": [
+      "--indented-code-classes=python"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_mmd-reader-option-shift-heading-level-by-1",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_mmd-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_mmd-reader-option-metadata-title-fog",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_mmd-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_mmd-reader-option-standalone",
+    "reader": "markdown_mmd",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_mmd-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_phpextra-reader-option-strip-comments",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_phpextra-reader-option-strip-comments.expected.json",
+    "reader_options": [
+      "--strip-comments"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_phpextra-reader-option-default-image-extension-png",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_phpextra-reader-option-default-image-extension-png.expected.json",
+    "reader_options": [
+      "--default-image-extension=png"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_phpextra-reader-option-indented-code-classes-python",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_phpextra-reader-option-indented-code-classes-python.expected.json",
+    "reader_options": [
+      "--indented-code-classes=python"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_phpextra-reader-option-shift-heading-level-by-1",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_phpextra-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_phpextra-reader-option-metadata-title-fog",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_phpextra-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_phpextra-reader-option-standalone",
+    "reader": "markdown_phpextra",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_phpextra-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_strict-reader-option-strip-comments",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_strict-reader-option-strip-comments.expected.json",
+    "reader_options": [
+      "--strip-comments"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_strict-reader-option-default-image-extension-png",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_strict-reader-option-default-image-extension-png.expected.json",
+    "reader_options": [
+      "--default-image-extension=png"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_strict-reader-option-indented-code-classes-python",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_strict-reader-option-indented-code-classes-python.expected.json",
+    "reader_options": [
+      "--indented-code-classes=python"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_strict-reader-option-shift-heading-level-by-1",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_strict-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_strict-reader-option-metadata-title-fog",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_strict-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown_strict-reader-option-standalone",
+    "reader": "markdown_strict",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/markdown_strict-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-option-strip-comments",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/commonmark-reader-option-strip-comments.expected.json",
+    "reader_options": [
+      "--strip-comments"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-option-shift-heading-level-by-1",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/commonmark-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-option-metadata-title-fog",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/commonmark-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark-reader-option-standalone",
+    "reader": "commonmark",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/commonmark-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark_x-reader-option-strip-comments",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/commonmark_x-reader-option-strip-comments.expected.json",
+    "reader_options": [
+      "--strip-comments"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark_x-reader-option-shift-heading-level-by-1",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/commonmark_x-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark_x-reader-option-metadata-title-fog",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/commonmark_x-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "commonmark_x-reader-option-standalone",
+    "reader": "commonmark_x",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/commonmark_x-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-option-strip-comments",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/gfm-reader-option-strip-comments.expected.json",
+    "reader_options": [
+      "--strip-comments"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-option-shift-heading-level-by-1",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/gfm-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-option-metadata-title-fog",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/gfm-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "gfm-reader-option-standalone",
+    "reader": "gfm",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.markdown",
+    "json_document": "crates/folio-formats/tests/compat/options/gfm-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-option-shift-heading-level-by-1",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.html",
+    "json_document": "crates/folio-formats/tests/compat/options/html-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-option-metadata-title-fog",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.html",
+    "json_document": "crates/folio-formats/tests/compat/options/html-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "html-reader-option-standalone",
+    "reader": "html",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.html",
+    "json_document": "crates/folio-formats/tests/compat/options/html-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-option-shift-heading-level-by-1",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.rst",
+    "json_document": "crates/folio-formats/tests/compat/options/rst-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "rst-reader-option-metadata-title-fog",
+    "reader": "rst",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.rst",
+    "json_document": "crates/folio-formats/tests/compat/options/rst-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-option-shift-heading-level-by-1",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.org",
+    "json_document": "crates/folio-formats/tests/compat/options/org-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-option-metadata-title-fog",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.org",
+    "json_document": "crates/folio-formats/tests/compat/options/org-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "org-reader-option-standalone",
+    "reader": "org",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.org",
+    "json_document": "crates/folio-formats/tests/compat/options/org-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-option-shift-heading-level-by-1",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.asciidoc",
+    "json_document": "crates/folio-formats/tests/compat/options/asciidoc-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-option-metadata-title-fog",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.asciidoc",
+    "json_document": "crates/folio-formats/tests/compat/options/asciidoc-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "asciidoc-reader-option-standalone",
+    "reader": "asciidoc",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.asciidoc",
+    "json_document": "crates/folio-formats/tests/compat/options/asciidoc-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-reader-option-strip-comments",
+    "reader": "textile",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.textile",
+    "json_document": "crates/folio-formats/tests/compat/options/textile-reader-option-strip-comments.expected.json",
+    "reader_options": [
+      "--strip-comments"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-reader-option-shift-heading-level-by-1",
+    "reader": "textile",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.textile",
+    "json_document": "crates/folio-formats/tests/compat/options/textile-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-reader-option-metadata-title-fog",
+    "reader": "textile",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.textile",
+    "json_document": "crates/folio-formats/tests/compat/options/textile-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "textile-reader-option-standalone",
+    "reader": "textile",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.textile",
+    "json_document": "crates/folio-formats/tests/compat/options/textile-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-option-shift-heading-level-by-1",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.djot",
+    "json_document": "crates/folio-formats/tests/compat/options/djot-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-option-metadata-title-fog",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.djot",
+    "json_document": "crates/folio-formats/tests/compat/options/djot-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "djot-reader-option-standalone",
+    "reader": "djot",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.djot",
+    "json_document": "crates/folio-formats/tests/compat/options/djot-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "muse-reader-option-shift-heading-level-by-1",
+    "reader": "muse",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.muse",
+    "json_document": "crates/folio-formats/tests/compat/options/muse-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "muse-reader-option-metadata-title-fog",
+    "reader": "muse",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.muse",
+    "json_document": "crates/folio-formats/tests/compat/options/muse-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "muse-reader-option-standalone",
+    "reader": "muse",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.muse",
+    "json_document": "crates/folio-formats/tests/compat/options/muse-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-reader-option-shift-heading-level-by-1",
+    "reader": "t2t",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.t2t",
+    "json_document": "crates/folio-formats/tests/compat/options/t2t-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "t2t-reader-option-metadata-title-fog",
+    "reader": "t2t",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.t2t",
+    "json_document": "crates/folio-formats/tests/compat/options/t2t-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-reader-option-shift-heading-level-by-1",
+    "reader": "haddock",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.haddock",
+    "json_document": "crates/folio-formats/tests/compat/options/haddock-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-reader-option-metadata-title-fog",
+    "reader": "haddock",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.haddock",
+    "json_document": "crates/folio-formats/tests/compat/options/haddock-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "haddock-reader-option-standalone",
+    "reader": "haddock",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.haddock",
+    "json_document": "crates/folio-formats/tests/compat/options/haddock-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pod-reader-option-shift-heading-level-by-1",
+    "reader": "pod",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.pod",
+    "json_document": "crates/folio-formats/tests/compat/options/pod-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pod-reader-option-metadata-title-fog",
+    "reader": "pod",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.pod",
+    "json_document": "crates/folio-formats/tests/compat/options/pod-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pod-reader-option-standalone",
+    "reader": "pod",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.pod",
+    "json_document": "crates/folio-formats/tests/compat/options/pod-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "creole-reader-option-shift-heading-level-by-1",
+    "reader": "creole",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.creole",
+    "json_document": "crates/folio-formats/tests/compat/options/creole-reader-option-shift-heading-level-by-1.expected.json",
+    "reader_options": [
+      "--shift-heading-level-by=1"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "creole-reader-option-metadata-title-fog",
+    "reader": "creole",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.creole",
+    "json_document": "crates/folio-formats/tests/compat/options/creole-reader-option-metadata-title-fog.expected.json",
+    "reader_options": [
+      "--metadata=title:Fog"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "creole-reader-option-standalone",
+    "reader": "creole",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/family-options-input.creole",
+    "json_document": "crates/folio-formats/tests/compat/options/creole-reader-option-standalone.expected.json",
+    "reader_options": [
+      "--standalone"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "family-options"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-abbreviation-without-period",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/abbreviation-without-period.md",
+    "json_document": "crates/folio-formats/tests/compat/options/abbreviation-without-period.expected.json",
+    "reader_options": [
+      "--abbreviations=abbreviation-without-period.txt"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "abbreviations"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Pandoc puts a no-break space after every word that the file given with --abbreviations lists, also one without a period at its end (`Pier`). Folioforge looks up only words that end in a period: `word` in md/parser/inlines.rs tests `ends_with('.')` before it looks. The list built in holds only words with a period, so nothing changes without the option."
   }
 ]

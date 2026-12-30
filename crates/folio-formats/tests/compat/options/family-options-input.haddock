@@ -1,0 +1,47 @@
+= Harbor
+#harbor#
+
+The harbor master wrote “slack water” in the log<#notes [1]> and kept
+<https://example.org/chart a chart> of every berth along the northern
+quay, café included.
+
+== Ferries
+#ferries#
+
+Mail <mailto:port@example.org port\@example.org> about \(x^2 + y\) and
+see <https://example.org/log the log>.
+
+> def tide(hour):
+>     return hour % 12
+
+<<tide.png Low tide>>
+Low tide
+
++-------+-------+
+| Berth | Depth |
++:======+:======+
+| North | 4     |
++-------+-------+
+| South | 6     |
++-------+-------+
+
+Depths
+
+=== Night
+#night#
+
+-   one
+-   two
+
+= Weather
+#weather#
+
+Fog.
+
+text Mr. Bell and <<pic x>>
+
+> indented code
+
+#notes#
+
+1.  The log is /old/.

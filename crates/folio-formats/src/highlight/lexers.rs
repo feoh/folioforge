@@ -307,6 +307,7 @@ fn contains(words: &[&str], word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::tokenize;
+    use crate::linear_time::assert_linear;
 
     const LANGUAGES: &[&str] = &[
         "awk",
@@ -623,6 +624,8 @@ mod tests {
         }
     }
 
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
     /// Text that lexers may scan again at every place, on one line each. A lexer
     /// that does so takes minutes for it.
     const REPEATED: &[&str] = &[
@@ -634,18 +637,23 @@ mod tests {
     fn check_long_lines(part: usize) {
         for language in LANGUAGES.iter().skip(part).step_by(PARTS) {
             for unit in REPEATED {
-                let start = std::time::Instant::now();
-                classes(language, &unit.repeat(20_000));
-                assert!(start.elapsed().as_secs() < 10, "{language}: {unit:?}");
+                assert_linear(&format!("{language}: {unit:?}"), 20_000, LIMIT, |size| {
+                    classes(language, &unit.repeat(size));
+                });
             }
         }
-        let start = std::time::Instant::now();
         if part == 0 {
             for unit in REPEATED {
-                classes("dockerfile", &format!("RUN {}", unit.repeat(20_000)));
+                assert_linear(
+                    &format!("dockerfile: RUN {unit:?}"),
+                    20_000,
+                    LIMIT,
+                    |size| {
+                        classes("dockerfile", &format!("RUN {}", unit.repeat(size)));
+                    },
+                );
             }
         }
-        assert!(start.elapsed().as_secs() < 60, "dockerfile: RUN");
     }
 
     const PARTS: usize = 8;
@@ -686,12 +694,13 @@ mod tests {
                 "&a",
                 "\\",
             ] {
-                let start = std::time::Instant::now();
                 for open in ["/** ", "/// ", "--- "] {
-                    classes(language, &format!("{open}{}", unit.repeat(20_000)));
+                    let name = format!("{language}: {open}{unit:?}");
+                    assert_linear(&name, 20_000, LIMIT, |size| {
+                        classes(language, &format!("{open}{}", unit.repeat(size)));
+                    });
                     classes(language, &format!("{open}{unit}*/ {unit}"));
                 }
-                assert!(start.elapsed().as_secs() < 10, "{language}: {unit:?}");
             }
         }
     }

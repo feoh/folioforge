@@ -2111,5 +2111,26 @@
     "writer_options": [
       "--reference-doc=tests/compat/docx/writer/reference.docx"
     ]
+  },
+  {
+    "compare_as": "zip",
+    "expected_errors": [],
+    "expected_exit": 0,
+    "expected_warnings": [],
+    "feature_ids": [
+      "docx-writer",
+      "code"
+    ],
+    "id": "docx-writer-carriage-returns",
+    "input": "crates/folio-formats/tests/compat/odf/writer/carriage-returns.json",
+    "json_document": "crates/folio-formats/tests/compat/odf/writer/carriage-returns.json",
+    "normalization_exceptions": [
+      "docx-core-created-modified-timestamps"
+    ],
+    "reader": "json",
+    "writer": "docx",
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
   }
 ]

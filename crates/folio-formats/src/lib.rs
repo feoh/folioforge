@@ -38,6 +38,8 @@ pub mod jira;
 pub mod json;
 pub mod latex;
 pub mod layout;
+#[cfg(test)]
+mod linear_time;
 pub mod man;
 pub mod markdown;
 pub mod math;

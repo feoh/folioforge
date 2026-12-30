@@ -80,7 +80,8 @@ jobs:
           cmp "$sbom" "$smoke_dir/folioforge.cdx.json"
           binary="$smoke_dir/${{ matrix.binary }}"
           "$binary" --version
-          "$binary" --help >/dev/null
+          "$binary" --help > "$smoke_dir/help.txt"
+          grep -q -e '--from=FORMAT' "$smoke_dir/help.txt"
           printf '# Package smoke\n\nHello from the extracted package.\n' > "$smoke_dir/input.md"
           "$binary" --from markdown --to html "$smoke_dir/input.md" > "$smoke_dir/output.html"
           grep -q 'Hello from the extracted package\.' "$smoke_dir/output.html"
@@ -167,7 +168,7 @@ jobs:
             $helpOut = Join-Path $smokeDir 'help.txt'
             $helpErr = Join-Path $smokeDir 'help.err'
             if ((Invoke-Folioforge -Arguments @('--help') -StdoutPath $helpOut -StderrPath $helpErr) -ne 0) { throw "Packaged --help failed: $(Get-Content -LiteralPath $helpErr -Raw)" }
-            if (-not (Select-String -Path $helpOut -SimpleMatch '--from FORMAT')) { throw "Packaged --help output was unexpected" }
+            if (-not (Select-String -Path $helpOut -SimpleMatch '--from=FORMAT')) { throw "Packaged --help output was unexpected" }
             Set-Content (Join-Path $smokeDir 'input.md') "# Package smoke`n`nHello from the extracted package."
             $htmlOut = Join-Path $smokeDir 'output.html'
             $htmlErr = Join-Path $smokeDir 'output.err'

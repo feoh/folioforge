@@ -926,9 +926,8 @@ impl DocumentWriter<'_> {
                 escape(text)
             ))
         };
-        let code = code.replace("\r\n", "\n");
-        let lines = code_lines(self.options, attr, &code)
-            .unwrap_or_else(|| lines_of_tokens([(VERBATIM, without_last_line_end(&code))]));
+        let lines = code_lines(self.options, attr, code)
+            .unwrap_or_else(|| lines_of_tokens([(VERBATIM, without_last_line_end(code))]));
         let lines = lines.into_iter().map(|line| {
             line.iter()
                 .map(|(style, text)| verbatim(text, style))
@@ -1049,7 +1048,7 @@ pub(crate) fn code_lines(
     // line is one token then, also an empty line.
     crate::highlight::numbers_lines(definitions, &attr.classes, source).then(|| {
         let style = crate::highlight::TokenKind::Normal.latex_macro();
-        code.lines()
+        code.split_terminator('\n')
             .map(|line| vec![(style, line.to_owned())])
             .collect()
     })
