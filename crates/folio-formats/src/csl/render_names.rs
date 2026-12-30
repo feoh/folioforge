@@ -5,8 +5,8 @@ use super::initials::initials;
 use super::item::{Item, Name, Variable};
 use super::output::{Node, Tag};
 use super::style::{
-    And, DemoteParticle, Element, EtAl, Format, Kind, Label, NameForm, NameOptions, Names,
-    Position, Precedes, SortOrder, TermForm,
+    And, DemoteParticle, Element, EtAl, Format, GivenNameRule, Kind, Label, NameForm, NameOptions,
+    Names, Position, Precedes, SortOrder, TermForm,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -628,8 +628,11 @@ impl Evaluator<'_> {
         }
         if self.comparing == Some(Compared::Names) {
             // Parts that do not show tell people apart as well. Given names do
-            // so only where the style could add them.
-            let given = if self.style.citation_options.add_given_name {
+            // so only where the style adds them, which it decides for each
+            // citation or has decided before.
+            let options = &self.style.citation_options;
+            let by_cite = options.given_name_rule == GivenNameRule::ByCite;
+            let given = if options.add_given_name && (by_cite || level.is_some()) {
                 text(&name.given)
             } else {
                 ""

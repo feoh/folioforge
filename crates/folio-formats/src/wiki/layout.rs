@@ -36,6 +36,8 @@ pub(crate) struct Layout {
     starts_with_break: bool,
     /// Drop the breaks and spaces requested before the next text.
     at_opening: bool,
+    /// Where the text last opened starts, which is laid out by itself.
+    opening: usize,
 }
 
 impl Layout {
@@ -63,7 +65,18 @@ impl Layout {
                 }
             }
             Gap::Line => self.end_with_newlines(1),
-            Gap::Blank => self.end_with_newlines(2),
+            Gap::Blank => {
+                // The blank line takes in the last line end of the text.
+                let only_line_ends = self.output[self.opening..]
+                    .bytes()
+                    .all(|byte| byte == b'\n');
+                if only_line_ends || self.output.ends_with("\n\n\n") {
+                    self.output.pop();
+                }
+                if !only_line_ends {
+                    self.end_with_newlines(2);
+                }
+            }
         }
         self.output.push_str(text);
     }
@@ -117,6 +130,7 @@ impl Layout {
     /// Like [`Self::mark`]; breaks and spaces before the next text are dropped.
     pub(crate) fn open(&mut self) -> Mark {
         self.at_opening = true;
+        self.opening = self.output.len();
         self.mark()
     }
 
@@ -169,6 +183,11 @@ impl Layout {
     /// The output as a document that can be broken at its spaces.
     pub(crate) fn finish_doc(mut self) -> Doc {
         self.chomp(Mark::default());
+        self.finish_raw_doc()
+    }
+
+    /// Like [`Self::finish_doc`], with the line ends that the last text wrote.
+    pub(crate) fn finish_raw_doc(self) -> Doc {
         let mut doc = Doc::default();
         let mut start = 0;
         for place in self.spaces {
@@ -182,6 +201,11 @@ impl Layout {
 
     pub(crate) fn finish(mut self) -> String {
         self.chomp(Mark::default());
+        self.output
+    }
+
+    /// The output with the line ends that the last text wrote.
+    pub(crate) fn finish_raw(self) -> String {
         self.output
     }
 
@@ -250,6 +274,17 @@ mod tests {
         layout.space();
         layout.append(inner);
         assert_eq!(layout.finish_doc().render(Some(1)), "a b\nc d\ne");
+    }
+
+    #[test]
+    fn a_blank_line_takes_in_only_line_ends_that_open_a_text() {
+        let mut layout = Layout::default();
+        layout.text("x<");
+        layout.open();
+        layout.text("\n\n");
+        layout.blank();
+        layout.text("y>");
+        assert_eq!(layout.finish(), "x<\ny>");
     }
 
     #[test]

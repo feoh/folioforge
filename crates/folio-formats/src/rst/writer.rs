@@ -710,7 +710,15 @@ impl State<'_> {
 
     fn written(&mut self, inlines: &[Inline]) -> Doc {
         let mut whole = Doc::default();
-        for inline in inlines {
+        for (index, inline) in inlines.iter().enumerate() {
+            // A text that starts with "* " or "| " would be a list or a line
+            // block. Pandoc leaves the mark bare there.
+            let starts_block = index == 0
+                && matches!(inline, Inline::Str(source)
+                    if source.starts_with(['*', '|']) && has_blank_second(source));
+            if starts_block {
+                whole.push(text("\\"));
+            }
             whole.push(self.inline(inline));
         }
         whole
@@ -762,9 +770,14 @@ impl State<'_> {
                 {
                     return text(&format!(":{role}:`{code}`"));
                 }
-                let code = code.trim_matches(haskell_is_space);
+                // Other spaces, such as a no-break space, belong to the code.
+                let code = code.trim_matches([' ', '\t', '\n', '\r']);
                 text(&if code.contains('`') {
-                    format!(":literal:`{}`", escape(code, self.smart))
+                    // Pandoc leaves a leading backtick bare before a space, which
+                    // ends the role: :literal:`` x`.
+                    let bare = code.starts_with('`') && has_blank_second(code);
+                    let mark = if bare { "\\" } else { "" };
+                    format!(":literal:`{mark}{}`", escape(code, self.smart))
                 } else {
                     format!("``{code}``")
                 })
@@ -1227,6 +1240,14 @@ fn same_link(outer: &Inline, inner: &Inline) -> bool {
     }
 }
 
+/// Whether the second character is a blank of ASCII.
+fn has_blank_second(source: &str) -> bool {
+    source
+        .chars()
+        .nth(1)
+        .is_some_and(|ch| ch.is_ascii_whitespace())
+}
+
 /// Whether inline markup may start after `before`.
 fn opens_after(before: Option<char>) -> bool {
     before.is_none_or(|ch| {
@@ -1237,7 +1258,9 @@ fn opens_after(before: Option<char>) -> bool {
 /// Whether inline markup may end before `after`.
 fn closes_before(after: Option<char>) -> bool {
     after.is_none_or(|ch| {
-        ch == ' ' || "!\"'),-.:;>?]}".contains(ch) || (!ch.is_ascii() && is_punctuation(ch))
+        haskell_is_space(ch)
+            || "!\"'),-.:;>?]}".contains(ch)
+            || (!ch.is_ascii() && is_punctuation(ch))
     })
 }
 
@@ -1249,11 +1272,10 @@ fn escape(source: &str, smart: bool) -> String {
         let after = chars.get(index + 1).copied();
         let special = match ch {
             '\\' => true,
-            '*' | '`' | '|' => opens_after(before) || closes_before(after),
-            '_' => {
-                opens_after(before)
-                    || after.is_none_or(|ch| !is_alpha_num(ch) && !haskell_is_space(ch))
-            }
+            // Markup that opens touches its text.
+            '*' | '`' | '|' if opens_after(before) => !after.is_some_and(haskell_is_space),
+            '*' | '`' | '|' => closes_before(after),
+            '_' => opens_after(before) || after.is_none_or(|ch| !is_alpha_num(ch)),
             '\'' | '"' => smart,
             '-' => smart && after == Some('-'),
             '.' => smart && after == Some('.') && chars.get(index + 2) == Some(&'.'),
@@ -1416,6 +1438,12 @@ mod tests {
     fn only_characters_that_could_delimit_markup_are_escaped() {
         assert_eq!(escape("a_b a*b", false), "a_b a*b");
         assert_eq!(escape("(*x*)_", false), "(\\*x\\*)\\_");
+        assert_eq!(escape("a * b | c ` d", false), "a * b | c ` d");
+        assert_eq!(
+            escape("a* b*\u{202f}c *\u{202f}d", false),
+            "a\\* b\\*\u{202f}c *\u{202f}d"
+        );
+        assert_eq!(escape("a_ b _ c__ d", false), "a\\_ b \\_ c\\_\\_ d");
     }
 
     #[test]

@@ -217,13 +217,17 @@ impl Parser<'_> {
 
     fn table_body(&mut self) -> Option<Table> {
         let start = self.source.pos;
-        if self.at_end() || self.blank_at(start) || !self.table_shape_near(start) {
+        if self.at_end() || self.blank_at(start) {
             return None;
         }
+        // Its first row can go on after the line, so its shape shows only then.
         if self.ext.pipe_tables
             && let Some(table) = self.pipe_table()
         {
             return Some(table);
+        }
+        if !self.table_shape_near(start) {
+            return None;
         }
         let table = self.drawn_table();
         table.filter(|_| self.source.text[..self.source.pos].ends_with('\n'))
@@ -332,10 +336,9 @@ impl Parser<'_> {
         if scan::spaces(&text[start..]) >= self.options.tab_stop {
             return None;
         }
-        let separator = self.next_line(start);
+        let (head, separator) = self.pipe_cells(start)?;
         let columns = pipe_break(&text[separator..self.line_end(separator)])
             .filter(|_| self.is_ended(separator))?;
-        let (head, _) = self.pipe_cells(start)?;
         let count = columns.len();
         let mut at = self.next_line(separator);
         let mut rows = Vec::new();
@@ -347,10 +350,11 @@ impl Parser<'_> {
             at = end;
         }
         self.source.pos = at;
+        let head_lines = text[start..separator].lines().count();
         let longest = text[start..at]
             .lines()
             .enumerate()
-            .filter(|(index, _)| *index != 1)
+            .filter(|(index, _)| *index != head_lines)
             .map(|(_, line)| line.trim_end_matches(scan::BLANK).width())
             .max()
             .unwrap_or(0);

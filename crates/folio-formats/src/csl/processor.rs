@@ -136,12 +136,15 @@ struct Piece<'i> {
 /// Items of a citation with the delimiters between them.
 #[derive(Default)]
 struct Joined {
-    inlines: Vec<Inline>,
+    /// The items and delimiters, whose punctuation is yet to meet.
+    parts: Vec<Vec<Inline>>,
     /// Whether the last of them collapsed with others of the same names or
     /// ends a range of numbers.
     collapsed: bool,
     /// Whether the last of them shows nothing, so that a delimiter is last.
     is_open: bool,
+    /// Whether a delimiter goes before the first of them, whatever follows it.
+    takes_delimiter: bool,
 }
 
 /// What decides where an item of a citation goes.
@@ -498,25 +501,26 @@ impl<'a> Processor<'a> {
                 has_author = false;
             }
         }
-        // Collapsing looks at names and dates before their output, so that an
-        // item without any stands where a delimiter goes and leads its group.
-        let collapses = self.style.citation_options.collapse.is_some();
+        // Collapsing and grouping look at names and dates before their output,
+        // so that an item without any leads its group. Where the style
+        // collapses, it also stands where a delimiter goes.
+        let options = &self.style.citation_options;
+        let groups = options.collapse.is_some() || options.cite_group_delimiter.is_some();
         for chunk in &mut chunks {
             chunk.retain(|piece| {
-                let leads = collapses && (piece.has_names || !piece.node.is_empty());
+                let leads = groups && (piece.has_names || !piece.node.is_empty());
                 leads || self.is_shown(piece)
             });
         }
         chunks.retain(|chunk| !chunk.is_empty());
-        let mut lead = Vec::new();
+        let mut body: Vec<Vec<Inline>> = Vec::new();
         let options = &self.style.citation_options;
         let layout = &self.style.citation.format.delimiter;
         // The author is an item of its own to collapsed citation numbers.
         if has_author && !self.style.is_note && options.collapse == Some(Collapse::CitationNumber) {
-            lead = output::style_text(layout);
+            body.push(output::style_text(layout));
         }
         let numbers = options.collapse == Some(Collapse::CitationNumber);
-        let mut body = Vec::new();
         let by_year = options.collapse == Some(Collapse::Year);
         let after = options
             .after_collapse_delimiter
@@ -524,7 +528,10 @@ impl<'a> Processor<'a> {
             .unwrap_or(layout);
         let mut before = Joined::default();
         for (index, chunk) in chunks.into_iter().enumerate() {
-            let mut joined = self.join_pieces(chunk, std::mem::take(&mut lead));
+            let mut joined = self.join_pieces(chunk);
+            if joined.parts.is_empty() && options.collapse.is_none() {
+                continue;
+            }
             // Collapsed citation numbers count all items, but others only take
             // one delimiter after what is shown.
             let follows = if numbers {
@@ -532,18 +539,19 @@ impl<'a> Processor<'a> {
             } else {
                 !body.is_empty() && !before.is_open
             };
-            if follows && self.takes_delimiter(&joined.inlines) {
+            if follows && joined.takes_delimiter {
                 let delimiter = if by_year || before.collapsed {
                     after
                 } else {
                     layout
                 };
-                output::append_across_links(&mut body, output::style_text(delimiter));
+                self.push_delimiter(&mut body, delimiter);
             }
-            joined.is_open |= joined.inlines.is_empty();
-            append_pieces(&mut body, std::mem::take(&mut joined.inlines));
+            joined.is_open |= joined.parts.is_empty();
+            body.append(&mut joined.parts);
             before = joined;
         }
+        let body = output::meet_in_turn(body);
         if body.is_empty() && author.is_empty() {
             // The author in the text is an item of its own.
             let named = items.first();
@@ -638,32 +646,26 @@ impl<'a> Processor<'a> {
     /// Whether a delimiter goes before a text. Unless the style collapses
     /// citations, there is none before punctuation.
     fn takes_delimiter(&self, next: &[Inline]) -> bool {
-        self.style.citation_options.collapse.is_some() || !is_separated(next)
+        self.style.citation_options.collapse.is_some()
+            || !is_separated(output::past_empty_links(next))
     }
 
-    /// Append a delimiter between an item and the text of the next. It meets
-    /// what stands before a link without content where items collapse, and
-    /// where that is the prefix of the item.
-    fn append_delimiter(
-        &self,
-        output: &mut Vec<Inline>,
-        delimiter: &str,
-        last: &Piece<'_>,
-        next: &[Inline],
-    ) {
-        if !self.takes_delimiter(next) {
-            return;
-        }
+    /// Put a delimiter between items. Where the style collapses years, it
+    /// belongs to the group before it and meets the punctuation there first.
+    fn push_delimiter(&self, parts: &mut Vec<Vec<Inline>>, delimiter: &str) {
+        let collapse = self.style.citation_options.collapse;
         let delimiter = output::style_text(delimiter);
-        if self.style.citation_options.collapse.is_some() || !last.item.prefix.is_empty() {
-            output::append_across_links(output, delimiter);
-        } else {
-            append_pieces(output, delimiter);
+        match parts.last_mut() {
+            Some(last) if collapse.is_some_and(Collapse::is_by_year) => {
+                output::append_across_links(last, delimiter);
+            }
+            _ => parts.push(delimiter),
         }
     }
 
-    /// Append the items to what stands before them.
-    fn join_pieces(&self, pieces: Vec<Piece<'_>>, mut output: Vec<Inline>) -> Joined {
+    /// The items with the delimiters between them.
+    fn join_pieces(&self, pieces: Vec<Piece<'_>>) -> Joined {
+        let mut parts = Vec::new();
         let options = &self.style.citation_options;
         let layout = &self.style.citation.format.delimiter;
         let collapse = options.collapse.is_some_and(Collapse::is_by_year);
@@ -674,6 +676,7 @@ impl<'a> Processor<'a> {
             let after = options.after_collapse_delimiter.as_ref().unwrap_or(layout);
             let mut index = 0;
             let mut collapsed = false;
+            let mut takes_delimiter = true;
             while index < pieces.len() {
                 let end = if ranges {
                     run_end(&pieces, index)
@@ -681,23 +684,26 @@ impl<'a> Processor<'a> {
                     index
                 };
                 let next = self.finished(&pieces[index]);
-                if index > 0 {
+                if index == 0 {
+                    takes_delimiter = self.takes_delimiter(&next);
+                } else if self.takes_delimiter(&next) {
                     let delimiter = if collapsed { after } else { layout };
-                    self.append_delimiter(&mut output, delimiter, &pieces[index - 1], &next);
+                    parts.push(output::style_text(delimiter));
                 }
                 collapsed = end > index + 1;
-                append_pieces(&mut output, next);
+                parts.push(next);
                 if collapsed {
-                    append_pieces(&mut output, vec![Inline::Str("–".into())]);
-                    append_pieces(&mut output, self.finished(&pieces[end]));
+                    parts.push(vec![Inline::Str("–".into())]);
+                    parts.push(self.finished(&pieces[end]));
                     index = end;
                 }
                 index += 1;
             }
             return Joined {
-                inlines: output,
+                parts,
                 collapsed,
                 is_open: false,
+                takes_delimiter,
             };
         }
         let within = options.cite_group_delimiter.as_deref().unwrap_or(", ");
@@ -706,9 +712,16 @@ impl<'a> Processor<'a> {
             .as_deref()
             .unwrap_or(layout);
         let by_year = options.collapse == Some(Collapse::Year);
-        let groups = grouped(pieces);
+        let mut groups = grouped(pieces);
+        if !collapse {
+            for group in &mut groups {
+                group.retain(|piece| self.is_shown(piece));
+            }
+            groups.retain(|group| !group.is_empty());
+        }
         let mut collapsed = false;
         let mut is_open = false;
+        let mut takes_delimiter = None;
         let mut last: Option<Piece<'_>> = None;
         for mut group in groups {
             let between: &str = if by_year || collapsed { after } else { layout };
@@ -753,52 +766,51 @@ impl<'a> Processor<'a> {
             let named = group.iter().any(|piece| piece.has_names);
             collapsed = collapse && several && (named || apart);
             let between_years = if apart { after } else { within };
+            // Between groups, the delimiter also follows another one, after a
+            // date without text but not after nothing.
+            let after_blank = last.as_ref().is_some_and(|last| !last.node.is_empty());
+            let follows_group = !parts.is_empty() && (!is_open || after_blank);
+            let mut within_group = Vec::new();
             for (position, run) in runs.into_iter().enumerate() {
                 let next = self.finished(&group[run.start]);
-                // Between groups, the delimiter also follows another one, after
-                // a date without text but not after nothing.
-                let after_blank =
-                    position == 0 && last.as_ref().is_some_and(|last| !last.node.is_empty());
-                if !output.is_empty() && (!is_open || after_blank) {
-                    let delimiter = match position {
-                        0 => between,
-                        _ if group[run.start - 1].is_name() => {
-                            if by_year {
-                                after
-                            } else {
-                                layout
-                            }
-                        }
+                let is_first = parts.is_empty() && within_group.is_empty();
+                if position > 0 && !is_first && !is_open && self.takes_delimiter(&next) {
+                    let delimiter = if group[run.start - 1].is_name() {
+                        if by_year { after } else { layout }
+                    } else if suffixes && same_year(&group[run.start - 1..=run.start]) {
                         // Items of one year that did not collapse stay together.
-                        _ if suffixes && same_year(&group[run.start - 1..=run.start]) => {
-                            self.suffix_delimiter()
-                        }
-                        _ => between_years,
+                        self.suffix_delimiter()
+                    } else {
+                        between_years
                     };
-                    let before = match run.start {
-                        0 => last.as_ref(),
-                        start => group.get(start - 1),
-                    };
-                    match before {
-                        Some(before) => {
-                            self.append_delimiter(&mut output, delimiter, before, &next);
-                        }
-                        // What the caller put there has its own delimiter.
-                        None => append_pieces(&mut output, output::style_text(delimiter)),
-                    }
+                    within_group.push(output::style_text(delimiter));
                 }
                 is_open = next.is_empty();
-                append_pieces(&mut output, next);
-                let length = output.len();
-                self.append_suffixes(&mut group, run, &mut output);
-                is_open &= output.len() == length;
+                let mut within_run = vec![next];
+                let follows = !is_first || !is_open;
+                self.append_suffixes(&mut group, run, follows, &mut within_run);
+                let whole = output::meet_in_turn(within_run);
+                is_open &= whole.is_empty();
+                if !whole.is_empty() {
+                    within_group.push(whole);
+                }
+            }
+            let whole = output::meet_in_turn(within_group);
+            let separate = self.takes_delimiter(&whole);
+            takes_delimiter.get_or_insert(separate);
+            if follows_group && separate {
+                self.push_delimiter(&mut parts, between);
+            }
+            if !whole.is_empty() {
+                parts.push(whole);
             }
             last = group.pop();
         }
         Joined {
-            inlines: output,
+            parts,
             collapsed,
             is_open,
+            takes_delimiter: takes_delimiter.unwrap_or(true),
         }
     }
 
@@ -849,11 +861,13 @@ impl<'a> Processor<'a> {
     }
 
     /// Append the items of a run after the first with only their suffixes.
+    /// `follows` tells whether they follow anything.
     fn append_suffixes(
         &self,
         group: &mut [Piece<'_>],
         run: Range<usize>,
-        output: &mut Vec<Inline>,
+        mut follows: bool,
+        parts: &mut Vec<Vec<Inline>>,
     ) {
         let options = &self.style.citation_options;
         let delimiter = self.suffix_delimiter();
@@ -877,10 +891,11 @@ impl<'a> Processor<'a> {
             piece.node.keep_year_suffixes();
             if self.is_shown(piece) {
                 let next = self.finished(piece);
-                if !output.is_empty() && !is_separated(&next) {
-                    append_pieces(output, output::style_text(delimiter));
+                if follows && !is_separated(&next) {
+                    parts.push(output::style_text(delimiter));
                 }
-                append_pieces(output, next);
+                follows = true;
+                parts.push(next);
             }
             index = end + 1;
         }

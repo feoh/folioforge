@@ -163,9 +163,9 @@ struct Source {
     pos: usize,
     /// Position right after the last word, for intraword checks.
     last_word: usize,
-    /// Matching `]` for each `[`, computed on first use: in paragraphs, and in
-    /// headings, where no pair holds a line feed.
-    brackets: [Option<Rc<HashMap<usize, usize>>>; 2],
+    /// The brackets in paragraphs, and those in headings, where no pair holds a
+    /// line feed.
+    brackets: [Brackets; 2],
     failed: FailedConstructs,
     /// The last `'` that can close a quotation and the last `)`.
     last_quote: OnceCell<Option<usize>>,
@@ -181,6 +181,8 @@ struct Source {
     next_marks: RefCell<HashMap<&'static str, (usize, Option<usize>)>>,
     /// Where TeX environments begin, and how each of them ends.
     environments: OnceCell<HashMap<usize, tex::EnvironmentEnd>>,
+    /// The last brace that no other closes.
+    open_brace: OnceCell<Option<usize>>,
     /// Where the last search for the end of a paragraph began, and that end.
     paragraph_end: Cell<Option<(usize, usize)>>,
     /// Where the lines end.
@@ -204,6 +206,23 @@ struct Unbroken {
     last_colon: Option<usize>,
     last_angle: Option<usize>,
 }
+
+/// The brackets that were looked at. A search starts only at a bracket in the
+/// text of a paragraph: the source of a code block can look like a TeX command
+/// that runs on after it.
+#[derive(Default)]
+struct Brackets {
+    /// The matching `]` of each `[`, if it has one.
+    pairs: HashMap<usize, Option<usize>>,
+    searched_to: usize,
+    /// How many searches began before that place.
+    repeated: usize,
+}
+
+/// A command in the address of a link can hide the brackets after it from the
+/// search, though they are text. Looking again for each of them would take
+/// quadratic time.
+const MAX_REPEATED_SEARCHES: usize = 256;
 
 /// The backticks in a paragraph. Going through the paragraph for each code
 /// span that opens would take quadratic time.
@@ -299,7 +318,7 @@ impl Source {
             text,
             pos: 0,
             last_word: usize::MAX,
-            brackets: [None, None],
+            brackets: Default::default(),
             failed: HashSet::new(),
             last_quote: OnceCell::new(),
             last_parenthesis: OnceCell::new(),
@@ -308,6 +327,7 @@ impl Source {
             last_marks: RefCell::default(),
             next_marks: RefCell::default(),
             environments: OnceCell::new(),
+            open_brace: OnceCell::new(),
             paragraph_end: Cell::new(None),
             line_ends: OnceCell::new(),
             unbroken: Cell::new(None),
@@ -430,11 +450,57 @@ impl Source {
             }
             _ => tex::markdown_block(&self.text[at..]).map(|length| at + length),
         };
+        let block = |at: usize| {
+            let end = block(at)?;
+            if tex::starts_document(&self.text[at..]) {
+                return self.document_end(end);
+            }
+            Some(end)
+        };
         let mut end = block(at)?;
         while let Some(next) = block(tex::after_block(&self.text, end)) {
             end = next;
         }
         Some(end)
+    }
+
+    /// The end of the TeX document whose class ends at `start`: all of the text, or
+    /// up to a body that has no end. A brace that stays open leaves the class
+    /// unread.
+    fn document_end(&self, start: usize) -> Option<usize> {
+        let last = self
+            .open_brace
+            .get_or_init(|| tex::last_open_brace(&self.text));
+        if last.is_some_and(|last| last >= start) {
+            return None;
+        }
+        let mut depth = 0usize;
+        let mut at = start;
+        while let Some(offset) = self.text[at..].find(['\\', '%', '{', '}']) {
+            at += offset;
+            let rest = &self.text[at..];
+            match rest.as_bytes()[0] {
+                b'{' => depth += 1,
+                b'}' => depth = depth.saturating_sub(1),
+                b'%' => at += rest.find('\n').unwrap_or(rest.len()) - 1,
+                _ => {
+                    let is_body = depth == 0
+                        && rest.strip_prefix("\\begin").is_some_and(|name| {
+                            name[scan::spaces(name)..].starts_with("{document}")
+                        });
+                    if is_body {
+                        let has_end = match self.environment_end(at) {
+                            Some(end) => end == tex::EnvironmentEnd::Balanced,
+                            None => self.has_mark_after("\\end{document}", at),
+                        };
+                        return Some(if has_end { self.text.len() } else { at });
+                    }
+                    at += rest[1..].chars().next().map_or(0, char::len_utf8);
+                }
+            }
+            at += 1;
+        }
+        Some(self.text.len())
     }
 
     /// The HTML tag, comment or declaration at `at`.

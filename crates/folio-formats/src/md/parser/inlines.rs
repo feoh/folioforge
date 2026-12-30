@@ -2,11 +2,13 @@
 use super::attributes::{attributes, raw_attribute};
 use super::blocks::{html_attr, note_label};
 use super::scan::{self, TagKind};
-use super::{CodeMarks, Construct, DollarMarks, NOTE_MARKER, Parser, QuoteContext, sequence, tex};
+use super::{
+    CodeMarks, Construct, DollarMarks, MAX_REPEATED_SEARCHES, NOTE_MARKER, Parser, QuoteContext,
+    sequence, tex,
+};
 use crate::common::emoji::EMOJI;
 use folio_core::model::{Attr, Block, Citation, CitationMode, Inline, MathType, QuoteType, Target};
 use std::collections::HashMap;
-use std::rc::Rc;
 
 /// Words that keep the following space from breaking the line.
 const ABBREVIATIONS: &[&str] = &[
@@ -191,14 +193,15 @@ impl Parser<'_> {
         let word = &text[start..start + length];
         sequence::text(out, word);
         if self.ext.smart
-            && word.ends_with('.')
+            && self.rest().starts_with([' ', '\t'])
             && self.is_abbreviation(word)
-            && self.rest().starts_with(' ')
+            && (!text[..start].ends_with('@') || text[..start].ends_with("\\@"))
         {
             let spaces = scan::spaces(self.rest());
             let next = &self.rest()[spaces..];
-            if next.chars().next().is_some_and(|ch| match ch {
-                '\n' => false,
+            if next.chars().next().is_none_or(|ch| match ch {
+                // Two spaces break the line, unless the text ends there.
+                '\n' => spaces == 1 || !self.line_continues(self.source.pos + spaces),
                 '@' => !self.names_source(next),
                 '-' if next.starts_with("-@") => !self.names_source(&next[1..]),
                 '[' => !self.cites(spaces),
@@ -212,7 +215,7 @@ impl Parser<'_> {
 
     fn is_abbreviation(&self, word: &str) -> bool {
         match &self.options.reading.abbreviations {
-            Some(given) => given.iter().any(|abbreviation| abbreviation == word),
+            Some(given) => given.contains(word),
             None => ABBREVIATIONS.binary_search(&word).is_ok(),
         }
     }
@@ -767,35 +770,62 @@ impl Parser<'_> {
 
     /// Position of the `]` that closes the `[` at `at`.
     pub(super) fn matching_bracket(&mut self, at: usize) -> Option<usize> {
-        let kind = usize::from(self.in_heading);
-        if self.source.brackets[kind].is_none() {
-            let pairs = self.bracket_pairs();
-            self.source.brackets[kind] = Some(Rc::new(pairs));
+        if !self.source.text[at..].starts_with('[') {
+            return None;
         }
-        self.source.brackets[kind].as_ref()?.get(&at).copied()
+        let kind = usize::from(self.in_heading);
+        let brackets = &mut self.source.brackets[kind];
+        if let Some(close) = brackets.pairs.get(&at) {
+            return *close;
+        }
+        if at >= brackets.searched_to {
+            brackets.repeated = 0;
+        } else if brackets.repeated == MAX_REPEATED_SEARCHES {
+            return None;
+        } else {
+            brackets.repeated += 1;
+        }
+        let (pairs, end) = self.bracket_pairs(at);
+        let brackets = &mut self.source.brackets[kind];
+        brackets.searched_to = brackets.searched_to.max(end);
+        brackets.pairs.extend(pairs);
+        brackets.pairs[&at]
     }
 
-    /// Pair brackets, ignoring those inside code, math, tags and escapes.
-    fn bracket_pairs(&self) -> HashMap<usize, usize> {
+    /// Pair the brackets from the one at `start` to where it closes or its
+    /// paragraph ends, which is the second value. Ignore those inside code, math,
+    /// tags, escapes and raw TeX.
+    fn bracket_pairs(&self, start: usize) -> (HashMap<usize, Option<usize>>, usize) {
         let text = &self.source.text;
         let mut pairs = HashMap::new();
         let mut open = Vec::new();
-        let mut at = 0;
+        let mut at = start;
         while let Some(offset) = text[at..].find(['[', ']', '\\', '`', '$', '<', '\n']) {
             at += offset;
             match text.as_bytes()[at] {
-                b'[' => open.push(at),
+                b'[' => {
+                    pairs.insert(at, None);
+                    open.push(at);
+                }
                 b']' => {
                     if let Some(start) = open.pop() {
-                        pairs.insert(start, at);
+                        pairs.insert(start, Some(at));
+                    }
+                    if open.is_empty() {
+                        return (pairs, at + 1);
                     }
                 }
                 b'\n' => {
                     if !self.line_continues(at) {
-                        open.clear();
+                        return (pairs, at);
                     }
                 }
                 b'\\' => {
+                    // Pandoc reads commands also in the address of a link.
+                    if let Some(length) = self.tex_length(at) {
+                        at += length;
+                        continue;
+                    }
                     at += 1 + text[at + 1..].chars().next().map_or(0, char::len_utf8);
                     continue;
                 }
@@ -822,7 +852,22 @@ impl Parser<'_> {
             }
             at += 1;
         }
-        pairs
+        (pairs, text.len())
+    }
+
+    /// Length of the raw TeX command at `at` in a paragraph.
+    fn tex_length(&self, at: usize) -> Option<usize> {
+        let rest = &self.source.text[at..];
+        if !self.ext.raw_tex || !rest[1..].starts_with(char::is_alphabetic) {
+            return None;
+        }
+        match self.source.environment_end(at) {
+            Some(tex::EnvironmentEnd::Missing) => None,
+            Some(tex::EnvironmentEnd::First(end)) => {
+                tex::is_math_environment(rest).then_some(end - at)
+            }
+            _ => tex::macro_definition_length(rest).or_else(|| tex::inline_command(rest)),
+        }
     }
 
     /// Length of an inline tag or autolink at `at`.
@@ -849,13 +894,7 @@ impl Parser<'_> {
             '\\' => {
                 let escaped = rest[1..].chars().next()?;
                 if escaped.is_alphanumeric() {
-                    return self
-                        .ext
-                        .raw_tex
-                        .then(|| {
-                            tex::macro_definition_length(rest).or_else(|| tex::inline_command(rest))
-                        })
-                        .flatten();
+                    return self.tex_length(at);
                 }
                 self.is_escapable(escaped).then(|| 1 + escaped.len_utf8())
             }
@@ -1272,7 +1311,8 @@ impl Parser<'_> {
                     && !cites
                 {
                     self.source.pos += 1 + length;
-                    self.note_number += i64::from(self.ext.citations && forward);
+                    self.note_number +=
+                        i64::from(self.ext.citations && forward && !self.in_inline_note);
                     sequence::text(out, &number.to_string());
                     return true;
                 }
@@ -1429,19 +1469,21 @@ impl Parser<'_> {
             } else {
                 CitationMode::NormalCitation
             };
-            let prefix = part[..at - usize::from(suppressed)].to_owned();
+            let mut prefix = &part[..at - usize::from(suppressed)];
+            let word_end = prefix.trim_end_matches([' ', '\t']);
+            let is_spaced = self.ext.smart && word_end.len() < prefix.len();
+            let ends_in = |word: Option<&str>| word.is_some_and(|word| self.is_abbreviation(word));
+            let abbreviated = is_spaced && ends_in(word_end.split_whitespace().next_back());
+            if is_spaced && ends_in(word_end.rsplit(|ch| !is_word(ch) && ch != '.').next()) {
+                prefix = word_end;
+            }
+            let prefix = prefix.to_owned();
             // A space after an abbreviation only stays before the label of an
             // example.
-            let abbreviated = self.ext.smart
-                && !self.names_source(&part[at..])
-                && prefix.trim_end_matches(' ').len() < prefix.len()
-                && prefix
-                    .split_whitespace()
-                    .next_back()
-                    .is_some_and(|word| self.is_abbreviation(word));
+            let keeps_space = abbreviated && !self.names_source(&part[at..]);
             let (id, end) = self.nested(part.to_owned(), |parser| parser.citation_key(at + 1))?;
             let mut prefix = sequence::trim(self.nested_inlines(prefix));
-            if abbreviated {
+            if keeps_space {
                 sequence::text(&mut prefix, "\u{a0}");
             }
             let suffix = part[end..].to_owned();

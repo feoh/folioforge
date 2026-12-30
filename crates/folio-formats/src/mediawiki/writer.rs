@@ -44,7 +44,7 @@ impl Writer for MediaWikiWriter {
             renderer.out.text("<references />");
         }
         let output = if let Some(variables) = variables {
-            let mut body = renderer.out.finish_doc();
+            let mut body = renderer.out.finish_raw_doc();
             // Other blocks end with a blank line, which merges with line ends of
             // the template and of what it includes.
             let ends_tight = matches!(
@@ -61,7 +61,15 @@ impl Writer for MediaWikiWriter {
             }
             template::fill("mediawiki", options, variables, body)?
         } else {
-            renderer.out.finish() + "\n"
+            let mut output = renderer.out.finish_raw();
+            // The end of the output takes in the last line end of raw text.
+            if output.ends_with("\n\n") {
+                output.pop();
+            }
+            if !output.ends_with('\n') {
+                output.push('\n');
+            }
+            output
         };
         sink.write_main(output.as_bytes()).map_err(|error| {
             FormatError::new("mediawiki", format!("failed writing output: {error}"))
@@ -79,6 +87,21 @@ impl template::FragmentWriter for Renderer {
         let outer = std::mem::take(&mut self.out);
         Renderer::blocks(self, blocks);
         Ok(std::mem::replace(&mut self.out, outer).finish_doc())
+    }
+}
+
+/// The label without the spaces around it. Raw text of another format, which is
+/// left out, does not keep them.
+fn trim_label(mut label: &[Inline]) -> &[Inline] {
+    let is_omitted =
+        |inline: &Inline| matches!(inline, Inline::RawInline(format, _) if !passes_through(format));
+    loop {
+        label = trim_spaces(label);
+        match label {
+            [first, rest @ ..] if is_omitted(first) => label = rest,
+            [rest @ .., last] if is_omitted(last) => label = rest,
+            _ => return label,
+        }
     }
 }
 
@@ -551,7 +574,7 @@ impl Renderer {
     fn link(&mut self, label: &[Inline], url: &str) {
         // A space around the address already makes it a label of its own.
         let is_autolink = is_autolink(label, url);
-        let label = trim_spaces(label);
+        let label = trim_label(label);
         if is_uri(url) {
             if is_autolink && !url.chars().any(|character| matches!(character, '\\' | '|')) {
                 self.out.text(url);
@@ -576,7 +599,7 @@ impl Renderer {
         target: &Target,
         figure_title: Option<&str>,
     ) {
-        let label = trim_spaces(label);
+        let label = trim_label(label);
         let has_label = !unformatted_label(label).is_some_and(|label| label.is_empty());
         if is_uri(&target.url) {
             self.has_notes |= contains_note(label);

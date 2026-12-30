@@ -565,7 +565,7 @@ pub(super) fn append(output: &mut Vec<Inline>, mut next: Vec<Inline>) {
 
 /// Append already assembled citation pieces, merging only at the seam.
 /// Adjacent strings inside `next` may be distinct pieces after a locator.
-pub(super) fn append_pieces(output: &mut Vec<Inline>, next: Vec<Inline>) {
+pub(super) fn append_pieces(output: &mut Vec<Inline>, mut next: Vec<Inline>) {
     if output.is_empty() {
         *output = next;
         return;
@@ -574,42 +574,61 @@ pub(super) fn append_pieces(output: &mut Vec<Inline>, next: Vec<Inline>) {
         append_after(output, Vec::new(), next);
         return;
     }
-    let mut next = next.into_iter().peekable();
-    'seam: while let Some(mut first) = next.next() {
-        while let (Some(left), Some(right)) = (
-            last_character(output),
-            first_character(std::slice::from_ref(&first)),
-        ) {
-            match meet(left, right) {
-                Meeting::Keep => break,
-                Meeting::DropRight => {
-                    if trim_first(&mut first, left) {
-                        if matches!(first, Inline::Str(_))
-                            && matches!(next.peek(), Some(Inline::Str(_)))
-                        {
-                            break 'seam;
-                        }
-                        continue 'seam;
-                    }
+    let merges = meet_seam(output, &mut next);
+    extend_pieces(output, next, merges);
+}
+
+/// Resolve the punctuation that meets between two texts. Returns whether the
+/// strings on both sides then belong together.
+fn meet_seam(output: &mut Vec<Inline>, next: &mut Vec<Inline>) -> bool {
+    let is_string = |inline: Option<&Inline>| matches!(inline, Some(Inline::Str(_)));
+    while let (Some(left), Some(right)) = (last_character(output), first_character(next)) {
+        match meet(left, right) {
+            Meeting::Keep => break,
+            Meeting::DropRight => {
+                let string = is_string(next.first());
+                let length = next.len();
+                remove_first(next, left);
+                if string && next.len() < length && is_string(next.first()) {
+                    return false;
                 }
-                Meeting::DropLeft => {
-                    let length = output.len();
-                    let string = matches!(output.last(), Some(Inline::Str(_)));
-                    remove_last(output);
-                    if string
-                        && output.len() < length
-                        && matches!(output.last(), Some(Inline::Str(_)))
-                    {
-                        output.push(first);
-                        break 'seam;
-                    }
+            }
+            Meeting::DropLeft => {
+                let string = is_string(output.last());
+                let length = output.len();
+                remove_last(output);
+                if string && output.len() < length && is_string(output.last()) {
+                    return false;
                 }
             }
         }
+    }
+    true
+}
+
+fn extend_pieces(output: &mut Vec<Inline>, next: Vec<Inline>, merges: bool) {
+    let mut next = next.into_iter();
+    if merges && let Some(first) = next.next() {
         push_inline(output, first);
-        break;
     }
     output.extend(next);
+}
+
+/// Join the items and delimiters of a citation. Punctuation meets between
+/// neighbours only: a part that gives way keeps those around it apart. Links
+/// without content do not hide the text of their own part.
+pub(super) fn meet_in_turn(mut parts: Vec<Vec<Inline>>) -> Vec<Inline> {
+    parts.retain(|part| !part.is_empty());
+    let mut merging = vec![false; parts.len()];
+    for index in 1..parts.len() {
+        let (before, after) = parts.split_at_mut(index);
+        merging[index] = meet_across_links(&mut before[index - 1], &mut after[0]);
+    }
+    let mut output = Vec::new();
+    for (part, merges) in parts.into_iter().zip(merging) {
+        extend_pieces(&mut output, part, merges);
+    }
+    output
 }
 
 fn is_text(inline: &Inline) -> bool {
@@ -622,11 +641,20 @@ pub(super) fn past_empty_links(inlines: &[Inline]) -> &[Inline] {
     &inlines[start.unwrap_or(inlines.len())..]
 }
 
+/// Move the links without content at the end to the start of `links`.
+fn take_last_links(inlines: &mut Vec<Inline>, links: &mut Vec<Inline>) {
+    let end = inlines.iter().rposition(is_text).map_or(0, |last| last + 1);
+    links.splice(..0, inlines.split_off(end));
+}
+
 /// Remove the spaces at the end, also before links without content.
 pub(super) fn remove_last_spaces(inlines: &mut Vec<Inline>) {
-    let end = inlines.iter().rposition(is_text).map_or(0, |last| last + 1);
-    let links = inlines.split_off(end);
-    while last_character(inlines) == Some(' ') {
+    let mut links = Vec::new();
+    loop {
+        take_last_links(inlines, &mut links);
+        if last_character(inlines) != Some(' ') {
+            break;
+        }
         remove_last(inlines);
     }
     inlines.extend(links);
@@ -634,10 +662,33 @@ pub(super) fn remove_last_spaces(inlines: &mut Vec<Inline>) {
 
 /// Append an affix of the layout, or what it stands before. Its punctuation
 /// meets the text beyond links without content.
-pub(super) fn append_across_links(output: &mut Vec<Inline>, next: Vec<Inline>) {
-    let end = output.iter().rposition(is_text).map_or(0, |last| last + 1);
-    let links = output.split_off(end);
-    append_after(output, links, next);
+pub(super) fn append_across_links(output: &mut Vec<Inline>, mut next: Vec<Inline>) {
+    let merges = meet_across_links(output, &mut next);
+    extend_pieces(output, next, merges);
+}
+
+/// Resolve the punctuation that meets between two texts, whatever links
+/// without content stand between them. Returns whether the strings on both
+/// sides then belong together.
+fn meet_across_links(output: &mut Vec<Inline>, next: &mut Vec<Inline>) -> bool {
+    let mut text = std::mem::take(next);
+    let mut links = Vec::new();
+    let mut merges = true;
+    // Text beyond a link comes into reach when all on this side of it is gone.
+    loop {
+        take_last_links(output, &mut links);
+        let start = text.iter().position(is_text).unwrap_or(text.len());
+        links.extend(text.drain(..start));
+        merges &= meet_seam(output, &mut text);
+        let reached = |inline: Option<&Inline>| inline.is_none_or(is_text);
+        if reached(output.last()) && reached(text.first()) {
+            break;
+        }
+    }
+    merges &= links.is_empty();
+    next.append(&mut links);
+    next.append(&mut text);
+    merges
 }
 
 /// Append inlines that follow links without content.
@@ -1006,6 +1057,39 @@ mod tests {
         let mut left = vec![text("Harbor"), text(" ")];
         append_pieces(&mut left, vec![text(", 2001")]);
         assert_eq!(left, [text("Harbor"), text(", 2001")]);
+    }
+
+    #[test]
+    fn a_part_that_gives_way_keeps_those_around_it_apart() {
+        let text = |text: &str| vec![Inline::Str(text.into())];
+        let blank = || link("#ref-a", Vec::new());
+        let comma = || text(",");
+        assert_eq!(
+            meet_in_turn(vec![text("Aa"), comma(), comma()]),
+            text("Aa,")
+        );
+        let three = vec![comma(), comma(), comma()];
+        assert_eq!(meet_in_turn(three), text(",,"));
+        let linked = || vec![Inline::Str(",".into()), blank()];
+        assert_eq!(
+            meet_in_turn(vec![linked(), linked(), linked()]),
+            [linked(), vec![blank()], linked()].concat()
+        );
+    }
+
+    #[test]
+    fn punctuation_meets_beyond_several_links() {
+        let blank = || link("#ref-a", Vec::new());
+        let space = || Inline::Space;
+        let mut output = vec![
+            Inline::Str("Aa,".into()),
+            space(),
+            blank(),
+            space(),
+            blank(),
+        ];
+        append_across_links(&mut output, vec![Inline::Str(",".into())]);
+        assert_eq!(output, [Inline::Str("Aa,".into()), blank(), blank()]);
     }
 
     #[test]

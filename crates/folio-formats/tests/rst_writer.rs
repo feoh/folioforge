@@ -152,3 +152,29 @@ fn rst_writer_handles_empty_document_and_is_registered_output_only() {
     assert!(registry.writer("rst").is_ok());
     assert!(registry.reader("rst").is_ok());
 }
+
+fn paragraph(inline: serde_json::Value) -> String {
+    let document = serde_json::json!({
+        "pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Para", "c": [inline]}],
+    });
+    write(document.to_string().as_bytes())
+}
+
+#[test]
+fn a_mark_is_escaped_only_where_markup_could_start_or_end() {
+    let text = |text: &str| paragraph(serde_json::json!({"t": "Str", "c": text}));
+    assert_eq!(text("# $ * _ x | y"), "# $ * \\_ x | y\n");
+    // At the start of a paragraph these would be a list and a line block.
+    assert_eq!(text("* a * b"), "\\* a * b\n");
+    assert_eq!(text("| a"), "\\| a\n");
+}
+
+#[test]
+fn code_keeps_its_no_break_spaces() {
+    let code = |code: &str| paragraph(serde_json::json!({"t": "Code", "c": [["", [], []], code]}));
+    assert_eq!(code("\u{a0}two\u{a0}"), "``\u{a0}two\u{a0}``\n");
+    assert_eq!(code(" two\t"), "``two``\n");
+    assert_eq!(code("a ` b"), ":literal:`a ` b`\n");
+    // Bare, the first backtick would end the role.
+    assert_eq!(code("` b"), ":literal:`\\` b`\n");
+}

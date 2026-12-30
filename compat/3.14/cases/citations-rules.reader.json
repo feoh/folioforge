@@ -2318,7 +2318,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Where the groups of first and later citations that look alike overlap, Pandoc leaves out a given name that only the first of these groups needed (\"A, C, et al.\"); Folioforge keeps it (\"A, Aa C, et al.\"). Folioforge matched this document before the rules for added names changed; of 20,000 random documents with overlapping groups, those changes fixed about a thousand and broke three like this one. Dropping the given names of the earlier group makes more documents differ."
+    "known_gap": "Only with the by-cite rule: where the groups of first and later citations that look alike overlap, Pandoc leaves out a given name that only the first of these groups needed (\"A, C, et al.\"); Folioforge keeps it (\"A, Aa C, et al.\"). 13 of 20,000 random documents with overlapping groups differ like this. Dropping the given names of the earlier group when the later one adds some (61 differ), when it adds none (37), or when it adds names (50) is worse."
   },
   {
     "id": "citations-given-names-of-several-pairs-after-a-short-list",
@@ -2357,7 +2357,215 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "In sentence case, Pandoc lowers a capital that follows markup inside a word (\"*H*Oo\" becomes \"*H*oo\"); Folioforge keeps the rest of the word as it is."
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names-that-only-differ-in-hidden-given-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-that-only-differ-in-hidden-given-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-that-only-differ-in-hidden-given-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-that-only-differ-in-hidden-given-names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-that-only-differ-in-hidden-given-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names-after-one-with-a-hidden-given-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-after-one-with-a-hidden-given-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-after-one-with-a-hidden-given-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-after-one-with-a-hidden-given-name.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-after-one-with-a-hidden-given-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-macro-that-calls-an-empty-macro",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/macro-that-calls-an-empty-macro.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/macro-that-calls-an-empty-macro.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=macro-that-calls-an-empty-macro.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-macro-that-calls-an-empty-macro"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-link-without-text-beside-an-item-with-a-suffix",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/link-without-text-beside-an-item-with-a-suffix.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/link-without-text-beside-an-item-with-a-suffix.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=link-without-text-beside-an-item-with-a-suffix.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-link-without-text-beside-an-item-with-a-suffix"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-link-without-text-in-a-group-of-one-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/link-without-text-in-a-group-of-one-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/link-without-text-in-a-group-of-one-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=link-without-text-in-a-group-of-one-name.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-link-without-text-in-a-group-of-one-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-space-at-the-end-of-an-author-in-text",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/space-at-the-end-of-an-author-in-text.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/space-at-the-end-of-an-author-in-text.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=space-at-the-end-of-an-author-in-text.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-space-at-the-end-of-an-author-in-text"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-style-without-a-class",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/style-without-a-class.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/style-without-a-class.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=style-without-a-class.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-style-without-a-class"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-delimiter-before-a-comma-with-collapsed-numbers",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/delimiter-before-a-comma-with-collapsed-numbers.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/delimiter-before-a-comma-with-collapsed-numbers.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=delimiter-before-a-comma-with-collapsed-numbers.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-delimiter-before-a-comma-with-collapsed-numbers"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-prefix-comma-before-collapsed-years",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/prefix-comma-before-collapsed-years.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/prefix-comma-before-collapsed-years.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=prefix-comma-before-collapsed-years.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-prefix-comma-before-collapsed-years"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-item-without-its-author-leads-a-group",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/item-without-its-author-leads-a-group.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/item-without-its-author-leads-a-group.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=item-without-its-author-leads-a-group.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-item-without-its-author-leads-a-group"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-note-number-after-an-example-label-in-a-note",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/note-number-after-an-example-label-in-a-note.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/note-number-after-an-example-label-in-a-note.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=note-number-after-an-example-label-in-a-note.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-note-number-after-an-example-label-in-a-note"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
