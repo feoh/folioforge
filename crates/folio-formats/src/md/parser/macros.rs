@@ -504,7 +504,7 @@ fn definition(text: &str) -> Option<Definition> {
         }
         _ if kind.ends_with("nvironment") => {
             let existing = existing?;
-            let at = skip_spaces(text, Groups::new(text).after_star(length));
+            let at = skip_ignored(text, Groups::new(text).after_star(length));
             let name_end = at + group(&text[at..], '{', '}')?;
             let name = text[at + 1..name_end - 1].trim();
             let is_document = kind.ends_with("DocumentEnvironment");
