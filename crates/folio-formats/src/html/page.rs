@@ -16,7 +16,18 @@ impl FragmentWriter for Renderer<'_> {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let mut out = Markup::default();
         Renderer::inlines(self, inlines, &mut out);
-        Ok(out.into_doc(self.options.wrap))
+        let mut doc = out.into_doc(self.options.wrap);
+        // One line feed before the text ends a line, but makes no empty one.
+        let nodes = doc.nodes_mut();
+        let start = nodes
+            .iter()
+            .take_while(|node| **node == Node::Space)
+            .count();
+        if nodes.get(start) == Some(&Node::NewLine) && nodes.get(start + 1) != Some(&Node::NewLine)
+        {
+            nodes[start] = Node::Cr;
+        }
+        Ok(doc)
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
