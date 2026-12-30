@@ -1076,7 +1076,12 @@ impl State<'_> {
                 .filter(|tag| !tag.is_empty())
                 .map(str::to_owned)
                 .collect();
-            title = title[..title.len() - last.len()].trim_end();
+            let before = &title[..title.len() - last.len()];
+            title = before.trim_end();
+            if title.ends_with("\\\\") {
+                // The line end is a part of the line break.
+                title = before;
+            }
         }
         let mut contents = Vec::new();
         let (word, rest) = title.split_once(' ').unwrap_or((title, ""));
@@ -1102,11 +1107,11 @@ impl State<'_> {
         contents.extend(name.iter().cloned());
         if self.show_tags {
             for (index, tag) in tags.iter().enumerate() {
-                contents.push(if index == 0 {
-                    Inline::Space
-                } else {
-                    Inline::Str("\u{a0}".into())
-                });
+                if index > 0 {
+                    contents.push(Inline::Str("\u{a0}".into()));
+                } else if contents.last() != Some(&Inline::LineBreak) {
+                    contents.push(Inline::Space);
+                }
                 contents.push(Inline::Span(
                     Attr {
                         key_values: vec![("tag-name".into(), tag.clone())],
@@ -2134,6 +2139,7 @@ pub(super) fn starts_element(line: &str, extensions: Extensions) -> bool {
         || line.trim_start().starts_with("# ")
         || line.trim() == "#"
         || drawer_start(line).is_some()
+        || line.trim().eq_ignore_ascii_case(":end:")
 }
 
 /// Whether the line starts an environment that is no formula, which ends a

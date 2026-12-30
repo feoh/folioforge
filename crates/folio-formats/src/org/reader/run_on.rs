@@ -220,6 +220,10 @@ impl State<'_> {
             }
             return end + 1;
         }
+        if line.trim_start().starts_with("|-") {
+            // Nothing in a rule is read.
+            return 1;
+        }
         if line.trim_start().starts_with('|') {
             return self.text_length(line, rest, source, Kind::Row);
         }
