@@ -343,13 +343,16 @@ impl CellWriter<'_> {
             encoded.push('\n');
             rest = tail;
         }
-        // The same bytes may be stored under names of different types.
-        let mime = Path::new(url)
-            .extension()
-            .and_then(|extension| mime_of_extension(&extension.to_str()?.to_ascii_lowercase()))
+        // The same bytes may be stored under names of different types. Another
+        // notebook says which type each name has.
+        let named = || {
+            let extension = Path::new(url).extension()?.to_str()?;
+            mime_of_extension(&extension.to_ascii_lowercase())
+        };
+        let given = self.document.media.type_of(url);
+        let mime = given
+            .or_else(named)
             .map(str::to_owned)
-            // A bitmap has two types; that of another notebook stays.
-            .filter(|_| asset.media_type.as_deref() != Some("image/bmp"))
             .or(asset.media_type);
         Ok(Some((mime, JsonValue::String(encoded))))
     }

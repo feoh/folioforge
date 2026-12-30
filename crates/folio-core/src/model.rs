@@ -333,6 +333,9 @@ pub struct MediaReference {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MediaStore {
     assets: HashMap<ContentDigest, MediaAsset>,
+    /// Media types by logical path, where the asset's own is not enough: names
+    /// of different types can share the same bytes.
+    types: HashMap<String, String>,
     total_bytes: usize,
     max_total_bytes: Option<usize>,
 }
@@ -341,6 +344,7 @@ impl MediaStore {
     pub fn with_limit(max_total_bytes: usize) -> Self {
         Self {
             assets: HashMap::new(),
+            types: HashMap::new(),
             total_bytes: 0,
             max_total_bytes: Some(max_total_bytes),
         }
@@ -383,6 +387,13 @@ impl MediaStore {
 
     pub fn get(&self, digest: &ContentDigest) -> Option<&MediaAsset> {
         self.assets.get(digest)
+    }
+    /// Give the type of what is stored under a name. The last one counts.
+    pub fn set_type(&mut self, logical_path: String, media_type: String) {
+        self.types.insert(logical_path, media_type);
+    }
+    pub fn type_of(&self, logical_path: &str) -> Option<&str> {
+        self.types.get(logical_path).map(String::as_str)
     }
     pub fn total_bytes(&self) -> usize {
         self.total_bytes

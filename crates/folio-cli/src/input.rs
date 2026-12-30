@@ -324,6 +324,10 @@ fn join(documents: Vec<Document>) -> Document {
             if let Some(asset) = document.media.get(&reference.digest)
                 && joined.media.insert(asset.clone()).is_ok()
             {
+                let name = &reference.logical_path;
+                if let Some(media_type) = document.media.type_of(name) {
+                    joined.media.set_type(name.clone(), media_type.to_owned());
+                }
                 joined.media_references.push(reference);
             }
         }
