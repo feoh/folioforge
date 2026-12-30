@@ -8,6 +8,7 @@ use crate::creole::uri::is_haskell_space;
 use crate::highlight::looks::{Palette, terminal_settings};
 use crate::highlight::{Token, TokenKind};
 use crate::layout::blocks::wrap_columns;
+use crate::layout::styles::{self, Piece};
 use crate::layout::{leading_mark_width, width as text_width};
 use crate::plain::{quotation_marks, shifted, subscript, superscript};
 use crate::registry::{FormatError, FormatOptions, SyntaxHighlighting};
@@ -24,17 +25,8 @@ use std::collections::BTreeMap;
 const RESET: &str = "\x1b[0m";
 const LINK_END: &str = "\x1b]8;;\x1b\\";
 
-// Markers are control characters, which document text cannot contain.
-const PUSH: char = '\u{1}';
-const POP: char = '\u{2}';
-const RAW_START: char = '\u{3}';
-const RAW_END: char = '\u{4}';
-const PREFIX_START: &str = "\u{5}";
-const PREFIX_END: &str = "\u{6}";
 /// An empty prefix: nothing to see, but the blank line before it stays.
 const EMPTY_ITEM: &str = "\u{5}\u{6}";
-/// Style numbers follow [`PUSH`] as private-use characters.
-const STYLE_BASE: u32 = 0xf_0000;
 
 fn leading_space_before_wide_word(blocks: &[Block], columns: usize) -> bool {
     let inlines = blocks.iter().find_map(|block| match block {
@@ -100,8 +92,6 @@ pub(crate) fn render(
     };
     let mut variables = template::begin(document, options, &mut renderer)?;
     if let Some(variables) = &mut variables {
-        let json = variables.text("meta-json").unwrap_or_default();
-        variables.insert("meta-json", without_markers(&json.render(None)));
         // The notes of the title are numbered again, but written once.
         let notes = std::mem::take(&mut renderer.notes);
         let math_errors = std::mem::take(&mut renderer.math_errors);
@@ -124,62 +114,24 @@ pub(crate) fn render(
         crate::math::warn_unconverted(context, &source, error);
     }
     if let Some(variables) = variables {
-        let columns = options.template.body_columns("ansi", wrap_columns(options));
-        let mut marked = body
-            .merge_final_breaks()
-            .render_with(columns, PREFIX_START, PREFIX_END);
-        // Styles without any text at the end do not start a line.
-        let last_line = marked.rfind('\n').map_or(0, |end| end + 1);
-        if is_only_styles(&marked[last_line..]) {
-            marked.truncate(last_line);
-        }
-        // The template ends the last line, and drops the line ends of lines
-        // that hold nothing.
-        if marked.ends_with('\n') {
-            marked.pop();
-            if marked.is_empty() || marked.ends_with('\n') {
-                marked.push_str(EMPTY_ITEM);
-            }
-        }
-        marked = template::fill("ansi", options, variables, crate::layout::text(&marked))?;
+        let marked = template::fill("ansi", options, variables, body)?;
         let output = apply(&marked, &renderer.changes);
         return Ok(format!("{output}{RESET}{LINK_END}"));
     }
-    let marked =
-        body.merge_final_breaks()
-            .render_with(wrap_columns(options), PREFIX_START, PREFIX_END);
+    let marked = body
+        .merge_final_breaks()
+        .render_marked(wrap_columns(options));
     let mut output = apply(&marked, &renderer.changes);
     // A link at the end has reset everything already.
     if !output.ends_with(&format!("{RESET}{LINK_END}")) {
         // Highlighted code ends with a reset of its own.
-        if marked.ends_with(RAW_END) || !output.ends_with(RESET) {
+        if marked.ends_with(styles::RAW_END) || !output.ends_with(RESET) {
             output.push_str(RESET);
         }
         output.push_str(LINK_END);
     }
     output.push('\n');
     Ok(output)
-}
-
-/// JSON with the escaped markers of styles taken out.
-fn without_markers(json: &str) -> String {
-    let mut output = String::with_capacity(json.len());
-    let mut rest = json;
-    while let Some(start) = rest.find("\\u000") {
-        output.push_str(&rest[..start]);
-        let marker = rest[start..].chars().nth(5);
-        rest = &rest[(start + 6).min(rest.len())..];
-        match marker {
-            Some('1') => {
-                let mut characters = rest.chars();
-                characters.next();
-                rest = characters.as_str();
-            }
-            Some('3') => rest = rest.split_once("\\u0004").map_or("", |(_, rest)| rest),
-            _ => {}
-        }
-    }
-    output + rest
 }
 
 /// Metadata laid out with its style markers still in place.
@@ -191,9 +143,7 @@ impl template::FragmentWriter for Renderer<'_> {
         Ok(Renderer::inlines(self, inlines).into())
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<crate::layout::Doc, FormatError> {
-        let body = Renderer::blocks(self, blocks);
-        let marked = body.render_with(wrap_columns(self.options), PREFIX_START, PREFIX_END);
-        Ok(crate::layout::text(&marked))
+        Ok(Renderer::blocks(self, blocks).into())
     }
 }
 
@@ -275,36 +225,31 @@ fn apply(marked: &str, changes: &[Change]) -> String {
     let mut current = Style::default();
     // Prefixes inside a table cell can end up within an outer prefix's marks.
     let mut prefix_depth = 0usize;
-    let mut characters = marked.chars();
-    while let Some(ch) = characters.next() {
-        match ch {
-            PUSH => {
+    for piece in styles::pieces(marked) {
+        match piece {
+            Piece::Start(number) => {
                 let mut style = stack.last().cloned().unwrap_or_default();
-                if let Some(change) = characters.next().and_then(|number| {
-                    changes.get((number as u32).wrapping_sub(STYLE_BASE) as usize)
-                }) {
+                if let Some(change) = changes.get(number) {
                     change.apply(&mut style);
                 }
                 stack.push(style);
             }
-            POP => {
+            Piece::End => {
                 if stack.len() > 1 {
                     stack.pop();
                 }
             }
-            RAW_START => {
+            Piece::Raw(raw) => {
                 switch(&mut current, &Style::default(), &mut out);
-                for raw in characters.by_ref().take_while(|raw| *raw != RAW_END) {
-                    out.push(raw);
-                }
+                out.push_str(&raw);
             }
-            '\u{5}' => prefix_depth += 1,
-            '\u{6}' => prefix_depth = prefix_depth.saturating_sub(1),
-            '\n' => {
+            Piece::PrefixStart => prefix_depth += 1,
+            Piece::PrefixEnd => prefix_depth = prefix_depth.saturating_sub(1),
+            Piece::Text('\n') => {
                 switch(&mut current, &Style::default(), &mut out);
                 out.push('\n');
             }
-            _ => {
+            Piece::Text(ch) => {
                 let plain = Style::default();
                 let wanted = if prefix_depth > 0 {
                     &plain
@@ -340,132 +285,73 @@ fn switch(current: &mut Style, wanted: &Style, out: &mut String) {
     current.clone_from(wanted);
 }
 
-/// Whether a line has nothing to see, not even a sequence of highlighted code.
-fn is_only_styles(marked: &str) -> bool {
-    !marked.contains(RAW_START) && visible(marked).is_empty()
-}
-
-/// Text with its markers removed.
+/// Text with its markers and terminal sequences removed.
 fn visible(marked: &str) -> String {
-    let mut out = String::new();
-    let mut characters = marked.chars();
-    while let Some(ch) = characters.next() {
-        match ch {
-            PUSH => {
-                characters.next();
-            }
-            RAW_START => for _ in characters.by_ref().take_while(|raw| *raw != RAW_END) {},
-            '\u{0}'..='\u{9}' | '\u{b}'..='\u{1f}' => {}
-            _ => out.push(ch),
-        }
-    }
-    out
+    let text = |piece| match piece {
+        Piece::Text(ch) if !matches!(ch, '\u{0}'..='\u{9}' | '\u{b}'..='\u{1f}') => Some(ch),
+        _ => None,
+    };
+    styles::pieces(marked).filter_map(text).collect()
 }
 
 /// Rebuild a line whose markers must not count as text.
 fn marked_line(line: &str) -> Doc {
     let mut result = Doc::empty();
     let mut text = String::new();
-    let mut characters = line.chars();
-    while let Some(ch) = characters.next() {
-        let marker = match ch {
-            PUSH => characters.next().map(|number| format!("{PUSH}{number}")),
-            POP | '\u{5}' | '\u{6}' => Some(ch.to_string()),
-            RAW_START => {
-                let raw: String = characters
-                    .by_ref()
-                    .take_while(|raw| *raw != RAW_END)
-                    .collect();
-                result.push(Doc::text(&std::mem::take(&mut text)));
-                result.push(Doc::zero_width(&format!("{RAW_START}{raw}{RAW_END}")));
-                None
-            }
-            _ => {
-                text.push(ch);
-                None
-            }
-        };
-        if let Some(marker) = marker {
-            result.push(Doc::text(&std::mem::take(&mut text)));
-            result.push(Doc::control(&marker));
+    for piece in styles::pieces(line) {
+        if let Piece::Text(ch) = piece {
+            text.push(ch);
+            continue;
         }
+        result.push(Doc::text(&std::mem::take(&mut text)));
+        let mut marker = String::new();
+        piece.push_to(&mut marker);
+        result.push(match piece {
+            Piece::Raw(_) => Doc::zero_width(&marker),
+            _ => Doc::control(&marker),
+        });
     }
     result.then(Doc::text(&text))
 }
 
+/// Lines of the title, whose styles can go on in the next line.
+fn title_lines(lines: &[String]) -> crate::layout::Doc {
+    join(lines.iter().map(|line| marked_line(line)), &Doc::text("\n")).into()
+}
+
 /// Split rendered text into lines that each open and close their own styles.
 fn balanced_lines(marked: &str) -> Vec<String> {
-    let mut open: Vec<char> = Vec::new();
-    let mut lines = Vec::new();
-    for line in marked.split('\n') {
-        let mut out: String = open.iter().flat_map(|number| [PUSH, *number]).collect();
-        let mut characters = line.chars();
-        while let Some(ch) = characters.next() {
-            match ch {
-                PUSH => {
-                    if let Some(number) = characters.next() {
-                        open.push(number);
-                        out.extend([PUSH, number]);
-                    }
-                }
-                POP => {
-                    open.pop();
-                    out.push(POP);
-                }
-                _ => out.push(ch),
-            }
-        }
-        out.extend(open.iter().map(|_| POP));
-        lines.push(out);
-    }
-    lines
+    styles::balanced_lines(marked.split('\n'))
 }
 
 /// Break a line that is too long even without a space to break at.
 fn cut(line: &str, width: usize) -> Vec<String> {
     let mut out = String::new();
     let mut used = 0;
-    let mut characters = line.chars();
-    while let Some(ch) = characters.next() {
-        match ch {
-            PUSH => {
-                out.push(ch);
-                out.extend(characters.next());
+    for piece in styles::pieces(line) {
+        if let Piece::Text(ch) = piece {
+            let mut buffer = [0; 4];
+            let letter: &str = ch.encode_utf8(&mut buffer);
+            let mut size = text_width(letter);
+            if used > 0 {
+                // A combining mark adds nothing to the letter before it.
+                size -= leading_mark_width(letter);
             }
-            RAW_START => {
-                out.push(ch);
-                for raw in characters.by_ref() {
-                    out.push(raw);
-                    if raw == RAW_END {
-                        break;
-                    }
-                }
+            if used + size > width && used > 0 {
+                out.push('\n');
+                used = 0;
             }
-            // Prefix marks stay, so that a quote bar keeps its plain style.
-            POP | '\u{5}' | '\u{6}' => out.push(ch),
-            _ => {
-                let mut buffer = [0; 4];
-                let letter: &str = ch.encode_utf8(&mut buffer);
-                let mut size = text_width(letter);
-                if used > 0 {
-                    // A combining mark adds nothing to the letter before it.
-                    size -= leading_mark_width(letter);
-                }
-                if used + size > width && used > 0 {
-                    out.push('\n');
-                    used = 0;
-                }
-                out.push(ch);
-                used += size;
-            }
+            used += size;
         }
+        // Prefix marks stay, so that a quote bar keeps its plain style.
+        piece.push_to(&mut out);
     }
     balanced_lines(&out)
 }
 
 /// Text whose lines all end in the same column; nothing if it has no text.
 fn aligned_right(content: &Doc, width: usize) -> Doc {
-    let marked = content.render_with(None, PREFIX_START, PREFIX_END);
+    let marked = content.render_marked(None);
     let mut lines = balanced_lines(&marked);
     while lines.last().is_some_and(|line| visible(line).is_empty()) {
         lines.pop();
@@ -554,7 +440,7 @@ impl Renderer<'_> {
             if part.is_empty() {
                 continue;
             }
-            let marked = part.render_with(wrap_columns(self.options), PREFIX_START, PREFIX_END);
+            let marked = part.render_marked(wrap_columns(self.options));
             lines.extend(marked.trim_end_matches('\n').split('\n').map(str::to_owned));
             lines.push(String::new());
         }
@@ -563,17 +449,22 @@ impl Renderer<'_> {
         }
         lines.push("─".repeat(RULE_WIDTH));
         if self.options.wrap != WrapMode::Auto {
-            return crate::layout::text(&lines.join("\n"));
+            return title_lines(&lines);
         }
         for line in &mut lines {
             let margin = columns.saturating_sub(marked_line(line).offset()) / 2;
             // The margin goes before the marker that turns the style on.
             line.insert_str(
                 0,
-                &format!("{PREFIX_START}{}{PREFIX_END}", " ".repeat(margin)),
+                &format!(
+                    "{}{}{}",
+                    styles::PREFIX_START,
+                    " ".repeat(margin),
+                    styles::PREFIX_END
+                ),
             );
         }
-        crate::layout::text(&lines.join("\n"))
+        title_lines(&lines)
     }
 
     fn meta_text(&mut self, value: &MetaValue) -> Doc {
@@ -605,16 +496,13 @@ impl Renderer<'_> {
         if content.is_empty() && !matches!(change, Change::Link(..)) {
             return content;
         }
-        let number = u32::try_from(self.changes.len())
-            .ok()
-            .and_then(|index| char::from_u32(STYLE_BASE + index.min(0xfffd)))
-            .unwrap_or('\u{f0000}');
-        if self.changes.len() < 0xfffe {
+        let number = self.changes.len().min(styles::MAX_STYLES - 1);
+        if number == self.changes.len() {
             self.changes.push(change);
         }
-        Doc::control(&format!("{PUSH}{number}"))
+        Doc::control(&styles::start(number))
             .then(content)
-            .then(Doc::control(&POP.to_string()))
+            .then(Doc::control(styles::STYLE_END))
     }
 
     fn blocks(&mut self, blocks: &[Block]) -> Doc {
@@ -655,7 +543,7 @@ impl Renderer<'_> {
             }
             Block::OrderedList(attributes, items) => {
                 let markers = markers(*attributes, items.len());
-                self.ordered_items(&markers, items).then(Doc::blank())
+                self.ordered_items(&markers, items).then(Doc::cr())
             }
             Block::DefinitionList(items) => self.definition_list(items),
             Block::Figure(_, caption, content) => self.figure(caption, content),
@@ -762,7 +650,7 @@ impl Renderer<'_> {
             };
             result = result.above_blank(rendered);
         }
-        result.then(Doc::blank())
+        result.then(Doc::cr())
     }
 
     fn figure(&mut self, caption: &Caption, content: &[Block]) -> Doc {
@@ -850,8 +738,9 @@ impl Renderer<'_> {
             Some(text) => (text, Doc::text("\n")),
             None => (text, Doc::empty()),
         };
-        let content = Doc::text(&sanitize_terminal_text(text));
-        let content = self.styled(Change::CodeBlock, content).then(ending);
+        // Within the style, the last line end stays apart from later breaks.
+        let content = Doc::text(&sanitize_terminal_text(text)).then(ending);
+        let content = self.styled(Change::CodeBlock, content);
         // Code in a table cell is not indented.
         if self.in_cell {
             content
@@ -948,7 +837,7 @@ impl Renderer<'_> {
             let outer = std::mem::replace(&mut self.in_cell, true);
             let content = self.blocks(&cell.blocks).chomp_layout();
             self.in_cell = outer;
-            let marked = content.render_with(Some(*width), PREFIX_START, PREFIX_END);
+            let marked = content.render_marked(Some(*width));
             let lines: Vec<String> = balanced_lines(&marked)
                 .iter()
                 .flat_map(|line| cut(line, *width))
@@ -1148,7 +1037,11 @@ fn highlighted(
 ) -> Doc {
     let settings = |kind| terminal_settings(palette.token_look(kind));
     let plain = terminal_settings(palette.block_look());
-    let raw = |sequence: &str| Doc::zero_width(&format!("{RAW_START}{sequence}{RAW_END}"));
+    let raw = |sequence: &str| {
+        let mut marked = String::new();
+        Piece::Raw(sequence.to_owned()).push_to(&mut marked);
+        Doc::zero_width(&marked)
+    };
     let start = attr
         .key_values
         .iter()

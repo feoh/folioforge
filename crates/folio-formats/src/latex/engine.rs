@@ -924,14 +924,7 @@ impl<'a> Engine<'a> {
             Some(placement) => format!("\\begin{{figure}}[{placement}]"),
             None => "\\begin{figure}".to_owned(),
         };
-        let trailing_break = if self.in_table_cell {
-            Doc::empty()
-        } else {
-            Doc::cr()
-        };
-        Doc::cr()
-            .then(Doc::from(begin).above(body).above("\\end{figure}"))
-            .then(trailing_break)
+        Doc::cr().then(Doc::from(begin).above(body).above("\\end{figure}"))
     }
 
     fn side_by_side(&mut self, content: &[Block]) -> Doc {

@@ -287,17 +287,6 @@ impl TemplateOptions {
         })
     }
 
-    /// The width for a body that is laid out before the template takes it: none
-    /// if the template prints the body only with the pipes `nowrap` or `reverse`.
-    pub(crate) fn body_columns(&self, format: &str, columns: Option<usize>) -> Option<usize> {
-        columns.filter(|_| {
-            self.template.is_none()
-                || !self
-                    .load(format)
-                    .is_ok_and(|template| parser::is_unwrapped(&template.parts, "body"))
-        })
-    }
-
     /// A partial for a template that is not a file.
     pub fn partial(&self, name: &str) -> Result<String, TemplateError> {
         self.read(Path::new(name), false)?
@@ -468,33 +457,6 @@ pub fn finish(
         output.push('\n');
     }
     Ok(output)
-}
-
-/// Like [`finish`], for a body that is laid out already. In a template, a line
-/// end at the start of the body can merge with the breaks there.
-pub fn finish_text(
-    format: &str,
-    options: &FormatOptions,
-    variables: Option<TemplateContext>,
-    body: &str,
-) -> Result<String, FormatError> {
-    let body = body.trim_end_matches('\n');
-    let (body, after_blank) = match body.strip_prefix('\n') {
-        Some(body) => (body, true),
-        None => (body, false),
-    };
-    match variables {
-        Some(variables) => {
-            let mut content = Doc::default();
-            if after_blank {
-                content.push(crate::layout::blankline());
-            }
-            content.push(crate::layout::text(body));
-            fill(format, options, variables, content)
-        }
-        None if after_blank => Ok(format!("\n{body}\n")),
-        None => Ok(format!("{body}\n")),
-    }
 }
 
 /// A metadata field that is text of a single paragraph.
@@ -697,11 +659,7 @@ pub fn fill(
         .template
         .load(format)
         .map_err(|error| FormatError::new(format, error.to_string()))?;
-    let mut body = body.into();
-    if body.nodes().last() == Some(&crate::layout::Node::Cr) {
-        body.nodes_mut().pop();
-    }
-    context.define("body", body);
+    context.define("body", body.into());
     template
         .render(context)
         .map(|doc| {

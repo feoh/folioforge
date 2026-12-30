@@ -45,7 +45,8 @@ impl Writer for VimdocWriter {
             renderer.notes.truncate(notes);
         }
         let note_section = renderer.note_section();
-        if !note_section.is_empty() {
+        let note_section_is_empty = note_section.is_empty();
+        if !note_section_is_empty {
             body = body.then(Doc::blank()).then(note_section);
         }
         // Lines are wrapped whatever the option says.
@@ -56,7 +57,7 @@ impl Writer for VimdocWriter {
         let output = match variables {
             // Breaks before the first block merge with those of the template.
             Some(variables) => {
-                if body.is_empty() {
+                if body.is_empty() || note_section_is_empty {
                     body.push(Doc::blank());
                 }
                 template::fill("vimdoc", &wrapped, variables, body)?
@@ -340,7 +341,13 @@ impl Renderer {
             }
             _ => self.inlines(inlines),
         };
-        term.with_literal_edge_spaces()
+        let term = term.with_literal_edge_spaces();
+        // A term that fits on a line is not broken by what stands around it.
+        if term.offset() <= self.columns {
+            Doc::text(&term.render(None))
+        } else {
+            term
+        }
     }
 
     fn definition_list(&mut self, items: &[(Vec<Inline>, Vec<Vec<Block>>)]) -> Doc {

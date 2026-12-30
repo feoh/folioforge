@@ -281,7 +281,7 @@ impl Renderer {
                 .above("]")
                 .then(Doc::blank()),
             Block::Div(attr, children) => self.div(attr, children),
-            Block::BulletList(items) => self.items(items, "- ").then(Doc::blank()),
+            Block::BulletList(items) => self.items(items, '-').then(Doc::blank()),
             Block::OrderedList(attributes, items) => self.ordered_list(*attributes, items),
             Block::DefinitionList(items) => self.definition_list(items),
             Block::Figure(attr, caption, content) => self.figure(attr, caption, content),
@@ -367,7 +367,7 @@ impl Renderer {
         content.above(self.blocks(children)).above(close)
     }
 
-    fn items(&self, items: &[Vec<Block>], marker: &str) -> Doc {
+    fn items(&self, items: &[Vec<Block>], marker: char) -> Doc {
         let separator = if items.iter().all(|item| is_tight(item)) {
             Doc::cr()
         } else {
@@ -377,9 +377,9 @@ impl Renderer {
             items.iter().map(|item| {
                 let content = self.blocks(item).chomp();
                 if content.is_empty() {
-                    marker.trim_end().into()
+                    marker.to_string().into()
                 } else {
-                    content.hang(marker.len(), marker)
+                    content.hang(2, Doc::from(marker.to_string()).then(Doc::space()))
                 }
             }),
             &separator,
@@ -387,7 +387,7 @@ impl Renderer {
     }
 
     fn ordered_list(&self, attributes: ListAttributes, items: &[Vec<Block>]) -> Doc {
-        let list = self.items(items, "+ ");
+        let list = self.items(items, '+');
         let is_default = attributes.start == 1
             && matches!(
                 (attributes.style, attributes.delimiter),

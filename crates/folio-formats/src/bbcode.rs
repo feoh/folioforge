@@ -2,7 +2,7 @@
 //!
 //! The shared renderer asks [`Dialect`] wherever the forums disagree.
 
-use crate::layout::{Doc, text};
+use crate::layout::{Doc, Node};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
 use crate::wiki::grid::{unspanned_body, unspanned_head};
@@ -223,10 +223,18 @@ impl Writer for BbcodeWriter {
         };
         renderer.blocks(&document.blocks);
         renderer.write_notes();
-        let body = std::mem::take(&mut renderer.out).finish();
+        let mut body = std::mem::take(&mut renderer.out).finish_doc();
         // Notes in metadata only take the next numbers.
-        let variables = template::begin(document, options, &mut renderer)?;
-        let output = template::finish_text(self.0.name(), options, variables, &body)?;
+        let output = match template::begin(document, options, &mut renderer)? {
+            Some(variables) => {
+                // A line end at the start can merge with the breaks there.
+                if let Some(first @ Node::NewLine) = body.nodes_mut().first_mut() {
+                    *first = Node::Blank(1);
+                }
+                template::fill(self.0.name(), options, variables, body)?
+            }
+            None => body.render(None) + "\n",
+        };
         sink.write_main(output.as_bytes()).map_err(|error| {
             FormatError::new(self.0.name(), format!("failed writing output: {error}"))
         })
@@ -241,14 +249,12 @@ impl template::FragmentWriter for Renderer {
     fn inlines(&mut self, inlines: &[Inline]) -> Result<Doc, FormatError> {
         let outer = std::mem::take(&mut self.out);
         Renderer::inlines(self, inlines);
-        Ok(text(
-            &std::mem::replace(&mut self.out, outer).finish_inlines(),
-        ))
+        Ok(std::mem::replace(&mut self.out, outer).finish_inlines())
     }
     fn blocks(&mut self, blocks: &[Block]) -> Result<Doc, FormatError> {
         let outer = std::mem::take(&mut self.out);
         Renderer::blocks(self, blocks);
-        Ok(text(&std::mem::replace(&mut self.out, outer).finish()))
+        Ok(std::mem::replace(&mut self.out, outer).finish_doc())
     }
 }
 
@@ -256,7 +262,7 @@ struct Renderer {
     dialect: Dialect,
     out: Layout,
     /// Finished notes, each with the number it was announced under.
-    notes: Vec<String>,
+    notes: Vec<Layout>,
     /// How many notes came before those.
     written_notes: usize,
     in_list: bool,
@@ -277,9 +283,9 @@ impl Renderer {
         self.out.blank();
         self.out.text(self.dialect.rule());
         self.written_notes += self.notes.len();
-        for text in std::mem::take(&mut self.notes) {
+        for note in std::mem::take(&mut self.notes) {
             self.out.blank();
-            self.out.text(&text);
+            self.out.append(note);
         }
     }
 
@@ -363,7 +369,7 @@ impl Renderer {
                 if self.out.has_text_since(start) {
                     self.out.line();
                 }
-                self.out.text(&caption.finish());
+                self.out.append(caption);
             }
         }
     }
@@ -538,9 +544,15 @@ impl Renderer {
             Inline::Note(blocks) => {
                 let number = self.written_notes + self.notes.len() + 1;
                 let note = self.separately(|this| this.blocks(blocks));
-                let separator = if note.starts_with_break() { "\n" } else { " " };
-                let text = format!("({number}){separator}{}", note.finish());
-                self.notes.push(text.trim_end_matches(' ').to_owned());
+                let mut numbered = Layout::default();
+                numbered.text(&format!("({number})"));
+                if note.starts_with_break() {
+                    numbered.text("\n");
+                } else {
+                    numbered.space();
+                }
+                numbered.append(note);
+                self.notes.push(numbered);
                 self.out.text(&format!("({number})"));
             }
         }

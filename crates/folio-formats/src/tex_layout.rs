@@ -6,6 +6,7 @@
 //! blank lines without knowing its neighbours. The tree is stored as a flat
 //! token list, so rendering never recurses however deep the input nests.
 
+use crate::layout::styles::{self, PREFIX_END, PREFIX_START};
 use crate::layout::{holds_line, width as text_width};
 use unicode_width::UnicodeWidthChar;
 
@@ -365,7 +366,7 @@ impl Doc {
     }
 
     pub fn render(&self, columns: Option<usize>) -> String {
-        self.render_with(columns, "", "")
+        self.render_with(columns, None)
     }
 
     /// Whether the document asks for a line end after its last text.
@@ -427,11 +428,15 @@ impl Doc {
         }
     }
 
-    /// Render with every line prefix put between two markers, so that a
+    /// Render with every line prefix put between two marks, so that a
     /// caller that styles text can tell prefixes apart.
-    pub fn render_with(&self, columns: Option<usize>, open: &str, close: &str) -> String {
+    pub(crate) fn render_marked(&self, columns: Option<usize>) -> String {
+        self.render_with(columns, Some((PREFIX_START, PREFIX_END)))
+    }
+
+    fn render_with(&self, columns: Option<usize>, prefix_marks: Option<(char, char)>) -> String {
         let mut renderer = Renderer {
-            prefix_marks: (open.to_owned(), close.to_owned()),
+            prefix_marks,
             columns,
             output: String::new(),
             column: 0,
@@ -464,11 +469,15 @@ impl From<Doc> for crate::layout::Doc {
                         current.push(Node::Text(text));
                     }
                 }
+                // A template measures terminal sequences like text.
+                Token::Text(text, 0) if styles::is_mark(&text) => {
+                    current.push(Node::Sized(crate::layout::width(&text), text));
+                }
                 Token::Text(text, columns) if columns != crate::layout::width(&text) => {
                     current.push(Node::Sized(columns, text));
                 }
                 Token::Text(text, _) => current.push(Node::Text(text)),
-                Token::Control(text) => current.push(Node::Sized(0, text)),
+                Token::Control(text) => current.push(styles::node(text)),
                 Token::Space => current.push(Node::Space),
                 Token::CarriageReturn => current.push(Node::Cr),
                 Token::NewLine => current.push(Node::NewLine),
@@ -520,7 +529,7 @@ pub fn stack(docs: impl IntoIterator<Item = Doc>) -> Doc {
 }
 
 struct Renderer {
-    prefix_marks: (String, String),
+    prefix_marks: Option<(char, char)>,
     columns: Option<usize>,
     output: String,
     column: usize,
@@ -615,9 +624,9 @@ impl Renderer {
 
     fn indent(&mut self) {
         if self.column == 0 && !self.prefix.is_empty() {
-            self.output.push_str(&self.prefix_marks.0);
+            self.output.extend(self.prefix_marks.map(|marks| marks.0));
             self.output.push_str(&self.prefix);
-            self.output.push_str(&self.prefix_marks.1);
+            self.output.extend(self.prefix_marks.map(|marks| marks.1));
             self.column = text_width(self.prefix.as_str());
         }
     }
@@ -633,9 +642,9 @@ impl Renderer {
     fn newline(&mut self) {
         let prefix = self.prefix.trim_end();
         if self.column == 0 && !prefix.is_empty() {
-            self.output.push_str(&self.prefix_marks.0);
+            self.output.extend(self.prefix_marks.map(|marks| marks.0));
             self.output.push_str(prefix);
-            self.output.push_str(&self.prefix_marks.1);
+            self.output.extend(self.prefix_marks.map(|marks| marks.1));
         }
         self.output.push('\n');
         self.column = 0;

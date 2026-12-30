@@ -4,7 +4,7 @@
 //! written once more text follows, so neighbouring requests never add up and
 //! nothing is left dangling at a boundary.
 
-use crate::layout::holds_line;
+use crate::layout::{Doc, Node, holds_line, text};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 enum Gap {
@@ -25,6 +25,12 @@ pub(crate) struct Mark {
 #[derive(Debug, Default)]
 pub(crate) struct Layout {
     output: String,
+    /// Where the output has a space at which a line can be broken.
+    spaces: Vec<usize>,
+    /// Spaces are text: no line is broken at them.
+    pub(crate) keeps_lines: bool,
+    /// Whether the space of the gap was requested as text.
+    gap_keeps_line: bool,
     gap: Gap,
     /// The first text followed a requested line end.
     starts_with_break: bool,
@@ -50,6 +56,9 @@ impl Layout {
                 // A space before a line end, also one in the text, goes away.
                 let ends_line = self.output.ends_with('\n') || text.starts_with('\n');
                 if !ends_line && !self.line_is_empty() {
+                    if !self.gap_keeps_line {
+                        self.spaces.push(self.output.len());
+                    }
                     self.output.push(' ');
                 }
             }
@@ -57,6 +66,15 @@ impl Layout {
             Gap::Blank => self.end_with_newlines(2),
         }
         self.output.push_str(text);
+    }
+
+    /// The text of another output, without the breaks after it.
+    pub(crate) fn append(&mut self, mut other: Self) {
+        other.chomp(Mark::default());
+        self.text(&other.output);
+        let start = self.output.len() - other.output.len();
+        let spaces = other.spaces.iter().map(|place| start + place);
+        self.spaces.extend(spaces);
     }
 
     /// Whether the last line has no text that keeps a space after it.
@@ -69,6 +87,9 @@ impl Layout {
     }
 
     pub(crate) fn space(&mut self) {
+        if self.gap == Gap::None {
+            self.gap_keeps_line = self.keeps_lines;
+        }
         self.gap = self.gap.max(Gap::Space);
     }
 
@@ -136,13 +157,27 @@ impl Layout {
     }
 
     /// The output with a space requested after the last text.
-    pub(crate) fn finish_inlines(self) -> String {
+    pub(crate) fn finish_inlines(self) -> Doc {
         let has_space = self.gap == Gap::Space && !self.output.is_empty();
-        let mut output = self.finish();
+        let mut output = self.finish_doc();
         if has_space {
-            output.push(' ');
+            output.push(" ");
         }
         output
+    }
+
+    /// The output as a document that can be broken at its spaces.
+    pub(crate) fn finish_doc(mut self) -> Doc {
+        self.chomp(Mark::default());
+        let mut doc = Doc::default();
+        let mut start = 0;
+        for place in self.spaces {
+            doc.push(text(&self.output[start..place]));
+            doc.push(Node::Space);
+            start = place + 1;
+        }
+        doc.push(text(&self.output[start..]));
+        doc
     }
 
     pub(crate) fn finish(mut self) -> String {
@@ -201,6 +236,20 @@ mod tests {
         layout.space();
         layout.text("c");
         assert_eq!(layout.finish(), "\u{ad}b\n\u{200b}\u{301} c");
+    }
+
+    #[test]
+    fn only_requested_spaces_can_break() {
+        let mut inner = Layout::default();
+        inner.text("c d");
+        inner.space();
+        inner.text("e");
+        inner.blank();
+        let mut layout = Layout::default();
+        layout.text("a b");
+        layout.space();
+        layout.append(inner);
+        assert_eq!(layout.finish_doc().render(Some(1)), "a b\nc d\ne");
     }
 
     #[test]

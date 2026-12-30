@@ -45,10 +45,7 @@ impl Writer for ContextWriter {
                 variables.define("emphasis-commands", commands.collect::<String>());
             }
         }
-        let ending = body.trailing_blank_line();
-        let mut body = crate::layout::Doc::from(body.chomp());
-        body.push(ending);
-        let output = template::finish("context", options, variables, body)?;
+        let output = template::finish("context", options, variables, body.into())?;
         sink.write_main(output.as_bytes())
             .map_err(|error| FormatError::new("context", format!("failed writing output: {error}")))
     }
@@ -288,7 +285,7 @@ impl Renderer<'_> {
             body.push_str(&highlighted_line(&line));
             body.push('\n');
         }
-        body.push_str("\\stophighlighting");
+        body.push_str("\\stophighlighting\n");
         Doc::text(&body).flush().then(Doc::blank())
     }
 

@@ -46,33 +46,6 @@ pub(super) enum Pipe {
     Block(layout::Justify, usize, String, String),
 }
 
-/// Whether the variable is printed, and only with a pipe that keeps its lines
-/// from being filled.
-pub(super) fn is_unwrapped(parts: &[Part], name: &str) -> bool {
-    fn collect(parts: &[Part], name: &str, unfilled: &mut Vec<bool>) {
-        for part in parts {
-            match part {
-                Part::Interpolate(variable) => {
-                    if variable.path == [name] {
-                        let mut pipes = variable.pipes.iter();
-                        let unfills = |pipe| matches!(pipe, &Pipe::Nowrap | &Pipe::Reverse);
-                        unfilled.push(pipes.any(unfills));
-                    }
-                }
-                Part::If(_, first, second) | Part::For(_, first, second) => {
-                    collect(first, name, unfilled);
-                    collect(second, name, unfilled);
-                }
-                Part::Nested(parts) | Part::Partial(parts, _) => collect(parts, name, unfilled),
-                Part::Literal(_) => {}
-            }
-        }
-    }
-    let mut unfilled = Vec::new();
-    collect(parts, name, &mut unfilled);
-    !unfilled.is_empty() && !unfilled.contains(&false)
-}
-
 /// Finds the source of a partial by name.
 pub(super) type Loader<'a> = &'a dyn Fn(&str) -> Result<String, TemplateError>;
 

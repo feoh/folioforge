@@ -64,7 +64,7 @@ impl TemplateValue {
         match self {
             Self::Null => serde_json::Value::Null,
             Self::Bool(value) => (*value).into(),
-            Self::Text(doc) => doc.render(None).into(),
+            Self::Text(doc) => doc.plain_text().into(),
             Self::List(values) => values.iter().map(Self::to_json).collect(),
             Self::Map(fields) => fields
                 .iter()

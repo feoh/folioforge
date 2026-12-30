@@ -460,7 +460,7 @@ impl State<'_> {
         }
         let (head, empty_container_classes) = match attr.classes.first() {
             Some(class) if ADMONITIONS.contains(&class.as_str()) => {
-                (format!(".. {class}::"), false)
+                (Doc::from(format!(".. {class}::")), false)
             }
             _ => {
                 let classes = attr
@@ -470,9 +470,10 @@ impl State<'_> {
                     .cloned()
                     .collect::<Vec<_>>();
                 if classes.is_empty() {
-                    (".. container::".to_owned(), true)
+                    (".. container::".into(), true)
                 } else {
-                    (format!(".. container:: {}", classes.join(" ")), false)
+                    let classes = text(&classes.join(" "));
+                    (cat![".. container::", space(), classes], false)
                 }
             }
         };
@@ -515,7 +516,7 @@ impl State<'_> {
                 if blank_alt {
                     lines.push(text(":alt:"));
                 } else {
-                    lines.push(cat![":alt: ", alternative]);
+                    lines.push(cat![":alt:", space(), alternative]);
                 }
             } else if !target.title.is_empty() {
                 lines.push(text(&format!(":alt: {}", target.title)));

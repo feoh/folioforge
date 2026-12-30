@@ -89,6 +89,9 @@ pub(crate) fn render(
             _ => body.trim_start_blanks(),
         };
     }
+    if variables.is_some() && matches!(blocks.last(), Some(Block::Plain(_))) {
+        body.push(crate::layout::blankline());
+    }
     template::finish(WRITER.format, options, variables, body)
 }
 

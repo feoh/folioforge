@@ -90,7 +90,7 @@ impl Writer for RtfWriter {
             }
         }
         let output = match variables {
-            Some(variables) => template::finish_text(FORMAT, options, Some(variables), &body)?,
+            Some(variables) => template::fill(FORMAT, options, variables, text(&body))?,
             None => body,
         };
         sink.write_main(output.as_bytes())
