@@ -14,6 +14,7 @@ mod markers;
 
 use crate::extensions::Extensions;
 use crate::registry::{FormatError, FormatOptions, Reader};
+use crate::source_place::SourceName;
 use folio_core::model::Document;
 use folio_core::resource::ConversionContext;
 use std::fmt;
@@ -27,7 +28,7 @@ impl Reader for MdocReader {
         &self,
         source: &[u8],
         options: &FormatOptions,
-        _context: &mut ConversionContext,
+        context: &mut ConversionContext,
     ) -> Result<Document, FormatError> {
         Extensions::of_reader("mdoc", options)?;
         if source.len() > MAX_SOURCE_BYTES {
@@ -44,7 +45,7 @@ impl Reader for MdocReader {
         }
         let normalized = normalize_source(text, tab_stop, options.preserve_tabs)
             .map_err(|message| FormatError::new("mdoc", message))?;
-        read_normalized_text(&normalized)
+        read_normalized_text(&normalized, context)
             .map_err(|error| FormatError::new("mdoc", error.to_string()))
     }
 }
@@ -71,12 +72,26 @@ impl fmt::Display for ParseError {
     }
 }
 
-fn read_normalized_text(source: &str) -> Result<Document, ParseError> {
-    let lines = lex::lex(source)?;
+fn read_normalized_text(
+    source: &str,
+    context: &mut ConversionContext,
+) -> Result<Document, ParseError> {
+    let name = SourceName::of_input(context);
+    let mut skipped = Vec::new();
+    let notes_skipped = context.wants_information();
+    let lines = lex::lex(source, notes_skipped.then_some(&mut skipped))?;
+    for (markup, line, column) in skipped {
+        context.record_skipped(&markup, &name.place(line, column));
+    }
     let mut parser = blocks::Parser::new(lines);
     let metadata = parser.prologue()?;
     let mut blocks = parser.document()?;
     markers::resolve_blocks(&mut blocks);
+    for (macro_name, number) in parser.unsupported {
+        // Pandoc names the place after the dot, but not in the first line.
+        let place = name.place(number - 1, usize::from(number > 1));
+        context.record_skipped(&format!("unsupported macro: {macro_name}"), &place);
+    }
     Ok(Document {
         api_version: vec![1, 23, 1, 2],
         metadata,

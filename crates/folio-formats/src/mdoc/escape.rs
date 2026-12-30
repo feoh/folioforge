@@ -4,8 +4,36 @@
 
 use crate::roff::resolve_glyph;
 
+/// The characters that are left of a text.
+#[derive(Clone)]
+struct Cursor<'a>(std::str::Chars<'a>);
+
+impl Iterator for Cursor<'_> {
+    type Item = char;
+
+    fn next(&mut self) -> Option<char> {
+        self.0.next()
+    }
+}
+
+impl<'a> Cursor<'a> {
+    fn rest(&self) -> &'a str {
+        self.0.as_str()
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.0.clone().next()
+    }
+
+    fn next_if(&mut self, accepts: impl FnOnce(char) -> bool) -> Option<char> {
+        let next = self.peek().filter(|ch| accepts(*ch))?;
+        self.0.next();
+        Some(next)
+    }
+}
+
 /// Skip a roff escape argument of the form `x`, `(xx` or `[...]`.
-fn skip_name(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+fn skip_name(chars: &mut Cursor<'_>) {
     match chars.next() {
         Some('(') => {
             chars.next();
@@ -23,9 +51,9 @@ fn skip_name(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
 }
 
 /// Take a quoted escape argument such as `'1m'`, if there is a complete one.
-fn quoted(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String> {
+fn quoted(chars: &mut Cursor<'_>) -> Option<String> {
     let mut ahead = chars.clone();
-    ahead.next_if_eq(&'\'')?;
+    ahead.next_if(|ch| ch == '\'')?;
     let mut argument = String::new();
     loop {
         match ahead.next()? {
@@ -38,20 +66,55 @@ fn quoted(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> Option<String
 }
 
 /// Skip a number with an optional sign.
-fn skip_number(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+fn skip_number(chars: &mut Cursor<'_>) {
     let mut ahead = chars.clone();
     ahead.next_if(|ch| matches!(ch, '+' | '-'));
-    if ahead.peek().is_some_and(char::is_ascii_digit) {
-        while ahead.next_if(char::is_ascii_digit).is_some() {}
+    if ahead.peek().is_some_and(|ch| ch.is_ascii_digit()) {
+        while ahead.next_if(|ch| ch.is_ascii_digit()).is_some() {}
         *chars = ahead;
     }
 }
 
+/// Escapes that are read with what belongs to them and do nothing.
+const DOES_NOTHING: &str = "BDFHLMNORSVXYZbdfghklmnoprsuvwxz";
+
+/// The escapes in a part of a line that do nothing or name no character, each
+/// with the column, from 0, that Pandoc gives for it.
+pub(super) fn skipped(raw: &str) -> Vec<(String, usize)> {
+    let mut found = Vec::new();
+    unescape_with(raw, &mut |name, escape, start, output| {
+        let shown = if DOES_NOTHING.contains(name) {
+            // Pandoc calls `\n` by this name.
+            Some(if name == 'n' { 'm' } else { name })
+        } else {
+            (matches!(name, '(' | '[' | 'C') && output == "\u{FFFD}").then_some(name)
+        };
+        if let Some(shown) = shown {
+            let markup = format!("\\{shown}{escape}");
+            let end = if shown == name && !DOES_NOTHING.contains(name) {
+                escape.chars().count()
+            } else {
+                0
+            };
+            found.push((markup, start + 2 + end));
+        }
+    });
+    found
+}
+
 /// Interpret the escapes in one text line or macro argument.
 pub(super) fn unescape(raw: &str) -> String {
+    unescape_with(raw, &mut |_, _, _, _| {})
+}
+
+/// Tell `visit` of each escape: its name, what belongs to it, the column of its
+/// backslash and what it stands for.
+fn unescape_with(raw: &str, visit: &mut dyn FnMut(char, &str, usize, &str)) -> String {
     let mut out = String::with_capacity(raw.len());
-    let mut chars = raw.chars().peekable();
+    let mut chars = Cursor(raw.chars());
+    let mut column = 0;
     while let Some(ch) = chars.next() {
+        column += 1;
         if ch != '\\' {
             out.push(ch);
             continue;
@@ -59,6 +122,8 @@ pub(super) fn unescape(raw: &str) -> String {
         let Some(escape) = chars.next() else {
             break;
         };
+        let argument = chars.rest();
+        let written = out.len();
         match escape {
             '\\' | 'e' => out.push('\\'),
             '-' => out.push('-'),
@@ -110,6 +175,9 @@ pub(super) fn unescape(raw: &str) -> String {
             }
             other => out.push(other),
         }
+        let argument = &argument[..argument.len() - chars.rest().len()];
+        visit(escape, argument, column - 1, &out[written..]);
+        column += 1 + argument.chars().count();
     }
     out
 }
