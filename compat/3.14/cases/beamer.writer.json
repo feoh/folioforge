@@ -1079,5 +1079,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "beamer-writer-break-after-note-that-ends-with-break",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/latex/writer/break-after-note-that-ends-with-break.json",
+    "json_document": "crates/folio-formats/tests/compat/latex/writer/break-after-note-that-ends-with-break.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-break-after-note-that-ends-with-break"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The same gap as latex-writer-break-after-note-that-ends-with-break, which gives the rule. Not tried. Owner task: tk-close-the-ledger-s-parity-gaps-for-tex-roff-and--f6abae."
   }
 ]
