@@ -10,6 +10,10 @@ use folio_core::model::{
 };
 use unicode_width::UnicodeWidthStr;
 
+/// Writers that indent by the tab stop go no further than this, so that a few
+/// nested lists cannot fill the memory with spaces.
+pub(crate) const MAX_TAB_STOP: usize = 1000;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EscapeContext {
     Text,

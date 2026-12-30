@@ -438,7 +438,8 @@ impl<'a> Renderer<'a> {
     }
 
     fn tab_stop(&self) -> usize {
-        self.options.tab_stop.unwrap_or(4).clamp(1, 64)
+        let widest = crate::writer::MAX_TAB_STOP;
+        self.options.tab_stop.unwrap_or(4).clamp(1, widest)
     }
 
     /// A blank line would end an HTML block in CommonMark; write it as a
