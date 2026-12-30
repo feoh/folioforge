@@ -74,44 +74,97 @@ fn png(bytes: &[u8]) -> Option<ImageSize> {
             let per_inch = |per_metre: f64| (per_metre * 254.0 / 10_000.0).floor();
             let horizontal = per_inch(big_endian(bytes, offset + 8, 4)?);
             let vertical = per_inch(big_endian(bytes, offset + 12, 4)?);
-            if horizontal > 0.0 && vertical > 0.0 {
-                size.horizontal_dpi = horizontal;
-                size.vertical_dpi = vertical;
-            }
+            size.horizontal_dpi = density(horizontal);
+            size.vertical_dpi = density(vertical);
         }
         offset = offset.checked_add(length as usize)?.checked_add(12)?;
     }
     Some(size)
 }
 
+/// The pixels per inch that a file declares, or 72 if it declares none.
+pub(crate) fn density(declared: f64) -> f64 {
+    if declared > 0.0 { declared } else { 72.0 }
+}
+
 fn gif(bytes: &[u8]) -> Option<ImageSize> {
-    if !bytes.starts_with(b"GIF87a") && !bytes.starts_with(b"GIF89a") {
-        return None;
-    }
-    let field = |offset: usize| {
-        let pair = bytes.get(offset..offset + 2)?;
-        Some(f64::from(u16::from_le_bytes([pair[0], pair[1]])))
-    };
+    let (width, height) = gif_pixels(bytes)?;
     Some(ImageSize {
-        width: field(6)?,
-        height: field(8)?,
+        width: f64::from(width),
+        height: f64::from(height),
         horizontal_dpi: 72.0,
         vertical_dpi: 72.0,
     })
 }
 
+/// The pixels of a GIF. Pandoc knows them only if all its blocks are there: at
+/// least one image and the trailer. It does not decode the images.
+pub(crate) fn gif_pixels(bytes: &[u8]) -> Option<(u16, u16)> {
+    const COLOR_TABLE: u8 = 0x80;
+    if !bytes.starts_with(b"GIF87a") && !bytes.starts_with(b"GIF89a") {
+        return None;
+    }
+    let field = |offset: usize| {
+        let pair = bytes.get(offset..offset + 2)?;
+        Some(u16::from_le_bytes([pair[0], pair[1]]))
+    };
+    let after_color_table = |at: usize, flags: u8| {
+        let length = if flags & COLOR_TABLE == 0 {
+            0
+        } else {
+            3 * (2usize << (flags & 7))
+        };
+        at + length
+    };
+    let after_data = |mut at: usize| loop {
+        match *bytes.get(at)? {
+            0 => return Some(at + 1),
+            length => at += 1 + usize::from(length),
+        }
+    };
+    let mut at = after_color_table(13, *bytes.get(10)?);
+    let mut has_image = false;
+    loop {
+        at = match *bytes.get(at)? {
+            b',' => {
+                has_image = true;
+                // The images have a byte for the size of their codes.
+                after_data(after_color_table(at + 10, *bytes.get(at + 9)?) + 1)?
+            }
+            // A graphic control extension has a fixed size.
+            b'!' if bytes.get(at + 1) == Some(&0xf9) => {
+                if bytes.get(at + 2) != Some(&4) {
+                    return None;
+                }
+                at + 8
+            }
+            b'!' => after_data(at + 2)?,
+            b';' if has_image => return Some((field(6)?, field(8)?)),
+            _ => return None,
+        };
+    }
+}
+
+/// Whether Pandoc takes the data for a JPEG: quantization tables or application
+/// data of any kind come first.
+pub(crate) fn is_jpeg(bytes: &[u8]) -> bool {
+    matches!(bytes, [0xff, 0xd8, 0xff, 0xdb | 0xe0..=0xef, ..])
+}
+
+/// Whether the JPEG segment with this marker says how large the image is.
+pub(crate) fn is_jpeg_frame(marker: u8) -> bool {
+    matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc)
+}
+
 fn jpeg(bytes: &[u8]) -> Option<ImageSize> {
-    if !bytes.starts_with(b"\xff\xd8\xff") {
+    if !is_jpeg(bytes) {
         return None;
     }
     let (mut horizontal_dpi, mut vertical_dpi) = (72.0, 72.0);
-    // Pandoc only recognizes JPEG data by a JFIF or Exif segment.
-    if !matches!(bytes.get(6..10)?, b"JFIF" | b"Exif") {
-        return None;
-    }
     let mut offset = 2usize;
     loop {
-        while *bytes.get(offset)? == 0xff && *bytes.get(offset + 1)? == 0xff {
+        // More of these bytes fill up, unless a length follows them.
+        while bytes.get(offset..offset + 2)? == [0xff; 2] && *bytes.get(offset + 2)? != 0 {
             offset += 1;
         }
         if *bytes.get(offset)? != 0xff {
@@ -129,13 +182,11 @@ fn jpeg(bytes: &[u8]) -> Option<ImageSize> {
                 if let Some(per_unit) = per_unit {
                     let horizontal = (big_endian(bytes, offset + 12, 2)? * per_unit).floor();
                     let vertical = (big_endian(bytes, offset + 14, 2)? * per_unit).floor();
-                    if horizontal > 0.0 && vertical > 0.0 {
-                        horizontal_dpi = horizontal;
-                        vertical_dpi = vertical;
-                    }
+                    horizontal_dpi = density(horizontal);
+                    vertical_dpi = density(vertical);
                 }
             }
-            0xc0..=0xcf if !matches!(marker, 0xc4 | 0xc8 | 0xcc) => {
+            _ if is_jpeg_frame(marker) => {
                 return Some(ImageSize {
                     width: big_endian(bytes, offset + 7, 2)?,
                     height: big_endian(bytes, offset + 5, 2)?,
@@ -143,7 +194,8 @@ fn jpeg(bytes: &[u8]) -> Option<ImageSize> {
                     vertical_dpi,
                 });
             }
-            0xda | 0xd9 => return None,
+            // Pandoc does not expect the markers without a segment before the frame.
+            0x01 | 0xd0..=0xd7 | 0xd9 | 0xda => return None,
             _ => {}
         }
         offset = offset.checked_add(length.max(2))?.checked_add(2)?;
@@ -272,6 +324,33 @@ mod tests {
         assert_eq!(ImageSize::read(b"junk"), None);
         assert_eq!(ImageSize::read(b"\xff\xd8\xff\xff\xff"), None);
         assert_eq!(ImageSize::read(b"\x89PNG\r\n\x1a\n"), None);
+    }
+
+    #[test]
+    fn a_gif_has_a_size_when_all_its_blocks_are_there() {
+        let screen = b"GIF89a\x03\0\x02\0\x80\0\0\0\0\0\xff\xff\xff";
+        let image = b",\0\0\0\0\x03\0\x02\0\0\x02\x02\x44\x01\0";
+        let control = b"!\xf9\x04\0\0\0\0\0";
+        let comment = b"!\xfe\x01a\0";
+        let size = |parts: &[&[u8]]| gif_pixels(&[&[&screen[..]], parts].concat().concat());
+        for complete in [
+            &[&image[..], b";"][..],
+            &[control, image, comment, b";rest"],
+            &[image, control, image, b";"],
+        ] {
+            assert_eq!(size(complete), Some((3, 2)));
+        }
+        for broken in [
+            &[&b";"[..]][..],
+            &[image],
+            &[comment, b";"],
+            &[image, b"\0;"],
+            &[b"!\xf9\x03\0\0\0\0", image, b";"],
+            &[&image[..image.len() - 1]],
+        ] {
+            assert_eq!(size(broken), None);
+        }
+        assert_eq!(gif_pixels(&screen[..8]), None);
     }
 
     #[test]
