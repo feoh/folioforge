@@ -1,0 +1,15 @@
+After the closing sign: $a$, $b$. $c$; $d$: $e$? "$f$" '$g$' ($h$) $i$-x $j$
+and at a line end.
+
+No formula: $a$! x, $a$\", x, $a$/ x, [$a$] x, {$a$} x, *$a$* x, $a$1 x, $a$% x.
+
+What is left looks for its own end: $a$! b$ x, $5-6$! or 7$ x.
+
+First and last characters: $?$ $?x$ $,x$ $;x$ $x;$ $x,$ $x.$ $x?$ $x!$ $!x$ x.
+
+Display: $$a$$b, $$a$$! $$$$ and $$$$$ x.
+
+Text with a note.[fn:: See $x$] And another.[fn:: See $x$.]
+
+|$x$| $x$ |
+| $x$.|$x$.|

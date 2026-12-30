@@ -930,12 +930,12 @@ impl<'a> Parser<'a> {
     fn dollar_math(&mut self) -> Option<Inlines> {
         let start = self.place.at;
         if self.starts("$$") {
-            let end = self.find(start + 2, "$$").filter(|end| *end > start + 2)?;
+            let end = self.find(start + 2, "$$")?;
             self.place.at = end + 2;
             let source = self.slice(start + 2, end);
             return Some(Inlines::one(Inline::Math(MathType::DisplayMath, source)));
         }
-        if is_blank(self.peek(1)) || self.peek(1).is_some_and(|ch| ".,;?$".contains(ch)) {
+        if is_blank(self.peek(1)) || self.peek(1).is_some_and(|ch| ".,;$".contains(ch)) {
             return None;
         }
         let end = self.find(start + 1, "$")?;
@@ -943,8 +943,8 @@ impl<'a> Parser<'a> {
         let after = self.chars.get(end + 1).copied();
         let source = self.slice(start + 1, end);
         if is_space(last)
-            || ".,".contains(last)
-            || after.is_some_and(|ch| ch.is_alphanumeric() || ch == '$')
+            || ".,;".contains(last)
+            || after.is_some_and(|ch| !AFTER_MATH.contains(ch))
             || source.matches('\n').count() > 2
         {
             return None;
@@ -1050,6 +1050,9 @@ fn marked_up(mark: char, content: Vec<Inline>) -> Inlines {
 
 /// Characters that may come after closing markup.
 const AFTER_MARKUP: &str = "-\t\n !\"'),.:;?}[\u{200b}";
+
+/// Characters that may come after the closing dollar sign of a formula.
+const AFTER_MATH: &str = "-\t\n \"'),.:;?";
 
 /// Characters that end a word. Everything else is plain text.
 fn is_special(ch: char) -> bool {
