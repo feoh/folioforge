@@ -82,9 +82,10 @@ pub(super) fn end_of_text(
 
 /// The cells of a table row. A bar inside other markup is part of the cell.
 pub(super) fn cells(source: &str, extensions: Extensions, notes: &Notes<'_>) -> Vec<Vec<Inline>> {
-    let mut chars: Vec<char> = source.trim().chars().collect();
+    let mut chars: Vec<char> = source.trim_start().chars().collect();
+    // Spaces after the last bar are one more cell, which is empty.
     let ends_with_bar = chars.last() == Some(&'|');
-    if chars.ends_with(&['\\', '\\']) {
+    if source.trim_end().ends_with("\\\\") {
         // The line end is a part of the line break.
         chars.push('\n');
     }

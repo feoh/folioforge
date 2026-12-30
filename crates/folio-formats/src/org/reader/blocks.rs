@@ -72,11 +72,33 @@ pub(super) fn read_document(
     let blocks = body.and_then(|body| state.sections(&body));
     state.files.warn_of_missing();
     let mut blocks = blocks?;
-    let metadata = state.joined_metadata();
+    let mut metadata = state.joined_metadata();
     state.name_headings(metadata.get("title"), &mut blocks);
     let mut anchors = HashSet::new();
     collect_anchors(&blocks, &mut anchors);
+    for value in metadata.values() {
+        match value {
+            MetaValue::Inlines(inlines) => {
+                collect_anchors(&[Block::Plain(inlines.clone())], &mut anchors);
+            }
+            MetaValue::Blocks(blocks) => collect_anchors(blocks, &mut anchors),
+            _ => {}
+        }
+    }
     resolve_names(&mut blocks, &anchors);
+    for value in metadata.values_mut() {
+        match value {
+            MetaValue::Inlines(inlines) => {
+                let mut text = [Block::Plain(std::mem::take(inlines))];
+                resolve_names(&mut text, &anchors);
+                if let [Block::Plain(text)] = &mut text {
+                    *inlines = std::mem::take(text);
+                }
+            }
+            MetaValue::Blocks(blocks) => resolve_names(blocks, &anchors),
+            _ => {}
+        }
+    }
     if state.steps.get() == 0 {
         return Err(FormatError::new(
             "org",
@@ -414,6 +436,15 @@ impl State<'_> {
 
     fn inlines(&self, source: &str) -> Vec<Inline> {
         inlines::parse(source, self.extensions, &self.context())
+    }
+
+    fn caption(&self, lines: &[String]) -> Vec<Inline> {
+        let mut text = lines.join(" ");
+        if text.ends_with("\\\\") {
+            // The line end is a part of the line break.
+            text.push('\n');
+        }
+        self.inlines(&text)
     }
 
     fn context(&self) -> Notes<'_> {
@@ -1111,7 +1142,7 @@ impl State<'_> {
                     .find(|line| !is_affiliated(line))
                     .is_some_and(|line| line.trim_start().starts_with('|'))
             {
-                out.push(Block::RawBlock("org".into(), text.to_owned()));
+                out.push(Block::RawBlock("org".into(), line.trim_start().to_owned()));
                 return Ok(1);
             }
         }
@@ -1154,10 +1185,11 @@ impl State<'_> {
         }
         if text.starts_with("#+") {
             self.flush(out);
-            out.push(Block::RawBlock("org".into(), text.to_owned()));
+            out.push(Block::RawBlock("org".into(), line.trim_start().to_owned()));
             return Ok(1);
         }
         if text.starts_with("# ") || text == "#" {
+            self.flush(out);
             return Ok(1);
         }
         if text.starts_with('|') {
@@ -1174,6 +1206,7 @@ impl State<'_> {
         if let Some(name) = drawer_start(line)
             && let Some(end) = self.closing_line(lines, ":end:")
         {
+            self.flush(out);
             let contents = self.chunk(&lines[1..end])?;
             if !matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES") {
                 out.push(Block::Div(
@@ -1274,7 +1307,7 @@ impl State<'_> {
                 };
                 let caption = Caption {
                     short: None,
-                    long: vec![Block::Plain(self.inlines(&affiliated.caption.join(" ")))],
+                    long: vec![Block::Plain(self.caption(&affiliated.caption))],
                 };
                 out.push(Block::Figure(attr, caption, vec![Block::Plain(contents)]));
                 return;
@@ -1297,6 +1330,7 @@ impl State<'_> {
 
     fn keyword(&mut self, name: &str, value: &str, line: &str, out: &mut Vec<Block>) {
         if self.meta(name, value, line) {
+            self.flush(out);
             return;
         }
         match name {
@@ -1305,17 +1339,22 @@ impl State<'_> {
             "attr_html" => self.affiliated.attributes.extend(arguments(value)),
             "html" | "latex" => {
                 self.flush(out);
-                out.push(Block::RawBlock(name.to_owned(), value.to_owned()));
+                // The spaces at the end of the line count here.
+                let value = line.split_once(':').map_or(value, |(_, value)| value);
+                out.push(Block::RawBlock(
+                    name.to_owned(),
+                    value.trim_start().to_owned(),
+                ));
                 return;
             }
             _ if name.starts_with("attr_") => {}
             _ => {
                 self.flush(out);
-                out.push(Block::RawBlock("org".into(), line.trim().to_owned()));
+                out.push(Block::RawBlock("org".into(), line.trim_start().to_owned()));
                 return;
             }
         }
-        self.affiliated.source.push(line.trim().to_owned());
+        self.affiliated.source.push(line.trim_start().to_owned());
     }
 
     /// The last line of the environment at the top. One that is a formula is a
@@ -1363,7 +1402,10 @@ impl State<'_> {
         let is_misread = name == "example" && !arguments_.is_empty();
         let Some(end) = end.filter(|_| !is_misread) else {
             self.flush(out);
-            out.push(Block::RawBlock("org".into(), lines[0].trim().to_owned()));
+            out.push(Block::RawBlock(
+                "org".into(),
+                lines[0].trim_start().to_owned(),
+            ));
             return Ok(1);
         };
         let dedented = dedent(&lines[1..end]);
@@ -1446,7 +1488,7 @@ impl State<'_> {
         if affiliated.caption.is_empty() {
             return block;
         }
-        let caption = self.inlines(&affiliated.caption.join(" "));
+        let caption = self.caption(&affiliated.caption);
         Block::Div(
             class_attr(&["captioned-content"]),
             vec![
@@ -1754,7 +1796,7 @@ impl State<'_> {
                 rows.push(inlines::cells(&row, self.extensions, &self.context()));
                 continue;
             }
-            let line = line.trim();
+            let line = line.trim_start();
             if line.starts_with("|-") || line.starts_with("+-") {
                 if head.is_empty() && rows.len() == 1 {
                     head = std::mem::take(&mut rows);
@@ -1808,7 +1850,7 @@ impl State<'_> {
         let caption = if affiliated.caption.is_empty() {
             Vec::new()
         } else {
-            vec![Block::Plain(self.inlines(&affiliated.caption.join(" ")))]
+            vec![Block::Plain(self.caption(&affiliated.caption))]
         };
         out.push(Block::Table(Box::new(Table {
             attr: Attr {
@@ -2274,7 +2316,8 @@ fn column_cookies(cells: &[String]) -> Option<Vec<(Alignment, Option<f64>)>> {
 fn collect_anchors(blocks: &[Block], anchors: &mut HashSet<String>) {
     for block in blocks {
         match block {
-            Block::Header(_, attr, _) | Block::CodeBlock(attr, _) => {
+            // The name of a heading is none.
+            Block::CodeBlock(attr, _) => {
                 anchors.insert(attr.identifier.clone());
             }
             Block::Figure(attr, _, _) => {
