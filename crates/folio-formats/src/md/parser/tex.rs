@@ -1,5 +1,5 @@
 //! Raw TeX recognition and expansion of macros defined in the document.
-use super::macros::{definition_length, is_definition};
+use super::macros::{definition_length, inline_definition_length, is_definition, needs_definition};
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -34,6 +34,7 @@ const BLOCK_COMMANDS: &[&str] = &[
     "framesubtitle",
     "frametitle",
     "frontispiece",
+    "graphicspath",
     "hrule",
     "hyperdef",
     "hyphenblockcquote",
@@ -188,6 +189,8 @@ enum Part {
     Length,
     /// All parts so far, as often as they follow again.
     Repeat,
+    /// All text up to the end of a condition.
+    Condition,
     /// Pandoc never reads this command here.
     Unreadable,
 }
@@ -196,7 +199,7 @@ enum Part {
 /// command is text if one of them is missing. No other command needs an argument.
 #[rustfmt::skip]
 const SIGNATURES: &[(&[Part], &[&str])] = &{
-    use GroupText::{Address, Any, Keys, Paragraphs, Prose};
+    use GroupText::{Address, Any, Citations, Groups, Keys, Paragraphs, Prose};
     use Part::*;
     [
         (&[Overlay, Group(Address)], &["nolinkurl", "url"]),
@@ -240,12 +243,35 @@ const SIGNATURES: &[(&[Part], &[&str])] = &{
         (&[Overlay, SameLineOption(Any), Group(Any), Quantity], &["SIlist", "qtylist"]),
         (&[Options, Group(Any), Options, Group(Any), Options, Quantity], &["SIrange", "qtyrange"]),
         (&[Length], &["hskip", "mskip", "vskip"]),
+        (&[Group(Citations)], &["citetext"]),
+        (&[Group(Groups)], &["graphicspath"]),
+        (&[Condition], &["ifdim"]),
         (&[Unreadable], &["and"]),
     ]
 };
 
 /// Commands that take one group at most, and need none.
-const OPTIONAL_ARGUMENT: &[&str] = &["include", "input", "subfile", "usepackage"];
+const OPTIONAL_ARGUMENT: &[&str] = &[
+    "dimeval",
+    "fpeval",
+    "include",
+    "input",
+    "inteval",
+    "skipeval",
+    "subfile",
+    "usepackage",
+];
+
+/// Commands that stand for the value of their argument.
+pub(super) const EVALUATIONS: &[&str] = &["dimeval", "fpeval", "inteval", "skipeval"];
+
+/// Whether a value takes the place of the command `name` with this text after it.
+fn is_evaluated(name: &str, text: &str) -> bool {
+    EVALUATIONS.contains(&name) && text[skip_spaces(text, 0)..].starts_with('{')
+}
+
+/// Commands that change how the text after them is read, which belongs to them.
+const PREFIXES: &[&str] = &["expandafter", "xspace"];
 
 /// Commands that are text without an argument in Org.
 const ORG_SIGNATURES: &[(&[Part], &[&str])] = &[
@@ -375,6 +401,33 @@ pub(super) fn reads_argument(name: &str) -> bool {
         || crate::latex::is_symbol(name)
 }
 
+/// Whether there is a citation in this text, outside of its groups.
+fn cites(text: &str) -> bool {
+    let mut depth = 0_usize;
+    let mut at = 0;
+    while let Some(offset) = text[at..].find(['\\', '{', '}']) {
+        at += offset;
+        match text.as_bytes()[at] {
+            b'{' => depth += 1,
+            b'}' => depth = depth.saturating_sub(1),
+            _ if depth == 0
+                && command(&text[at..]).is_some_and(|(name, _)| {
+                    name != "nocite"
+                        && signatures(name)
+                            .flatten()
+                            .any(|part| matches!(part, Part::Group(GroupText::Keys)))
+                        && !BLOCK_COMMANDS.contains(&name)
+                }) =>
+            {
+                return true;
+            }
+            _ => at += text[at + 1..].chars().next().map_or(0, char::len_utf8),
+        }
+        at += 1;
+    }
+    false
+}
+
 /// The end of a command such as `\\verb` at the start of `text`.
 pub(super) fn verbatim_command(text: &str) -> Option<usize> {
     let (name, length) = command(text).filter(|(name, _)| VERBATIM_COMMANDS.contains(name))?;
@@ -445,6 +498,11 @@ pub(super) fn group(text: &str, open: char, close: char) -> Option<usize> {
     balanced(text, open, close, GroupText::Lines)
 }
 
+/// The same for the text of a macro, in which empty lines can be.
+pub(super) fn body_group(text: &str) -> Option<usize> {
+    balanced(text, '{', '}', GroupText::Any)
+}
+
 /// What the text of a group can hold.
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum GroupText {
@@ -460,11 +518,15 @@ enum GroupText {
     Prose,
     /// Text that Pandoc reads as blocks.
     Paragraphs,
+    /// Nothing but groups.
+    Groups,
+    /// Text like prose with a citation in it, outside of other groups.
+    Citations,
 }
 
 impl GroupText {
     fn is_read(self) -> bool {
-        matches!(self, Self::Keys | Self::Prose | Self::Paragraphs)
+        !matches!(self, Self::Address | Self::Any | Self::Lines)
     }
 }
 
@@ -506,6 +568,8 @@ const MAX_REPEATED_SEARCHES: usize = 256;
 pub(super) struct EnvironmentSearches {
     /// Where the last end with each name in braces is.
     last_ends: HashMap<String, usize>,
+    /// Where the last `\fi` is.
+    last_condition_end: Option<usize>,
     searched_to: Cell<usize>,
     repeated: Cell<usize>,
 }
@@ -523,6 +587,7 @@ impl EnvironmentSearches {
             .collect();
         Self {
             last_ends,
+            last_condition_end: text.rfind("\\fi"),
             ..Self::default()
         }
     }
@@ -651,6 +716,20 @@ impl<'a> Groups<'a> {
                 self.balanced(at, '{', '}', holds)
             }
             GroupText::Keys => self.keys(at + 1),
+            GroupText::Groups => {
+                self.enter()?;
+                let mut next = self.skip_to_token(at + 1);
+                while !self.text[next..].starts_with('}') {
+                    let end = self.group(next, GroupText::Any)?;
+                    next = self.skip_to_token(end);
+                }
+                self.depth -= 1;
+                Some(next + 1)
+            }
+            GroupText::Citations => {
+                let end = self.group(at, GroupText::Prose)?;
+                cites(&self.text[at + 1..end - 1]).then_some(end)
+            }
             GroupText::Prose | GroupText::Paragraphs => {
                 self.enter()?;
                 let end = self.inlines(at + 1, '}', holds)?;
@@ -948,10 +1027,18 @@ impl<'a> Groups<'a> {
                 return self.environment(at);
             }
             "begin" | "end" => return None,
-            _ if is_definition(name) => return definition_length(rest).map(|used| at + used),
+            _ if is_definition(name) => {
+                let end = definition_length(rest).map(|used| at + used);
+                if end.is_some() || needs_definition(name) {
+                    return end;
+                }
+            }
             // Outside a group, a label needs its argument.
             "label" => return Some(self.optional_group(end)),
             _ => {}
+        }
+        if PREFIXES.contains(&name) {
+            return Some(end);
         }
         if VERBATIM_COMMANDS.contains(&name) {
             return self.verbatim(name, end);
@@ -1197,6 +1284,7 @@ impl<'a> Groups<'a> {
                     }
                     Some(last)
                 }
+                Part::Condition => self.condition(at),
                 Part::Unreadable => None,
             };
             match end {
@@ -1209,6 +1297,31 @@ impl<'a> Groups<'a> {
             }
         }
         Some(at)
+    }
+
+    /// The end of the first `\fi` from `at` on, whatever is before it.
+    fn condition(&mut self, mut at: usize) -> Option<usize> {
+        if let Some(SearchesFrom { searches, from }) = self.searches
+            && searches
+                .last_condition_end
+                .is_none_or(|end| end < from + at)
+        {
+            return None;
+        }
+        loop {
+            let length = self.text[at..].find(['\\', '%'])?;
+            at = self.skip(at, length)?;
+            if self.text[at..].starts_with('%') {
+                at = self.comment(at)?;
+                continue;
+            }
+            match command(&self.text[at..]) {
+                // The blanks after its name belong to it.
+                Some(("fi", length)) => return Some(skip_spaces(self.text, at + length)),
+                Some((_, length)) => at += length,
+                None => at = self.after_escape(at),
+            }
+        }
     }
 
     /// The end of all options and specifications of slides from `at` on.
@@ -1290,7 +1403,11 @@ impl<'a> Groups<'a> {
                 joins_next_line: false,
             });
         }
-        let takes_more = !OPTIONAL_ARGUMENT.contains(&name) || self.text[..at].ends_with('*');
+        // These take one group only right after their name.
+        let is_plain = !self.text[..at].ends_with('*')
+            && (!EVALUATIONS.contains(&name)
+                || self.dialect != Dialect::Org && is_evaluated(name, &self.text[at..]));
+        let takes_more = !OPTIONAL_ARGUMENT.contains(&name) || !is_plain;
         let (mut end, groups, has_options) = self.arguments(at, takes_more);
         let mut joins_next_line = groups == 0 && has_options;
         let mut has_number = false;
@@ -1359,6 +1476,28 @@ impl<'a> Groups<'a> {
         })
     }
 
+    /// The end of what comes after the prefix `name`, which ends at `at`: a group, a
+    /// formula, a command or a character. Letters and digits after `\xspace` stay
+    /// where they are, and so does a line end.
+    fn prefixed(&mut self, name: &str, at: usize) -> Option<usize> {
+        let next = skip_spaces(self.text, at);
+        match self.at(next)? {
+            '\n' => (self.skip_line_end(at) > next).then_some(at),
+            '}' => None,
+            '%' => self.comment(next),
+            '{' => self.group(next, GroupText::Prose),
+            '$' => self.dollar_math(next),
+            '\\' => self.token(next),
+            ch if ch.is_alphanumeric() && name == "xspace" => Some(next),
+            '-' => {
+                let rest = &self.text[next..];
+                let dashes = rest.len() - rest.trim_start_matches('-').len();
+                Some(next + dashes.min(3))
+            }
+            ch => Some(next + ch.len_utf8()),
+        }
+    }
+
     /// The command at `at` that can be used inside a paragraph.
     fn inline_invocation(&mut self, at: usize) -> Option<Invocation> {
         let text = &self.text[at..];
@@ -1369,9 +1508,18 @@ impl<'a> Groups<'a> {
             });
         }
         let (name, length) = command(text)?;
-        if matches!(name, "begin" | "end") || is_definition(name) || BLOCK_COMMANDS.contains(&name)
+        if matches!(name, "begin" | "end")
+            || needs_definition(name)
+            || BLOCK_COMMANDS.contains(&name)
         {
             return None;
+        }
+        if PREFIXES.contains(&name) && self.dialect != Dialect::Org {
+            let end = self.attempt(|reader| reader.prefixed(name, at + length))?;
+            return Some(Invocation {
+                end,
+                joins_next_line: self.text[end..].starts_with('\n') && end == at + length,
+            });
         }
         let mut parsed = self.command(name, at + length)?;
         // Without arguments, blanks after a control word belong to it.
@@ -1497,7 +1645,7 @@ pub(crate) fn inline_command(text: &str) -> Option<usize> {
         dialect: Dialect::Textile,
         ..Groups::new(text)
     };
-    groups.inline_invocation(0).map(|parsed| parsed.end)
+    inline_definition_length(text).or_else(|| groups.inline_invocation(0).map(|parsed| parsed.end))
 }
 
 /// The same for Org. The command can end in white space.
@@ -1545,6 +1693,12 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
     if is_math_environment(text) {
         return None;
     }
+    let from = |next: usize| {
+        searches.map(|searches| SearchesFrom {
+            from: searches.from + next,
+            ..searches
+        })
+    };
     if let Some(length) = environment(text) {
         return Some(length);
     }
@@ -1556,10 +1710,19 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
     {
         return None;
     }
+    if PREFIXES.contains(&name) {
+        // Only a command after it can form a block.
+        let next = skip_spaces(text, length);
+        let is_repeated = command(&text[next..]).is_none_or(|(name, _)| PREFIXES.contains(&name));
+        return (!is_repeated)
+            .then(|| block_within(&text[next..], from(next)))
+            .flatten()
+            .map(|length| next + length);
+    }
     if let Some(length) = definition_length(text) {
         return Some(length);
     }
-    if is_definition(name) {
+    if needs_definition(name) {
         return None;
     }
     if !BLOCK_COMMANDS.contains(&name) && !LEADING_COMMANDS.contains(&name) && needs_argument(name)
@@ -1573,6 +1736,9 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
         at += target;
     }
     let end = Groups::within(text, searches).command(name, at)?.end;
+    if is_evaluated(name, &text[at..]) {
+        return None;
+    }
     // A label belongs to the heading or caption it follows.
     let tail = Groups::new(text).skip_line_end(end);
     let end = match command(&text[tail..]) {
@@ -1600,13 +1766,7 @@ fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Option<usize>
         || is_definition(following) && !matches!(following, "global" | "let");
     // Look at the next command only then: there can be any number of others.
     is_block
-        .then(|| {
-            let searches = searches.map(|searches| SearchesFrom {
-                from: searches.from + next,
-                ..searches
-            });
-            block_within(rest, searches)
-        })
+        .then(|| block_within(rest, from(next)))
         .flatten()
         .map(|length| next + length)
 }

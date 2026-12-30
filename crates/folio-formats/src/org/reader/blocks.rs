@@ -55,6 +55,8 @@ pub(super) fn read_document(
         text_depth: 0,
         note_places: HashSet::new(),
         shielded: HashSet::new(),
+        continued: HashSet::new(),
+        apart: HashSet::new(),
         run_ons: RunOns::default(),
         lost_indentation: HashMap::new(),
         unclosed: HashSet::new(),
@@ -130,6 +132,11 @@ pub(super) struct State<'c> {
     note_places: HashSet<usize>,
     /// The addresses of lines that delimited blocks contain.
     shielded: HashSet<usize>,
+    /// The addresses of lines that a line break takes into the text above.
+    continued: HashSet<usize>,
+    /// Lines that start with the label of a note but define none. Each starts
+    /// a paragraph.
+    apart: HashSet<usize>,
     /// Texts that go on over what would be other elements.
     pub(super) run_ons: RunOns,
     /// By the address of a line, see [`State::lost_indentation`].
@@ -333,7 +340,10 @@ impl State<'_> {
             }
         }
         self.shield_blocks(lines);
-        let (body, notes) = self.split_notes(lines);
+        let mut notes = Vec::new();
+        let unclosed = std::mem::take(&mut self.unclosed);
+        let body = self.split_notes(lines, lines, 0, &mut notes);
+        self.unclosed = unclosed;
         let mut before_note = elements.iter().peekable();
         for (label, contents) in notes {
             while let Some(line) = before_note.next_if(|line| line.as_ptr() <= contents[0].as_ptr())
@@ -395,6 +405,7 @@ impl State<'_> {
                 && let Some(next) = lines.get(at + 1)
             {
                 self.shielded.insert(next.as_ptr() as usize);
+                self.continued.insert(next.as_ptr() as usize);
             }
             if let Some(end) = end {
                 for line in &lines[at + 1..end] {
@@ -406,43 +417,134 @@ impl State<'_> {
         }
     }
 
-    /// Take the note definitions out of the text.
-    fn split_notes<'a>(&mut self, lines: &[&'a str]) -> (Vec<&'a str>, NoteSource<'a>) {
+    /// Take the note definitions out of the text, also out of the blocks in it.
+    /// Notes are looked for in `seen`, which are the lines of `shown` without
+    /// the indentation of the block around them.
+    fn split_notes<'a>(
+        &mut self,
+        shown: &[&'a str],
+        seen: &[&'a str],
+        depth: usize,
+        notes: &mut NoteSource<'a>,
+    ) -> Vec<&'a str> {
         let mut body = Vec::new();
-        let mut notes: NoteSource<'a> = Vec::new();
         let mut at = 0;
-        while at < lines.len() {
-            let Some((label, first)) = self.defined_note(lines, at) else {
-                body.push(lines[at]);
+        while at < seen.len() {
+            let line = seen[at];
+            if self.run_ons.contains(line) {
+                body.push(shown[at]);
                 at += 1;
                 continue;
-            };
-            let mut contents = vec![first];
-            at += 1;
-            let mut blank = 0;
-            while at < lines.len() {
-                let line = lines[at];
-                if self.run_ons.contains(line) {
-                    contents.push(line);
-                    blank = 0;
-                    at += 1;
-                    continue;
-                }
-                if note_start(line).is_some() || self.section_heading(line).is_some() {
-                    break;
-                }
-                blank = if line.trim().is_empty() { blank + 1 } else { 0 };
-                if blank == 2 {
-                    break;
-                }
-                contents.push(line);
-                at += 1;
             }
-            body.push(&first[..0]);
-            self.note_places.insert(address(body.last()));
-            notes.push((label.to_owned(), contents));
+            if depth > 0 && heading(line).is_some() {
+                // It ends the text of the block.
+                body.extend(&shown[at..]);
+                break;
+            }
+            if let Some((label, first)) = self.defined_note(seen, at) {
+                let end = self.note_end(first, seen, at);
+                let mut contents = vec![first];
+                contents.extend(&seen[at + 1..end]);
+                body.push(&first[..0]);
+                self.note_places.insert(address(body.last()));
+                let place = notes.len();
+                notes.push((label.to_owned(), Vec::new()));
+                if depth < MAX_NESTING {
+                    // Which ends are missing is only known from here on.
+                    let unclosed = std::mem::take(&mut self.unclosed);
+                    contents = self.split_notes(&contents, &contents, depth + 1, notes);
+                    self.unclosed = unclosed;
+                }
+                notes[place].1 = contents;
+                at = end;
+                continue;
+            }
+            if note_start(line).is_some() && !self.is_continued(line) {
+                self.apart.insert(line.as_ptr() as usize);
+            }
+            body.push(shown[at]);
+            at += 1;
+            if let Some(length) = self.part_length(&seen[at - 1..]) {
+                let end = at + length - 2;
+                let is_block = block_start(line);
+                let is_read = is_block.as_ref().is_none_or(|(name, _)| !is_unread(name));
+                if is_read && depth < MAX_NESTING {
+                    let inner = if is_block.is_some() {
+                        dedent(&seen[at..end])
+                    } else {
+                        seen[at..end].to_vec()
+                    };
+                    body.extend(self.split_notes(&shown[at..end], &inner, depth + 1, notes));
+                } else {
+                    body.extend(&shown[at..end]);
+                }
+                body.push(shown[end]);
+                at = end + 1;
+            }
         }
-        (body, notes)
+        body
+    }
+
+    /// The length of the delimited block or drawer at the top.
+    fn part_length(&mut self, lines: &[&str]) -> Option<usize> {
+        let closing = match block_start(lines[0]) {
+            Some((name, arguments)) if name == "example" && !arguments.is_empty() => return None,
+            Some((name, _)) => format!("#+end_{name}"),
+            None => drawer_start(lines[0]).map(|_| ":end:".to_owned())?,
+        };
+        Some(self.closing_line(lines, &closing)? + 1)
+    }
+
+    /// The line after the note that starts at `at` with the text `first`. Two
+    /// empty lines end it, or one after a block. Those inside a block do not.
+    fn note_end(&mut self, first: &str, lines: &[&str], at: usize) -> usize {
+        let mut blank = 0;
+        // The indentation of the list item around the line.
+        let mut item = self.item_start(first).map(|_| 0);
+        let mut start = at + 1;
+        if block_start(first).is_some() {
+            let mut whole = vec![first];
+            whole.extend(&lines[at + 1..]);
+            if let Some(length) = self.part_length(&whole) {
+                start = at + length;
+                blank = 1;
+            }
+        }
+        let mut at = start;
+        while at < lines.len() {
+            let line = lines[at];
+            if self.run_ons.contains(line) {
+                blank = 0;
+                at += 1;
+                continue;
+            }
+            if note_start(line).is_some() && !self.is_continued(line)
+                || self.section_heading(line).is_some()
+            {
+                break;
+            }
+            if let Some(start) = self.item_start(line) {
+                item = Some(start.indent);
+            } else if !line.trim().is_empty() {
+                item = item.filter(|indent| leading_spaces(line) > *indent);
+            }
+            if let Some(length) = self.part_length(&lines[at..]) {
+                blank = usize::from(item.is_none() && block_start(line).is_some());
+                at += length;
+                continue;
+            }
+            blank = if line.trim().is_empty() { blank + 1 } else { 0 };
+            if blank == 2 {
+                break;
+            }
+            at += 1;
+        }
+        at
+    }
+
+    /// Whether a line break in the line above takes this one into its text.
+    fn is_continued(&self, line: &str) -> bool {
+        self.continued.contains(&(line.as_ptr() as usize))
     }
 
     /// The label of the note that this line defines and the text beside it.
@@ -457,6 +559,7 @@ impl State<'_> {
                 .get(at + 1)
                 .is_some_and(|line| !line.trim().is_empty());
             !self.run_ons.contains(lines[at])
+                && !self.is_continued(lines[at])
                 && heading(text).is_none()
                 && note_start(text).is_none()
                 && (!text.is_empty() || follows)
@@ -1273,6 +1376,7 @@ impl State<'_> {
     /// Whether the line ends a paragraph above it.
     pub(super) fn interrupts(&self, line: &str) -> bool {
         line.trim().is_empty()
+            || self.apart.contains(&(line.as_ptr() as usize))
             || heading(line).is_some()
             || self.item_start(line).is_some()
             || is_rule(line)
