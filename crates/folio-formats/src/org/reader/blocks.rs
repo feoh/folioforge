@@ -881,8 +881,14 @@ impl State<'_> {
     /// Apply the settings in notes that are above this line.
     fn pass_notes(&mut self, line: &str) {
         let at = line.as_ptr() as usize;
-        while let Some((_, setting)) = self.note_settings.pop_front_if(|(place, _)| *place < at) {
-            self.settings(&setting);
+        while self
+            .note_settings
+            .front()
+            .is_some_and(|(place, _)| *place < at)
+        {
+            if let Some((_, setting)) = self.note_settings.pop_front() {
+                self.settings(&setting);
+            }
         }
     }
 
