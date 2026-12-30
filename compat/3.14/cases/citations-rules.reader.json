@@ -2719,5 +2719,43 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-order-of-kana-in-japanese",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/order-of-kana-in-japanese.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/order-of-kana-in-japanese.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=order-of-kana-in-japanese.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-order-of-kana-in-japanese"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-order-of-kana-and-wide-letters",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/order-of-kana-and-wide-letters.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/order-of-kana-and-wide-letters.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=order-of-kana-and-wide-letters.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-order-of-kana-and-wide-letters"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
