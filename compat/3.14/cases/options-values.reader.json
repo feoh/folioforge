@@ -182,8 +182,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A substitution can stand for any directive: Pandoc keeps its blocks, puts them in place of a paragraph that is only the substitution, and otherwise writes their text into a Span with line breaks between the blocks. Folioforge defines a substitution only if the directive gives one paragraph (substitution_definition in directives.rs), leaves `|jar|` in the text and warns that there is no such reference. Task: tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac"
+    "expected_warnings": []
   },
   {
     "id": "html-reader-paragraphs-in-preformatted",

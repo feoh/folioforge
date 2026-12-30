@@ -116,6 +116,9 @@ fn rst_fixtures_match_pinned_reference_json() {
         "targets",
         "directives",
         "substitutions",
+        "substituted-blocks",
+        "substitutions-in-substitutions",
+        "formulas-with-options",
         "footnotes",
         "headings",
         "lists",
@@ -227,6 +230,39 @@ fn references_inside_footnotes_stay_placeholders() {
     let note = &value["blocks"][0]["c"][1];
     assert_eq!(note["t"], "Note");
     assert_eq!(note["c"][0]["c"][2]["c"][2][0], "##REF##docs");
+}
+
+/// Pandoc leaves a link that leads nowhere and drops the note.
+#[test]
+fn notes_in_text_from_a_substitution_are_kept() {
+    let value = read(&fixture("notes-in-substitutions.rst")).unwrap();
+    assert!(value.to_string().contains("\"Note\""), "{value}");
+}
+
+#[test]
+fn dates_stand_for_substitutions() {
+    let value = read(&fixture("date.rst")).unwrap().to_string();
+    assert!(value.contains("100%") && !value.contains("%d"), "{value}");
+}
+
+/// A small text cannot ask for unbounded memory by using a definition again.
+#[test]
+fn repeated_substitutions_reach_a_limit() {
+    let words = "word ".repeat(20_000);
+    let uses = 20_000;
+    let chain: String = (0..uses)
+        .map(|link| format!(".. |a{link}| replace:: |a{}|\n\n", (link + 1) % uses))
+        .collect();
+    let wide = "%999d".repeat(400_000);
+    for source in [
+        format!(".. |x| note:: {words}\n\n{}", "|x|\n\n".repeat(uses)),
+        format!(".. |x| note:: {words}\n\n{}", "t |x|\n\n".repeat(uses)),
+        format!("{chain}{}", "t |a0|\n\n".repeat(uses)),
+        format!(".. date:: {wide}\n"),
+    ] {
+        let error = read_document(source.as_bytes(), &FormatOptions::default()).unwrap_err();
+        assert!(error.contains("used many times"), "{error}");
+    }
 }
 
 /// Deep nesting is a bounded error, never a stack overflow or panic.
