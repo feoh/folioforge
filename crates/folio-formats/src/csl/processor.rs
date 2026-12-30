@@ -501,12 +501,14 @@ impl<'a> Processor<'a> {
                 has_author = false;
             }
         }
-        // Collapsing looks at names and dates before their output, so that an
-        // item without any stands where a delimiter goes and leads its group.
-        let collapses = self.style.citation_options.collapse.is_some();
+        // Collapsing and grouping look at names and dates before their output,
+        // so that an item without any leads its group. Where the style
+        // collapses, it also stands where a delimiter goes.
+        let options = &self.style.citation_options;
+        let groups = options.collapse.is_some() || options.cite_group_delimiter.is_some();
         for chunk in &mut chunks {
             chunk.retain(|piece| {
-                let leads = collapses && (piece.has_names || !piece.node.is_empty());
+                let leads = groups && (piece.has_names || !piece.node.is_empty());
                 leads || self.is_shown(piece)
             });
         }
@@ -527,6 +529,9 @@ impl<'a> Processor<'a> {
         let mut before = Joined::default();
         for (index, chunk) in chunks.into_iter().enumerate() {
             let mut joined = self.join_pieces(chunk);
+            if joined.parts.is_empty() && options.collapse.is_none() {
+                continue;
+            }
             // Collapsed citation numbers count all items, but others only take
             // one delimiter after what is shown.
             let follows = if numbers {
@@ -707,7 +712,13 @@ impl<'a> Processor<'a> {
             .as_deref()
             .unwrap_or(layout);
         let by_year = options.collapse == Some(Collapse::Year);
-        let groups = grouped(pieces);
+        let mut groups = grouped(pieces);
+        if !collapse {
+            for group in &mut groups {
+                group.retain(|piece| self.is_shown(piece));
+            }
+            groups.retain(|group| !group.is_empty());
+        }
         let mut collapsed = false;
         let mut is_open = false;
         let mut takes_delimiter = None;
