@@ -1269,5 +1269,35 @@
       "epub-generated-identity"
     ],
     "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why."
+  },
+  {
+    "id": "html-writer-highlighted-ranges-fields-and-documentation",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/ranges-fields-and-documentation-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/ranges-fields-and-documentation-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-highlighted-ranges-fields-and-documentation",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/highlighting/ranges-fields-and-documentation-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/ranges-fields-and-documentation-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "latex-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

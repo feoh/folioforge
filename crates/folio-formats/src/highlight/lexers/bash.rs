@@ -204,6 +204,9 @@ const DECLARING: &[&str] = &[
 ];
 const SEPARATORS: &str = ";&|<>() \t\n";
 
+/// How far braces look for their end or for the start of their word.
+const NEARBY_BRACES: usize = 1024;
+
 /// Substitutions nested deeper than this are read as plain text.
 const MAX_NESTING: usize = 32;
 
@@ -216,8 +219,10 @@ enum Expect {
     Variable,
     /// A `case` pattern.
     Pattern,
-    /// Inside `[ ]` or `[[ ]]`.
+    /// Inside `[ ]`.
     Test,
+    /// Inside `[[ ]]`, where braces have no meaning.
+    Condition,
     /// The number after `return`.
     Status,
 }
@@ -299,7 +304,9 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                     1 + usize::from(lexer.peek_at(1) == Some(character))
                 };
                 lexer.take(TokenKind::Keyword, length);
-                if !matches!(expect, Expect::Pattern) && !(expect == Expect::Test && length == 2) {
+                if !matches!(expect, Expect::Pattern)
+                    && !(expect == Expect::Condition && length == 2)
+                {
                     expect = Expect::Command;
                 }
                 continue;
@@ -356,7 +363,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 }
                 "[[" => {
                     lexer.take(TokenKind::Keyword, 2);
-                    expect = Expect::Test;
+                    expect = Expect::Condition;
                     continue;
                 }
                 "function" => {
@@ -371,6 +378,10 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                     continue;
                 }
                 _ => {}
+            }
+            if braces_in_command(lexer, length, nesting) {
+                expect = Expect::Argument;
+                continue;
             }
             let after = &lexer.rest()[length..];
             let is_static = !after.starts_with(['$', '"', '\'', '\\', '*'])
@@ -436,7 +447,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
             expect = Expect::Argument;
             continue;
         }
-        if expect == Expect::Test && at_word_start {
+        if matches!(expect, Expect::Test | Expect::Condition) && at_word_start {
             match word {
                 "]" => {
                     lexer.take(TokenKind::BuiltIn, 1);
@@ -481,11 +492,23 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
             && at_word_start
             && is_option(word)
         {
-            let name = word.find('=').unwrap_or(length);
+            let name = word
+                .match_indices(['=', '{'])
+                .find(|(start, mark)| {
+                    let rest = &lexer.rest()[*start..];
+                    *mark == "="
+                        || brace_list_length(rest).is_some()
+                        || *start == 1 && brace_range(rest).is_some()
+                })
+                .map_or(length, |(start, _)| start);
             lexer.take(TokenKind::Attribute, name);
-            if name < length {
+            if lexer.starts_with("=") {
                 lexer.take(TokenKind::Operator, 1);
             }
+            continue;
+        }
+        if character == '{' && (expect == Expect::Condition || awaits_in) {
+            lexer.take(TokenKind::Normal, 1);
             continue;
         }
         let plain = if expect == Expect::Pattern {
@@ -504,7 +527,143 @@ fn is_number(word: &str) -> bool {
 fn is_option(word: &str) -> bool {
     word.len() > 1
         && word.starts_with('-')
-        && word[1..].starts_with(|next: char| next.is_ascii_alphanumeric() || next == '-')
+        && word[1..].starts_with(|next: char| next.is_ascii_alphanumeric() || "-{".contains(next))
+}
+
+/// Lex the name of a command that has braces to expand. Returns whether it
+/// has any.
+fn braces_in_command(lexer: &mut Lexer<'_>, length: usize, nesting: usize) -> bool {
+    let end = lexer.position + length;
+    let mut has_braces = false;
+    while lexer.position < end {
+        let rest = lexer.rest();
+        let braces = rest[..end - lexer.position]
+            .match_indices('{')
+            .map(|(start, _)| start)
+            .find(|start| {
+                let rest = &rest[*start..];
+                brace_range(rest).is_some() || brace_list_length(rest).is_some()
+            });
+        match braces {
+            Some(start) => {
+                has_braces = true;
+                lexer.take(TokenKind::Extension, start);
+                expand_braces(lexer, true, nesting);
+            }
+            None if has_braces => lexer.take(TokenKind::Extension, end - lexer.position),
+            None => return false,
+        }
+    }
+    has_braces
+}
+
+/// Lex a range or a list in braces. Returns whether there is one.
+fn expand_braces(lexer: &mut Lexer<'_>, may_be_range: bool, nesting: usize) -> bool {
+    if let Some(parts) = brace_range(lexer.rest()).filter(|_| may_be_range) {
+        for (kind, length) in parts {
+            lexer.take(kind, length);
+        }
+        return true;
+    }
+    let Some(length) = brace_list_length(lexer.rest()) else {
+        return false;
+    };
+    let end = lexer.position + length;
+    while lexer.position < end {
+        match lexer.peek() {
+            Some(',') => lexer.take(TokenKind::Operator, 1),
+            Some('{') => {
+                let parts = brace_range(lexer.rest());
+                for (kind, length) in parts.unwrap_or(vec![(TokenKind::Type, 1)]) {
+                    lexer.take(kind, length);
+                }
+            }
+            Some('"' | '\'' | '$' | '`' | '\\' | '*' | '?') => {
+                word_part(lexer, TokenKind::Type, nesting);
+            }
+            _ => lexer.take_char(TokenKind::Type),
+        }
+    }
+    true
+}
+
+/// The tokens of a range such as `{1..10..2}` or `{a..e}`.
+fn brace_range(source: &str) -> Option<Vec<(TokenKind, usize)>> {
+    let number = |source: &str| {
+        let sign = usize::from(source.starts_with(['-', '+']));
+        let digits = source[sign..].bytes().take_while(u8::is_ascii_digit);
+        Some(digits.count())
+            .filter(|count| *count > 0)
+            .map(|count| (TokenKind::Number, sign + count))
+    };
+    let letter = |source: &str| {
+        source
+            .starts_with(|first: char| first.is_ascii_alphabetic())
+            .then_some((TokenKind::Normal, 1))
+    };
+    let mut rest = source.strip_prefix('{')?;
+    let mut parts = vec![(TokenKind::Type, 1)];
+    let first = number(rest).or_else(|| letter(rest))?;
+    parts.push(first);
+    rest = &rest[first.1..];
+    for index in 0..2 {
+        let Some(after) = rest.strip_prefix("..") else {
+            break;
+        };
+        let part = if index == 0 && first.0 == TokenKind::Normal {
+            letter(after)
+        } else {
+            number(after)
+        }?;
+        parts.extend([(TokenKind::Type, 2), part]);
+        rest = &after[part.1..];
+    }
+    (parts.len() > 2 && rest.starts_with('}')).then(|| {
+        parts.push((TokenKind::Type, 1));
+        parts
+    })
+}
+
+/// Length of a list such as `{a,b}`, which has a comma outside inner braces.
+fn brace_list_length(source: &str) -> Option<usize> {
+    let mut depth = 0_usize;
+    let mut has_comma = false;
+    let mut quote = None;
+    let mut characters = source
+        .char_indices()
+        .take_while(|(index, _)| *index < NEARBY_BRACES);
+    while let Some((index, character)) = characters.next() {
+        match character {
+            '\n' => return None,
+            _ if quote.is_some() => quote = quote.filter(|quote| *quote != character),
+            '"' | '\'' => quote = Some(character),
+            '\\' => {
+                characters.next();
+            }
+            '{' => depth += 1,
+            '}' if depth == 1 => return has_comma.then_some(index + 1),
+            '}' => depth -= 1,
+            ',' => has_comma |= depth == 1,
+            _ if SEPARATORS.contains(character) => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Whether braces here can be a range: they cannot in the later parts of a
+/// path or in the target of a redirection.
+fn may_be_range(lexer: &Lexer<'_>) -> bool {
+    let before = &lexer.source[..lexer.position];
+    let word = before
+        .char_indices()
+        .rev()
+        .take(NEARBY_BRACES)
+        .take_while(|(_, character)| *character != '/' && !SEPARATORS.contains(*character))
+        .last()
+        .map_or(before.len(), |(start, _)| start);
+    let before = &before[..word];
+    !before.ends_with('/') && !before.trim_end_matches([' ', '\t']).ends_with(['<', '>'])
 }
 
 /// Length of a word up to anything with a meaning of its own.
@@ -590,23 +749,9 @@ fn word_part(lexer: &mut Lexer<'_>, plain: TokenKind, nesting: usize) {
             }
         }
         '{' => {
-            // Braces with an expansion or a quotation are no list, so a search
-            // need not pass one.
-            let close = lexer.nearby().find(|next: char| {
-                matches!(next, '}' | '$' | '"' | '\'') || SEPARATORS.contains(next)
-            });
-            let braces = close
-                .filter(|close| lexer.rest()[*close..].starts_with('}'))
-                .map(|close| &lexer.rest()[..=close])
-                .filter(|braces| braces.contains(','));
-            let Some(braces) = braces else {
-                return lexer.take(plain, 1);
-            };
-            for (index, part) in braces.split(',').enumerate() {
-                if index > 0 {
-                    lexer.take(TokenKind::Operator, 1);
-                }
-                lexer.take(TokenKind::Type, part.len());
+            let has_meaning = plain == TokenKind::Normal;
+            if !has_meaning || !expand_braces(lexer, may_be_range(lexer), nesting) {
+                lexer.take(plain, 1);
             }
         }
         _ => {
