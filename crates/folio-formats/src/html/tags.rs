@@ -85,18 +85,36 @@ pub(super) fn is_docbook_block_element(name: &str) -> bool {
 }
 
 pub(super) fn tokenize(source: &str) -> Vec<Tag> {
+    tokenize_each(source, |_, _| {})
+}
+
+/// Where each tag of [`tokenize`] starts in the source.
+pub(super) fn tag_starts(source: &str) -> Vec<usize> {
+    let mut starts = Vec::new();
+    let tags = tokenize_each(source, |count, start| starts.resize(count, start));
+    starts.resize(tags.len(), source.len());
+    starts
+}
+
+/// Calls `read` after each piece of the source, with the number of tags so far
+/// and the start of the piece.
+fn tokenize_each(source: &str, mut read: impl FnMut(usize, usize)) -> Vec<Tag> {
     let mut tags = Vec::new();
     let mut rest = source;
     while !rest.is_empty() {
+        let start = source.len() - rest.len();
         let Some(open) = rest.find('<') else {
             push_text(&mut tags, &decode_text(rest));
+            read(tags.len(), start);
             break;
         };
         if open > 0 {
             push_text(&mut tags, &decode_text(&rest[..open]));
             rest = &rest[open..];
+            read(tags.len(), start);
         }
         rest = markup(rest, &mut tags);
+        read(tags.len(), start + open);
     }
     tags
 }
