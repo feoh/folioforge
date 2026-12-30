@@ -1,11 +1,12 @@
 //! Reader for roff manual pages (`man`).
 //!
 //! Reading interprets man macros, inline escapes, and the data-defining roff
-//! requests (`.de`, `.ds`, constant `.if`/`.ie`/`.el` conditions). It never
-//! opens included files (`.so`), runs programs, or evaluates other troff
-//! requests; unknown requests are skipped like the reference reader does.
+//! requests (`.de`, `.ds`, constant `.if`/`.ie`/`.el` conditions). `.so`
+//! includes a file that the conversion may read. No program is run and no other
+//! troff request is evaluated; unknown requests are skipped like the reference reader does.
 mod compose;
 mod glyphs;
+mod includes;
 mod inlines;
 mod lexer;
 mod man;
@@ -53,7 +54,7 @@ fn read_man(
         .chars()
         .filter(|character| *character != '\r')
         .collect();
-    let (tokens, includes) = lexer::tokenize(&text).map_err(|error| {
+    let (tokens, missing) = lexer::tokenize(&text, context).map_err(|error| {
         FormatError::new(
             "man",
             format!(
@@ -63,7 +64,7 @@ fn read_man(
         )
     })?;
     let name = SourceName::of_input(context);
-    for (path, line, column) in includes {
+    for (path, line, column) in missing {
         context.warn_of_mistake(missing_include(&path, &name.place(line, column)));
     }
     let parsed = man::parse(&tokens).map_err(|message| FormatError::new("man", message))?;

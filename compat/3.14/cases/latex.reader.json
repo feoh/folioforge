@@ -679,5 +679,27 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Without the option `language`, Pandoc takes the class of the code block from the extension of the file that \\lstinputlisting names, whether or not the file is there: .c gives c and .rst gives restructuredtext. Folioforge gives no class. Not tried: it needs the file patterns of the syntax definitions of Pandoc for each language."
+  },
+  {
+    "id": "latex-reader-include-ignores-resource-path",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/include-resource-path.tex",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/include-resource-path.tex",
+    "reader_options": [
+      "--resource-path=include-path"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "latex-reader",
+      "resource-path",
+      "missing-include"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not load include file only-there.tex at "
+    ],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc searches included files of LaTeX only in the working directory, and those of rst and Org only beside the file that names them; --resource-path has no effect on them and the file counts as missing. ConversionContext::resolve and read_source_file also search the directories of --resource-path, so Folioforge finds the file. The fix belongs in folio-core/src/resource.rs, a lookup without the search paths. Not tried: another worker owns that file."
   }
 ]

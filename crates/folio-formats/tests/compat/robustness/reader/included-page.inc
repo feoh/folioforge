@@ -1,2 +1,3 @@
 .PP
-Included text.
+Included text
+.so included-lines.inc

@@ -263,7 +263,42 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
+    "expected_warnings": [
+      "include-page.man line 13 column 1"
+    ]
+  },
+  {
+    "id": "man-reader-table-cells-after-pp",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/table-cells-after-pp.man",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/table-cells-after-pp.man",
+    "compare_as": "json",
+    "feature_ids": [
+      "man-reader",
+      "tbl-text-blocks"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "man-reader-include-resource-path",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/robustness/reader/include-resource-path.man",
+    "json_document": "crates/folio-formats/tests/compat/robustness/reader/include-resource-path.man",
+    "reader_options": [
+      "--resource-path=include-path"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "man-reader",
+      "resource-path"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc reads the file that `.so` names and puts its text in the place of the request; the lines after it then count from the end of the inserted text, still under the name of the outer file. Folioforge never opens the file (docs/man-reader.md) and says that it could not load it. Not tried: the reader would need the roots and quotas that the includes of rst and Org have."
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. For a file that .so names, Pandoc searches the directories of --resource-path first and the working directory after them. ConversionContext::resolve searches the working directory first, so a file with the same name there wins. The fix belongs in folio-core/src/resource.rs, for this reader alone or for all users of resolve once the order for images is known. Not tried: another worker owns that file."
   }
 ]
