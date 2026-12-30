@@ -6,8 +6,8 @@ use crate::layout::blocks::{
     body_rows, ends_in_line, escape_uri, is_tight_list, list_markers, soft_break, task_item,
 };
 use crate::layout::{
-    Doc, Justify, after_break, blankline, cat, cr, fill, hang, hang_after_space, nest, prefixed,
-    rect, space, text, vcat, vsep, width,
+    Doc, Justify, after_break, before_non_blank, blankline, cat, cr, fill, hang, hang_after_space,
+    nest, prefixed, rect, space, text, vcat, vsep, width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, TemplateValue};
@@ -164,16 +164,17 @@ impl State<'_> {
                     let is_blank = matches!(item.as_slice(), [Block::Plain(_) | Block::Para(_)])
                         && body.render(None).trim().is_empty();
                     let contents_of_item = match start {
-                        Some(start) if is_blank || body.is_empty() => {
-                            hang_after_space(&marker, cat![format!("{start} "), body])
+                        // Text that prints nothing takes the space with it.
+                        Some(start) if is_blank => cat![marker, space(), start, body],
+                        Some(start) if body.is_empty() => {
+                            cat![marker, space(), start, last_space()]
                         }
                         Some(start) => {
                             let body = nest(marker.len() + 1, body);
                             cat![marker, space(), start, space(), body]
                         }
-                        // Text that prints nothing takes the space with it.
                         None if is_blank => hang(marker.len(), marker, body),
-                        None if body.is_empty() => text(&format!("{marker} ")),
+                        None if body.is_empty() => cat![marker, last_space()],
                         None => hang_after_space(&marker, body),
                     };
                     contents.push(finish_item(contents_of_item, item));
@@ -712,6 +713,13 @@ fn drawer(attr: &Attr) -> Doc {
     vcat(lines)
 }
 
+/// The space after a marker without text. A line that has no room for it breaks
+/// there, which leaves no space behind.
+fn last_space() -> Doc {
+    // A space with nothing at all after it would not be written.
+    cat![space(), before_non_blank(Doc::default())]
+}
+
 /// An empty ordered item that ends what encloses its list loses the space
 /// after its marker.
 fn without_marker_space(mut contents: Doc, blocks: &[Block]) -> Doc {
@@ -737,7 +745,11 @@ fn without_marker_space(mut contents: Doc, blocks: &[Block]) -> Doc {
                     return;
                 }
                 Node::Prefixed(_, inner) => return trim(inner),
-                Node::Cr | Node::NewLine | Node::Blank(_) | Node::Space => {
+                Node::Cr
+                | Node::NewLine
+                | Node::Blank(_)
+                | Node::Space
+                | Node::BeforeNonBlank(_) => {
                     doc.nodes_mut().pop();
                 }
                 _ => return,
