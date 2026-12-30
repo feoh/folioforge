@@ -51,7 +51,7 @@ pub(super) fn attributes(attr: &Attr, prefix: &str) -> String {
             escape_attribute_component(&format!("{prefix}{}", attr.identifier))
         ));
     }
-    for class in &attr.classes {
+    for class in attr.classes.iter().filter(|class| !class.is_empty()) {
         parts.push(format!(".{}", escape_attribute_component(class)));
     }
     for (key, value) in &attr.key_values {

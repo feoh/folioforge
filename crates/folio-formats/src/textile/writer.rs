@@ -135,7 +135,8 @@ impl State {
                     names.push('#');
                     names.push_str(&attr.identifier);
                 }
-                if !names.is_empty() {
+                // A class without a name still gets its parentheses.
+                if !attr.classes.is_empty() || !names.is_empty() {
                     mark.push_str(&format!("({names})"));
                 }
                 if let Some(style) = value(attr, "style") {
@@ -523,22 +524,16 @@ fn numbering_attributes(attributes: &ListAttributes) -> String {
 
 /// `bc.` ends at the first blank line, so longer code needs a tag.
 fn code_block(attr: &Attr, code: &str) -> String {
-    let classes = attr.classes.join(" ");
     let blank = |line: &str| line.chars().all(char::is_whitespace);
     if code.lines().any(blank) {
-        let class = if classes.is_empty() {
-            classes
+        let class = if attr.classes.is_empty() {
+            String::new()
         } else {
-            format!(" class=\"{}\"", escape_html(&classes))
+            format!(" class=\"{}\"", escape_html(&attr.classes.join(" ")))
         };
         return format!("<pre{class}>\n{}\n</pre>\n", escape_html(code));
     }
-    let class = if classes.is_empty() {
-        classes
-    } else {
-        format!("({classes})")
-    };
-    format!("bc{class}. {code}\n\n")
+    format!("bc{}. {code}\n\n", class_mark(attr))
 }
 
 /// Attributes of an HTML element; names HTML does not know become data.

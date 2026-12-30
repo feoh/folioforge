@@ -133,17 +133,22 @@ pub(super) fn push_identifier(output: &mut Attributes, naming: Naming<'_>, ident
     }
 }
 
-/// Add a class attribute that names each class once.
+/// Class names in their order, without those that came before.
+pub(super) fn each_once<'a>(classes: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut seen = std::collections::HashSet::new();
+    classes
+        .into_iter()
+        .filter(|class| seen.insert(*class))
+        .collect()
+}
+
+/// Add a class attribute that names each class once and leaves out empty names.
 pub(super) fn push_classes<'a>(
     output: &mut Attributes,
     classes: impl IntoIterator<Item = &'a str>,
 ) {
-    let mut seen = std::collections::HashSet::new();
-    let classes = classes
-        .into_iter()
-        .filter(|class| seen.insert(*class))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let named = classes.into_iter().filter(|class| !class.is_empty());
+    let classes = each_once(named).join(" ");
     if !classes.is_empty() {
         output.push(("class".into(), classes));
     }

@@ -2056,8 +2056,9 @@ impl Renderer<'_> {
                 }
                 _ => escape::attributes(attr, &self.options.identifier_prefix),
             };
+            let gap = if info.is_empty() { "" } else { " " };
             return Ok(cat![
-                format!("{fence} {info}"),
+                format!("{fence}{gap}{info}"),
                 cr(),
                 contents,
                 cr(),
