@@ -2,6 +2,7 @@
 use super::{Renderer, Variant};
 use crate::layout::blocks::begins_with_ordered_marker;
 use crate::layout::{Doc, Node, space};
+use crate::tiki::identifiers::is_alpha_num;
 use crate::writer::sanitize_terminal_text;
 use folio_core::model::Attr;
 
@@ -204,7 +205,7 @@ impl Renderer<'_> {
         };
         let after = chars.as_str();
         let next = chars.next();
-        let word = |ch: Option<char>| ch.is_some_and(char::is_alphanumeric);
+        let word = |ch: Option<char>| ch.is_some_and(is_alpha_num);
         match ch {
             '<' | '>' | '*' | '`' | '[' | ']' => true,
             '\\' => self.on("raw_tex") || !word(next),
@@ -232,7 +233,7 @@ impl Renderer<'_> {
             '@' => {
                 self.on("citations")
                     && previous.is_none()
-                    && next.is_some_and(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '{'))
+                    && next.is_some_and(|ch| is_alpha_num(ch) || matches!(ch, '_' | '{'))
             }
             '&' => crate::common::decode_entity(rest).is_some(),
             _ => false,

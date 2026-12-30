@@ -1061,7 +1061,9 @@ impl<'s, 'c> Parser<'s, 'c> {
         if !separator {
             self.pos = save;
         }
-        !self.peek().is_some_and(|ch| ch.is_alphanumeric())
+        !self
+            .peek()
+            .is_some_and(crate::tiki::identifiers::is_alpha_num)
     }
 
     fn option_argument(&mut self) -> bool {
