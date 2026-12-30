@@ -2870,5 +2870,24 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-language-of-a-substitute-for-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/language-of-a-substitute-for-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/language-of-a-substitute-for-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=language-of-a-substitute-for-names.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-language-of-a-substitute-for-names"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -107,9 +107,9 @@ enum GroupKey {
     Lists(Vec<(String, Vec<usize>)>, String),
     /// The names that are shown and who they belong to.
     Shown(String, Vec<usize>, Look),
-    /// Text that stands in for names, before any change of case, and the dates
-    /// in it.
-    Substitute(String, Vec<Vec<Vec<i64>>>),
+    /// Text that stands in for names, before any change of case, the dates in
+    /// it, and the language of the reference where that counts.
+    Substitute(String, Vec<Vec<Vec<i64>>>, Option<String>),
     /// The text in front of the first date, where nothing stands in for names.
     Text(String),
 }
@@ -399,7 +399,12 @@ impl<'a> Processor<'a> {
                             let mut dates = Vec::new();
                             names.dates(&mut dates);
                             let dates = dates.iter().map(|date| date.parts.clone()).collect();
-                            groups.push(GroupKey::Substitute(text, dates));
+                            let language = names
+                                .has_language()
+                                .then(|| self.entries[entry].item.language())
+                                .flatten()
+                                .map(|language| language.to_lowercase().replace('_', "-"));
+                            groups.push(GroupKey::Substitute(text, dates, language));
                         }
                     } else {
                         let mut texts = String::new();

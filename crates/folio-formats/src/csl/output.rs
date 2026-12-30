@@ -321,6 +321,37 @@ impl Node {
         }
     }
 
+    /// Whether what stands in for these names has a format or several parts.
+    /// Such a text is in the language of its reference. The format of the
+    /// names element itself does not count.
+    pub(super) fn has_language(&self) -> bool {
+        fn is_styled(node: &Node) -> bool {
+            match node {
+                Node::Recased(..) => !node.is_empty(),
+                Node::Format(format, child) => {
+                    let plain = Format {
+                        delimiter: format.delimiter.clone(),
+                        has_delimiter: format.has_delimiter,
+                        ..Format::default()
+                    };
+                    !child.is_empty() && (**format != plain || is_styled(child))
+                }
+                Node::Join(delimiter, children) => {
+                    let shown = children.iter().filter(|child| !child.is_empty()).count();
+                    shown > 1
+                        || (shown == 1 && children.len() == 1 && !delimiter.is_empty())
+                        || children.iter().any(is_styled)
+                }
+                Node::Tagged(_, child)
+                | Node::Link(_, child)
+                | Node::Date(_, child)
+                | Node::NoCase(child) => is_styled(child),
+                Node::Empty | Node::Text(_) | Node::Blank => false,
+            }
+        }
+        self.first_listed().is_some_and(|(unit, _)| is_styled(unit))
+    }
+
     /// Whether these names substitute others and stand among text, or in a
     /// format or delimiter of their own.
     pub(super) fn is_dressed(&self) -> bool {
