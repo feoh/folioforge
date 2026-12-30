@@ -1,6 +1,6 @@
 //! Code blocks and inline code, with or without highlighting.
 
-use super::attributes::{attributes, borrow_pairs, key_values, push_classes, push_identifier};
+use super::attributes::{attributes, borrow_pairs, each_once, key_values, push_identifier};
 use super::markup::{Attributes, Markup, escape_attribute, escape_text};
 use super::render::Renderer;
 use crate::highlight::{
@@ -167,15 +167,12 @@ impl Renderer<'_> {
             let tag = code_tag(attr);
             let mut inline = Attributes::new();
             push_identifier(&mut inline, self.naming(), &attr.identifier);
-            push_classes(
-                &mut inline,
-                ["sourceCode", &language].into_iter().chain(
-                    attr.classes
-                        .iter()
-                        .map(String::as_str)
-                        .filter(|class| *class != language),
-                ),
-            );
+            // Unlike elsewhere, a class without a name leaves its space.
+            let own = attr.classes.iter().map(String::as_str);
+            let classes = ["sourceCode", &language]
+                .into_iter()
+                .chain(own.filter(|class| *class != language));
+            inline.push(("class".into(), each_once(classes).join(" ")));
             inline.sort_by_key(|(name, _)| name != "class");
             inline.extend(key_values(borrow_pairs(attr), self.html5));
             if let Some(tag) = tag {

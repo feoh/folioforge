@@ -1137,5 +1137,8 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "muse-writer-nothing-between-blocks", "reader": "json", "writer": "muse", "input": "crates/folio-formats/tests/compat/muse/writer/nothing-between-blocks.json", "json_document": "crates/folio-formats/tests/compat/muse/writer/nothing-between-blocks.json", "compare_as": "text", "feature_ids": ["nothing-between-blocks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "muse-writer-standalone-after-an-empty-div", "reader": "json", "writer": "muse", "input": "crates/folio-formats/tests/compat/muse/writer/standalone-after-an-empty-div.json", "json_document": "crates/folio-formats/tests/compat/muse/writer/standalone-after-an-empty-div.json", "compare_as": "text", "feature_ids": ["standalone-after-an-empty-div"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]},
+  {"id": "muse-writer-standalone-after-an-empty-figure", "reader": "json", "writer": "muse", "input": "crates/folio-formats/tests/compat/muse/writer/standalone-after-an-empty-figure.json", "json_document": "crates/folio-formats/tests/compat/muse/writer/standalone-after-an-empty-figure.json", "compare_as": "text", "feature_ids": ["standalone-after-an-empty-figure"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--standalone"]}
 ]

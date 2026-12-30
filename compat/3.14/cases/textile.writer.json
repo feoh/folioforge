@@ -748,5 +748,6 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc loses the text of notes inside a note: the outer note, stored last, replaces them. Of `x[1]y[2]` in note 1 it writes neither `first` nor `second`, and the `[2]` there leads to the unrelated note `last`. Folioforge writes `second` as note 2 and `last` as note 3. The note `first` takes the number of the outer note and is lost in both."
-  }
+  },
+  {"id": "textile-writer-classes-without-a-name", "reader": "json", "writer": "textile", "input": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "compare_as": "text", "feature_ids": ["classes-without-a-name"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

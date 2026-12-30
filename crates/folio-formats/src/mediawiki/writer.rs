@@ -227,6 +227,9 @@ impl Renderer {
             Block::Figure(attr, _, children) => {
                 let mut attr = attr.clone();
                 attr.classes.insert(0, "figure".to_owned());
+                // Unlike a div, a figure names each of its classes once.
+                let mut seen = std::collections::HashSet::new();
+                attr.classes.retain(|class| seen.insert(class.clone()));
                 self.division(&attr, children);
             }
         }

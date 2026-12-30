@@ -130,6 +130,16 @@ fn code_that_takes_a_bundled_definition_too_long_stays_plain() {
     );
 }
 
+/// Reading each of these words to its end from every character takes far too long.
+#[test]
+fn a_long_shell_word_of_many_parts_is_highlighted() {
+    let source = format!("echo {}", "*".repeat(300_000));
+    let (text, warnings) = write("latex", "bash", &source);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(text.contains(r"\BuiltInTok{echo}"));
+    assert_eq!(text.matches('*').count(), 300_000);
+}
+
 #[test]
 fn short_tokens_in_many_lines_are_highlighted() {
     for (language, unit) in [

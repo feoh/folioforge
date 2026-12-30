@@ -734,5 +734,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "commonmark_x-writer-task-items-that-look-like-markers", "reader": "json", "writer": "commonmark_x", "input": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "compare_as": "text", "feature_ids": ["task-items-that-look-like-markers"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "commonmark_x-writer-classes-without-a-name", "reader": "json", "writer": "commonmark_x", "input": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "compare_as": "text", "feature_ids": ["classes-without-a-name"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

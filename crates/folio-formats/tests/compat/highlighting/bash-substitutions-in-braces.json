@@ -1,0 +1,544 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,`b`,c}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {`b`,c}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {`b`,c} d"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,`b`c}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,`b`$(c),d}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,\"`b`\",c}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,x`b`y,c}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b\n),c}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(),c}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b;c),d}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b|c),d}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b>c),d}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b \"c d\"),e}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,\"$(b c)\",e}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,\"$(b,c)\"}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {\"$(b)\",c}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$b(c),d}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,(b),d}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,b(c)}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {$((1+2)),a}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {$((1 + 2)),a}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,${b:-c},d}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,${b,,}}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {${b,,}}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {$(b,c)}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {\"b,c\"}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b)}{c,d}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b),{1..3}}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a;b,c}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b),c}/d"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "cp {a,$(b)} c"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo $(echo {a,$(b)})"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "{ a,$(b) }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$'b c'}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b)"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b 'c d')}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,$(b)}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {$(b),a}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,`b`}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "echo {a,<(b)}"
+   ]
+  }
+ ]
+}

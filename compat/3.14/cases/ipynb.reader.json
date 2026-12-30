@@ -293,5 +293,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "ipynb-round-trip-same-bytes-of-two-image-types", "reader": "ipynb", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/ipynb/reader/same-bytes-of-two-image-types.ipynb", "json_document": "crates/folio-formats/tests/compat/ipynb/reader/same-bytes-of-two-image-types.expected.json", "compare_as": "ipynb", "feature_ids": ["same-bytes-of-two-image-types"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "ipynb-round-trip-bitmap-types-in-reverse", "reader": "ipynb", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/ipynb/reader/bitmap-types-in-reverse.ipynb", "json_document": "crates/folio-formats/tests/compat/ipynb/reader/bitmap-types-in-reverse.expected.json", "compare_as": "ipynb", "feature_ids": ["bitmap-types-in-reverse"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]
