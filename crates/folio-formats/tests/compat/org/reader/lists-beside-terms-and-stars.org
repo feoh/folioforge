@@ -1,0 +1,8 @@
+- term :: - b
+  c
+
+text
+
+- a
+  * star
+  - dash

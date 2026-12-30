@@ -6,7 +6,7 @@ use super::run_on::RunOns;
 use super::{Extensions, MAX_NESTING, steps_for};
 use crate::layout::blocks::{children_mut, edit_inline_lists};
 use crate::registry::FormatError;
-use crate::tiki::identifiers::IdentifierRegistry;
+use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, ColumnSpec, Document, Inline, ListAttributes,
     ListNumberDelimiter, ListNumberStyle, MetaValue, Row, Table, TableBody, TableFoot, TableHead,
@@ -14,7 +14,7 @@ use folio_core::model::{
 use folio_core::resource::ConversionContext;
 use std::borrow::Cow;
 use std::cell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::ops::Range;
 
 /// How many keywords before a block in a list are looked at.
@@ -22,6 +22,9 @@ const MAX_AFFILIATED: usize = 64;
 
 /// Marks a link to a name until the anchors of the document are known.
 pub(super) const NAMED_LINK: &str = "folioforge-named-link";
+
+/// Marks a reference to a note until all notes are read.
+pub(super) const NAMED_NOTE: &str = "folioforge-named-note";
 
 /// Headings below this level become list items.
 const HEADING_LEVELS: usize = 3;
@@ -34,9 +37,12 @@ pub(super) fn read_document(
     let mut state = State {
         files: Files::new(context, lines),
         extensions,
-        metadata: BTreeMap::new(),
+        metadata: Vec::new(),
+        include_places: Vec::new(),
+        labels: HashSet::new(),
+        note_settings: VecDeque::new(),
         notes: HashMap::new(),
-        identifiers: IdentifierRegistry::default(),
+        heading_names: Vec::new(),
         todo: Vec::new(),
         done: Vec::new(),
         heading_levels: HEADING_LEVELS,
@@ -62,15 +68,37 @@ pub(super) fn read_document(
         unclosed: HashSet::new(),
         results: None,
     };
-    // An empty title would be named "section", which Pandoc never gives out.
-    state.identifiers.reserve("section");
     let body = state.read_notes(lines, false);
     let blocks = body.and_then(|body| state.sections(&body));
     state.files.warn_of_missing();
     let mut blocks = blocks?;
+    let mut metadata = state.joined_metadata();
+    state.name_headings(metadata.get("title"), &mut blocks);
     let mut anchors = HashSet::new();
     collect_anchors(&blocks, &mut anchors);
+    for value in metadata.values() {
+        match value {
+            MetaValue::Inlines(inlines) => {
+                collect_anchors(&[Block::Plain(inlines.clone())], &mut anchors);
+            }
+            MetaValue::Blocks(blocks) => collect_anchors(blocks, &mut anchors),
+            _ => {}
+        }
+    }
     resolve_names(&mut blocks, &anchors);
+    for value in metadata.values_mut() {
+        match value {
+            MetaValue::Inlines(inlines) => {
+                let mut text = [Block::Plain(std::mem::take(inlines))];
+                resolve_names(&mut text, &anchors);
+                if let [Block::Plain(text)] = &mut text {
+                    *inlines = std::mem::take(text);
+                }
+            }
+            MetaValue::Blocks(blocks) => resolve_names(blocks, &anchors),
+            _ => {}
+        }
+    }
     if state.steps.get() == 0 {
         return Err(FormatError::new(
             "org",
@@ -79,7 +107,7 @@ pub(super) fn read_document(
     }
     let mut document = Document::empty();
     document.api_version = vec![1, 23, 1, 2];
-    document.metadata = state.metadata;
+    document.metadata = metadata;
     document.blocks = blocks;
     Ok(document)
 }
@@ -101,9 +129,18 @@ struct Affiliated {
 pub(super) struct State<'c> {
     pub(super) files: Files<'c>,
     pub(super) extensions: Extensions,
-    metadata: BTreeMap<String, MetaValue>,
+    /// Metadata with its place in the text.
+    metadata: Vec<(Vec<usize>, String, MetaValue)>,
+    /// The addresses of the keywords that include the text, outermost first.
+    pub(super) include_places: Vec<usize>,
+    /// The labels of all notes in the text, also of those not read yet.
+    labels: HashSet<String>,
+    /// Settings in notes with their addresses, which also apply to the text
+    /// below the note.
+    pub(super) note_settings: VecDeque<(usize, String)>,
     notes: HashMap<String, Vec<Block>>,
-    identifiers: IdentifierRegistry,
+    /// The headings read so far, which have a place in this list for a name.
+    heading_names: Vec<HeadingName>,
     /// The words of all `#+todo` lines so far; without any, TODO and DONE.
     todo: Vec<String>,
     done: Vec<String>,
@@ -176,9 +213,14 @@ fn keyword(line: &str) -> Option<(String, &str)> {
 
 /// The value of a keyword that sets metadata with markup in it.
 pub(super) fn inline_metadata(line: &str) -> Option<&str> {
-    let (name, value) = keyword(line)?;
+    keyword(line)
+        .filter(|(name, _)| is_inline_metadata(name))
+        .map(|(_, value)| value)
+}
+
+fn is_inline_metadata(name: &str) -> bool {
     matches!(
-        name.as_str(),
+        name,
         "title"
             | "subtitle"
             | "author"
@@ -189,7 +231,6 @@ pub(super) fn inline_metadata(line: &str) -> Option<&str> {
             | "nocite"
             | "header-includes"
     )
-    .then_some(value)
 }
 
 /// Whether the line is a keyword that describes the element below it.
@@ -308,6 +349,12 @@ fn class_attr(classes: &[&str]) -> Attr {
     }
 }
 
+/// What a heading is named after.
+enum HeadingName {
+    Given(String),
+    Title(Vec<Inline>),
+}
+
 struct Heading {
     title: Vec<Inline>,
     /// The title without its state and tags, which name the section.
@@ -344,7 +391,17 @@ impl State<'_> {
         let unclosed = std::mem::take(&mut self.unclosed);
         let body = self.split_notes(lines, lines, 0, &mut notes);
         self.unclosed = unclosed;
+        self.labels
+            .extend(notes.iter().map(|(label, _)| label.clone()));
+        let note_settings = notes
+            .iter()
+            .flat_map(|(_, contents)| contents)
+            .filter(|line| keyword(line).is_some() && !self.run_ons.contains(line))
+            .map(|line| (line.as_ptr() as usize, (*line).to_owned()))
+            .collect();
         let mut before_note = elements.iter().peekable();
+        // A note does not know the others.
+        let mut read = Vec::new();
         for (label, contents) in notes {
             while let Some(line) = before_note.next_if(|line| line.as_ptr() <= contents[0].as_ptr())
             {
@@ -360,18 +417,20 @@ impl State<'_> {
                 // The included file ends inside this note.
                 tighten(std::slice::from_mut(last));
             }
-            self.notes.insert(label, blocks);
+            read.push((label, blocks));
         }
         for line in before_note {
             self.settings(line);
         }
-        for (name, source) in inline_notes(&body) {
+        self.notes.extend(read);
+        for (name, source) in inline_notes(&elements) {
             let contents = vec![Block::Para(self.inlines(&source))];
             self.notes.entry(format!("fn:{name}")).or_insert(contents);
         }
         self.extensions = extensions;
         (self.todo, self.done) = words;
         (self.links, self.macros) = (links, macros);
+        self.note_settings = note_settings;
         Ok(body)
     }
 
@@ -379,9 +438,19 @@ impl State<'_> {
         inlines::parse(source, self.extensions, &self.context())
     }
 
+    fn caption(&self, lines: &[String]) -> Vec<Inline> {
+        let mut text = lines.join(" ");
+        if text.ends_with("\\\\") {
+            // The line end is a part of the line break.
+            text.push('\n');
+        }
+        self.inlines(&text)
+    }
+
     fn context(&self) -> Notes<'_> {
         Notes {
             definitions: &self.notes,
+            later: None,
             links: &self.links,
             macros: &self.macros,
             steps: &self.steps,
@@ -399,7 +468,7 @@ impl State<'_> {
             }
             let end = block_start(lines[at]).and_then(|(name, _)| ends.after(&name, at));
             // Nor does a line that a line break runs into.
-            let is_text = !self.interrupts(lines[at]) || self.item_start(lines[at]).is_some();
+            let is_text = !self.interrupts(lines[at]);
             if is_text
                 && lines[at].trim_end().ends_with("\\\\")
                 && let Some(next) = lines.get(at + 1)
@@ -464,7 +533,7 @@ impl State<'_> {
             }
             body.push(shown[at]);
             at += 1;
-            if let Some(length) = self.part_length(&seen[at - 1..]) {
+            if let Some(length) = self.part_length(line, &seen[at - 1..]) {
                 let end = at + length - 2;
                 let is_block = block_start(line);
                 let is_read = is_block.as_ref().is_none_or(|(name, _)| !is_unread(name));
@@ -485,55 +554,58 @@ impl State<'_> {
         body
     }
 
-    /// The length of the delimited block or drawer at the top.
-    fn part_length(&mut self, lines: &[&str]) -> Option<usize> {
-        let closing = match block_start(lines[0]) {
+    /// The length of the delimited block or drawer at the top, which starts
+    /// with `first`.
+    fn part_length(&mut self, first: &str, lines: &[&str]) -> Option<usize> {
+        let closing = match block_start(first) {
             Some((name, arguments)) if name == "example" && !arguments.is_empty() => return None,
             Some((name, _)) => format!("#+end_{name}"),
-            None => drawer_start(lines[0]).map(|_| ":end:".to_owned())?,
+            None => drawer_start(first).map(|_| ":end:".to_owned())?,
         };
         Some(self.closing_line(lines, &closing)? + 1)
     }
 
     /// The line after the note that starts at `at` with the text `first`. Two
-    /// empty lines end it, or one after a block. Those inside a block do not.
+    /// empty lines end it, or one after a block. Those inside a block or a list
+    /// do not.
     fn note_end(&mut self, first: &str, lines: &[&str], at: usize) -> usize {
         let mut blank = 0;
-        // The indentation of the list item around the line.
-        let mut item = self.item_start(first).map(|_| 0);
-        let mut start = at + 1;
-        if block_start(first).is_some() {
-            let mut whole = vec![first];
-            whole.extend(&lines[at + 1..]);
-            if let Some(length) = self.part_length(&whole) {
-                start = at + length;
-                blank = 1;
-            }
-        }
-        let mut at = start;
+        let mut first = Some(first);
+        let mut at = at;
         while at < lines.len() {
-            let line = lines[at];
-            if self.run_ons.contains(line) {
+            let is_first = first.is_some();
+            let line = first.take().unwrap_or(lines[at]);
+            if !is_first {
+                if self.run_ons.contains(line) {
+                    blank = 0;
+                    at += 1;
+                    continue;
+                }
+                if note_start(line).is_some() && !self.is_continued(line)
+                    || self.section_heading(line).is_some()
+                {
+                    break;
+                }
+            }
+            if let Some(item) = self.item_start(line) {
                 blank = 0;
-                at += 1;
+                at += self.item_length(&lines[at..], item.indent).0;
                 continue;
             }
-            if note_start(line).is_some() && !self.is_continued(line)
-                || self.section_heading(line).is_some()
-            {
-                break;
-            }
-            if let Some(start) = self.item_start(line) {
-                item = Some(start.indent);
-            } else if !line.trim().is_empty() {
-                item = item.filter(|indent| leading_spaces(line) > *indent);
-            }
-            if let Some(length) = self.part_length(&lines[at..]) {
-                blank = usize::from(item.is_none() && block_start(line).is_some());
+            if let Some(length) = self.part_length(line, &lines[at..]) {
+                blank = usize::from(block_start(line).is_some());
                 at += length;
                 continue;
             }
-            blank = if line.trim().is_empty() { blank + 1 } else { 0 };
+            blank = if keyword(line)
+                .is_some_and(|(name, _)| matches!(name.as_str(), "options" | "macro"))
+            {
+                1
+            } else if line.trim().is_empty() && !is_first {
+                blank + 1
+            } else {
+                0
+            };
             if blank == 2 {
                 break;
             }
@@ -553,8 +625,9 @@ impl State<'_> {
         lines: &[&'a str],
         at: usize,
     ) -> Option<(&'a str, &'a str)> {
-        note_start(lines[at]).filter(|(_, first)| {
-            let text = first.trim();
+        let (label, first) = note_start(lines[at])?;
+        Some((label, first.trim_start())).filter(|(_, first)| {
+            let text = *first;
             let follows = lines
                 .get(at + 1)
                 .is_some_and(|line| !line.trim().is_empty());
@@ -573,7 +646,7 @@ impl State<'_> {
             .iter()
             .take_while(|line| self.run_ons.contains(line))
             .count();
-        if below == 0 {
+        if below == 0 && !title.ends_with("\\\\") {
             return (Cow::Borrowed(title), 1);
         }
         let start = title.as_ptr() as usize - lines[0].as_ptr() as usize;
@@ -583,6 +656,10 @@ impl State<'_> {
             whole.push_str(line);
         }
         whole.truncate(whole.trim_end().len());
+        if whole.ends_with("\\\\") {
+            // The line end is a part of the line break.
+            whole.push('\n');
+        }
         (Cow::Owned(whole), 1 + below)
     }
 
@@ -690,82 +767,160 @@ impl State<'_> {
         }
     }
 
-    /// Store document metadata; `false` when the keyword is not metadata.
-    fn meta(&mut self, name: &str, value: &str) -> bool {
-        let raw = |format: &str| vec![Inline::RawInline(format.into(), value.to_owned())];
-        let (key, contents) = match name {
-            "title" | "subtitle" | "author" | "date" | "keywords" | "description" | "institute"
-            | "nocite" => (name, self.inlines(value)),
-            "header-includes" => {
-                let mut contents: Vec<Inline> = Vec::new();
-                let earlier = match self.metadata.remove(name) {
-                    Some(MetaValue::List(values)) => values,
-                    Some(value) => vec![value],
-                    None => Vec::new(),
-                };
-                for value in earlier {
-                    if let MetaValue::Inlines(inlines) = value {
-                        contents.extend(inlines);
-                        contents.push(Inline::SoftBreak);
-                    }
-                }
-                contents.extend(self.inlines(value));
-                self.metadata
-                    .insert(name.into(), MetaValue::Inlines(contents));
-                return true;
-            }
-            "latex_header" | "html_head" => {
-                let contents = raw(if name == "html_head" { "html" } else { "latex" });
-                if let Some(value @ MetaValue::Inlines(_)) =
-                    self.metadata.get_mut("header-includes")
-                {
-                    let earlier = std::mem::replace(value, MetaValue::Bool(true));
-                    *value = MetaValue::List(vec![earlier]);
-                }
-                let entry = self
-                    .metadata
-                    .entry("header-includes".into())
-                    .or_insert_with(|| MetaValue::List(Vec::new()));
-                if let MetaValue::List(values) = entry {
-                    values.push(MetaValue::Inlines(contents));
-                }
-                return true;
-            }
-            "language" | "email" | "creator" | "latex_class" => {
-                let key = match name {
-                    "language" => "lang",
-                    "latex_class" => "documentclass",
-                    name => name,
-                };
-                self.metadata
-                    .insert(key.into(), MetaValue::String(value.to_owned()));
-                return true;
-            }
-            "bibliography" => {
-                let entry = self
-                    .metadata
-                    .entry(name.into())
-                    .or_insert_with(|| MetaValue::List(Vec::new()));
-                if let MetaValue::List(values) = entry {
-                    values.push(MetaValue::String(value.to_owned()));
-                }
-                return true;
+    /// Keep document metadata; `false` when the keyword is not metadata.
+    fn meta(&mut self, name: &str, value: &str, line: &str) -> bool {
+        let raw = |format: &str| {
+            MetaValue::Inlines(vec![Inline::RawInline(format.into(), value.to_owned())])
+        };
+        let contents = match name {
+            "latex_header" => raw("latex"),
+            "html_head" => raw("html"),
+            "language" | "email" | "creator" | "latex_class" | "bibliography" => {
+                MetaValue::String(value.to_owned())
             }
             "todo" | "seq_todo" | "typ_todo" => return !value.is_empty(),
-            "options" | "macro" | "link" | "startup" => return true,
+            "options" | "macro" | "link" => return true,
+            name if is_inline_metadata(name) => {
+                let context = Notes {
+                    later: Some(&self.labels),
+                    ..self.context()
+                };
+                MetaValue::Inlines(inlines::parse(value, self.extensions, &context))
+            }
             _ => return false,
         };
-        match self.metadata.get_mut(key) {
-            Some(MetaValue::Inlines(inlines)) => {
-                inlines.push(Inline::SoftBreak);
-                inlines.extend(contents);
+        self.keep_metadata(name, contents, line);
+        true
+    }
+
+    fn keep_metadata(&mut self, name: &str, contents: MetaValue, line: &str) {
+        let mut place = self.include_places.clone();
+        place.push(line.as_ptr() as usize);
+        self.metadata.push((place, name.to_owned(), contents));
+    }
+
+    /// The metadata of the document in the order of the text. All notes are
+    /// known now.
+    fn joined_metadata(&mut self) -> BTreeMap<String, MetaValue> {
+        let mut found = std::mem::take(&mut self.metadata);
+        found.sort_by(|(one, ..), (other, ..)| one.cmp(other));
+        let mut joined: BTreeMap<String, MetaValue> = BTreeMap::new();
+        for (_, name, mut contents) in found {
+            if let MetaValue::Inlines(inlines) = &mut contents {
+                self.insert_notes(inlines);
             }
-            _ => {
-                self.metadata
-                    .insert(key.into(), MetaValue::Inlines(contents));
+            let is_raw = matches!(name.as_str(), "latex_header" | "html_head");
+            let key = match name.as_str() {
+                "latex_header" | "html_head" => "header-includes",
+                "language" => "lang",
+                "latex_class" => "documentclass",
+                name => name,
+            };
+            let earlier = joined.remove(key);
+            let value = match (earlier, contents) {
+                (earlier, contents) if is_raw || name == "bibliography" => {
+                    let mut values = match earlier {
+                        Some(MetaValue::List(values)) => values,
+                        Some(value) => vec![value],
+                        None => Vec::new(),
+                    };
+                    values.push(contents);
+                    MetaValue::List(values)
+                }
+                (Some(MetaValue::List(values)), MetaValue::Inlines(last)) => {
+                    let mut all = Vec::new();
+                    for value in values {
+                        if let MetaValue::Inlines(inlines) = value {
+                            all.extend(inlines);
+                            all.push(Inline::SoftBreak);
+                        }
+                    }
+                    all.extend(last);
+                    MetaValue::Inlines(all)
+                }
+                (Some(MetaValue::Inlines(mut all)), MetaValue::Inlines(last))
+                    if !all.is_empty() =>
+                {
+                    all.push(Inline::SoftBreak);
+                    all.extend(last);
+                    MetaValue::Inlines(all)
+                }
+                (_, contents) => contents,
+            };
+            joined.insert(key.to_owned(), value);
+        }
+        joined
+    }
+
+    /// Replace the references to notes that were not known before.
+    fn insert_notes(&self, inlines: &mut [Inline]) {
+        for inline in inlines {
+            match inline {
+                Inline::Span(attr, _) if attr.classes == [NAMED_NOTE] => {
+                    let note = self.notes.get(&attr.identifier);
+                    *inline = match note.and_then(crate::repetition::copy) {
+                        Some(contents) => Inline::Note(contents),
+                        None => Inline::Str(format!("[{}]", attr.identifier)),
+                    };
+                }
+                Inline::Note(blocks) => {
+                    edit_inline_lists(blocks, &mut |inlines| self.insert_notes(inlines));
+                }
+                Inline::Cite(citations, text) => {
+                    for citation in citations {
+                        self.insert_notes(&mut citation.prefix);
+                        self.insert_notes(&mut citation.suffix);
+                    }
+                    self.insert_notes(text);
+                }
+                inline => {
+                    if let Some(inner) = children_mut(inline) {
+                        self.insert_notes(inner);
+                    }
+                }
             }
         }
-        true
+    }
+
+    /// Name the headings once the title is known, which takes its own name.
+    fn name_headings(&mut self, title: Option<&MetaValue>, blocks: &mut [Block]) {
+        let options = self.extensions.identifiers;
+        let mut registry = IdentifierRegistry::default();
+        registry.register(
+            IdentifierOptions {
+                auto: true,
+                ..options
+            },
+            match title {
+                Some(MetaValue::Inlines(title)) => title,
+                _ => &[],
+            },
+        );
+        let names: Vec<String> = std::mem::take(&mut self.heading_names)
+            .into_iter()
+            .map(|name| match name {
+                HeadingName::Given(name) => {
+                    registry.reserve(&name);
+                    name
+                }
+                HeadingName::Title(title) => registry.register(options, &title),
+            })
+            .collect();
+        set_heading_names(blocks, &names);
+    }
+
+    /// Apply the settings in notes that are above this line.
+    fn pass_notes(&mut self, line: &str) {
+        let at = line.as_ptr() as usize;
+        while self
+            .note_settings
+            .front()
+            .is_some_and(|(place, _)| *place < at)
+        {
+            if let Some((_, setting)) = self.note_settings.pop_front() {
+                self.settings(&setting);
+            }
+        }
     }
 
     /// The text before the first heading and the tree of headings.
@@ -777,6 +932,7 @@ impl State<'_> {
         let mut blocks = self.blocks(&lines[..first])?;
         let mut at = first;
         while let Some((level, title)) = lines.get(at).and_then(|line| self.section_heading(line)) {
+            self.pass_notes(title);
             let end = self.section_end(lines, at, level);
             let (title, taken) = self.whole_title(title, &lines[at..end]);
             let section = self.section(level, &title, &lines[at + taken..end])?;
@@ -803,23 +959,26 @@ impl State<'_> {
             properties(lines)
         };
         let lines = &lines[skipped..];
+        let is_comment = title.starts_with("COMMENT ");
         let head = self.heading(title, properties);
         let has_tag = |name: &str| head.tags.iter().any(|tag| tag == name);
         let is_exported = !has_tag("noexport");
         let is_archived = has_tag("ARCHIVE");
-        if !is_exported || title.starts_with("COMMENT ") && !is_archived {
-            self.warn_of_hidden_text(lines)?;
+        if !is_exported || is_comment && !is_archived {
+            self.read_hidden_text(lines)?;
             return Ok(is_exported.then(Vec::new));
         }
         let head_block = if level <= self.heading_levels || is_archived {
             let mut attr = head.attr;
             let options = self.extensions.identifiers;
             if options.auto {
-                if attr.identifier.is_empty() {
-                    attr.identifier = self.identifiers.register(options, &head.name);
+                let place = self.heading_names.len().to_string();
+                let given = std::mem::replace(&mut attr.identifier, place);
+                self.heading_names.push(if given.is_empty() {
+                    HeadingName::Title(head.name)
                 } else {
-                    self.identifiers.reserve(&attr.identifier);
-                }
+                    HeadingName::Given(given)
+                });
             }
             Block::Header(i64::try_from(level).unwrap_or(i64::MAX), attr, head.title)
         } else {
@@ -827,10 +986,7 @@ impl State<'_> {
         };
         let mut blocks = vec![head_block];
         if is_archived {
-            self.warn_of_hidden_text(lines)?;
-            for line in lines {
-                self.settings(line);
-            }
+            self.read_hidden_text(lines)?;
             return Ok(Some(blocks));
         }
         if level < self.heading_levels {
@@ -846,6 +1002,7 @@ impl State<'_> {
         let mut items = Vec::new();
         let mut at = first;
         while let Some((level, title)) = lines.get(at).and_then(|line| self.section_heading(line)) {
+            self.pass_notes(title);
             let end = self.section_end(lines, at, level);
             let (title, taken) = self.whole_title(title, &lines[at..end]);
             items.extend(self.section(level, &title, &lines[at + taken..end])?);
@@ -857,30 +1014,16 @@ impl State<'_> {
         Ok(Some(blocks))
     }
 
-    /// Read text that is not shown, only for its missing includes, as Pandoc
-    /// does. Nothing else in it may reach the document.
-    fn warn_of_hidden_text(&mut self, lines: &[&str]) -> Result<(), FormatError> {
-        let includes = |line: &&str| keyword(line).is_some_and(|(name, _)| name == "include");
-        if !lines.iter().any(includes) {
-            return Ok(());
-        }
-        let extensions = self.extensions;
-        let words = (self.todo.clone(), self.done.clone());
-        let metadata = std::mem::take(&mut self.metadata);
-        let notes = std::mem::take(&mut self.notes);
-        let links = std::mem::take(&mut self.links);
-        let macros = std::mem::take(&mut self.macros);
-        let identifiers = std::mem::take(&mut self.identifiers);
+    /// Read text that is not shown. Its settings, its metadata and the warnings
+    /// about its includes count all the same.
+    fn read_hidden_text(&mut self, lines: &[&str]) -> Result<(), FormatError> {
+        let names = self.heading_names.len();
         self.sections(lines)?;
+        self.heading_names.truncate(names);
         self.affiliated = Affiliated::default();
         self.results = None;
         self.follows_list = false;
         self.starts_item = false;
-        self.identifiers = identifiers;
-        (self.metadata, self.notes) = (metadata, notes);
-        (self.links, self.macros) = (links, macros);
-        (self.todo, self.done) = words;
-        self.extensions = extensions;
         Ok(())
     }
 
@@ -984,6 +1127,7 @@ impl State<'_> {
     /// Read one element and return how many lines it took.
     fn element(&mut self, lines: &[&str], out: &mut Vec<Block>) -> Result<usize, FormatError> {
         let line = lines[0];
+        self.pass_notes(line);
         let text = line.trim();
         // Right after a list in an item Pandoc takes no table, nor a keyword
         // that describes one.
@@ -998,7 +1142,7 @@ impl State<'_> {
                     .find(|line| !is_affiliated(line))
                     .is_some_and(|line| line.trim_start().starts_with('|'))
             {
-                out.push(Block::RawBlock("org".into(), text.to_owned()));
+                out.push(Block::RawBlock("org".into(), line.trim_start().to_owned()));
                 return Ok(1);
             }
         }
@@ -1031,16 +1175,21 @@ impl State<'_> {
                 return Ok(1);
             }
             self.settings(line);
-            let (value, taken) = self.whole_title(value, lines);
+            let (value, taken) = if is_inline_metadata(&name) {
+                self.whole_title(value, lines)
+            } else {
+                (Cow::Borrowed(value), 1)
+            };
             self.keyword(&name, &value, line, out);
             return Ok(taken);
         }
         if text.starts_with("#+") {
             self.flush(out);
-            out.push(Block::RawBlock("org".into(), text.to_owned()));
+            out.push(Block::RawBlock("org".into(), line.trim_start().to_owned()));
             return Ok(1);
         }
         if text.starts_with("# ") || text == "#" {
+            self.flush(out);
             return Ok(1);
         }
         if text.starts_with('|') {
@@ -1057,6 +1206,7 @@ impl State<'_> {
         if let Some(name) = drawer_start(line)
             && let Some(end) = self.closing_line(lines, ":end:")
         {
+            self.flush(out);
             let contents = self.chunk(&lines[1..end])?;
             if !matches!(name.to_uppercase().as_str(), "LOGBOOK" | "PROPERTIES") {
                 out.push(Block::Div(
@@ -1086,7 +1236,7 @@ impl State<'_> {
                 .count(),
             None => self.paragraph_length(lines, 1, |_| false),
         };
-        self.paragraph(&lines[..count], out);
+        self.paragraph(&lines[..count], lines.get(count), out);
         let list_follows = lines
             .get(count)
             .is_some_and(|line| self.item_start(line).is_some());
@@ -1117,14 +1267,20 @@ impl State<'_> {
                 }
                 // A line break takes in the line ending, whatever follows.
                 if lines[index - 1].trim_end().ends_with("\\\\") {
-                    return line.trim().is_empty();
+                    return line.trim().is_empty()
+                        && lines.get(index + 1).is_none_or(|next| {
+                            is_apart(index + 1)
+                                || self.interrupts(next)
+                                || starts_raw_environment(next)
+                        });
                 }
                 self.interrupts(line) || starts_raw_environment(line)
             })
             .map_or(lines.len(), |after| after + taken)
     }
 
-    fn paragraph(&mut self, lines: &[&str], out: &mut Vec<Block>) {
+    /// A paragraph with the line below it.
+    fn paragraph(&mut self, lines: &[&str], below: Option<&&str>, out: &mut Vec<Block>) {
         let mut source = String::new();
         for (index, line) in lines.iter().enumerate() {
             if index == 0 {
@@ -1151,7 +1307,7 @@ impl State<'_> {
                 };
                 let caption = Caption {
                     short: None,
-                    long: vec![Block::Plain(self.inlines(&affiliated.caption.join(" ")))],
+                    long: vec![Block::Plain(self.caption(&affiliated.caption))],
                 };
                 out.push(Block::Figure(attr, caption, vec![Block::Plain(contents)]));
                 return;
@@ -1167,13 +1323,14 @@ impl State<'_> {
         self.flush(out);
         match contents.last() {
             None => {}
-            Some(Inline::LineBreak) => out.push(Block::Plain(contents)),
+            Some(Inline::LineBreak) if below.is_none() => out.push(Block::Plain(contents)),
             Some(_) => out.push(Block::Para(contents)),
         }
     }
 
     fn keyword(&mut self, name: &str, value: &str, line: &str, out: &mut Vec<Block>) {
-        if self.meta(name, value) {
+        if self.meta(name, value, line) {
+            self.flush(out);
             return;
         }
         match name {
@@ -1182,17 +1339,22 @@ impl State<'_> {
             "attr_html" => self.affiliated.attributes.extend(arguments(value)),
             "html" | "latex" => {
                 self.flush(out);
-                out.push(Block::RawBlock(name.to_owned(), value.to_owned()));
+                // The spaces at the end of the line count here.
+                let value = line.split_once(':').map_or(value, |(_, value)| value);
+                out.push(Block::RawBlock(
+                    name.to_owned(),
+                    value.trim_start().to_owned(),
+                ));
                 return;
             }
             _ if name.starts_with("attr_") => {}
             _ => {
                 self.flush(out);
-                out.push(Block::RawBlock("org".into(), line.trim().to_owned()));
+                out.push(Block::RawBlock("org".into(), line.trim_start().to_owned()));
                 return;
             }
         }
-        self.affiliated.source.push(line.trim().to_owned());
+        self.affiliated.source.push(line.trim_start().to_owned());
     }
 
     /// The last line of the environment at the top. One that is a formula is a
@@ -1240,7 +1402,10 @@ impl State<'_> {
         let is_misread = name == "example" && !arguments_.is_empty();
         let Some(end) = end.filter(|_| !is_misread) else {
             self.flush(out);
-            out.push(Block::RawBlock("org".into(), lines[0].trim().to_owned()));
+            out.push(Block::RawBlock(
+                "org".into(),
+                lines[0].trim_start().to_owned(),
+            ));
             return Ok(1);
         };
         let dedented = dedent(&lines[1..end]);
@@ -1297,8 +1462,7 @@ impl State<'_> {
             }
             "abstract" if spelled == name => {
                 let contents = self.chunk(contents)?;
-                self.metadata
-                    .insert("abstract".into(), MetaValue::Blocks(contents));
+                self.keep_metadata("abstract", MetaValue::Blocks(contents), lines[0]);
             }
             _ => {
                 let mut inner = self.chunk(contents)?;
@@ -1324,7 +1488,7 @@ impl State<'_> {
         if affiliated.caption.is_empty() {
             return block;
         }
-        let caption = self.inlines(&affiliated.caption.join(" "));
+        let caption = self.caption(&affiliated.caption);
         Block::Div(
             class_attr(&["captioned-content"]),
             vec![
@@ -1398,10 +1562,7 @@ impl State<'_> {
     /// Whether a paragraph starts beside the marker although its text looks
     /// like another element.
     pub(super) fn is_item_text(&self, text: &str) -> bool {
-        !text.is_empty()
-            && self.interrupts(text)
-            && heading(text).is_none()
-            && self.item_start(text).is_none()
+        !text.is_empty() && self.interrupts(text) && heading(text).is_none()
     }
 
     /// How many lines belong to the item at the top, and which of them are
@@ -1449,9 +1610,8 @@ impl State<'_> {
             .iter()
             .take(MAX_AFFILIATED)
             .position(|line| block_start(line).is_some() || !is_affiliated(line))?;
-        let (name, _) = block_start(lines[start])?;
-        let end = self.closing_line(&lines[start + 1..], &format!("#+end_{name}"))?;
-        Some(start + 1 + end + 1)
+        block_start(lines[start])?;
+        Some(start + self.part_length(lines[start], &lines[start..])?)
     }
 
     fn list(
@@ -1636,7 +1796,7 @@ impl State<'_> {
                 rows.push(inlines::cells(&row, self.extensions, &self.context()));
                 continue;
             }
-            let line = line.trim();
+            let line = line.trim_start();
             if line.starts_with("|-") || line.starts_with("+-") {
                 if head.is_empty() && rows.len() == 1 {
                     head = std::mem::take(&mut rows);
@@ -1690,7 +1850,7 @@ impl State<'_> {
         let caption = if affiliated.caption.is_empty() {
             Vec::new()
         } else {
-            vec![Block::Plain(self.inlines(&affiliated.caption.join(" ")))]
+            vec![Block::Plain(self.caption(&affiliated.caption))]
         };
         out.push(Block::Table(Box::new(Table {
             attr: Attr {
@@ -1782,6 +1942,42 @@ fn inline_notes(lines: &[&str]) -> Vec<(String, String)> {
         }
     }
     found
+}
+
+/// Set the names of headings that have only their place in the list of names.
+fn set_heading_names(blocks: &mut [Block], names: &[String]) {
+    fn in_inlines(inlines: &mut [Inline], names: &[String]) {
+        for inline in inlines {
+            if let Inline::Note(blocks) = inline {
+                set_heading_names(blocks, names);
+            } else if let Some(inner) = children_mut(inline) {
+                in_inlines(inner, names);
+            }
+        }
+    }
+    fn in_blocks(blocks: &mut [Block], names: &[String]) {
+        for block in blocks {
+            match block {
+                Block::Header(_, attr, _) => {
+                    let place = attr.identifier.parse::<usize>().ok();
+                    if let Some(name) = place.and_then(|place| names.get(place)) {
+                        attr.identifier.clone_from(name);
+                    }
+                }
+                Block::BlockQuote(inner) | Block::Div(_, inner) => in_blocks(inner, names),
+                Block::BulletList(items) | Block::OrderedList(_, items) => {
+                    items.iter_mut().for_each(|item| in_blocks(item, names));
+                }
+                Block::DefinitionList(items) => items
+                    .iter_mut()
+                    .flat_map(|(_, definitions)| definitions)
+                    .for_each(|definition| in_blocks(definition, names)),
+                _ => {}
+            }
+        }
+    }
+    in_blocks(blocks, names);
+    edit_inline_lists(blocks, &mut |inlines| in_inlines(inlines, names));
 }
 
 /// The property drawer and planning lines right below a heading.
@@ -1926,7 +2122,7 @@ pub(super) fn item_lines<'a>(
 
 /// Whether the line starts an environment that is no formula, which ends a
 /// paragraph.
-fn starts_raw_environment(line: &str) -> bool {
+pub(super) fn starts_raw_environment(line: &str) -> bool {
     line.trim_start()
         .strip_prefix("\\begin{")
         .is_some_and(|rest| {
@@ -2120,7 +2316,8 @@ fn column_cookies(cells: &[String]) -> Option<Vec<(Alignment, Option<f64>)>> {
 fn collect_anchors(blocks: &[Block], anchors: &mut HashSet<String>) {
     for block in blocks {
         match block {
-            Block::Header(_, attr, _) | Block::CodeBlock(attr, _) => {
+            // The name of a heading is none.
+            Block::CodeBlock(attr, _) => {
                 anchors.insert(attr.identifier.clone());
             }
             Block::Figure(attr, _, _) => {
