@@ -589,8 +589,45 @@
     "expected_warnings": [
       "Skipped 'unknown string x' at",
       "line 2 column 9"
+    ]
+  },
+  {
+    "id": "options-man-reader-verbose-strings-after-escapes",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/skipped-man-strings-after-escapes.man",
+    "json_document": "crates/folio-formats/tests/compat/options/skipped-man-strings-after-escapes.man",
+    "compare_as": "json",
+    "feature_ids": [
+      "verbosity"
     ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. Pandoc looks for a string (`\\*x`) right after the letter of an escape, before it reads the rest of the escape. It then names the string first and gives the end of the string as the place of `\\p`; Folioforge names `\\p` first, at column 6. Likewise a string right after `\\n`, `\\z` or a comment mark, and one in a quoted argument without an end, which Pandoc names twice. The document is the same."
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Skipped '\\p' at",
+      "line 3 column 9",
+      "Skipped 'unknown string long' at",
+      "Skipped 'unknown string xy' at",
+      "line 4 column 15"
+    ],
+    "reader_options": [
+      "--verbose"
+    ]
+  },
+  {
+    "id": "man-reader-string-after-escape-with-argument",
+    "reader": "man",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/man-string-after-taking-escape.man",
+    "json_document": "crates/folio-formats/tests/compat/options/man-string-after-taking-escape.man",
+    "compare_as": "json",
+    "feature_ids": [
+      "strings"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. An escape that takes the next character, such as `\\z`, `\\n` or `\\k`, right before a string (`\\*x`): Pandoc puts the text of the string in first and then takes the character after it. Folioforge takes the backslash, so that `*x` stays in the text. Found while the messages about `\\p\\*x` were fixed; not tried. With --verbose a string in a quoted argument without an end is also named once less than in Pandoc."
   },
   {
     "id": "options-docbook-reader-verbose-ignored-elements",
@@ -782,6 +819,21 @@
     "expected_warnings": []
   },
   {
+    "id": "latex-reader-title-with-paragraphs-in-color",
+    "reader": "latex",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/title-with-paragraphs-in-color.tex",
+    "json_document": "crates/folio-formats/tests/compat/options/title-with-paragraphs-in-color.tex",
+    "compare_as": "json",
+    "feature_ids": [
+      "groups"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A title that holds several paragraphs in `\\textcolor` is no inline text. Pandoc passes over the title without a word and reads the rest; Folioforge stops with an error. Not tried: the title would be lost silently."
+  },
+  {
     "id": "options-latex-reader-verbose-definition-at-end-of-commands",
     "reader": "latex",
     "writer": "json",
@@ -801,6 +853,6 @@
       "Skipped '\\newcommand{\\x}{y}' at",
       "Skipped '\\x' at"
     ],
-    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A line of unknown commands and definitions that no text follows is one block to Pandoc: it names each once, makes no definition, and so loses the text of `\\x` below. Folioforge makes the definition and writes `y`, and names `\\drift` twice. Two more places differ: a command in the `>{...}` of a table column, and a `\\bgroup` from a user-defined environment, get the place in the definition instead of that of their use. In groups without an end inside each other Pandoc repeats its messages at each level; Folioforge repeats at most as many as the text has bytes."
+    "known_gap": "Task tk-close-remaining-cross-format-option-gaps-for-tem-36526b. A line of unknown commands and definitions that no text follows is one block to Pandoc: it names each once, makes no definition, and so loses the text of `\\x` below. Folioforge makes the definition and writes `y`, and names `\\drift` twice. Two more places differ: a command in the `>{...}` of a table column, and a `\\bgroup` from a user-defined environment, get the place in the definition instead of that of their use. In groups without an end inside each other Pandoc repeats its messages at each level; Folioforge repeats at most as many as the text has bytes. Looked at again: the documents can only match if the text of `\\x` is lost, so Folioforge keeps making the definition. Pandoc also reads a `\\textcolor` with several paragraphs as inline text first and keeps the messages of that try: in `\\textcolor{red}{\\drift low`, a blank line and `tide}` it names `\\drift` three times, Folioforge twice. The cases compare which messages there are, not how often."
   }
 ]
