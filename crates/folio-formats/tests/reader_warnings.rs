@@ -12,7 +12,7 @@ fn warnings(format: &str, source: &[u8]) -> Vec<String> {
 /// The warnings, and the markup that the reader passes over.
 fn findings(format: &str, source: &str) -> Vec<String> {
     let mut context = context();
-    context.request_skipped();
+    context.request_information();
     read(format, source.as_bytes(), &mut context)
 }
 
@@ -135,4 +135,39 @@ fn skipped_directives_and_missing_references_of_restructured_text_are_named() {
             .copied()
             .filter(|finding| is_warning(finding)))
     );
+}
+
+#[test]
+fn skipped_latex_commands_are_named_as_often_as_pandoc_reads_them() {
+    let source = "\\usepackage{lost}\n\\begin{document}\n\
+                  \\foo[a]{b}\\bar@ x \\foo y\n\n\
+                  \\foo{c}\n\\noindent z\n\n\
+                  \\newcommand{\\q}{\\foo}a \\q{}\n\n\
+                  \\begin{lamp}[o]\nb\\foo\n\\end{lamp}\n\
+                  \\end{document}\n";
+    let expected = [
+        "Could not load include file lost.sty at line 1 column 18",
+        "Skipped '\\foo[a]{b}' at line 3 column 11",
+        "Skipped '\\foo[a]{b}' at line 3 column 11",
+        "Skipped '\\foo ' at line 3 column 24",
+        "Skipped '\\foo{c}' at line 5 column 8",
+        "Skipped '\\noindent ' at line 6 column 11",
+        "Skipped '\\foo{}' at line 8 column 28",
+        "Skipped '\\foo' at line 11 column 6",
+        "Skipped '\\begin{lamp}[o]' at line 11 column 1",
+        "Skipped '\\end{lamp}' at line 12 column 11",
+    ];
+    assert_eq!(findings("latex", source), expected);
+    assert_eq!(warnings("latex", source.as_bytes()), [""; 0]);
+}
+
+#[test]
+fn a_command_before_a_group_without_end_is_no_endless_search() {
+    let mut context = context();
+    context.request_information();
+    let registry = FormatRegistry::builtins();
+    let reader = registry.reader("latex").unwrap();
+    let source = "\\hspace{1cm}{".as_bytes();
+    let result = reader.read(source, &FormatOptions::default(), &mut context);
+    assert!(result.is_err());
 }

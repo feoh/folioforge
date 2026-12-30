@@ -722,7 +722,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         image_files.directories.clear();
     }
     if messages.wants_notices() {
-        context.request_skipped();
+        context.request_information();
     }
     for address in &user_addresses {
         context.grant_address(address);

@@ -555,6 +555,20 @@
     "expected_warnings": []
   },
   {
+    "id": "jats-writer-captions-and-image-texts",
+    "reader": "json",
+    "writer": "jats",
+    "input": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/captions-and-image-texts.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "jats-writer-captions-and-image-texts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "jats-writer-title-string-with-line-feeds",
     "reader": "json",
     "writer": "jats",

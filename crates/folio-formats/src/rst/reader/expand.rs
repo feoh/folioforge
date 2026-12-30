@@ -102,7 +102,7 @@ impl<'c> Sources<'c> {
 
     /// Take note of markup that is passed over and ends before `line`.
     fn skip(&mut self, markup: String, line: usize) {
-        if self.context.wants_skipped() {
+        if self.context.wants_information() {
             let place = self.name.place(line, 0);
             self.findings.push(Finding::Skipped(markup, place));
         }
