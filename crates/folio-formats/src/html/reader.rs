@@ -75,7 +75,7 @@ impl HtmlReader {
         if main_parts.is_empty() {
             let mut parser = Parser::new(&tags, &notes, &extensions);
             parser.base.clone_from(&base);
-            parser.skipped = context.wants_skipped().then(Vec::new);
+            parser.skipped = context.wants_information().then(Vec::new);
             document.blocks = parser.document_blocks();
             warn_of_missing(&parser, &source, context);
             check(parser)?;
@@ -83,10 +83,10 @@ impl HtmlReader {
         // Pandoc reads the whole page before it keeps the main part, so what is
         // missing elsewhere counts, too.
         let has_warnings =
-            || context.wants_skipped() || tags.iter().any(|tag| can_miss(tag, &notes));
+            || context.wants_information() || tags.iter().any(|tag| can_miss(tag, &notes));
         if !main_parts.is_empty() && has_warnings() {
             let mut parser = Parser::new(&tags, &notes, &extensions);
-            parser.skipped = context.wants_skipped().then(Vec::new);
+            parser.skipped = context.wants_information().then(Vec::new);
             parser.document_blocks();
             warn_of_missing(&parser, &source, context);
         }
