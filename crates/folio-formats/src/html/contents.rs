@@ -17,7 +17,7 @@ pub(crate) struct Entry {
 }
 
 /// Outline of the sections. Those marked as unlisted are only part of it when
-/// they are numbered.
+/// they are numbered or have a `number` attribute.
 pub(crate) fn outline(flows: &[Flow<'_>]) -> Vec<Entry> {
     let mut entries = Vec::new();
     for flow in flows {
@@ -31,7 +31,7 @@ pub(crate) fn outline(flows: &[Flow<'_>]) -> Vec<Entry> {
             continue;
         };
         let classes = &section.heading.attr.classes;
-        if section.heading.number.is_none() && classes.iter().any(|class| class == "unlisted") {
+        if section.shown_number().is_none() && classes.iter().any(|class| class == "unlisted") {
             continue;
         }
         entries.push(Entry {

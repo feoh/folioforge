@@ -4,7 +4,7 @@ use crate::{
         writer::package::{Fragment, fragments},
         xml::{self, Element},
     },
-    package::{NodeBudget, Package, PackageError, PackageLimits},
+    package::{NodeBudget, Package, PackageError, PackageLimits, ReferenceError},
 };
 use folio_core::resource::ConversionContext;
 use std::{collections::BTreeMap, io::Cursor};
@@ -14,6 +14,7 @@ pub(super) const EMU: i64 = 12_700;
 /// Left margin that DrawingML supplies where a level names none.
 const DEFAULT_MARGIN: i64 = 347_663;
 const MASTER: &str = "ppt/slideMasters/slideMaster1.xml";
+const PRESENTATION: &str = "ppt/presentation.xml";
 
 macro_rules! reference_parts {
     ($($name:literal => $file:literal,)*) => {
@@ -248,14 +249,11 @@ fn text<'a>(parts: &'a BTreeMap<String, Vec<u8>>, name: &str) -> Result<&'a str,
 fn read_parts(
     source: &[u8],
     context: &ConversionContext,
-) -> Result<Vec<(String, Vec<u8>)>, String> {
+) -> Result<Vec<(String, Vec<u8>)>, ReferenceError> {
     let limits = PackageLimits::for_archive(context, source.len());
     let mut nodes = NodeBudget::for_reference_document();
-    let describe = |error: PackageError| format!("reference document: {error}");
+    let describe = |error: PackageError| ReferenceError::of_package(&error);
     let mut package = Package::open(Cursor::new(source), limits).map_err(describe)?;
-    if !package.names().any(|name| name.starts_with("ppt/")) {
-        return Err("reference document is not a PPTX package".into());
-    }
     let names: Vec<_> = package
         .archive_order()
         .filter(|name| is_kept(name))
@@ -265,8 +263,14 @@ fn read_parts(
     for name in names {
         let bytes = package.read(&name).map_err(describe)?;
         if name.ends_with(".xml") || name.ends_with(".rels") {
-            xml::parse(&bytes, context.max_xml_depth(), &mut nodes)
-                .map_err(|error| format!("reference document: {name}: {error}"))?;
+            xml::parse(&bytes, context.max_xml_depth(), &mut nodes).map_err(|error| {
+                if name == PRESENTATION {
+                    let reason = format!("reference document: {name}: {error}");
+                    ReferenceError::missing(reason)
+                } else {
+                    ReferenceError::of_xml(&name, &error)
+                }
+            })?;
         }
         parts.push((name, bytes));
     }
@@ -288,7 +292,10 @@ pub(super) fn relationships(source: &str) -> Result<Vec<Relationship>, String> {
 }
 
 impl Reference {
-    pub(super) fn open(source: Option<&[u8]>, context: &ConversionContext) -> Result<Self, String> {
+    pub(super) fn open(
+        source: Option<&[u8]>,
+        context: &ConversionContext,
+    ) -> Result<Self, ReferenceError> {
         let defaults: BTreeMap<String, Vec<u8>> = DEFAULT_PARTS
             .iter()
             .map(|(name, content)| ((*name).to_owned(), content.as_bytes().to_vec()))
@@ -347,9 +354,9 @@ impl Reference {
             let value = size?.attr(name)?.parse::<f64>().ok()?;
             (value > 0.0).then_some(value)
         };
-        let slide_size = measure("cx")
-            .zip(measure("cy"))
-            .ok_or("reference document does not say how large its slides are")?;
+        let slide_size = measure("cx").zip(measure("cy")).ok_or_else(|| {
+            ReferenceError::missing("reference document does not say how large its slides are")
+        })?;
         let presentation_relationships =
             relationships(text(&parts, "ppt/_rels/presentation.xml.rels")?)?;
         let notes_master = xml::parse(

@@ -70,3 +70,9 @@ same file at that moment would find it empty.
 `raised-and-lowered-digits.json` was made from Markdown written for Folioforge and stored as the pinned Pandoc JSON.
 
 `defaults-self-contained.yaml` was written for Folioforge.
+
+`office-data/` is a data directory. Its three files are the reference documents
+of the DOCX, PPTX and ODT cases with one change each, in the main font, the text
+of the title placeholder and a further paragraph style.
+
+`wide-table.json` was written for Folioforge. Its columns have relative widths, and one cell is longer than a line.

@@ -141,7 +141,8 @@ impl CitationOptions {
 impl Source {
     /// A name with a dot anywhere, also in `./name`, stays as it is.
     fn with_default_extension(mut self, extension: &str) -> Self {
-        if !self.path.to_string_lossy().contains('.') {
+        let name = self.path.to_string_lossy();
+        if !name.contains('.') && !failure::is_address(&name) {
             self.path.as_mut_os_string().push(format!(".{extension}"));
         }
         self

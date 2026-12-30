@@ -122,13 +122,19 @@ pub(crate) fn extract(
     target: &Path,
     from_package: bool,
 ) -> Result<Extracted, String> {
-    let is_archive = target
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
+    // Only a name in this case is an archive.
+    let is_archive = target.as_os_str().as_encoded_bytes().ends_with(b".zip");
     let directory = if is_archive {
         ".".to_owned()
     } else {
         target.to_string_lossy().replace('\\', "/")
+    };
+    let address = |name: &str| {
+        if directory.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{}/{name}", directory.trim_end_matches('/'))
+        }
     };
     let mut names: BTreeMap<String, (String, MediaAsset)> = document
         .media_references
@@ -182,7 +188,7 @@ pub(crate) fn extract(
             *inline = Inline::Span(attributes, std::mem::take(description));
             return;
         };
-        image.url = format!("{}/{name}", directory.trim_end_matches('/'));
+        image.url = address(name);
         extracted.insert(name.clone(), (image.url.clone(), asset.clone()));
     });
     if let Some(failure) = failure {
@@ -191,7 +197,7 @@ pub(crate) fn extract(
     // Pandoc writes the files in the order of their addresses in the document.
     let written_names: Vec<String> = names.values().map(|(name, _)| name.clone()).collect();
     for (name, asset) in names.into_values().filter(|_| from_package) {
-        let url = format!("{}/{name}", directory.trim_end_matches('/'));
+        let url = address(&name);
         extracted.entry(name).or_insert((url, asset));
     }
     for (name, (url, asset)) in &extracted {
@@ -213,22 +219,26 @@ pub(crate) fn extract(
             .media
             .insert(asset)
             .map_err(|error| error.to_string())?;
-        document.media_references.push(MediaReference {
-            logical_path: url.clone(),
-            digest,
-        });
+        if url != name {
+            document.media_references.push(MediaReference {
+                logical_path: url.clone(),
+                digest,
+            });
+        }
     }
     let mut written = Extracted::default();
     let unwritable =
         |error: io::Error| format!("cannot extract media to {}: {error}", target.display());
     if is_archive {
+        // Without media, Pandoc writes no archive.
+        if extracted.is_empty() {
+            return Ok(written);
+        }
         let archive = archive(&extracted).map_err(unwritable)?;
         let name = target.to_string_lossy().into_owned();
         let target = fs::canonicalize(target).unwrap_or_else(|_| target.to_owned());
         written.stage(target, &archive).map_err(unwritable)?;
-        if !extracted.is_empty() {
-            written.addresses.push(name);
-        }
+        written.addresses.push(name);
         return Ok(written);
     }
     if !extracted.is_empty() {
@@ -238,8 +248,26 @@ pub(crate) fn extract(
         let Some((url, asset)) = extracted.remove(&name) else {
             continue;
         };
+        if directory.is_empty() && fs::symlink_metadata(&name).is_ok() {
+            // The working directory holds the files of the user.
+            let is_same = fs::metadata(&name)
+                .is_ok_and(|file| file.is_file() && file.len() == asset.bytes.len() as u64)
+                && fs::read(&name).is_ok_and(|bytes| bytes[..] == asset.bytes[..]);
+            if !is_same {
+                return Err(format!(
+                    "cannot extract media to the working directory: {name} is there with other content"
+                ));
+            }
+            written.addresses.push(url);
+            continue;
+        }
+        let root = if directory.is_empty() {
+            Path::new(".")
+        } else {
+            target
+        };
         written
-            .write(target, &name, &asset.bytes)
+            .write(root, &name, &asset.bytes)
             .map_err(unwritable)?;
         written.addresses.push(url);
     }

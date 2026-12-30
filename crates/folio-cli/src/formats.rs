@@ -1,6 +1,6 @@
 //! Which formats a conversion reads and writes.
 
-use crate::failure::Failure;
+use crate::failure::{self, Failure};
 use folio_formats::registry::{Direction, ExtensionOverride, FormatOptions, FormatRegistry};
 use std::path::{Path, PathBuf};
 
@@ -161,10 +161,7 @@ fn parse(
     registry: &FormatRegistry,
 ) -> Result<(String, FormatOptions), Failure> {
     if requested.to_ascii_lowercase().ends_with(".lua") {
-        return Err(Failure::new(
-            84,
-            format!("cannot use {requested:?}: Folioforge does not support Lua formats"),
-        ));
+        return Err(failure::lua_format(requested));
     }
     // The names of formats and extensions are read without regard to case.
     let requested = requested.to_lowercase();

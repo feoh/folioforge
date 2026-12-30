@@ -143,11 +143,12 @@ impl Writer for EpubWriter {
         let title_inlines = without_notes(&title);
         chapters::add_first_heading(&mut blocks, title);
         chapters::identify_sections(&mut blocks, options);
+        let mut media = Media::new(document, context, self.format);
+        // This looks at attributes that HTML 4 does not have.
+        media.collect(&mut blocks)?;
         if self.version == Version::Epub2 {
             walk::blocks(&mut blocks, &mut Html4Attributes);
         }
-        let mut media = Media::new(document, context, self.format);
-        media.collect(&mut blocks)?;
         let cover = match (&options.book.cover_image, &metadata.cover_image) {
             (Some((name, bytes)), _) => Some((name.clone(), media.add(name, bytes)?)),
             (None, Some(url)) => media.new_file(url)?.map(|index| (url.clone(), index)),

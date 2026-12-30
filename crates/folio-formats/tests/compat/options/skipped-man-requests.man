@@ -1,0 +1,17 @@
+.TH quay 1
+.SH TIDE
+low \n(ab \N'9'\(zz \-\*x\p
+.B "ebb\p tide
+.if gauge drift
+.IP a
+.pier
+.IP
+.SH NOTES
+.TS
+l l.
+a\p	b
+T{
+c\p
+.crane
+T}	d
+.TE

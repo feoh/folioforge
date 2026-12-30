@@ -6,7 +6,7 @@ use super::{
 use crate::{
     highlight::looks::Palette,
     image_size::{ImageSize, Length, round_number, show_number},
-    package::{Package, PackageLimits},
+    package::{Package, PackageLimits, ReferenceError},
     registry::{FormatError, FormatOptions, SyntaxHighlighting},
     texmath,
     writer::WrapMode,
@@ -25,7 +25,6 @@ use std::{
 };
 
 pub(crate) const MIMETYPE: &str = "application/vnd.oasis.opendocument.text";
-const TEMPLATE_MIMETYPE: &str = "application/vnd.oasis.opendocument.text-template";
 const DEFAULT_STYLES: &str = include_str!("../../reference/odt-styles.xml");
 const DEFAULT_RDF: &str = include_str!("../../reference/odt-manifest.rdf");
 const MAX_XML_DEPTH: usize = 512;
@@ -428,21 +427,14 @@ impl Reference {
         }
     }
 
-    fn open(bytes: &[u8], limits: PackageLimits) -> Result<Self, FormatError> {
+    /// The members of a package and its styles, if it has some. What other
+    /// packages hold, such as DOCX, does not come along.
+    fn open(bytes: &[u8], limits: PackageLimits) -> Result<Option<Self>, FormatError> {
         let invalid = |error: String| fail(format!("invalid ODT reference document: {error}"));
         let mut package = Package::open(Cursor::new(bytes), limits)
-            .map_err(|error| invalid(error.to_string()))?;
-        if package.contains("mimetype") {
-            let mimetype = package
-                .read("mimetype")
-                .map_err(|error| invalid(error.to_string()))?;
-            let mimetype = String::from_utf8_lossy(&mimetype);
-            if ![MIMETYPE, TEMPLATE_MIMETYPE].contains(&mimetype.trim_end()) {
-                return Err(invalid("it is not an ODT package".into()));
-            }
-        }
+            .map_err(|error| ReferenceError::of_package(&error).in_format("opendocument"))?;
         if !package.contains("styles.xml") {
-            return Err(invalid("it has no styles.xml".into()));
+            return Ok(None);
         }
         let order: Vec<String> = package
             .archive_order()
@@ -461,11 +453,11 @@ impl Reference {
                 members.insert(name.clone(), bytes);
             }
         }
-        Ok(Self {
+        Ok(Some(Self {
             order,
             members,
             styles,
-        })
+        }))
     }
 }
 
@@ -491,7 +483,24 @@ pub(crate) fn build(
                 .check_input_size(bytes.len())
                 .map_err(|error| fail(error.message))?;
             let limits = PackageLimits::for_archive(context, bytes.len());
-            Reference::open(bytes, limits)?
+            match Reference::open(bytes, limits)? {
+                Some(reference) => reference,
+                None if embed => {
+                    let reason = "reference document has no styles.xml";
+                    return Err(ReferenceError::missing(reason).in_format("opendocument"));
+                }
+                // Pandoc writes a package without styles then, whose text names
+                // styles that are not there, and copies all other members into
+                // it, also the text of a DOCX file.
+                None => {
+                    context.warn(
+                        DiagnosticCode::ResourceNotFound,
+                        "the reference document has no styles.xml; the default styles are used",
+                        None,
+                    );
+                    Reference::bundled()
+                }
+            }
         }
         None => Reference::bundled(),
     };
@@ -499,8 +508,9 @@ pub(crate) fn build(
     let blocks = std::mem::take(&mut document.blocks);
     let document = &document;
     let language = metadata::language(document, options);
-    let styles = StyleSheet::parse(&reference.styles, language.as_ref())
-        .map_err(|error| fail(format!("reference document: styles.xml: {}", error.message)))?;
+    let styles = StyleSheet::parse(&reference.styles, language.as_ref()).map_err(|error| {
+        ReferenceError::of_xml("styles.xml", &error.message).in_format("opendocument")
+    })?;
     let mut options = options.clone();
     options.wrap = WrapMode::None;
     let mut objects = PackagedObjects {

@@ -6,8 +6,8 @@ use crate::layout::blocks::{
     body_rows, ends_in_line, escape_uri, is_tight_list, list_markers, soft_break, task_item,
 };
 use crate::layout::{
-    Doc, Justify, after_break, blankline, cat, cr, fill, hang, nest, prefixed, rect, space, text,
-    vcat, vsep, width,
+    Doc, Justify, after_break, blankline, cat, cr, fill, hang, hang_after_space, nest, prefixed,
+    rect, space, text, vcat, vsep, width,
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, TemplateValue};
@@ -156,22 +156,27 @@ impl State<'_> {
                     .zip(markers(*attributes, items.len()))
                     .enumerate()
                 {
-                    let start = if index == 0 && attributes.start != 1 {
-                        format!("[@{}] ", attributes.start)
-                    } else {
-                        String::new()
-                    };
-                    let mut marker = format!("{marker} ");
+                    let start = (index == 0 && attributes.start != 1)
+                        .then(|| format!("[@{}]", attributes.start));
                     let marked = self.task_lists.then(|| mark_task(item));
                     let item = marked.as_ref().unwrap_or(item);
-                    let body = cat![start, self.item_blocks(item)];
-                    // Text that prints nothing takes the space with it.
-                    if matches!(item.as_slice(), [Block::Plain(_) | Block::Para(_)])
-                        && body.render(None).trim().is_empty()
-                    {
-                        marker.pop();
-                    }
-                    contents.push(finish_item(hang(marker.len(), marker, body), item));
+                    let body = self.item_blocks(item);
+                    let is_blank = matches!(item.as_slice(), [Block::Plain(_) | Block::Para(_)])
+                        && body.render(None).trim().is_empty();
+                    let contents_of_item = match start {
+                        Some(start) if is_blank || body.is_empty() => {
+                            hang_after_space(&marker, cat![format!("{start} "), body])
+                        }
+                        Some(start) => {
+                            let body = nest(marker.len() + 1, body);
+                            cat![marker, space(), start, space(), body]
+                        }
+                        // Text that prints nothing takes the space with it.
+                        None if is_blank => hang(marker.len(), marker, body),
+                        None if body.is_empty() => text(&format!("{marker} ")),
+                        None => hang_after_space(&marker, body),
+                    };
+                    contents.push(finish_item(contents_of_item, item));
                 }
                 list(contents, is_tight_list(items))
             }

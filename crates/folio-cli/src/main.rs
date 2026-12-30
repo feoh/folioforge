@@ -87,10 +87,10 @@ fn check_template_files(cli: &options::Cli, format: &str) -> Result<Option<Strin
             TemplateFault::Other => Failure::new(1, error.message),
         })?;
     let included = cli
-        .include_in_header
+        .include_before_body
         .iter()
-        .chain(&cli.include_before_body)
-        .chain(&cli.include_after_body);
+        .chain(&cli.include_after_body)
+        .chain(&cli.include_in_header);
     match included
         .into_iter()
         .find(|path| !path.exists() || path.is_dir())
@@ -444,20 +444,27 @@ impl MessageOptions {
     }
 }
 
+/// Write what an option prints. Unlike a conversion, this makes no directories.
+fn print_text(output: Option<&Path>, kind: &str, text: &str) -> Result<(), Failure> {
+    let directory = output.and_then(Path::parent);
+    if let (Some(path), Some(directory)) = (output, directory)
+        && !directory.as_os_str().is_empty()
+        && !directory.is_dir()
+    {
+        return Err(format!(
+            "cannot create {}: there is no such directory",
+            path.display()
+        )
+        .into());
+    }
+    deliver(output, kind, |sink| sink.write_main(text.as_bytes()))
+}
+
 /// Convert as the arguments ask.
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     let mut cli = options::parse_args(args)?;
     if let Some(options::Printout { text, output }) = &cli.printout {
-        // Unlike a conversion, this makes no directories.
-        let directory = output.as_deref().and_then(Path::parent);
-        if let Some(directory) = directory.filter(|path| !path.as_os_str().is_empty())
-            && !directory.is_dir()
-        {
-            return Err(format!("{} is not a directory", directory.display()).into());
-        }
-        return deliver(output.as_deref(), "highlighting style", |sink| {
-            sink.write_main(text.as_bytes())
-        });
+        return print_text(output.as_deref(), "highlighting style", text);
     }
     cli.embed_resources |= cli.self_contained;
     cli.standalone |= cli.self_contained;
@@ -468,14 +475,17 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         }
         return Ok(());
     }
-    if let Some((format, output)) = &cli.print_template {
+    if let Some(format) = &cli.print_template {
+        let file = format.rsplit('/').next().unwrap_or_default();
+        if file.contains('.') {
+            // For Pandoc this is a script that may contain a template.
+            return Err(failure::lua_format(format));
+        }
         let is_writer = registry.names(Direction::Output).contains(&format.as_str());
         let template = folio_formats::template::default_template(format, is_writer)
             .map_err(|error| Failure::new(97, error.message))?;
-        let output = output.as_deref().filter(|path| path.as_os_str() != "-");
-        return deliver(output, "template", |sink| {
-            sink.write_main(template.as_bytes())
-        });
+        let output = cli.output.as_deref().filter(|path| path.as_os_str() != "-");
+        return print_text(output, "template", &template);
     }
     if cli.dump_args {
         println!(
@@ -602,6 +612,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         variables.define("title-prefix", prefix);
     }
     let template_data_dir = cli.data_directory();
+    let reference_doc = cli.reference_document(&to.0)?;
     to.1.template.template = cli.template.take();
     to.1.template.piped_template = piped_template;
     to.1.template.data_dir = template_data_dir.clone();
@@ -618,17 +629,6 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
 
     // Project the CLI's shared format syntax onto direction-specific adapter
     // settings, while keeping template context in its own pass-owned type.
-    let reference_doc = cli
-        .reference_doc
-        .as_deref()
-        .filter(|_| matches!(to.0.as_str(), "odt" | "fodt" | "docx" | "pptx"))
-        .map(|path| {
-            if !path.exists() || path.is_dir() {
-                return Err(failure::not_found(&path.to_string_lossy()));
-            }
-            Ok(read_local_file(path, "reference document")?)
-        })
-        .transpose()?;
     let reader_options = from.1.reader_options();
     let writer_options = to.1.writer_options();
     let mut pass_options = to.1.pass_options();

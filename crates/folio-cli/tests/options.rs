@@ -324,6 +324,14 @@ fn the_default_template_goes_to_the_output_named_before_it() {
     assert!(!files.path("a.tex").exists());
     assert_eq!(files.text(&["-o", "a.tex", "-Dlatex", "-D", "html"]), "");
     assert_eq!(fs::read_to_string(files.path("a.tex")).unwrap(), template);
+    // What comes after a list or a template does not count.
+    let list = files.text(&["--list-output-formats", "--columns=0"]);
+    assert!(list.starts_with("ansi\n"));
+    // A conversion makes the directories of its output, this does not.
+    let output = files.run(&["-o", "new/a.tex", "-Dlatex"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(!files.path("new").exists());
     let output = files.run(&["-D", "pptx"]);
     assert_eq!(output.status.code(), Some(97));
     assert_eq!(
@@ -353,6 +361,10 @@ fn formats_and_options_fail_with_their_own_statuses() {
         (&["-t", "a.lua"], 84),
         (&["--metadata-file=none.yaml"], 98),
         (&["-t", "docx", "--reference-doc=none.docx"], 99),
+        (
+            &["-t", "docx", "--reference-doc=http://localhost/a.docx"],
+            61,
+        ),
     ] {
         let output = files.run(&[&["a.md"], args].concat());
         assert_eq!(output.status.code(), Some(status), "{args:?}");
@@ -448,6 +460,9 @@ fn wrong_values_give_the_exit_status_of_the_reference() {
     }
     for (arguments, status) in [
         (["-H", "zz"], 99),
+        (["-B", "HTTPS://localhost/x"], 61),
+        (["-A", "//localhost/x"], 61),
+        (["-A", "c:/x"], 99),
         (["--template", "zz"], 97),
         (["--template", "no-partial.html"], 97),
         (["--template", "unclosed.html"], 5),
@@ -507,6 +522,30 @@ fn templates_come_from_the_data_directory_of_the_user() {
     install("own");
     assert_eq!(run(&["-s", "-t", "html", "--data-dir=own"]), "own\n");
     fs::remove_dir_all(home).unwrap();
+}
+
+/// The shell has opened the file, so no link leads out of a directory.
+#[cfg(unix)]
+#[test]
+fn a_metadata_file_can_be_the_standard_input_from_a_file() {
+    let files = Workspace::new(
+        "redirected-metadata",
+        &[("a.md", "a\n"), ("sub/m.yaml", "quay: low *tide*\n")],
+    );
+    for name in ["/dev/stdin", "/dev/fd/0"] {
+        let output = isolated_command(&files.0)
+            .current_dir(&files.0)
+            .args(["a.md", "-s", "-t", "markdown", "--metadata-file", name])
+            .stdin(fs::File::open(files.path("sub/m.yaml")).unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "---\nquay: low *tide*\n---\n\na\n",
+            "{name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 #[test]
@@ -838,4 +877,144 @@ fn a_highlighting_style_goes_to_the_output_named_before_it() {
         "-east_asian_line_breaks\n"
     );
     assert!(!files.path("c").exists());
+}
+
+fn repository_file(path: &str) -> Vec<u8> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    fs::read(root.join(path)).unwrap()
+}
+
+fn package_part(package: &[u8], name: &str) -> String {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();
+    let mut text = String::new();
+    let mut part = archive.by_name(name).unwrap();
+    std::io::Read::read_to_string(&mut part, &mut text).unwrap();
+    text
+}
+
+#[test]
+fn a_broken_reference_document_fails_with_its_own_status() {
+    let files = Workspace::new("broken-reference", &[("a.md", "a\n"), ("broken", "x\n")]);
+    let reference = repository_file("tests/compat/docx/writer/reference.docx");
+    fs::write(files.path("half"), &reference[..reference.len() / 2]).unwrap();
+    for format in ["docx", "odt", "fodt", "pptx"] {
+        for name in ["broken", "half"] {
+            let option = format!("--reference-doc={name}");
+            let output = files.run(&["a.md", "-t", format, &option, "-o", "out"]);
+            assert_eq!(output.status.code(), Some(64), "{format} {name}");
+            assert!(!files.path("out").exists(), "{format} {name}");
+        }
+    }
+    // Pandoc has nothing to put in place of the styles of a flat document.
+    fs::write(files.path("reference.docx"), &reference).unwrap();
+    let output = files.run(&["a.md", "-t", "fodt", "--reference-doc=reference.docx"]);
+    assert_eq!(output.status.code(), Some(63));
+}
+
+#[test]
+fn a_reference_document_of_another_type_leaves_the_default_styles() {
+    let files = Workspace::new("other-reference", &[("a.md", "# A\n\nb\n")]);
+    for (format, path, part) in [
+        (
+            "docx",
+            "crates/folio-formats/tests/compat/odf/writer/styles.odt",
+            "word/styles.xml",
+        ),
+        (
+            "odt",
+            "tests/compat/docx/writer/reference.docx",
+            "styles.xml",
+        ),
+        (
+            "pptx",
+            "tests/compat/docx/writer/reference.docx",
+            "ppt/slideMasters/slideMaster1.xml",
+        ),
+    ] {
+        fs::write(files.path("other"), repository_file(path)).unwrap();
+        let convert = |option: &[&str]| {
+            let output = files.run(&[&["a.md", "-t", format], option].concat());
+            assert!(output.status.success(), "{format}");
+            package_part(&output.stdout, part)
+        };
+        assert_eq!(
+            convert(&["--reference-doc=other"]),
+            convert(&[]),
+            "{format}"
+        );
+    }
+}
+
+#[test]
+fn a_reference_document_among_the_data_files_is_the_default_one() {
+    let files = Workspace::new("installed-reference", &[("a.md", "a\n")]);
+    let data = "crates/folio-formats/tests/compat/options/office-data";
+    let installed = files.path(".local/share/pandoc");
+    fs::create_dir_all(&installed).unwrap();
+    fs::create_dir_all(files.path("data")).unwrap();
+    let reference = repository_file(&format!("{data}/reference.docx"));
+    fs::write(installed.join("reference.docx"), &reference).unwrap();
+    let convert = |options: &[&str]| {
+        let output = files.run(&[&["a.md", "-t", "docx"], options].concat());
+        assert!(output.status.success(), "{options:?}");
+        package_part(&output.stdout, "word/styles.xml").contains("Palatino")
+    };
+    if !cfg!(windows) {
+        assert!(convert(&[]));
+    }
+    assert!(!convert(&["--data-dir=data"]));
+    fs::write(files.path("data/reference.docx"), &reference).unwrap();
+    assert!(convert(&["--data-dir=data"]));
+    assert!(!convert(&["--data-dir=data", "--sandbox"]));
+    // A name given with the option is not looked for there.
+    let output = files.run(&[
+        "a.md",
+        "-t",
+        "docx",
+        "--data-dir=data",
+        "--reference-doc=reference.docx",
+    ]);
+    assert_eq!(output.status.code(), Some(99));
+    fs::write(files.path("data/reference.docx"), "x").unwrap();
+    let output = files.run(&["a.md", "-t", "docx", "--data-dir=data"]);
+    assert_eq!(output.status.code(), Some(64));
+}
+
+/// Only the user may name a pipe: a document that does could take what is
+/// meant for something else.
+#[cfg(unix)]
+#[test]
+fn pages_embed_a_stylesheet_from_a_pipe_that_the_user_names() {
+    let files = Workspace::new(
+        "piped-stylesheet",
+        &[
+            ("a.md", "a\n"),
+            ("b.html", "<link rel=\"stylesheet\" href=\"/dev/stdin\">"),
+            ("s.css", "b { color: teal }\n"),
+        ],
+    );
+    let run = |arguments: &[&str], input: std::process::Stdio| {
+        isolated_command(&files.0)
+            .current_dir(&files.0)
+            .arg("--embed-resources")
+            .args(arguments)
+            .stdin(input)
+            .output()
+            .unwrap()
+    };
+    let named = ["-s", "a.md", "-c", "/dev/stdin"];
+    let expected = "<style type=\"text/css\">b { color: teal }\n</style>";
+    let redirected = fs::File::open(files.path("s.css")).unwrap();
+    let output = run(&named, redirected.into());
+    assert!(String::from_utf8_lossy(&output.stdout).contains(expected));
+
+    let (reader, mut writer) = std::io::pipe().unwrap();
+    std::io::Write::write_all(&mut writer, b"b { color: teal }\n").unwrap();
+    drop(writer);
+    let output = run(&named, reader.into());
+    assert!(String::from_utf8_lossy(&output.stdout).contains(expected));
+
+    let redirected = fs::File::open(files.path("s.css")).unwrap();
+    let output = run(&["b.html"], redirected.into());
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("teal"));
 }

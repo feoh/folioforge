@@ -2,6 +2,7 @@
 use super::macros::{definition_length, is_definition, needs_definition};
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 /// Commands that end a paragraph wherever they appear.
 const BLOCK_COMMANDS: &[&str] = &[
@@ -409,21 +410,34 @@ const UNITS: &[&str] = &[
     "bp", "cc", "cm", "dd", "em", "ex", "in", "mm", "mu", "pc", "pt", "px", "sp",
 ];
 
+/// Whether `name` is in one of the longer lists above, which are sorted. A group is
+/// searched for from each brace before it, so this has to be fast.
+fn is_listed(names: &[&str], name: &str) -> bool {
+    names.binary_search(&name).is_ok()
+}
+
 /// The signatures of a command. There is more than one if it has several forms.
-fn signatures(name: &str) -> impl Iterator<Item = &'static [Part]> {
-    SIGNATURES
-        .iter()
-        .filter(move |(_, names)| names.contains(&name))
-        .map(|(parts, _)| *parts)
+fn signatures(name: &str) -> &'static [&'static [Part]] {
+    static BY_NAME: OnceLock<HashMap<&str, Vec<&'static [Part]>>> = OnceLock::new();
+    let by_name = BY_NAME.get_or_init(|| {
+        let mut by_name: HashMap<_, Vec<_>> = HashMap::new();
+        for (parts, names) in SIGNATURES {
+            for name in *names {
+                by_name.entry(*name).or_default().push(*parts);
+            }
+        }
+        by_name
+    });
+    by_name.get(name).map_or(&[], Vec::as_slice)
 }
 
 fn needs_argument(name: &str) -> bool {
-    signatures(name).next().is_some()
+    !signatures(name).is_empty()
 }
 
 /// What the argument of a command holds if a single character can stand for it.
 fn only_token(name: &str) -> Option<GroupText> {
-    let parts = signatures(name).next()?;
+    let parts = signatures(name).first()?;
     let mut needed = parts.iter().filter(|part| part.is_needed());
     match (needed.next(), needed.next()) {
         (Some(Part::Token(holds)), None) => Some(*holds),
@@ -434,10 +448,14 @@ fn only_token(name: &str) -> Option<GroupText> {
 
 /// Whether the braces after a command hold text, which TeX goes on reading.
 pub(super) fn reads_argument(name: &str) -> bool {
-    signatures(name).flatten().any(|part| part.is_read())
-        || SWITCHES.contains(&name)
-        || FONT_SWITCHES.contains(&name)
-        || ACCENTS.contains(&name)
+    signatures(name)
+        .iter()
+        .copied()
+        .flatten()
+        .any(|part| part.is_read())
+        || is_listed(SWITCHES, name)
+        || is_listed(FONT_SWITCHES, name)
+        || is_listed(ACCENTS, name)
         || crate::latex::is_symbol(name)
 }
 
@@ -454,9 +472,11 @@ fn cites(text: &str) -> bool {
                 && command(&text[at..]).is_some_and(|(name, _)| {
                     name != "nocite"
                         && signatures(name)
+                            .iter()
+                            .copied()
                             .flatten()
                             .any(|part| matches!(part, Part::Group(GroupText::Keys)))
-                        && !BLOCK_COMMANDS.contains(&name)
+                        && !is_listed(BLOCK_COMMANDS, name)
                 }) =>
             {
                 return true;
@@ -476,13 +496,13 @@ pub(super) fn verbatim_command(text: &str) -> Option<usize> {
 
 /// Whether empty braces after a command only end its name.
 pub(crate) fn stands_alone(name: &str) -> bool {
-    SWITCHES.contains(&name) || crate::latex::is_symbol(name)
+    is_listed(SWITCHES, name) || crate::latex::is_symbol(name)
 }
 
 /// Whether a number or a length can be the first argument of a command. It cannot
 /// if the command needs an argument or stands for a character of text.
 fn takes_number(name: &str) -> bool {
-    !needs_argument(name) && !SWITCHES.contains(&name) && !crate::latex::is_symbol(name)
+    !needs_argument(name) && !is_listed(SWITCHES, name) && !crate::latex::is_symbol(name)
 }
 
 /// The length of the number at the start of `text`, with its unit.
@@ -515,12 +535,18 @@ fn number(text: &str) -> Option<usize> {
 }
 
 /// The place after spaces and line ends, also if they make empty lines.
-fn skip_blank_lines(text: &str, at: usize) -> usize {
-    at + (text[at..].len() - text[at..].trim_start_matches([' ', '\t', '\n']).len())
+fn skip_blank_lines(text: &str, mut at: usize) -> usize {
+    while let Some(b' ' | b'\t' | b'\n') = text.as_bytes().get(at) {
+        at += 1;
+    }
+    at
 }
 
-pub(super) fn skip_spaces(text: &str, at: usize) -> usize {
-    at + (text[at..].len() - text[at..].trim_start_matches([' ', '\t']).len())
+pub(super) fn skip_spaces(text: &str, mut at: usize) -> usize {
+    while let Some(b' ' | b'\t') = text.as_bytes().get(at) {
+        at += 1;
+    }
+    at
 }
 
 /// Groups nested deeper than this are not read as one. Every group that is not
@@ -622,6 +648,9 @@ pub(super) struct EnvironmentSearches {
     last_condition_end: Option<usize>,
     searched_to: Cell<usize>,
     repeated: Cell<usize>,
+    /// Where the last arguments are that a paragraph cannot hold. The same command
+    /// is tried as a block next.
+    unread_at: Cell<Option<usize>>,
 }
 
 impl EnvironmentSearches {
@@ -1120,12 +1149,12 @@ impl<'a> Groups<'a> {
         if VERBATIM_COMMANDS.contains(&name) {
             return self.verbatim(name, end);
         }
-        if holds != GroupText::Paragraphs && BLOCK_COMMANDS.contains(&name) {
+        if holds != GroupText::Paragraphs && is_listed(BLOCK_COMMANDS, name) {
             return None;
         }
-        if SWITCHES.contains(&name)
-            || FONT_SWITCHES.contains(&name)
-            || ACCENTS.contains(&name)
+        if is_listed(SWITCHES, name)
+            || is_listed(FONT_SWITCHES, name)
+            || is_listed(ACCENTS, name)
             || crate::latex::is_symbol(name)
         {
             return Some(end);
@@ -1300,6 +1329,12 @@ impl<'a> Groups<'a> {
 
     /// The place after spaces, comments and line ends, but no empty line.
     fn skip_comments(&self, at: usize) -> usize {
+        if !matches!(
+            self.text.as_bytes().get(at),
+            Some(b' ' | b'\t' | b'\n' | b'%')
+        ) {
+            return at;
+        }
         let mut next = self.skip_line_end(at);
         while self.text[next..].starts_with('%')
             && let Some(length) = self.text[next..].find('\n')
@@ -1387,6 +1422,21 @@ impl<'a> Groups<'a> {
                 }
             };
         }
+    }
+
+    /// Remember that the arguments at `at` cannot be read as text.
+    fn set_unread_at(&self, at: usize) {
+        if let Some(SearchesFrom { searches, from }) = self.searches {
+            searches.unread_at.set(Some(from + at));
+        }
+    }
+
+    /// Whether they were already tried in vain as text.
+    fn is_unread_at(&self, at: usize) -> bool {
+        self.searches
+            .is_some_and(|SearchesFrom { searches, from }| {
+                searches.unread_at.get() == Some(from + at)
+            })
     }
 
     /// The end of what a command with these parts takes from `at` on.
@@ -1586,13 +1636,18 @@ impl<'a> Groups<'a> {
             .iter()
             .find(|(_, names)| names.contains(&name))
             .map(|(parts, _)| *parts);
-        if org_parts.is_some() || needs_argument(name) {
+        let signatures = signatures(name);
+        if org_parts.is_some() || !signatures.is_empty() {
             // The blanks after its name belong to a command.
             let start = skip_spaces(self.text, at);
             let end = org_parts
                 .into_iter()
-                .chain(signatures(name))
-                .find_map(|parts| self.attempt(|reader| reader.signed(parts, start)))?;
+                .chain(signatures.iter().copied())
+                .find_map(|parts| self.attempt(|reader| reader.signed(parts, start)));
+            if end.is_none() && self.depth == 0 && self.dialect == Dialect::Markdown {
+                self.set_unread_at(start);
+            }
+            let end = end?;
             return (self.skipped <= MAX_GROUP_DEPTH).then_some(Invocation {
                 end,
                 joins_next_line: false,
@@ -1653,9 +1708,9 @@ impl<'a> Groups<'a> {
             self.signed(&parts, start)
                 .filter(|end| *end > start)
                 .unwrap_or(starred)
-        } else if SWITCHES.contains(&name) && BLOCK_COMMANDS.contains(&name) {
+        } else if is_listed(SWITCHES, name) && is_listed(BLOCK_COMMANDS, name) {
             starred
-        } else if SWITCHES.contains(&name) || crate::latex::is_symbol(name) {
+        } else if is_listed(SWITCHES, name) || crate::latex::is_symbol(name) {
             let next = self.skip_line_end(starred);
             if self.text[starred..].starts_with("{}") {
                 starred + 2
@@ -1666,9 +1721,9 @@ impl<'a> Groups<'a> {
             } else {
                 self.overlay(starred).unwrap_or(starred)
             }
-        } else if FONT_SWITCHES.contains(&name) {
+        } else if is_listed(FONT_SWITCHES, name) {
             self.switched_text(at)?
-        } else if ACCENTS.contains(&name) {
+        } else if is_listed(ACCENTS, name) {
             self.accent(starred)
         } else if VERBATIM_COMMANDS.contains(&name) {
             self.verbatim(name, at)?
@@ -1723,7 +1778,7 @@ impl<'a> Groups<'a> {
         let (name, length) = command(text)?;
         if matches!(name, "begin" | "end")
             || needs_definition(name)
-            || BLOCK_COMMANDS.contains(&name)
+            || is_listed(BLOCK_COMMANDS, name)
         {
             return None;
         }
@@ -1758,9 +1813,16 @@ impl<'a> Groups<'a> {
 /// Name of the control sequence at the start of `text`, and its length.
 pub(super) fn command(text: &str) -> Option<(&str, usize)> {
     let rest = text.strip_prefix('\\')?;
-    let length = rest
-        .find(|ch: char| !ch.is_alphabetic())
-        .unwrap_or(rest.len());
+    let bytes = rest.as_bytes();
+    let mut length = 0;
+    while bytes.get(length).is_some_and(u8::is_ascii_alphabetic) {
+        length += 1;
+    }
+    if bytes.get(length).is_some_and(|byte| !byte.is_ascii()) {
+        length = rest
+            .find(|ch: char| !ch.is_alphabetic())
+            .unwrap_or(rest.len());
+    }
     (length > 0).then(|| (&rest[..length], 1 + length))
 }
 
@@ -1929,8 +1991,8 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
     }
     let (name, length) = command(text)?;
     if matches!(name, "begin" | "end")
-        || INLINE_COMMANDS.contains(&name)
-        || ACCENTS.contains(&name)
+        || is_listed(INLINE_COMMANDS, name)
+        || is_listed(ACCENTS, name)
         || crate::latex::is_symbol(name)
     {
         return None;
@@ -1957,11 +2019,16 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
             groups.signed(parts, start)
         };
         // In a paragraph such a command is read as text first.
-        let is_text = !LEADING_COMMANDS.contains(&name)
-            && signatures(name).any(|parts| read(parts).is_some());
+        let groups = Groups::within(text, searches);
+        let start = skip_spaces(text, groups.after_star(length));
+        let is_text = !is_listed(LEADING_COMMANDS, name)
+            && !groups.is_unread_at(start)
+            && signatures(name).iter().any(|parts| read(parts).is_some());
         return if is_text { None } else { read(parts) };
     }
-    if !BLOCK_COMMANDS.contains(&name) && !LEADING_COMMANDS.contains(&name) && needs_argument(name)
+    if !is_listed(BLOCK_COMMANDS, name)
+        && !is_listed(LEADING_COMMANDS, name)
+        && needs_argument(name)
     {
         return None;
     }
@@ -1993,7 +2060,7 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
         }
         _ => end,
     };
-    if BLOCK_COMMANDS.contains(&name) || LEADING_COMMANDS.contains(&name) {
+    if is_listed(BLOCK_COMMANDS, name) || is_listed(LEADING_COMMANDS, name) {
         return Some(end);
     }
     // Any other command has to end its line or lead to one of those.
@@ -2003,8 +2070,8 @@ pub(super) fn block_within(text: &str, searches: Option<SearchesFrom<'_>>) -> Op
         return Some(end);
     }
     let (following, _) = command(rest)?;
-    let is_block = BLOCK_COMMANDS.contains(&following) && following != "documentclass"
-        || LEADING_COMMANDS.contains(&following)
+    let is_block = is_listed(BLOCK_COMMANDS, following) && following != "documentclass"
+        || is_listed(LEADING_COMMANDS, following)
         || is_definition(following) && !matches!(following, "global" | "let");
     // Look at the next command only then: there can be any number of others.
     is_block
@@ -2071,7 +2138,7 @@ pub(super) fn after_block(text: &str, end: usize) -> usize {
 pub(super) fn markdown_block(text: &str, searches: SearchesFrom<'_>) -> Option<usize> {
     let end = block_within(text, Some(searches))?;
     if option_continuation(text, end).is_some()
-        && command(text).is_some_and(|(name, _)| !LEADING_COMMANDS.contains(&name))
+        && command(text).is_some_and(|(name, _)| !is_listed(LEADING_COMMANDS, name))
         && Groups::within(text, Some(searches))
             .inline_invocation(0)
             .is_some_and(|parsed| parsed.joins_next_line && parsed.end == end)
@@ -2084,6 +2151,20 @@ pub(super) fn markdown_block(text: &str, searches: SearchesFrom<'_>) -> Option<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn searched_lists_are_sorted() {
+        for names in [
+            BLOCK_COMMANDS,
+            LEADING_COMMANDS,
+            INLINE_COMMANDS,
+            SWITCHES,
+            FONT_SWITCHES,
+            ACCENTS,
+        ] {
+            assert!(names.is_sorted(), "{names:?}");
+        }
+    }
 
     #[test]
     fn open_groups_take_linear_time() {
