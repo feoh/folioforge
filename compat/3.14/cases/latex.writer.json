@@ -1781,5 +1781,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "latex-writer-image-address-with-brackets",
+    "reader": "json",
+    "writer": "latex",
+    "input": "crates/folio-formats/tests/compat/xml/writer/image-addresses-that-are-no-uris.json",
+    "json_document": "crates/folio-formats/tests/compat/xml/writer/image-addresses-that-are-no-uris.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "latex-writer-image-address-with-brackets"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The address of an image with square brackets in its path: Pandoc writes them as \\%5B and \\%5D, Folioforge as they are. beamer is the same. Older than this case: `sweep --check` found it. Not tried."
   }
 ]
