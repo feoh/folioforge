@@ -2,7 +2,7 @@
 use super::attributes::{add_key_value, attributes, raw_attribute};
 use super::inlines::text_inlines;
 use super::scan::{self, Tag, TagKind};
-use super::{Footnote, LinkTarget, Parser, sequence};
+use super::{Footnote, LinkTarget, Parser, sequence, tex};
 use folio_core::model::{Attr, Block, Caption, Inline, Target};
 
 /// An opening code fence that has a matching closing fence.
@@ -995,7 +995,7 @@ impl Parser<'_> {
             return false;
         };
         let raw = self.source.text[start..end].to_owned();
-        self.source.pos = end + scan::spaces(&self.source.text[end..]);
+        self.source.pos = tex::after_block(&self.source.text, end);
         let raw = if self.ext.latex_macros {
             self.expand_code(&raw, start)
         } else {

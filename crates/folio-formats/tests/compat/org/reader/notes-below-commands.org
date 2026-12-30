@@ -1,2 +1,29 @@
 Sum \alpha
 [fn:1] kept words
+
+Raw \foo[a]
+[fn:1][fn:2] after
+
+Open \foo[a
+[fn:3] b] end
+
+* Head \foo
+[y] text
+
+| cell \alpha
+[1] more
+
+Needs \textbf
+[fn:1] all
+
+Needs \emph
+* no heading
+
+Needs \footnote
+[fn:1]{two
+lines} rest
+
+Done \foo{y}
+[fn:1] note
+
+See[fn:1].

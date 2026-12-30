@@ -345,12 +345,13 @@ impl<'a> Parser<'a> {
         };
         self.spend(own.len() / SCAN);
         let own_end = start + self.chars.len();
-        let closes_below = beyond
-            .ends
-            .get("}")
-            .and_then(|places| places.last())
-            .is_some_and(|last| *last >= own_end);
-        if self.is_exhausted() || !closes_below || !is_open('{', '}') && !is_open('[', ']') {
+        let closes_below = |mark: &str| {
+            let last = beyond.ends.get(mark).and_then(|places| places.last());
+            last.is_some_and(|last| *last >= own_end)
+        };
+        let goes_on =
+            is_open('{', '}') && closes_below("}") || is_open('[', ']') && closes_below("]");
+        if self.is_exhausted() || !goes_on {
             return;
         }
         let below = &beyond.chars[start + at..];
@@ -363,6 +364,76 @@ impl<'a> Parser<'a> {
                 self.go_on_to(start + at + length - 1);
             }
         }
+    }
+
+    /// Take in the line below if it starts with an argument of the command here,
+    /// which is `source` so far: one in brackets, which the label of a note can
+    /// be, or whatever comes next if the command cannot do without.
+    fn take_argument_below(&mut self, source: Option<&str>) -> bool {
+        let at = self.place.at;
+        let name = self.chars[at + 1..].iter();
+        let length = match source {
+            Some(source) => source.chars().count(),
+            None => 1 + name.take_while(|ch| ch.is_ascii_alphabetic()).count(),
+        };
+        let is_last = self.chars[at + length..].iter().all(|ch| is_space(*ch));
+        let Some((beyond, start)) = self.beyond.filter(|_| is_last) else {
+            return false;
+        };
+        let below = &beyond.chars[start + self.chars.len()..];
+        let argument = below.iter().take_while(|ch| is_space(**ch)).count();
+        self.spend(argument / SCAN);
+        let is_next = !below[..argument].iter().skip(1).any(|ch| *ch == '\n');
+        let is_bracket = is_next && below.get(argument) == Some(&'[');
+        if argument == below.len() || source.is_some() && !is_bracket {
+            return false;
+        }
+        let line = below[argument..].iter().position(|ch| *ch == '\n');
+        let mut below_end = argument + line.unwrap_or(below.len() - argument);
+        let count = |mark| {
+            let line = below[argument..below_end].iter();
+            line.filter(|ch| **ch == mark).count()
+        };
+        let closings = beyond.ends.get("}").and_then(|places| places.last());
+        let line_end = start + self.chars.len() + below_end;
+        if count('{') > count('}') && closings.is_some_and(|last| *last >= line_end) {
+            below_end = below.len().min(below_end + MAX_ARGUMENTS);
+        }
+        let end = self.chars.len() + below_end;
+        let text: String = beyond.chars[start + at..start + end].iter().collect();
+        self.spend(text.len() / 4);
+        let whole = InlineCommands::new(&text).length(&text, 0);
+        let whole = whole.map_or(0, |length| {
+            text[..length].trim_end_matches(is_space).chars().count()
+        });
+        if whole <= length || self.is_exhausted() {
+            return false;
+        }
+        self.go_on_to(start + at + whole - 1);
+        true
+    }
+
+    /// The TeX command here with its arguments.
+    fn command_source(&mut self) -> Option<String> {
+        let at = self.place.at;
+        if self.source.get().is_some_and(|source| at < source.from) {
+            self.source = OnceCell::new();
+        }
+        let Source {
+            from,
+            text,
+            places,
+            has_comments,
+            commands,
+        } = self.source_text();
+        let start = places[at - from];
+        let length = commands.length(text, start);
+        if length.is_none() && *has_comments {
+            self.spend((text.len() - start) / COMMENT_SCAN);
+        }
+        // Blanks after the command are read as text.
+        let source = text[start..start + length?].trim_end_matches(is_space);
+        Some(source.to_owned())
     }
 
     fn source_text(&self) -> &Source {
@@ -806,7 +877,8 @@ impl<'a> Parser<'a> {
                 note
             }
             ':' => {
-                if self.note_depth >= MAX_DEPTH {
+                let is_empty = self.chars.get(after + 1) == Some(&']');
+                if is_empty || self.note_depth >= MAX_DEPTH {
                     return None;
                 }
                 self.place.at = after + 1;
@@ -1192,31 +1264,12 @@ impl<'a> Parser<'a> {
             return None;
         }
         self.take_arguments();
-        if self
-            .source
-            .get()
-            .is_some_and(|source| self.place.at < source.from)
-        {
-            self.source = OnceCell::new();
+        let mut source = self.command_source();
+        if self.take_argument_below(source.as_deref()) {
+            source = self.command_source();
         }
-        let Source {
-            from,
-            text,
-            places,
-            has_comments,
-            commands,
-        } = self.source_text();
-        let start = places[self.place.at - from];
-        let length = commands.length(text, start);
-        if length.is_none() && *has_comments {
-            self.spend((text.len() - start) / COMMENT_SCAN);
-        }
-        let length = length?;
-        // Blanks after the command are read as text.
-        let mut source = text[start..start + length]
-            .trim_end_matches(is_space)
-            .to_owned();
-        self.place.at = from + places.partition_point(|place| *place < start + source.len());
+        let mut source = source?;
+        self.place.at += source.chars().count();
         // The whole command can name an entity, as `\frac12` does.
         let entity_name = source[1..].trim_end_matches("{}");
         // Empty braces after a symbol that is no named entity count in the formula.

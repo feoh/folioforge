@@ -306,7 +306,9 @@ impl Renderer {
                 }
                 self.out.text(&self.markers);
                 self.out.space();
+                let start = self.out.mark();
                 self.blocks(item);
+                self.out.chomp(start);
             }
             self.markers.pop();
             self.end_wiki_list();
@@ -359,7 +361,9 @@ impl Renderer {
                     self.markers.pop();
                     self.out.text(&format!("{}: ", self.markers));
                     self.markers.push(';');
+                    let start = self.out.mark();
                     self.blocks(definition);
+                    self.out.chomp(start);
                 }
                 self.markers.pop();
             }

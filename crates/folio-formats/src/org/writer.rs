@@ -755,7 +755,7 @@ fn finish_item(contents: Doc, blocks: &[Block]) -> Doc {
     if blocks.is_empty() || ends_in_line(blocks) || ends_in_definition_list(blocks) {
         cat![contents.chomp(), cr()]
     } else {
-        cat![contents, blankline()]
+        cat![contents.chomp(), blankline()]
     }
 }
 

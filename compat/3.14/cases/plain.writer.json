@@ -1457,5 +1457,39 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "deliberate: Pandoc writes control characters of the document as they are, so an escape sequence in a document would reach the terminal that shows the text. Folioforge writes a visible symbol for them (sanitize_terminal_text)."
+  },
+  {
+    "id": "plain-writer-title-paragraph-before-line-feeds",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/title-paragraph-before-line-feeds.json",
+    "json_document": "crates/folio-formats/tests/compat/options/title-paragraph-before-line-feeds.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-title-paragraph-before-line-feeds"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "plain-writer-date-before-line-feed",
+    "reader": "json",
+    "writer": "plain",
+    "input": "crates/folio-formats/tests/compat/options/date-before-line-feed.json",
+    "json_document": "crates/folio-formats/tests/compat/options/date-before-line-feed.json",
+    "writer_options": [
+      "--standalone"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "plain-writer-date-before-line-feed"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

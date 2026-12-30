@@ -199,8 +199,16 @@ impl InlineCommands {
         // Some definitions end without a brace in Markdown, but not in Org.
         let is_expanded = rest.starts_with("\\edef") || rest.starts_with("\\xdef");
         let is_braced = |length: &usize| !is_expanded || rest[..*length].ends_with('}');
+        // The name of an environment is on the same line there.
+        let is_on_line = |_: &usize| {
+            tex::command(rest).is_none_or(|(name, length)| {
+                let next = tex::skip_spaces(rest, length);
+                !name.ends_with("environment") || !rest[next..].starts_with(['\n', '%'])
+            })
+        };
         macros::inline_definition_length(rest)
             .filter(is_braced)
+            .filter(is_on_line)
             .or_else(|| tex::org_inline_command(rest, self.searches_from(from)))
     }
 

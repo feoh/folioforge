@@ -113,10 +113,11 @@ impl Renderer<'_> {
             } else {
                 out.push(self.inline(inline)?);
             }
-            // A digit after `$` would keep it from closing the formula.
-            if matches!(inline, Inline::Math(MathType::InlineMath, _))
+            // A digit after `$` would keep it from closing the formula. Pandoc
+            // takes an empty text for one, and does so after every formula.
+            if matches!(inline, Inline::Math(..))
                 && let Some(Inline::Str(after)) = next
-                && after.starts_with(|ch: char| ch.is_ascii_digit())
+                && after.chars().next().is_none_or(|ch| ch.is_ascii_digit())
                 && !unescaped
             {
                 out.push(self.raw_inline("html", "<!-- -->"));
@@ -285,10 +286,7 @@ impl Renderer<'_> {
         if inner.is_empty() {
             return Ok(Doc::default());
         }
-        let outer = std::mem::replace(&mut self.in_delimited, true);
-        let contents = self.inlines(inner);
-        self.in_delimited = outer;
-        let mut contents = contents?;
+        let mut contents = self.inlines(inner)?;
         let is_end = |node: &Node| {
             matches!(
                 node,
@@ -442,21 +440,13 @@ impl Renderer<'_> {
         if self.on("tex_math_gfm") {
             return Ok(if display {
                 cat![
-                    if self.in_delimited {
-                        Doc::default()
-                    } else {
-                        cr()
-                    },
+                    cr(),
                     "``` math",
                     cr(),
                     text(source.trim_matches('\n')),
                     cr(),
                     "```",
-                    if self.in_delimited {
-                        Doc::default()
-                    } else {
-                        cr()
-                    }
+                    cr(),
                 ]
             } else {
                 text(&format!("$`{}`$", source.trim()))
