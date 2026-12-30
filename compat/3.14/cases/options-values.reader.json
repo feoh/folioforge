@@ -283,5 +283,20 @@
       "Skipped '.drift' at"
     ],
     "known_gap": "The readers of man and mdoc name unknown requests, escapes and strings with their places: first the escapes and strings of the whole text, where its lexer drops them, then the requests, where the parser does. In Folioforge the lexer (roff/lexer.rs) can tell a place, but Token::Control does not carry it to the parser (roff/man.rs), and mdoc/lex.rs keeps only the line. Measured, not built. Task: tk-close-remaining-cross-format-option-gaps-for-tem-36526b"
+  },
+  {
+    "id": "markdown-reader-extension-with-both-signs",
+    "reader": "markdown+smart-smart-emoji+emoji-emoji-strikeout",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/options/repeated-extensions.md",
+    "json_document": "crates/folio-formats/tests/compat/options/repeated-extensions.md",
+    "compare_as": "json",
+    "feature_ids": [
+      "markdown-reader",
+      "extensions"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
