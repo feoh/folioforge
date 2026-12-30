@@ -216,7 +216,7 @@ pub(super) fn note_start(line: &str) -> Option<(&str, &str)> {
 pub(super) fn heading(line: &str) -> Option<(usize, &str)> {
     let stars = line.len() - line.trim_start_matches('*').len();
     let rest = &line[stars..];
-    (stars > 0 && rest.starts_with(' ')).then(|| (stars, rest.trim()))
+    (stars > 0 && rest.starts_with(' ')).then(|| (stars, rest.trim_start()))
 }
 
 /// `#+name: value`, with the name in lower case.
@@ -801,7 +801,7 @@ impl State<'_> {
             .iter()
             .take_while(|line| self.run_ons.contains(line))
             .count();
-        if below == 0 && !title.ends_with("\\\\") {
+        if below == 0 && !title.trim_end().ends_with("\\\\") {
             return (Cow::Borrowed(title), 1);
         }
         let start = title.as_ptr() as usize - lines[0].as_ptr() as usize;
@@ -1125,7 +1125,7 @@ impl State<'_> {
             properties(lines)
         };
         let lines = &lines[skipped..];
-        let is_comment = title.starts_with("COMMENT ");
+        let is_comment = title == "COMMENT" || title.starts_with("COMMENT ");
         let head = self.heading(title, properties);
         let has_tag = |name: &str| head.tags.iter().any(|tag| tag == name);
         let is_exported = !has_tag("noexport");
@@ -1195,16 +1195,27 @@ impl State<'_> {
     }
 
     fn heading(&mut self, title: &str, properties: Vec<(String, String)>) -> Heading {
-        let mut title = title;
+        let mut ends_with_space = title.ends_with([' ', '\t']);
+        let mut title = title.trim_end_matches([' ', '\t']);
         let mut tags: Vec<String> = Vec::new();
         let last = title.rsplit(char::is_whitespace).next().unwrap_or("");
-        if last.len() > 2 && last.starts_with(':') && last.ends_with(':') {
-            tags = last
-                .split(':')
-                .filter(|tag| !tag.is_empty())
-                .map(str::to_owned)
-                .collect();
-            let before = &title[..title.len() - last.len()];
+        let mut start = title.len();
+        if !crate::rst::is_uri(last) {
+            while let Some(before) = title[..start].strip_suffix(':')
+                && let Some((rest, tag)) = before.rsplit_once(':')
+                && !tag.is_empty()
+                && tag
+                    .chars()
+                    .all(|ch| ch.is_alphanumeric() || "@%#_".contains(ch))
+            {
+                tags.push(tag.to_owned());
+                start = rest.len() + 1;
+            }
+        }
+        if !tags.is_empty() {
+            tags.reverse();
+            ends_with_space = title[..start - 1].ends_with(char::is_whitespace);
+            let before = &title[..start - 1];
             title = before.trim_end();
             if title.ends_with("\\\\") {
                 // The line end is a part of the line break.
@@ -1214,7 +1225,10 @@ impl State<'_> {
         let mut contents = Vec::new();
         let (word, rest) = title.split_once(' ').unwrap_or((title, ""));
         let is_default = self.todo.is_empty() && self.done.is_empty();
-        let state = if self.todo.iter().any(|name| name == word) || is_default && word == "TODO" {
+        let state = if word == title && !ends_with_space {
+            // Only a space after the word makes it a state.
+            None
+        } else if self.todo.iter().any(|name| name == word) || is_default && word == "TODO" {
             Some("todo")
         } else if self.done.iter().any(|name| name == word) || is_default && word == "DONE" {
             Some("done")
@@ -1238,7 +1252,7 @@ impl State<'_> {
             for (index, tag) in tags.iter().enumerate() {
                 if index > 0 {
                     contents.push(Inline::Str("\u{a0}".into()));
-                } else if contents.last() != Some(&Inline::LineBreak) {
+                } else if !matches!(contents.last(), Some(Inline::LineBreak | Inline::Space)) {
                     contents.push(Inline::Space);
                 }
                 contents.push(Inline::Span(
