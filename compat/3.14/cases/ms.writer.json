@@ -1510,5 +1510,6 @@
     "expected_warnings": [],
     "compare_as": "text",
     "known_gap": "deliberate: Pandoc loses the multiplication sign of \\num{1e3} here. It writes roman{\" \\[u00A0 u00D7 u00A0] \"}, which groff reads as one composite glyph that no font has: groff -e -ms warns that special character 'u00A0_00D7_00A0' is not defined and prints 1 10 without the sign. Folioforge writes \\[u00A0]times\\[u00A0], which prints it. Task: tk-close-the-ledger-s-parity-gaps-for-restructuredt-5575ac."
-  }
+  },
+  {"id": "ms-writer-citation-styles-that-take-formatting-back", "reader": "json", "writer": "ms", "input": "crates/folio-formats/tests/compat/docx/writer/citation-styles-that-take-formatting-back.json", "json_document": "crates/folio-formats/tests/compat/docx/writer/citation-styles-that-take-formatting-back.json", "compare_as": "text", "feature_ids": ["ms-writer-citation-styles-that-take-formatting-back"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "Two differences, the text is the same. Pandoc writes a note before the inline formula that follows it in the line, Folioforge after the whole line. And small capitals around a csl-no-smallcaps span with small capitals inside: Pandoc writes 'ab', Folioforge '\\s-2A\\s0\\s-2B\\s0'. Found with a document for docx; no fix was tried. Task: tk-close-the-open-gaps-of-the-docx-pptx-opendocumen-5e8793."}
 ]
