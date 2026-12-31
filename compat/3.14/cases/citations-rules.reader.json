@@ -3716,5 +3716,25 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-full-name-behind-a-repeated-first-author",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/full-name-behind-a-repeated-first-author.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/full-name-behind-a-repeated-first-author.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=full-name-behind-a-repeated-first-author.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-full-name-behind-a-repeated-first-author"
+    ],
+    "known_gap": "Pandoc writes the second author of the first reference in full, \"Ben van Lee Sr.\", where Folioforge writes \"Lee\". The bibliography has the full name in both, so no text of the document is lost. 0.1.1 did the same. One of 3,000 random documents with suffixes, particles, literal and empty names differs for this reason. Not tried yet. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
