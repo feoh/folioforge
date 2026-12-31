@@ -38,7 +38,9 @@ pub(crate) struct Renderer<'a> {
     /// The entry spacing of the last bibliography, once there was one.
     pub bibliography: Option<Option<i64>>,
     /// The book this page is part of.
-    pub book: Option<super::book::Book<'a>>,
+    pub book: Option<super::book::Book>,
+    /// Where links lead when the output has several files.
+    pub link_targets: Option<super::book::LinkTargets<'a>>,
     pub(super) code_blocks: usize,
     notes: Vec<Markup>,
     /// Notes that are written already, and in how many places.
@@ -91,6 +93,7 @@ impl<'a> Renderer<'a> {
             has_q_tags: false,
             bibliography: None,
             book: None,
+            link_targets: None,
             code_blocks: 0,
             notes: Vec::new(),
             written_notes: 0,

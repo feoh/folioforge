@@ -251,15 +251,16 @@ fn close_from<'a>(level: i64, open: &mut Vec<Section<'a>>, root: &mut Vec<Flow<'
     }
 }
 
+/// Whether a Div never becomes the section in it: notebook cells and columns.
+pub(crate) fn stays_container(attr: &Attr) -> bool {
+    let mut classes = attr.classes.iter();
+    classes.any(|class| matches!(class.as_str(), "cell" | "column" | "columns"))
+}
+
 /// A Div around exactly one section becomes that section, or disappears when
 /// it has no attributes.
 fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>> {
-    // Notebook cells and columns stay containers.
-    if attr
-        .classes
-        .iter()
-        .any(|class| matches!(class.as_str(), "cell" | "column" | "columns"))
-    {
+    if stays_container(attr) {
         return vec![Flow::Div(attr, children)];
     }
     let level = match children.first() {

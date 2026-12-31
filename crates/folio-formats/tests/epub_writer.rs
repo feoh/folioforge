@@ -303,3 +303,133 @@ fn chunked_html_names_repeated_attributes_of_replaced_pages() {
     let as_site_map = [&*plain("sitemap"), &paragraph, &plain("B")];
     assert_eq!(warnings(as_site_map, "%h.json", false), "p p");
 }
+
+/// Makes documents whose blocks share a few identifiers and link to them.
+struct Repeating(u64);
+
+impl Repeating {
+    fn below(&mut self, limit: u64) -> u64 {
+        // The constants of Knuth's MMIX generator.
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (self.0 >> 33) % limit
+    }
+
+    fn attributes(&mut self) -> serde_json::Value {
+        let identifiers = ["", "a", "a", "b", "tide", "tide-1", "section"];
+        let classes: [&[&str]; 6] = [&[], &[], &[], &["section"], &["columns"], &["unnumbered"]];
+        let identifier = identifiers[self.below(7) as usize];
+        serde_json::json!([identifier, classes[self.below(6) as usize], []])
+    }
+
+    fn inlines(&mut self, in_note: bool) -> serde_json::Value {
+        let text = |text: &str| serde_json::json!({"t": "Str", "c": text});
+        let mut inlines = vec![text("tide")];
+        for _ in 0..=self.below(3) {
+            let attributes = self.attributes();
+            let content = serde_json::json!([attributes, [text("x")]]);
+            inlines.push(match self.below(if in_note { 6 } else { 8 }) {
+                0..=2 => {
+                    let target = ["#a", "#b", "#tide", "#tide-1"][self.below(4) as usize];
+                    let content = [attributes, serde_json::json!([text("x")])];
+                    serde_json::json!({"t": "Link", "c": [content[0], content[1], [target, ""]]})
+                }
+                3 => serde_json::json!({"t": "Span", "c": content}),
+                4 => serde_json::json!({"t": "Code", "c": [attributes, "x"]}),
+                5 => serde_json::json!({"t": "RawInline", "c": ["html", "<i id=\"b\"></i>"]}),
+                _ => serde_json::json!({"t": "Note", "c": self.blocks(3, true)}),
+            });
+        }
+        inlines.into()
+    }
+
+    fn blocks(&mut self, depth: u64, in_note: bool) -> serde_json::Value {
+        let count = 1 + self.below(if depth == 0 { 9 } else { 3 });
+        let block = |this: &mut Self| {
+            let attributes = this.attributes();
+            match this.below(if depth < 3 { 10 } else { 5 }) {
+                0..=2 => serde_json::json!({"t": "Para", "c": this.inlines(in_note)}),
+                3 => serde_json::json!({"t": "CodeBlock", "c": [attributes, "x"]}),
+                4..=6 => {
+                    let level = 1 + this.below(3);
+                    serde_json::json!({"t": "Header", "c": [level, attributes, this.inlines(in_note)]})
+                }
+                7 => serde_json::json!({"t": "BlockQuote", "c": this.blocks(depth + 1, in_note)}),
+                8 => serde_json::json!({
+                    "t": "Figure",
+                    "c": [attributes, [null, []], this.blocks(depth + 1, in_note)],
+                }),
+                _ => {
+                    serde_json::json!({"t": "Div", "c": [attributes, this.blocks(depth + 1, in_note)]})
+                }
+            }
+        };
+        (0..count).map(|_| block(self)).collect()
+    }
+}
+
+/// The values between `before` and the next quotation mark.
+fn quoted<'a>(text: &'a str, before: &str) -> Vec<&'a str> {
+    text.split(before)
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .collect()
+}
+
+#[test]
+fn every_link_in_a_book_with_repeated_identifiers_has_a_target() {
+    let mut random = Repeating(1);
+    let mut checked = 0;
+    for round in 0..200 {
+        let document = serde_json::json!({
+            "pandoc-api-version": [1, 23, 1],
+            "meta": {"title": {"t": "MetaString", "c": "Book"}},
+            "blocks": random.blocks(0, false),
+        })
+        .to_string();
+        let mut options = FormatOptions {
+            table_of_contents: round % 2 == 0,
+            ..FormatOptions::default()
+        };
+        options.book.split_level = Some(1 + round % 3);
+        if round % 5 == 0 {
+            options.identifier_prefix = "x-".into();
+        }
+        for writer in ["epub2", "epub3", "chunkedhtml"] {
+            let mut members = package(&document, writer, &options);
+            // Tags can have line breaks between their attributes.
+            for text in members.values_mut() {
+                *text = text.replace('\n', " ");
+            }
+            let identifiers = members
+                .iter()
+                .map(|(name, text)| (name.as_str(), quoted(text, " id=\"")))
+                .collect::<BTreeMap<_, _>>();
+            for (name, text) in &members {
+                let links = [" href=\"", "<content src=\"", "\"path\":\""];
+                for link in links.iter().flat_map(|before| quoted(text, before)) {
+                    let Some((file, identifier)) = link.split_once('#') else {
+                        continue;
+                    };
+                    let directory = name.rsplit_once('/').map_or("", |(before, _)| before);
+                    let target = match (file, directory) {
+                        ("", _) => name.clone(),
+                        (_, "") => file.to_owned(),
+                        _ => format!("{directory}/{file}"),
+                    };
+                    let is_known = |identifiers: &Vec<&str>| identifiers.contains(&identifier);
+                    // Nothing can be done about a link to a name that is nowhere.
+                    let is_nowhere = file.is_empty() && !identifiers.values().any(is_known);
+                    assert!(
+                        is_nowhere || identifiers.get(target.as_str()).is_some_and(is_known),
+                        "{writer}: {link} in {name} of {document}"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert!(checked > 5_000, "{checked}");
+}

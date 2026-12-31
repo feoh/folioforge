@@ -77,6 +77,15 @@
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
     ],
+    "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json": [
+      "chunkedhtml-writer-links-to-figures-and-code-in-other-files"
+    ],
+    "crates/folio-formats/tests/compat/latex/reader/number-by-chapter.expected.json": [
+      "chunkedhtml-writer-links-to-figures-and-code-in-other-files"
+    ],
+    "crates/folio-formats/tests/compat/org/reader/keywords-apart-from-elements.expected.json": [
+      "chunkedhtml-writer-links-in-titles"
+    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "chunkedhtml-writer-attribute-name-with-space"
     ]
@@ -155,6 +164,18 @@
     ]
   },
   "epub": {
+    "crates/folio-formats/tests/compat/epub/writer/links-in-titles.json": [
+      "epub3-writer-links-in-titles"
+    ],
+    "crates/folio-formats/tests/compat/epub/writer/links-to-figures-and-code-in-other-files.json": [
+      "epub3-writer-links-to-figures-and-code-in-other-files"
+    ],
+    "crates/folio-formats/tests/compat/epub/writer/links-to-text-that-is-left-out.json": [
+      "epub3-writer-links-to-text-that-is-left-out"
+    ],
+    "crates/folio-formats/tests/compat/epub/writer/same-titles-inside-and-outside-a-division.json": [
+      "epub3-writer-same-titles-inside-and-outside-a-division"
+    ],
     "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
@@ -167,17 +188,29 @@
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
     ],
+    "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json": [
+      "epub3-writer-links-to-figures-and-code-in-other-files"
+    ],
+    "crates/folio-formats/tests/compat/latex/reader/number-by-chapter.expected.json": [
+      "epub3-writer-links-to-figures-and-code-in-other-files"
+    ],
     "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
     "crates/folio-formats/tests/compat/options/control-characters.json": [
       "epub-writer-sweep-d97973a4"
+    ],
+    "crates/folio-formats/tests/compat/org/reader/keywords-apart-from-elements.expected.json": [
+      "epub3-writer-links-in-titles"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "epub-writer-attribute-name-with-space"
     ]
   },
   "epub2": {
+    "crates/folio-formats/tests/compat/epub/writer/same-titles-inside-and-outside-a-division.json": [
+      "epub3-writer-same-titles-inside-and-outside-a-division"
+    ],
     "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
@@ -190,11 +223,20 @@
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
     ],
+    "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json": [
+      "epub2-writer-links-to-figures-and-code-in-other-files"
+    ],
+    "crates/folio-formats/tests/compat/latex/reader/number-by-chapter.expected.json": [
+      "epub2-writer-links-to-figures-and-code-in-other-files"
+    ],
     "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
     "crates/folio-formats/tests/compat/options/control-characters.json": [
       "epub-writer-sweep-d97973a4"
+    ],
+    "crates/folio-formats/tests/compat/org/reader/keywords-apart-from-elements.expected.json": [
+      "epub2-writer-links-in-titles"
     ]
   },
   "epub3": {
@@ -210,11 +252,20 @@
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
     ],
+    "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json": [
+      "epub3-writer-links-to-figures-and-code-in-other-files"
+    ],
+    "crates/folio-formats/tests/compat/latex/reader/number-by-chapter.expected.json": [
+      "epub3-writer-links-to-figures-and-code-in-other-files"
+    ],
     "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
     "crates/folio-formats/tests/compat/options/control-characters.json": [
       "epub-writer-sweep-d97973a4"
+    ],
+    "crates/folio-formats/tests/compat/org/reader/keywords-apart-from-elements.expected.json": [
+      "epub3-writer-links-in-titles"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "epub3-writer-attribute-name-with-space"
