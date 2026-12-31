@@ -494,7 +494,7 @@
     "expected_warnings": [
       "Could not convert TeX math \\num{a}, rendering as TeX:\n  \\num{a}\n       ^\n  unexpected \"a\"\n  expecting white space, \"+\", \"-\", \",\", \"+-\", \"i\", \"e\", \"x\", \" \" or \"}\""
     ],
-    "known_gap": "Task tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7. Folioforge names a mistake in a `siunitx` number in its own words, without the line and the caret. Of 4,000 ordinary formulas that were broken at random, both programs refuse 2,933, and 2,896 of the messages are the same. The others differ in these ways, by measurement: a macro that is defined in the formula moves the caret (Pandoc counts in the expanded text and shows the line before it, Folioforge leaves the line out); letters right after `\\nonumber` or `\\label` count as part of the name (`expecting non-letter after \\nonumber`); Pandoc reads the columns of an array as a grammar and names a wrong one before a later mistake; and it stops at the first thing that it refuses, also where Folioforge can read it (see options-html-formulas-only-folioforge-reads)."
+    "known_gap": "Task tk-convert-the-tex-formulas-that-only-pandoc-reads--817b2d. Folioforge names a mistake in a `siunitx` number in its own words, without the line and the caret. Of 4,000 ordinary formulas that were broken at random, both programs refuse 2,933, and 2,896 of the messages are the same. The others differ in these ways, by measurement: a macro that is defined in the formula moves the caret (Pandoc counts in the expanded text and shows the line before it, Folioforge leaves the line out); letters right after `\\nonumber` or `\\label` count as part of the name (`expecting non-letter after \\nonumber`); Pandoc reads the columns of an array as a grammar and names a wrong one before a later mistake; and it stops at the first thing that it refuses, also where Folioforge can read it (see options-html-formulas-only-folioforge-reads)."
   },
   {
     "id": "options-html-formulas-only-pandoc-reads",
@@ -511,7 +511,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "Task tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7. Pandoc converts these formulas and Folioforge leaves them as TeX with a warning: `\\operatorname` with a name that has no braces, a formula between `\\(` and `\\)` in `\\text`, and `\\not` before a group or a bracket, and a macro of the formula that is used in the words of `\\text` (in a formula between dollar signs there, it is read). This is a gap in the conversion and not in the text of the warning."
+    "known_gap": "Task tk-convert-the-tex-formulas-that-only-pandoc-reads--817b2d. Pandoc converts these formulas and Folioforge leaves them as TeX with a warning: `\\operatorname` with a name that has no braces, a formula between `\\(` and `\\)` in `\\text`, and `\\not` before a group or a bracket, and a macro of the formula that is used in the words of `\\text` (in a formula between dollar signs there, it is read), and a macro whose body has a comment with a brace in it. This is a gap in the conversion and not in the text of the warning."
   },
   {
     "id": "options-html-formulas-only-folioforge-reads",
@@ -532,7 +532,7 @@
       "Could not convert TeX math \\color{red}\\frac12, rendering as TeX:\n  \\color{red}\\frac12\n                  ^\n  unexpected \"1\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
       "Could not convert TeX math \\begin{matrix}\\displaystyle\\\\ b\\end{matrix}, rendering as TeX:\n  ix}\\displaystyle\\\\ b\\end{matrix}\n                     ^\n  unexpected control sequence \\\\\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
     ],
-    "known_gap": "Task tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7. Pandoc refuses these formulas and Folioforge converts them, so that only Pandoc warns. Pandoc takes no command with arguments of its own, such as `\\mathbf`, as an argument without braces, also not after `\\color{red}`, and wants something after `\\displaystyle`. TeX reads the last two; `\\frac\\mathbf a b` is no valid LaTeX, because `\\frac` takes `\\mathbf` alone. To follow Pandoc would replace a formula in the output by its source."
+    "known_gap": "Task tk-convert-the-tex-formulas-that-only-pandoc-reads--817b2d. Pandoc refuses these formulas and Folioforge converts them, so that only Pandoc warns. Pandoc takes no command with arguments of its own, such as `\\mathbf`, as an argument without braces, also not after `\\color{red}`, and wants something after `\\displaystyle`. TeX reads the last two; `\\frac\\mathbf a b` is no valid LaTeX, because `\\frac` takes `\\mathbf` alone. To follow Pandoc would replace a formula in the output by its source."
   },
   {
     "id": "options-html-print-default-template",
