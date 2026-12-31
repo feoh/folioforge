@@ -44,6 +44,14 @@ pub(super) fn letter(name: &str) -> Option<&'static str> {
     Some(found.1)
 }
 
+/// Whether a command goes on after `start`.
+pub(super) fn has_longer_name(start: &str) -> bool {
+    !start.is_empty()
+        && LETTERS
+            .iter()
+            .any(|(command, _)| command.len() > start.len() && command.starts_with(start))
+}
+
 pub(super) fn is_accent(name: &str) -> bool {
     ACCENTS.iter().any(|(accent, _)| *accent == name)
 }

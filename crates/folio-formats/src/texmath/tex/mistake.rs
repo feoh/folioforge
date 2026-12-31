@@ -2,7 +2,7 @@
 //! line up to the mistake, a caret, what stands there and what could.
 //!
 //! The rules and the lists were measured from the warnings of the program.
-use super::{End, Parser, text_commands};
+use super::{End, Parser, is_style, text_commands};
 use crate::native::quoted;
 
 /// Space and the commands that leave nothing behind.
@@ -132,6 +132,11 @@ impl Mistake {
         matches!(self, Self::At(Place { settled: true, .. }))
     }
 
+    /// Whether this is about a command itself and not about what follows it.
+    pub fn is_command(&self, name: &str) -> bool {
+        matches!(self, Self::At(Place { found: Found::Command(command), .. }) if command == name)
+    }
+
     /// What Pandoc adds where a unit of `siunitx` can stand.
     pub fn in_unit(mut self) -> Self {
         if let Self::At(Place {
@@ -152,18 +157,14 @@ impl Mistake {
         self
     }
 
-    /// The text for the user. A macro moves places, so that with one the line
-    /// is left out.
-    pub fn report(self, input: &[char], has_macros: bool) -> String {
+    /// The text for the user. The place is one in `input`, where macros are
+    /// replaced, but Pandoc shows a line of the source.
+    pub fn report(self, input: &[char], source: &[char]) -> String {
         let place = match self {
             Self::At(place) => place,
             Self::Other(reason) => return reason,
         };
-        let mut report = if has_macros {
-            String::new()
-        } else {
-            line_and_caret(input, place.caret.unwrap_or(place.at))
-        };
+        let mut report = line_and_caret(input, source, place.caret.unwrap_or(place.at));
         let next = input.get(place.at);
         let found = match (place.found, next) {
             (Found::Unnamed, _) => None,
@@ -188,7 +189,7 @@ impl Mistake {
 
 /// The line of a place with a caret below it. Space and comments at the start
 /// do not count, but the line is taken from the whole source.
-fn line_and_caret(input: &[char], at: usize) -> String {
+fn line_and_caret(input: &[char], source: &[char], at: usize) -> String {
     let start = after_comments(input, 0).min(at);
     let (mut line, mut column) = (0, 0);
     for character in &input[start..at.min(input.len())] {
@@ -199,7 +200,7 @@ fn line_and_caret(input: &[char], at: usize) -> String {
         }
     }
     let caret = column.min(MAX_CARET);
-    let line: String = input
+    let line: String = source
         .split(|character| *character == '\n')
         .nth(line)
         .unwrap_or_default()
@@ -247,15 +248,53 @@ fn after_ignored(input: &[char], mut index: usize) -> usize {
             return index;
         };
         let star = usize::from(rest.get(name) == Some(&'*'));
-        let Some(length) = rest
-            .get(name + star)
+        let brace = if star == 1 {
+            index + name + 1
+        } else {
+            after_comments(input, index + name)
+        };
+        let Some(length) = input
+            .get(brace)
             .filter(|character| **character == '{')
-            .and_then(|_| rest.iter().position(|character| *character == '}'))
+            .and_then(|_| input[brace..].iter().position(|next| *next == '}'))
         else {
             return index;
         };
-        index += length + 1;
+        index = brace + length + 1;
     }
+}
+
+/// A mistake in a command at `at` that would leave nothing behind.
+fn broken_ignored(input: &[char], at: usize) -> Option<Mistake> {
+    let word: String = input
+        .get(at..)?
+        .strip_prefix(&['\\'])?
+        .iter()
+        .take_while(|character| character.is_ascii_alphabetic())
+        .collect();
+    let name = ["nonumber", "allowbreak", "label", "tag"]
+        .into_iter()
+        .find(|name| word.starts_with(name))?;
+    let end = at + 1 + name.len();
+    if word.len() > name.len() {
+        let expected = format!("non-letter after \\{name}");
+        return Some(Mistake::new(end, Found::Unnamed, Some(expected)));
+    }
+    if name == "tag" && input.get(end) == Some(&'*') && input.get(end + 1) != Some(&'{') {
+        return Some(Mistake::next(end + 1, r#""{""#.to_owned()));
+    }
+    let brace = after_ignored(input, end);
+    if input.get(brace) == Some(&'{') || name == "tag" && input.get(end) == Some(&'*') {
+        let expected = r#"white space or "}""#.to_owned();
+        return Some(Mistake::next(input.len(), expected));
+    }
+    let glued = if brace == end { "letter, " } else { "" };
+    let expected = match name {
+        "label" => format!(r#"{glued}{IGNORED} or "{{""#),
+        "tag" => format!(r#"{glued}{IGNORED}, "*" or "{{""#),
+        _ => return None,
+    };
+    Some(Mistake::next(brace, expected))
 }
 
 /// What can stand in the later cells of a row, by Pandoc's account.
@@ -358,10 +397,13 @@ fn expected_in(end: End, before: Before) -> Option<String> {
             Before::Space => format!(r#"space, {items}, white space or "}}""#),
             _ => close(&items, r#""}""#),
         },
-        End::Dollar => match before {
-            Before::Infix { .. } => format!(r#"{start}{items} or "$""#),
-            _ => format!(r#"{items} or "$""#),
-        },
+        End::Dollar | End::Parenthesis | End::SquareBracket => {
+            let close = end.command().unwrap_or(r#""$""#);
+            match before {
+                Before::Infix { .. } => format!("{start}{items} or {close}"),
+                _ => format!("{items} or {close}"),
+            }
+        }
         End::Bracket => {
             let items = items.replacen(r#""\\", "#, r#""\\", "]", "#, 1);
             match before {
@@ -464,7 +506,8 @@ impl Parser {
 
     fn command_mistake(&self, name: &str, end: usize, expected: String) -> Mistake {
         let at = after_ignored(&self.input, end);
-        Mistake::new(at, Found::Command(name.to_owned()), Some(expected))
+        broken_ignored(&self.input, at)
+            .unwrap_or_else(|| Mistake::new(at, Found::Command(name.to_owned()), Some(expected)))
     }
 
     /// The `\\` or `\cr` at the cursor in an environment of one line.
@@ -483,12 +526,128 @@ impl Parser {
             _ if length == 3 => (at, ignored()),
             _ => (at, format!(r#"{IGNORED} or "[""#)),
         };
-        Mistake::new(at, Found::LineBreak, Some(expected))
+        broken_ignored(&self.input, at)
+            .unwrap_or_else(|| Mistake::new(at, Found::LineBreak, Some(expected)))
     }
 
     /// The command `\end` alone, or an unknown command as an argument.
     pub(super) fn after_command(&self, end: usize) -> Mistake {
-        Mistake::next(after_ignored(&self.input, end), ignored())
+        let at = after_ignored(&self.input, end);
+        broken_ignored(&self.input, at).unwrap_or_else(|| Mistake::next(at, ignored()))
+    }
+
+    /// A command at `start` that cannot be read, in a formula that ends with a
+    /// command. Pandoc misses that one then.
+    pub(super) fn instead_of_end(
+        &self,
+        start: usize,
+        missing_end: &str,
+        mistake: Mistake,
+    ) -> Mistake {
+        if mistake.is_settled() {
+            return mistake;
+        }
+        let word: String = self.input[start + 1..].iter().take(5).collect();
+        let is_root = word.starts_with("sqrt") && !word.ends_with(char::is_alphabetic);
+        let content = if is_root || word == "sqrt" {
+            after_ignored(&self.input, start + "\\sqrt".len())
+        } else {
+            start
+        };
+        // A root without its content is a symbol.
+        let at = if self.input.get(content) == Some(&'\\') {
+            content
+        } else {
+            start
+        };
+        Mistake::within_word(at, at + 1, missing_end.to_owned())
+    }
+
+    /// Nothing after `\displaystyle` or the like, which Pandoc refuses.
+    pub(super) fn nothing_to_style(&self) -> Option<Mistake> {
+        let start = self.command.1;
+        let at = after_ignored(&self.input, start);
+        if self
+            .input
+            .get(at)
+            .is_none_or(|next| "}&$#\"".contains(*next))
+        {
+            let before = Before::Style {
+                has_space: at > start,
+            };
+            return Some(Mistake::next(at, expected_in(End::Input, before)));
+        }
+        let rest = self.input[at..].strip_prefix(&['\\'])?;
+        let name: String = match rest.first()? {
+            letter if letter.is_ascii_alphabetic() => rest
+                .iter()
+                .take_while(|character| character.is_ascii_alphabetic())
+                .collect(),
+            mark => mark.to_string(),
+        };
+        let end = at + 1 + name.chars().count();
+        match name.as_str() {
+            "end" => Some(self.after_command(end)),
+            "\\" | ")" | "]" | "cr" | "right" | "over" | "choose" | "atop" | "brace" | "brack" => {
+                Some(self.command_mistake(&name, end, ignored()))
+            }
+            _ if is_style(&name) => Some(self.command_mistake(&name, end, ignored())),
+            _ => None,
+        }
+    }
+
+    /// A group at the cursor that is not there.
+    pub(super) fn missing_group(&self) -> Mistake {
+        Mistake::next(self.position, format!(r#"{IGNORED} or "{{""#))
+    }
+
+    /// Go on after all that leaves nothing in the output.
+    pub(super) fn skip_ignored(&mut self) {
+        self.position = after_ignored(&self.input, self.position);
+    }
+
+    /// An empty prefix of a range, which has just been read.
+    pub(super) fn missing_prefix(&self) -> Mistake {
+        let expected =
+            format!(r#"{IGNORED}, "\\limits", "\\nolimits", "_", "^", "'", white space or "]""#);
+        Mistake::next(after_ignored(&self.input, self.position), expected)
+    }
+
+    /// Nothing after the `\tothe` of a unit.
+    pub(super) fn missing_exponent(&self) -> Mistake {
+        let items =
+            format!("{ITEMS}{TEXT_COMMANDS}").replacen(r#""~", "\\ ""#, r#""~" or "\\ ""#, 1);
+        let is_glued = self.input[..self.position].ends_with(&['e']);
+        let items = if is_glued {
+            format!(
+                r#"letter, {IGNORED}, "\\", {}"#,
+                items.replacen("letter, ", "", 1)
+            )
+        } else {
+            format!(r#"{IGNORED}, "\\", {items}"#)
+        };
+        Mistake::next(self.position, items)
+    }
+
+    /// Nothing that `\char` can name, after its name in a text.
+    pub(super) fn missing_character(&self, name_end: usize) -> Mistake {
+        let space = if self.position == name_end {
+            "letter, white space"
+        } else {
+            "space"
+        };
+        Mistake::next(self.position, format!(r#"{space}, "{{" or "`""#))
+    }
+
+    /// The same after an accent on one character, which space can follow.
+    pub(super) fn after_character(&self) -> Mistake {
+        let at = after_comments(&self.input, self.position);
+        let space = if at == self.position {
+            "white space"
+        } else {
+            "space"
+        };
+        Mistake::next(at, space.to_owned())
     }
 
     /// Something at the cursor that needs the command before it to be there.
@@ -579,18 +738,16 @@ impl Parser {
         }
     }
 
-    /// Nothing after `\operatorname` or `\mathop`. Pandoc takes a name without
-    /// braces, which is not read here.
+    /// Nothing after `\operatorname` or `\mathop`.
     pub(super) fn missing_operator_name(&self) -> Mistake {
-        if !matches!(self.peek(), None | Some('}')) {
-            return "missing braced TeX argument".into();
-        }
         if self.command.0 == "mathop" {
             return self.missing_argument(Argument::Classed);
         }
         let has_star = self.input[..self.position].last() == Some(&'*');
         let expected = if has_star {
             format!(r#"white space, {SYMBOLS}, "\\" or "{{""#)
+        } else if self.command.1 < self.position {
+            format!(r#"{IGNORED}, "*", {SYMBOLS}, "\\" or "{{""#)
         } else {
             format!(r#"letter, {IGNORED}, "*", {SYMBOLS}, "\\" or "{{""#)
         };
@@ -599,9 +756,6 @@ impl Parser {
 
     /// The end of the formula in an argument that is not a formula.
     pub(super) fn unclosed_argument(&self, start: usize) -> Mistake {
-        if self.command.0 == "array" {
-            return self.unclosed_columns(start);
-        }
         let expected = match self.command.0.as_str() {
             "label" | "tag" => Some(r#"white space or "}""#.to_owned()),
             "color" | "alignat" if start == self.position => expected_in(End::Brace, Before::Start),
@@ -760,7 +914,7 @@ impl Parser {
     }
 
     /// A command that text does not know. `at` is the place after its backslash.
-    pub(super) fn unknown_in_text(&self, at: usize) -> Mistake {
+    pub(super) fn unknown_in_text(&self, at: usize, is_in_braces: bool) -> Mistake {
         let name: String = self.input[at..]
             .iter()
             .take_while(|character| character.is_ascii_alphabetic())
@@ -768,58 +922,32 @@ impl Parser {
         // Pandoc reads a command that it knows and stops at the next letter.
         let known = (1..name.len()).rev().find(|length| {
             let start = &name[..*length];
-            start == "char"
-                || text_commands::letter(start).is_some()
-                || text_commands::is_accent(start)
+            text_commands::letter(start).is_some() || text_commands::is_accent(start)
         });
         if let Some(length) = known {
             return Mistake::new(at + length, Found::Unnamed, Some("text".to_owned()));
         }
-        if matches!(self.input.get(at), Some('(' | '[')) {
-            return "unsupported math in TeX text".into();
+        if at + name.len() == self.input.len() && text_commands::has_longer_name(&name) {
+            return Mistake::next(self.input.len(), "text".to_owned());
         }
-        let start = if at == self.input.len() { "text, " } else { "" };
+        let start = if is_in_braces && at == self.input.len() {
+            "text, "
+        } else {
+            ""
+        };
         Mistake::next(at, format!(r#"{start}" ", "!", ",", ":", ";" or ">""#))
     }
 
-    /// The end of the formula in the braces of `\text`, after `source`.
-    pub(super) fn unclosed_text(&self, source: &[char]) -> Mistake {
-        let start = match source {
-            [.., '\\', ' '] => r#"white space, "{", text, "}", "\\""#,
-            [] | [.., '}' | '$'] => r#""}", text, "\\", "{""#,
-            _ => r#"text, "}", "\\", "{""#,
+    /// The end of the formula in the braces of `\text`. `first` is what can go on
+    /// after a command that starts the words there.
+    pub(super) fn unclosed_text(&self, first: Option<&str>, has_words: bool) -> Mistake {
+        let start = match first {
+            Some(first) => format!(r#"{first}, "{{", text, "}}", "\\""#),
+            None if has_words => r#"text, "}", "\\", "{""#.to_owned(),
+            None => r#""}", text, "\\", "{""#.to_owned(),
         };
         let expected = format!(r#"{start}, "$", "$$", "\\(" or "\\[""#);
         Mistake::next(self.input.len(), expected)
-    }
-
-    /// The end of the formula after an accent in the braces of `\text`.
-    pub(super) fn unclosed_accent(&self, name: &str) -> Mistake {
-        let is_word = name.starts_with(|first: char| first.is_ascii_alphabetic());
-        let start = if is_word { "letter, " } else { "" };
-        let expected =
-            format!(r#"{start}white space, "{{", text, "}}", "\\", "$", "$$", "\\(" or "\\[""#);
-        Mistake::next(self.input.len(), expected)
-    }
-
-    /// The columns of an array that start at `start` and have no end.
-    fn unclosed_columns(&self, start: usize) -> Mistake {
-        let first = after_comments(&self.input, start);
-        let length = self.input[first..]
-            .iter()
-            .take_while(|character| {
-                character.is_alphabetic()
-                    || character.is_whitespace()
-                    || "|@!><*{}".contains(**character)
-            })
-            .count();
-        let columns = r#"letter, "|", "@", "!", ">", "<", "*""#;
-        let expected = match (first == start, length) {
-            (true, 0) => format!(r#"white space, {columns} or "}}""#),
-            (false, 0) => format!(r#"space, {columns}, white space or "}}""#),
-            _ => format!(r#"{columns}, white space or "}}""#),
-        };
-        Mistake::next(first + length, expected)
     }
 
     /// The columns of an array that are not there.
@@ -883,11 +1011,43 @@ mod tests {
     }
 
     #[test]
-    fn a_macro_leaves_out_the_line_that_it_moves() {
+    fn a_mistake_after_a_macro_stands_in_the_replaced_text() {
         let mistake = parse(r"\newcommand{\a}{x}\a}").unwrap_err();
         assert!(
-            mistake.starts_with("unexpected '}'\nexpecting "),
+            mistake.starts_with("\\newcommand{\\a}{x}\\a}\n   ^\nunexpected '}'\nexpecting "),
             "{mistake}"
         );
+    }
+
+    /// Every caret and every list is that of Pandoc 3.14.
+    #[test]
+    fn a_mistake_is_the_first_that_pandoc_finds() {
+        for (source, expected) in [
+            (r"\num{1e-a}", "        ^\nunexpected \"a\""),
+            (r"\num{1(2}", "        ^\nunexpected \"}\"\nexpecting \")\""),
+            (
+                "\\num{1\ta}",
+                "        ^\nunexpected \"a\"\nexpecting space or \"}\"",
+            ),
+            (
+                r"\ang{1;a}",
+                "       ^\nunexpected \"a\"\nexpecting white space, \";\" or \"}\"",
+            ),
+            (
+                r"\foo\nonumberx",
+                "             ^\nexpecting non-letter after \\nonumber",
+            ),
+            (
+                r"\text{\(a\foo\)}",
+                "         ^\nunexpected \"f\"\nexpecting \"\\\\)\"",
+            ),
+            (
+                r"\begin{array}{@c}\foo",
+                "               ^\nunexpected \"c\"\nexpecting \"{\"",
+            ),
+        ] {
+            let mistake = parse(source).unwrap_err();
+            assert_eq!(mistake, format!("{source}\n{expected}"));
+        }
     }
 }

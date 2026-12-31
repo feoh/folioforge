@@ -1,10 +1,13 @@
 //! Parser for the math subset of TeX.
+mod columns;
+mod macros;
 mod mistake;
 mod siunitx;
+mod text;
 
 use super::{
     Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, MAX_SOURCE_BYTES, Strike,
-    Style, classes,
+    Style, classes, mathml,
     symbols::{CHARACTERS, COMMANDS, Meaning},
     text_commands,
 };
@@ -20,14 +23,26 @@ pub(super) fn parse(source: &str) -> Result<Expr, String> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err("TeX source exceeds the math conversion size limit".into());
     }
-    let mut parser = Parser {
-        input: source.chars().collect(),
+    let source: Vec<char> = source.chars().collect();
+    let mut strict = Parser {
+        input: macros::replaced(&source).unwrap_or_else(|| source.clone()),
+        is_strict: true,
         ..Parser::default()
     };
-    match parser.sequence(End::Input) {
-        Ok(sequence) => Ok(Expr::from_sequence(sequence)),
-        Err(mistake) => Err(mistake.report(&parser.input, !parser.macros.is_empty())),
+    let mistake = match strict.sequence(End::Input) {
+        Ok(sequence) => return Ok(Expr::from_sequence(sequence)),
+        Err(mistake) => mistake,
+    };
+    // Pandoc refuses the formula. A formula that can be read all the same is
+    // better than its source.
+    let mut lenient = Parser {
+        input: source.clone(),
+        ..Parser::default()
+    };
+    if let Ok(sequence) = lenient.sequence(End::Input) {
+        return Ok(Expr::from_sequence(sequence));
     }
+    Err(mistake.report(&strict.input, &source))
 }
 
 struct Macro {
@@ -39,6 +54,8 @@ struct Macro {
 #[derive(Default)]
 struct Parser {
     input: Vec<char>,
+    /// Whether to refuse what Pandoc refuses, also where it can be read.
+    is_strict: bool,
     position: usize,
     depth: usize,
     expansions: usize,
@@ -52,6 +69,11 @@ struct Parser {
     in_range_unit: bool,
     /// Whether a formula in the text of a formula is being read.
     in_text: bool,
+    /// Whether the innermost formula in a text ends with a command, as in
+    /// `\(a\)`.
+    ends_with_command: bool,
+    /// What Pandoc misses if the next item is a command that it cannot read.
+    missing_end: Option<&'static str>,
     /// The command whose arguments are read and the place after its name.
     command: (String, usize),
     /// Whether the last argument was one character that is no symbol.
@@ -90,6 +112,10 @@ enum End {
     /// Like a cell, in a `\substack`, which ends with a brace.
     Substack,
     Dollar,
+    /// The `\)` after a formula in a text.
+    Parenthesis,
+    /// The `\]` after one.
+    SquareBracket,
     Norm,
 }
 
@@ -100,6 +126,32 @@ impl End {
 
     fn is_cell(self) -> bool {
         matches!(self, Self::Cell | Self::Equation | Self::Substack)
+    }
+
+    /// The command that ends a formula in a text, as Pandoc writes it.
+    fn command(self) -> Option<&'static str> {
+        match self {
+            Self::Parenthesis => Some(r#""\\)""#),
+            Self::SquareBracket => Some(r#""\\]""#),
+            _ => None,
+        }
+    }
+}
+
+fn is_style(name: &str) -> bool {
+    matches!(
+        name,
+        "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle"
+    )
+}
+
+/// Whether Pandoc refuses a command as an argument without braces.
+fn is_refused_argument(name: &str) -> bool {
+    match name {
+        "not" | "label" | "tag" | "nonumber" | "allowbreak" => false,
+        "enspace" | "lVert" | "rVert" | "lvert" | "rvert" | "{" => true,
+        "ldots" | "quad" => false,
+        _ => is_compound(name) || text_commands::letter(name).is_some(),
     }
 }
 
@@ -136,19 +188,22 @@ fn operator_name(expression: &Expr) -> Option<String> {
         Expr::Number(text)
         | Expr::Identifier(text)
         | Expr::Function(text)
-        | Expr::Symbol(_, text)
-        | Expr::Text(Style::Normal, text) => Some(text.clone()),
+        | Expr::Symbol(_, text) => Some(text.clone()),
+        Expr::Text(style, text) => Some(mathml::restyle(*style, text)),
         Expr::Space(width) => Some(
             match width {
                 ..0 => "\u{200a}",
                 0..200 => "\u{2006}",
                 200..240 => "\u{a0}",
                 240..300 => "\u{2005}",
+                1000 => "\u{200a}\u{2001}",
+                2000 => "\u{200a}\u{2001}\u{2001}",
                 _ => return None,
             }
             .to_owned(),
         ),
-        Expr::Group(content) | Expr::Styled(Style::Normal, content) => all(content),
+        Expr::Group(content) => all(content),
+        Expr::Styled(style, content) => Some(mathml::restyle(*style, &all(content)?)),
         _ => None,
     }
 }
@@ -273,6 +328,15 @@ fn negated(symbol: &str) -> String {
         .unwrap_or_else(|| format!("{symbol}\u{338}"))
 }
 
+/// An expression with a slash over it.
+fn struck(base: Box<Expr>) -> Expr {
+    Expr::Accent {
+        above: true,
+        mark: "\u{338}".into(),
+        base,
+    }
+}
+
 fn meaning(name: &str) -> Option<(&'static str, Meaning)> {
     COMMANDS
         .binary_search_by(|(command, _, _)| command.cmp(&name))
@@ -291,6 +355,20 @@ fn nucleus(text: &str, meaning: Meaning) -> Nucleus {
         Meaning::LimitFunction => (Expr::Function(text), Some(Limits::Movable)),
     };
     Nucleus { expression, limits }
+}
+
+/// The limits of an operator that stands in braces, or that another command
+/// returned.
+fn usual_limits(expression: &Expr) -> Option<Limits> {
+    let (text, meaning) = match expression {
+        Expr::Symbol(Class::Operator, text) => (text, Meaning::LimitOperator),
+        Expr::Function(text) => (text, Meaning::LimitFunction),
+        _ => return None,
+    };
+    COMMANDS
+        .iter()
+        .any(|(_, symbol, known)| *known == meaning && symbol == text)
+        .then_some(Limits::Movable)
 }
 
 /// A binary operator with nothing to join acts as an ordinary symbol.
@@ -403,6 +481,12 @@ impl Parser {
                     Some("right") => end == End::Right,
                     Some("rVert") => end == End::Norm,
                     Some("\\" | "end" | "cr") => end.is_cell() || end == End::Right,
+                    Some(")") if self.ends_with_command => {
+                        matches!(end, End::Parenthesis | End::Right)
+                    }
+                    Some("]") if self.ends_with_command => {
+                        matches!(end, End::SquareBracket | End::Right)
+                    }
                     _ => false,
                 },
             };
@@ -436,9 +520,20 @@ impl Parser {
                 continue;
             }
             self.in_later_cell = in_later_cell;
-            let is_unit = end == End::Unit && command.is_some();
-            self.item(&mut sequence)
-                .map_err(|mistake| if is_unit { mistake.in_unit() } else { mistake })?;
+            self.missing_end = end.command().filter(|_| {
+                let (name, end) = &self.command;
+                !is_style(name) || after_space(&self.input, *end) != self.position
+            });
+            if end == End::Operator && !matches!(self.peek(), Some('^' | '_' | '\'')) {
+                // A script stands for itself in the name of an operator.
+                sequence.extend(self.nucleus()?.map(|nucleus| nucleus.expression));
+                continue;
+            }
+            let unit = command.filter(|_| end == End::Unit);
+            self.item(&mut sequence).map_err(|mistake| match unit {
+                Some(name) if mistake.is_command(&name) => mistake.in_unit(),
+                _ => mistake,
+            })?;
         }
         self.depth -= 1;
         settle_binary_operators(&mut sequence);
@@ -479,10 +574,7 @@ impl Parser {
     ) -> Before {
         let is_space = |character: &char| character.is_whitespace();
         let (name, end) = &self.command;
-        let is_style = matches!(
-            name.as_str(),
-            "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle"
-        );
+        let is_style = is_style(name);
         match (opening, infix) {
             (Before::LaterCell, _) => opening,
             // A command before the start was looked at by the sequence around
@@ -509,6 +601,7 @@ impl Parser {
     fn item(&mut self, sequence: &mut Vec<Expr>) -> Parsed<()> {
         let start = self.position;
         let in_later_cell = std::mem::take(&mut self.in_later_cell);
+        let missing_end = self.missing_end.take();
         let is_command = self.peek() == Some('\\');
         // A `\left` group needs no end, so that its items are those of the cell.
         let is_left = in_later_cell && self.peek_command().as_deref() == Some("left");
@@ -524,6 +617,8 @@ impl Parser {
             self.nucleus().map_err(|mistake| {
                 if in_later_cell && is_command && !(is_left && mistake.is_settled()) {
                     mistake.back_to(start)
+                } else if let Some(missing_end) = missing_end.filter(|_| is_command) {
+                    self.instead_of_end(start, missing_end, mistake)
                 } else {
                     mistake
                 }
@@ -562,7 +657,9 @@ impl Parser {
     }
 
     fn scripts(&mut self, nucleus: Nucleus, in_later_cell: bool) -> Parsed<Expr> {
-        let mut limits = nucleus.limits;
+        let mut limits = nucleus
+            .limits
+            .or_else(|| usual_limits(&nucleus.expression));
         loop {
             self.skip_space();
             if self.eat_command("limits") {
@@ -636,6 +733,27 @@ impl Parser {
         self.skip_space();
         let is_token = kind == Argument::Token;
         let next = self.peek();
+        if self.is_strict
+            && let Some(name) = self.peek_command()
+        {
+            let end = self.position + 1 + name.chars().count();
+            if is_token && is_refused_argument(&name) {
+                return Err(self.after_command(end));
+            }
+            if is_token && name == "not" {
+                self.position = end;
+                self.command = (name, end);
+                self.skip_space();
+                if matches!(self.peek(), None | Some('}')) {
+                    return Err(self.missing_argument(kind).without_command());
+                }
+                return self.boxed_argument().map(struck);
+            }
+            if !is_token && is_style(&name) {
+                self.command = (name, end);
+                return Err(self.unknown_command());
+            }
+        }
         let is_plain = next.is_some_and(|next| !is_reserved(next) && !matches!(next, '^' | '_'));
         if let Some(end) = self.compound_end.take()
             && is_token
@@ -660,8 +778,9 @@ impl Parser {
                 self.position += 1;
                 Expr::Number(next.to_string())
             }
+            '\'' => Expr::Identifier(self.primes().into()),
             // A command takes any character.
-            _ if is_reserved(next) || is_token && matches!(next, '^' | '_') => {
+            _ if is_reserved(next) || is_token && next != '\\' && Self::is_plain_argument(next) => {
                 self.position += 1;
                 Expr::Identifier(next.to_string())
             }
@@ -828,6 +947,7 @@ impl Parser {
                 Expr::from_sequence(sequence)
             }
             '~' => Expr::Space(222),
+            '`' if self.eat('`') => Expr::Text(Style::Normal, "“".into()),
             ':' if self.eat('=') => Expr::Symbol(Class::Relation, ":=".into()),
             _ => {
                 if let Ok(index) =
@@ -936,6 +1056,10 @@ impl Parser {
             // Not an accent here: what follows is an expression of its own.
             "^" => Expr::Symbol(Class::Ordinary, "^".into()),
             _ if text_commands::is_accent(&name) => self.accented_letter(&name)?,
+            "char" => {
+                let character = self.named_character(self.position)?;
+                Expr::Text(Style::Normal, character.into())
+            }
             "textasciicircum" | "textasciitilde" | "textbackslash" => {
                 let letter = text_commands::letter(&name).unwrap_or_default();
                 Expr::Text(Style::Normal, letter.into())
@@ -952,7 +1076,14 @@ impl Parser {
             "sqrt" | "surd" => {
                 let index = self.optional_argument()?.map(Expr::from_sequence);
                 self.skip_space();
-                if name == "sqrt" && index.is_none() && matches!(self.peek(), None | Some('}')) {
+                let is_last = match self.peek() {
+                    None | Some('}') => true,
+                    Some('\\') if self.ends_with_command => {
+                        matches!(self.peek_command().as_deref(), Some(")" | "]"))
+                    }
+                    _ => false,
+                };
+                if name == "sqrt" && index.is_none() && is_last {
                     let root = Expr::Symbol(Class::Operator, "√".into());
                     return Ok(Some(Nucleus::plain(root)));
                 }
@@ -1019,43 +1150,28 @@ impl Parser {
                     over: Some(self.boxed_argument()?),
                 }
             }
-            "operatorname" | "mathop" => {
+            "operatorname" => {
                 let limits = self.eat('*').then_some(Limits::Movable);
+                let expression = self.operator()?;
+                return Ok(Some(Nucleus { expression, limits }));
+            }
+            "mathop" => {
                 self.skip_space();
-                if self.peek() != Some('{') {
-                    return Err(self.missing_operator_name());
+                match self.peek() {
+                    None | Some('}') => return Err(self.missing_operator_name()),
+                    Some('\'') => Expr::Symbol(Class::Operator, self.primes().into()),
+                    Some('0'..='9') => Expr::Function(self.number()),
+                    _ => match self.argument_of(Argument::Classed)? {
+                        Expr::Symbol(_, text) | Expr::Identifier(text) if !text.is_empty() => {
+                            Expr::Symbol(Class::Operator, text)
+                        }
+                        Expr::Text(style, text) => {
+                            Expr::Symbol(Class::Operator, mathml::restyle(style, &text))
+                        }
+                        // Pandoc loses what is no text.
+                        other => operator_name(&other).map_or(other, Expr::Function),
+                    },
                 }
-                self.position += 1;
-                let start = self.position;
-                self.position -= 1;
-                let mut text: String = self
-                    .raw_argument()
-                    // What is missing at the end is told by what stands before.
-                    .unwrap_or_else(|_| vec!['{'])
-                    .into_iter()
-                    .filter(|character| !character.is_whitespace())
-                    .collect();
-                if text.contains(['\\', '{', '}', '$', '^', '_', '~']) {
-                    self.position = start;
-                    let end = if name == "mathop" {
-                        End::Brace
-                    } else {
-                        End::Operator
-                    };
-                    let argument = Expr::from_sequence(self.braced_until(end)?);
-                    // `\mathop{\sum}` stays the symbol that it was.
-                    if name == "mathop" && matches!(argument, Expr::Symbol(..)) {
-                        return Ok(Some(Nucleus {
-                            expression: argument,
-                            limits,
-                        }));
-                    }
-                    text = operator_name(&argument).ok_or("unsupported operator name")?;
-                }
-                return Ok(Some(Nucleus {
-                    expression: Expr::Function(text),
-                    limits,
-                }));
             }
             "mathbin" | "mathrel" | "mathord" | "mathopen" | "mathclose" | "mathpunct" => {
                 let class = match name.as_str() {
@@ -1136,8 +1252,16 @@ impl Parser {
             "hspace" => Expr::Space(self.length()?),
             "mspace" => Expr::Space(self.math_units()?),
             "not" => self.negation()?,
-            "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" | "nonumber"
-            | "allowbreak" => return Ok(None),
+            _ if is_style(&name) => {
+                if self.is_strict
+                    && let Some(mistake) = self.nothing_to_style()
+                {
+                    return Err(mistake);
+                }
+                return Ok(None);
+            }
+            "nonumber" | "allowbreak" => return Ok(None),
+            "color" if self.is_strict => return self.colored(),
             "color" | "label" | "tag" => {
                 if name == "tag" {
                     self.eat('*');
@@ -1148,7 +1272,7 @@ impl Parser {
             "newcommand" | "renewcommand" | "providecommand" => {
                 let command = self.command.clone();
                 // Pandoc takes no definition in the formulas of a text.
-                if self.in_text || self.define().is_err() {
+                if self.is_strict || self.in_text || self.define().is_err() {
                     self.command = command;
                     return Err(self.unknown_command());
                 }
@@ -1189,6 +1313,72 @@ impl Parser {
             |base| text_commands::accented(name, base),
         );
         Ok(Expr::Text(Style::Normal, text))
+    }
+
+    /// What `\operatorname` stands for.
+    fn operator(&mut self) -> Parsed<Expr> {
+        self.skip_space();
+        let start = self.position;
+        let argument = match self.peek() {
+            None | Some('}') => return Err(self.missing_operator_name()),
+            Some('{') => {
+                let text: String = self
+                    .raw_argument()
+                    // What is missing at the end is told by what stands before.
+                    .unwrap_or_else(|_| vec!['{'])
+                    .into_iter()
+                    .filter(|character| !character.is_whitespace())
+                    .collect();
+                if !text.contains(['\\', '{', '}', '$', '^', '_', '~', '%'])
+                    && !(self.is_strict && text.contains(is_reserved))
+                {
+                    return Ok(Expr::Function(text));
+                }
+                self.position = start + 1;
+                Expr::from_sequence(self.braced_until(End::Operator)?)
+            }
+            Some('\\') => self.argument()?,
+            Some(next) => {
+                self.position += 1;
+                let mut text = String::from(if next == '~' { '\u{a0}' } else { next });
+                while next == '\'' && text.len() < 4 && self.eat('\'') {
+                    text.push('\'');
+                }
+                if next == ':' && self.eat('=') {
+                    text.push('=');
+                }
+                return Ok(Expr::Function(text));
+            }
+        };
+        Ok(match operator_name(&argument) {
+            Some(text) => Expr::Function(text),
+            None => match argument {
+                Expr::Group(content) => Expr::Styled(Style::Normal, content),
+                single => Expr::Styled(Style::Normal, vec![single]),
+            },
+        })
+    }
+
+    /// An argument in braces that is a formula and leaves nothing behind.
+    fn ignored_formula(&mut self) -> Parsed<()> {
+        self.skip_space();
+        if self.is_strict && self.eat('{') {
+            self.braced().map(|_| ())
+        } else {
+            self.raw_argument().map(|_| ())
+        }
+    }
+
+    /// The argument after `\color`, without its color.
+    fn colored(&mut self) -> Parsed<Option<Nucleus>> {
+        self.ignored_formula()?;
+        self.command.1 = self.position;
+        self.skip_space();
+        match self.peek() {
+            None | Some('}') => Err(self.missing_argument(Argument::Token).without_command()),
+            Some('\\') => Ok(Some(Nucleus::plain(self.argument()?))),
+            _ => Ok(None),
+        }
     }
 
     fn define(&mut self) -> Parsed<()> {
@@ -1311,18 +1501,37 @@ impl Parser {
 
     fn negation(&mut self) -> Parsed<Expr> {
         self.skip_space();
-        let is_group = self.peek() == Some('{');
+        let command = self.peek_command().filter(|_| self.is_strict);
+        // Pandoc takes a root for a symbol.
+        if command.as_deref() == Some("sqrt") {
+            return Err(self.after_command(self.position + r"\sqrt".len()));
+        }
+        match self.peek() {
+            Some('{') => {
+                return self.boxed_argument().map(struck);
+            }
+            Some(next)
+                if !next.is_ascii_digit()
+                    && !matches!(next, '\\' | '}')
+                    && Self::is_plain_argument(next) =>
+            {
+                self.position += 1;
+                return Ok(Expr::Identifier(negated(&next.to_string())));
+            }
+            _ => {}
+        }
+        let is_prime = self.peek() == Some('\'');
         match self.argument()? {
-            _ if is_group => Err("cannot negate a TeX group".into()),
+            _ if command.as_deref() == Some("not") || is_prime => {
+                Err(self.after_command(self.position))
+            }
             Expr::Symbol(Class::Relation, text) => {
                 Ok(Expr::Symbol(Class::Relation, negated(&text)))
             }
             Expr::Identifier(text) => Ok(Expr::Identifier(text + "\u{338}")),
             Expr::Number(text) => Ok(Expr::Number(text + "\u{338}")),
-            Expr::Symbol(Class::Binary | Class::Operator, _) => {
-                Err(self.after_command(self.position))
-            }
-            _ => Err("no negated form of this TeX symbol".into()),
+            _ if self.after_character => Err(self.after_character()),
+            _ => Err(self.after_command(self.position)),
         }
     }
 
@@ -1540,16 +1749,21 @@ impl Parser {
                     return Err(self.missing_columns());
                 }
                 self.command = (base.to_owned(), after_name);
-                columns = self
-                    .raw_argument()?
-                    .into_iter()
-                    .filter_map(|character| match character {
-                        'l' => Some(ColumnAlignment::Left),
-                        'c' => Some(ColumnAlignment::Center),
-                        'r' => Some(ColumnAlignment::Right),
-                        _ => None,
-                    })
-                    .collect();
+                if self.is_strict {
+                    self.position += 1;
+                    columns = self.columns()?;
+                } else {
+                    columns = self
+                        .raw_argument()?
+                        .into_iter()
+                        .filter_map(|character| match character {
+                            'l' => Some(ColumnAlignment::Left),
+                            'c' => Some(ColumnAlignment::Center),
+                            'r' => Some(ColumnAlignment::Right),
+                            _ => None,
+                        })
+                        .collect();
+                }
             }
             "alignat" | "alignedat" => {
                 self.skip_space();
@@ -1558,7 +1772,7 @@ impl Parser {
                     return Err(self.missing_columns());
                 }
                 self.command = ("alignat".to_owned(), after_name);
-                self.raw_argument()?;
+                self.ignored_formula()?;
             }
             _ => {}
         }
@@ -1632,143 +1846,6 @@ impl Parser {
             Some(_) => Err(format!("unclosed TeX environment {name}").into()),
             None => Err(self.unexpected_in(end, self.before_end)),
         }
-    }
-
-    /// The argument of `\text`. It is read in place, with the formulas in it, so
-    /// that a macro in one of them moves what follows along.
-    fn text(&mut self, style: Style) -> Parsed<Expr> {
-        self.skip_space();
-        let start = self.position + 1;
-        match self.peek() {
-            Some('{') => self.position = start,
-            // A single character needs no braces.
-            Some(character)
-                if character.is_alphanumeric()
-                    || character.is_ascii_punctuation()
-                        && !matches!(character, '$' | '%' | '\\' | '}') =>
-            {
-                self.position = start;
-                return Ok(Expr::Text(style, text_character(character).to_string()));
-            }
-            // Text can be one command, but none that is known only to formulas.
-            Some('\\') if self.input.get(start).is_some_and(char::is_ascii_alphabetic) => {
-                return Err(self.unknown_in_text(start));
-            }
-            _ => return Err(self.missing_brace()),
-        }
-        let mut parts = Vec::new();
-        let mut text = String::new();
-        let mut open_braces = 1usize;
-        loop {
-            let Some(character) = self.next() else {
-                return Err(self.unclosed_text(&self.input[start..]));
-            };
-            match character {
-                '$' => {
-                    if !text.is_empty() {
-                        parts.push(Expr::Text(style, std::mem::take(&mut text)));
-                    }
-                    parts.push(self.formula_in_text()?);
-                }
-                '\\' => match self.peek() {
-                    Some(escaped @ ('_' | '&' | '%' | '$' | '#' | '{' | '}' | ' ')) => {
-                        text.push(escaped);
-                        self.position = after_space(&self.input, self.position + 1);
-                    }
-                    Some(mark @ (',' | ';' | ':' | '>' | '!')) => {
-                        if !text.is_empty() {
-                            parts.push(Expr::Text(style, std::mem::take(&mut text)));
-                        }
-                        parts.push(Expr::Space(match mark {
-                            ',' => 167,
-                            ';' => 278,
-                            '!' => -167,
-                            _ => 222,
-                        }));
-                        self.position += 1;
-                    }
-                    _ => self.command_in_text(&mut text)?,
-                },
-                '-' if self.input[self.position..].starts_with(&['-', '-']) => {
-                    text.push('—');
-                    self.position += 2;
-                }
-                '-' if self.eat('-') => text.push('–'),
-                '`' if self.eat('`') => text.push('“'),
-                '\'' if self.eat('\'') => text.push('”'),
-                '{' => open_braces += 1,
-                '}' => {
-                    open_braces -= 1;
-                    if open_braces == 0 {
-                        break;
-                    }
-                }
-                character if character.is_whitespace() => {
-                    if !text.ends_with(' ') {
-                        text.push(' ');
-                    }
-                }
-                character => text.push(text_character(character)),
-            }
-        }
-        if !text.is_empty() || parts.is_empty() {
-            parts.push(Expr::Text(style, text));
-        }
-        Ok(Expr::from_sequence(parts))
-    }
-
-    /// The formula after a `$` in a text, with the `$` that ends it.
-    fn formula_in_text(&mut self) -> Parsed<Expr> {
-        let command = std::mem::take(&mut self.command);
-        let was_in_text = std::mem::replace(&mut self.in_text, true);
-        self.depth += 1;
-        let sequence = self.sequence(End::Dollar);
-        self.in_text = was_in_text;
-        let sequence = sequence?;
-        self.depth -= 1;
-        self.command = command;
-        if !self.eat('$') {
-            return Err(self.unexpected_in(End::Dollar, self.before_end));
-        }
-        Ok(Expr::from_sequence(sequence))
-    }
-
-    /// The letter that a command in a text stands for, after its backslash.
-    fn command_in_text(&mut self, text: &mut String) -> Parsed<()> {
-        let start = self.position;
-        let name: String = match self.peek() {
-            Some(mark) if !mark.is_ascii_alphabetic() => mark.to_string(),
-            _ => self.input[start..]
-                .iter()
-                .take_while(|character| character.is_ascii_alphabetic())
-                .collect(),
-        };
-        self.position = after_space(&self.input, start + name.chars().count());
-        if let Some(letter) = text_commands::letter(&name) {
-            text.push_str(letter);
-        } else if text_commands::is_accent(&name) {
-            let (base, length) = match &self.input[self.position..] {
-                ['{', base, '}', ..] => (*base, 3),
-                [base, ..] if !matches!(base, '{' | '}' | '\\') => (*base, 1),
-                [] => return Err(self.unclosed_accent(&name)),
-                _ => return Err("unsupported accent in TeX text".into()),
-            };
-            text.push_str(&text_commands::accented(&name, base));
-            self.position += length;
-        } else {
-            return Err(self.unknown_in_text(start));
-        }
-        Ok(())
-    }
-}
-
-/// What a character of a text stands for.
-fn text_character(character: char) -> char {
-    match character {
-        '`' => '‘',
-        '\'' => '’',
-        '~' => '\u{a0}',
-        _ => character,
     }
 }
 

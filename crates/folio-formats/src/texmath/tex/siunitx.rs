@@ -1,6 +1,7 @@
 //! Numbers, units and quantities of `siunitx` in a formula.
 use super::super::TIMES;
-use super::{Class, End, Expr, MAX_DEPTH, Nucleus, Parsed, Parser, Style};
+use super::mistake::Mistake;
+use super::{Class, End, Expr, MAX_DEPTH, Nucleus, Parsed, Parser, Style, after_space};
 use crate::latex::reader::{unit_constant, unit_symbol};
 
 const UNIT_SPACE: Expr = Expr::Space(222);
@@ -129,6 +130,83 @@ fn number(mut source: &[char]) -> Parsed<Expr> {
     Ok(Expr::from_sequence(parts))
 }
 
+/// What can stand in a number.
+const NUMBER: &str = r#""+", "-", ",", "+-", "i", "e", "x", " ""#;
+
+/// What Pandoc refuses in the braces of a number that start at `start`. A list
+/// has semicolons in it.
+fn number_mistake(input: &[char], start: usize, is_list: bool) -> Option<Mistake> {
+    let next = |index: usize| input.get(index).copied();
+    let numerals = |mut index: usize| {
+        while next(index).as_ref().is_some_and(is_numeral) {
+            index += 1;
+        }
+        index
+    };
+    let close = if is_list { r#"";" or "}""# } else { r#""}""# };
+    let first = after_space(input, start);
+    let mut index = first;
+    let mut is_after_semicolon = false;
+    loop {
+        let character = next(index);
+        match character {
+            Some('}') => return None,
+            Some(' ' | ',' | 'x' | 'i') => index += 1,
+            Some(';') if is_list => {
+                is_after_semicolon = true;
+                index = after_space(input, index + 1);
+            }
+            Some(space) if space.is_whitespace() => {
+                index = after_space(input, index);
+                let is_end = next(index) == Some('}') || is_list && next(index) == Some(';');
+                if !is_end {
+                    let or = if is_list { "," } else { " or" };
+                    return Some(Mistake::next(index, format!("space{or} {close}")));
+                }
+            }
+            Some('+' | '-' | '.' | 'e' | '0'..='9') => {
+                let mut expected = None;
+                if character == Some('e') {
+                    index += 1;
+                    expected = Some(r#""+" or "-""#.to_owned());
+                }
+                if matches!(next(index), Some('+' | '-')) {
+                    index += 1;
+                    expected = None;
+                }
+                let end = numerals(index);
+                if end == index {
+                    return Some(Mistake::next(index, expected));
+                }
+                index = end;
+                if next(index) == Some('(') {
+                    let end = numerals(index + 1);
+                    if end == index + 1 {
+                        return Some(Mistake::next(end, None));
+                    }
+                    if next(end) != Some(')') {
+                        return Some(Mistake::next(end, r#"")""#.to_owned()));
+                    }
+                    index = end + 1;
+                }
+            }
+            _ => {
+                let or = if is_list { "," } else { " or" };
+                let expected = if is_after_semicolon {
+                    format!("white space{or} {close}")
+                } else if index > first {
+                    format!("{NUMBER}, white space{or} {close}")
+                } else if first > start {
+                    format!("space, {NUMBER}, white space{or} {close}")
+                } else {
+                    format!("white space, {NUMBER}{or} {close}")
+                };
+                return Some(Mistake::next(index, expected));
+            }
+        }
+    }
+}
+
 /// A list of numbers with separators between them.
 fn number_list(source: &[char]) -> Parsed<Expr> {
     let numbers: Vec<_> = source.split(|character| *character == ';').collect();
@@ -175,6 +253,13 @@ impl Parser {
             let command = self.command.clone();
             let unit = self.unit_argument()?;
             self.command = command;
+            if unit.is_none()
+                && self.is_strict
+                && let Some(name) = self.peek_command()
+            {
+                let end = self.position + 1 + name.chars().count();
+                return Err(self.after_command(end).in_unit());
+            }
             return unit.map(Some).ok_or_else(|| self.missing_brace());
         }
         if !matches!(
@@ -184,8 +269,14 @@ impl Parser {
             return Ok(None);
         }
         // The settings do not change what Pandoc writes.
-        while self.optional_argument()?.is_some() {}
-        let source = self.raw_argument()?;
+        let mut has_settings = false;
+        while self.optional_argument()?.is_some() {
+            has_settings = true;
+        }
+        if has_settings && self.peek() != Some('{') {
+            return Err(Mistake::next(self.position, r#""[" or "{""#.to_owned()));
+        }
+        let source = self.number_argument(matches!(name, "numlist" | "ang"))?;
         let quantity = match name {
             "num" => number(&source)?,
             "numlist" => number_list(&source)?,
@@ -206,10 +297,22 @@ impl Parser {
         Ok(Some(quantity))
     }
 
+    /// The source of a number in braces.
+    fn number_argument(&mut self, is_list: bool) -> Parsed<Vec<char>> {
+        self.skip_space();
+        if self.is_strict
+            && self.peek() == Some('{')
+            && let Some(mistake) = number_mistake(&self.input, self.position + 1, is_list)
+        {
+            return Err(mistake);
+        }
+        self.raw_argument()
+    }
+
     /// The rest of a range whose first number has been read.
     fn range(&mut self, from: Expr, has_unit: bool) -> Parsed<Expr> {
         let before_from = self.range_prefix()?;
-        let to = number(&self.raw_argument()?)?;
+        let to = number(&self.number_argument(false)?)?;
         let before_to = self.range_prefix()?;
         let unit = if has_unit {
             // The unit is written twice, which would double with every level.
@@ -232,7 +335,7 @@ impl Parser {
 
     fn range_prefix(&mut self) -> Parsed<Option<Expr>> {
         match self.optional_argument()? {
-            Some(prefix) if prefix.is_empty() => Err("empty prefix in a TeX range".into()),
+            Some(prefix) if prefix.is_empty() => Err(self.missing_prefix()),
             prefix => Ok(prefix.map(Expr::from_sequence)),
         }
     }
@@ -309,6 +412,11 @@ impl Parser {
             Some(name @ "squared") if self.eat_command(name) => Some(number("2")),
             Some(name @ "cubed") if self.eat_command(name) => Some(number("3")),
             Some(name @ "tothe") if self.eat_command(name) => {
+                self.skip_space();
+                if self.is_strict && self.peek().is_none_or(|next| "}&$#\"".contains(next)) {
+                    self.command = ("tothe".to_owned(), self.position);
+                    return Err(self.missing_exponent());
+                }
                 let exponent = Nucleus::plain(self.argument()?);
                 Some(self.scripts(exponent, false)?)
             }

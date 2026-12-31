@@ -493,8 +493,7 @@
     "expected_errors": [],
     "expected_warnings": [
       "Could not convert TeX math \\num{a}, rendering as TeX:\n  \\num{a}\n       ^\n  unexpected \"a\"\n  expecting white space, \"+\", \"-\", \",\", \"+-\", \"i\", \"e\", \"x\", \" \" or \"}\""
-    ],
-    "known_gap": "Task tk-convert-the-tex-formulas-that-only-pandoc-reads--817b2d. Folioforge names a mistake in a `siunitx` number in its own words, without the line and the caret. Of 4,000 ordinary formulas that were broken at random, both programs refuse 2,933, and 2,896 of the messages are the same. The others differ in these ways, by measurement: a macro that is defined in the formula moves the caret (Pandoc counts in the expanded text and shows the line before it, Folioforge leaves the line out); letters right after `\\nonumber` or `\\label` count as part of the name (`expecting non-letter after \\nonumber`); Pandoc reads the columns of an array as a grammar and names a wrong one before a later mistake; and it stops at the first thing that it refuses, also where Folioforge can read it (see options-html-formulas-only-folioforge-reads)."
+    ]
   },
   {
     "id": "options-html-formulas-only-pandoc-reads",
@@ -510,8 +509,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Task tk-convert-the-tex-formulas-that-only-pandoc-reads--817b2d. Pandoc converts these formulas and Folioforge leaves them as TeX with a warning: `\\operatorname` with a name that has no braces, a formula between `\\(` and `\\)` in `\\text`, and `\\not` before a group or a bracket, and a macro of the formula that is used in the words of `\\text` (in a formula between dollar signs there, it is read), and a macro whose body has a comment with a brace in it. This is a gap in the conversion and not in the text of the warning."
+    "expected_warnings": []
   },
   {
     "id": "options-html-formulas-only-folioforge-reads",
@@ -532,7 +530,91 @@
       "Could not convert TeX math \\color{red}\\frac12, rendering as TeX:\n  \\color{red}\\frac12\n                  ^\n  unexpected \"1\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
       "Could not convert TeX math \\begin{matrix}\\displaystyle\\\\ b\\end{matrix}, rendering as TeX:\n  ix}\\displaystyle\\\\ b\\end{matrix}\n                     ^\n  unexpected control sequence \\\\\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
     ],
-    "known_gap": "Task tk-convert-the-tex-formulas-that-only-pandoc-reads--817b2d. Pandoc refuses these formulas and Folioforge converts them, so that only Pandoc warns. Pandoc takes no command with arguments of its own, such as `\\mathbf`, as an argument without braces, also not after `\\color{red}`, and wants something after `\\displaystyle`. TeX reads the last two; `\\frac\\mathbf a b` is no valid LaTeX, because `\\frac` takes `\\mathbf` alone. To follow Pandoc would replace a formula in the output by its source."
+    "known_gap": "deliberate: Pandoc refuses these three formulas and shows their TeX source with a warning; Folioforge converts them, as LaTeX does with the last two. Pandoc takes no command with arguments of its own as an argument without braces (`\\frac\\mathbf a b`), also not after `\\color{red}`, and wants something after `\\displaystyle` in a cell. To follow it would only replace a readable formula by its source. The same reason holds for the other formulas that Folioforge alone converts, among them a definition that does not stand at the start, `\\%` in the body of a macro, space at the start of a formula in `\\text`, a line break in a `siunitx` number and unknown columns of an `array`."
+  },
+  {
+    "id": "options-html-formulas-with-definitions",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/formulas-with-definitions.md",
+    "json_document": "crates/folio-formats/tests/compat/options/formulas-with-definitions.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-formulas-with-names-and-text",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/formulas-with-names-and-text.md",
+    "json_document": "crates/folio-formats/tests/compat/options/formulas-with-names-and-text.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-formula-mistakes-in-order",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/formula-mistakes-in-order.md",
+    "json_document": "crates/folio-formats/tests/compat/options/formula-mistakes-in-order.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not convert TeX math \\newcommand{\\a}{\\alpha}\\a b\\foo, rendering as TeX:\n  \\newcommand{\\a}{\\alpha}\\a b\\foo\n               ^\n  unexpected control sequence \\foo\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
+      "Could not convert TeX math \\newcommand{\\a}{x\\a}\\a, rendering as TeX:\n  \\newcommand{\\a}{x\\a}\\a\n    ^\n  unexpected control sequence \\a\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
+      "Could not convert TeX math \\foo\\nonumberx, rendering as TeX:\n  \\foo\\nonumberx\n               ^\n  expecting non-letter after \\nonumber",
+      "Could not convert TeX math \\foo\\label x, rendering as TeX:\n  \\foo\\label x\n             ^\n  unexpected \"x\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace, \"\\\\allowbreak\" or \"{\"",
+      "Could not convert TeX math \\begin{array}{c1}a\\foo\\end{array}, rendering as TeX:\n  \\begin{array}{c1}a\\foo\\end{array}\n                 ^\n  unexpected \"1\"\n  expecting letter, \"|\", \"@\", \"!\", \">\", \"<\", \"*\", white space or \"}\"",
+      "Could not convert TeX math \\begin{array}{*{a}{c}}\\foo\\end{array}, rendering as TeX:\n  \\begin{array}{*{a}{c}}\\foo\\end{array}\n                  ^\n  unexpected \"a\"\n  expecting white space or digit",
+      "Could not convert TeX math \\text{\\(a\\foo\\)}, rendering as TeX:\n  \\text{\\(a\\foo\\)}\n           ^\n  unexpected \"f\"\n  expecting \"\\\\)\"",
+      "Could not convert TeX math \\text{\\(a}, rendering as TeX:\n  \\text{\\(a}\n           ^\n  unexpected \"}\"\n  expecting \"\\\\\", \"{\", \"\\\\operatorname\", letter, digit, \".\", \"!\", \"'\", \"''\", \"'''\", \"''''\", \"*\", \"+\", \",\", \"-\", \".\", \"/\", \":\", \":=\", \";\", \"<\", \"=\", \">\", \"?\", \"@\", \"~\", \"_\", \"^\", \"'\", \"\\\\left\", \"\\\\lVert\", \"\\\\hyperref\", \"``\", \"''\", \"`\", \"~\", \"\\\\ \", \"\\\\\\\"\", \"\\\\#\", \"\\\\$\", \"\\\\%\", \"\\\\&\", \"\\\\'\", \"\\\\.\", \"\\\\=\", \"\\\\AA\", \"\\\\AE\", \"\\\\L\", \"\\\\O\", \"\\\\OE\", \"\\\\^\", \"\\\\_\", \"\\\\`\", \"\\\\aa\", \"\\\\ae\", \"\\\\c\", \"\\\\char\", \"\\\\l\", \"\\\\ldots\", \"\\\\o\", \"\\\\oe\", \"\\\\quad\", \"\\\\ss\", \"\\\\textasciicircum\", \"\\\\textasciitilde\", \"\\\\textbackslash\", \"\\\\u\", \"\\\\v\", \"\\\\{\", \"\\\\}\", \"\\\\~\" or \"\\\\)\"",
+      "Could not convert TeX math \\num{1e-a}, rendering as TeX:\n  \\num{1e-a}\n          ^\n  unexpected \"a\"",
+      "Could not convert TeX math \\num{1(2}, rendering as TeX:\n  \\num{1(2}\n          ^\n  unexpected \"}\"\n  expecting \")\"",
+      "Could not convert TeX math \\num[a]b, rendering as TeX:\n  \\num[a]b\n         ^\n  unexpected \"b\"\n  expecting \"[\" or \"{\"",
+      "Could not convert TeX math \\ang{1;a}, rendering as TeX:\n  \\ang{1;a}\n         ^\n  unexpected \"a\"\n  expecting white space, \";\" or \"}\"",
+      "Could not convert TeX math \\numlist{ a}, rendering as TeX:\n  \\numlist{ a}\n            ^\n  unexpected \"a\"\n  expecting space, \"+\", \"-\", \",\", \"+-\", \"i\", \"e\", \"x\", \" \", white space, \";\" or \"}\"",
+      "Could not convert TeX math \\si\\foo, rendering as TeX:\n  \\si\\foo\n         ^\n  unexpected eof\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"\n  not an siunit unit command",
+      "Could not convert TeX math \\numrange{1}[]{2}, rendering as TeX:\n  \\numrange{1}[]{2}\n                ^\n  unexpected \"{\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace, \"\\\\allowbreak\", \"\\\\limits\", \"\\\\nolimits\", \"_\", \"^\", \"'\", white space or \"]\"",
+      "Could not convert TeX math \\not\\sin, rendering as TeX:\n  \\not\\sin\n          ^\n  unexpected eof\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
+      "Could not convert TeX math \\frac\\mathbf{a}\\foo, rendering as TeX:\n  \\frac\\mathbf{a}\\foo\n              ^\n  unexpected \"{\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
+      "Could not convert TeX math \\color{red}\\displaystyle\\foo, rendering as TeX:\n  r{red}\\displaystyle\\foo\n                     ^\n  unexpected \"\\\\\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
+    ]
+  },
+  {
+    "id": "options-html-formula-parts-that-pandoc-loses",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/formula-parts-that-pandoc-loses.md",
+    "json_document": "crates/folio-formats/tests/compat/options/formula-parts-that-pandoc-loses.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "deliberate: Pandoc loses the content of `\\mathop` when that is no text: of `\\mathop{\\frac{a}{b}}`, `\\mathop{x^2}` and `\\mathop\\hat x` it writes an empty `<mi>`, without a warning. After a root without braces it puts the sign beside the content, not over it: `\\sqrt\\frac12` is `<mo>√</mo><mfrac>`. Folioforge keeps the content and draws the root as LaTeX does."
   },
   {
     "id": "options-html-print-default-template",
