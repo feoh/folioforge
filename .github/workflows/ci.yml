@@ -29,10 +29,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install \
-            --no-install-recommends --yes context groff lmodern poppler-utils \
+            --no-install-recommends --yes context ghostscript groff latexmk \
+            librsvg2-bin lmodern poppler-utils \
             texlive-fonts-recommended texlive-latex-extra \
-            texlive-latex-recommended texlive-plain-generic \
-            wkhtmltopdf
+            texlive-latex-recommended texlive-luatex texlive-plain-generic \
+            weasyprint wkhtmltopdf
           sudo mtxrun --generate
       - name: Download pinned Typst
         run: >-
@@ -125,6 +126,42 @@ jobs:
           --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
           --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
           --pdf-engine /usr/bin/pdflatex --pdf-tools-dir /usr/bin
+      - name: Differential PDF route with LuaLaTeX
+        run: >-
+          target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/lualatex --pdf-tools-dir /usr/bin
+      - name: Differential formulas with lualatex
+        run: >-
+          target/debug/xtask compat pair markdown pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/lualatex --pdf-tools-dir /usr/bin
+      - name: Differential PDF route with latexmk
+        run: >-
+          target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/latexmk --pdf-tools-dir /usr/bin
+      - name: Differential formulas with latexmk
+        run: >-
+          target/debug/xtask compat pair markdown pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/latexmk --pdf-tools-dir /usr/bin
+      - name: Differential PDF route with WeasyPrint
+        run: >-
+          target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/weasyprint --pdf-tools-dir /usr/bin
+      - name: Differential PDF route with pdfroff
+        run: >-
+          target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/pdfroff --pdf-tools-dir /usr/bin
       - name: Differential PDF route with ConTeXt
         run: >-
           target/debug/xtask compat writer pdf

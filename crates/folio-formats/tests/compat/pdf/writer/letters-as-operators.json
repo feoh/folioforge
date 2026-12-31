@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"Operators"},{"t":"Space"},{"t":"Str","c":"of"},{"t":"Space"},{"t":"Str","c":"letters:"},{"t":"Space"},{"t":"Math","c":[{"t":"InlineMath"},"x \\mathbin{o} y \\mathrel{r} z"]},{"t":"Str","c":"."}]}]}

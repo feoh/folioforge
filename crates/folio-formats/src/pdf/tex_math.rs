@@ -519,9 +519,13 @@ const DELIMITERS: &[&str] = &[
     "vert",
 ];
 
-/// What ConTeXt may get: the commands of plain TeX for formulas, which it
-/// defines too, `\frac` and `\sqrt`. Its other commands have the names of
-/// LaTeX only now and then, and where they do not, TeX leaves the command out.
+/// What ConTeXt may get: the commands that it defines with the meaning they
+/// have in LaTeX, as each was tried in ConTeXt 2023.05.05. It ends with an
+/// error at a command that it does not define, such as `\begin`, `\tag` or
+/// `\operatorname`. Left out are also `\Cap`, which is for text there,
+/// symbols that its font does not have (`\backprime`, `\bigstar`, `\digamma`,
+/// `\pitchfork`, `\subseteqq`, `\supseteqq`) and those that it turns round
+/// (`\circlearrowleft`, `\ntriangleleft` and their counterparts).
 const CONTEXT_COMMANDS: &[&str] = &[
     " ",
     "!",
@@ -540,6 +544,9 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "Bigl",
     "Bigm",
     "Bigr",
+    "Box",
+    "Bumpeq",
+    "Cup",
     "Delta",
     "Downarrow",
     "Gamma",
@@ -547,9 +554,11 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "Lambda",
     "Leftarrow",
     "Leftrightarrow",
+    "Lleftarrow",
     "Longleftarrow",
     "Longleftrightarrow",
     "Longrightarrow",
+    "Lsh",
     "Omega",
     "Phi",
     "Pi",
@@ -557,12 +566,18 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "Psi",
     "Re",
     "Rightarrow",
+    "Rrightarrow",
+    "Rsh",
     "Sigma",
+    "Subset",
+    "Supset",
     "Theta",
     "Uparrow",
     "Updownarrow",
     "Upsilon",
+    "Vdash",
     "Vert",
+    "Vvdash",
     "Xi",
     "_",
     "acute",
@@ -571,15 +586,21 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "amalg",
     "angle",
     "approx",
+    "approxeq",
     "arccos",
     "arcsin",
     "arctan",
     "arg",
     "ast",
     "asymp",
+    "backsim",
     "backslash",
     "bar",
+    "barwedge",
+    "because",
     "beta",
+    "beth",
+    "between",
     "big",
     "bigcap",
     "bigcirc",
@@ -600,20 +621,39 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "biguplus",
     "bigvee",
     "bigwedge",
+    "binom",
+    "blacklozenge",
+    "blacksquare",
+    "blacktriangle",
+    "blacktriangledown",
     "bmod",
+    "boldsymbol",
     "bot",
     "bowtie",
+    "boxdot",
+    "boxed",
+    "boxminus",
+    "boxplus",
+    "boxtimes",
     "breve",
     "bullet",
     "cap",
     "cdot",
     "cdotp",
     "cdots",
+    "centerdot",
+    "cfrac",
     "check",
+    "checkmark",
     "chi",
     "circ",
+    "circeq",
+    "circledast",
+    "circledcirc",
+    "circleddash",
     "clubsuit",
     "colon",
+    "complement",
     "cong",
     "coprod",
     "cos",
@@ -622,27 +662,48 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "coth",
     "csc",
     "cup",
+    "curlyvee",
+    "curlywedge",
+    "curvearrowleft",
+    "curvearrowright",
+    "dag",
     "dagger",
+    "daleth",
     "dashv",
+    "dbinom",
+    "ddag",
     "ddagger",
+    "ddddot",
+    "dddot",
     "ddot",
     "ddots",
     "deg",
     "delta",
     "det",
+    "dfrac",
     "diamond",
     "diamondsuit",
     "dim",
     "displaystyle",
     "div",
+    "divideontimes",
     "dot",
     "doteq",
+    "doteqdot",
+    "dotplus",
+    "dots",
     "downarrow",
+    "downdownarrows",
+    "downharpoonleft",
+    "downharpoonright",
     "ell",
     "emptyset",
+    "enspace",
     "epsilon",
+    "eqcirc",
     "equiv",
     "eta",
+    "eth",
     "exists",
     "exp",
     "flat",
@@ -653,39 +714,70 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "gcd",
     "ge",
     "geq",
+    "geqq",
+    "geqslant",
     "gets",
     "gg",
+    "ggg",
+    "gimel",
+    "gneqq",
+    "gnsim",
     "grave",
+    "gtrapprox",
+    "gtrless",
+    "gtrsim",
     "hat",
     "hbar",
     "heartsuit",
     "hom",
     "hookleftarrow",
     "hookrightarrow",
+    "hphantom",
+    "hslash",
     "iff",
+    "iiiint",
+    "iiint",
+    "iint",
     "imath",
+    "impliedby",
+    "implies",
     "in",
     "inf",
     "infty",
+    "injlim",
     "int",
+    "intercal",
     "iota",
     "jmath",
     "kappa",
     "ker",
+    "lVert",
     "lambda",
     "land",
     "langle",
     "lbrace",
+    "lbrack",
     "lceil",
-    "ldotp",
     "ldots",
     "le",
+    "leadsto",
     "left",
     "leftarrow",
+    "leftarrowtail",
     "leftharpoondown",
     "leftharpoonup",
+    "leftleftarrows",
     "leftrightarrow",
+    "leftrightarrows",
+    "leftrightharpoons",
+    "leftrightsquigarrow",
+    "leftthreetimes",
     "leq",
+    "leqq",
+    "leqslant",
+    "lessapprox",
+    "lessgtr",
+    "lesssim",
     "lfloor",
     "lg",
     "lim",
@@ -693,32 +785,87 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "limits",
     "limsup",
     "ll",
+    "llcorner",
+    "lll",
     "ln",
+    "lneq",
+    "lneqq",
     "lnot",
+    "lnsim",
     "log",
     "longleftarrow",
     "longleftrightarrow",
     "longmapsto",
     "longrightarrow",
+    "looparrowleft",
+    "looparrowright",
     "lor",
+    "lozenge",
+    "lrcorner",
+    "ltimes",
+    "lvert",
+    "maltese",
     "mapsto",
+    "mathbb",
+    "mathbf",
+    "mathbin",
+    "mathcal",
+    "mathfrak",
+    "mathit",
+    "mathop",
+    "mathord",
+    "mathrel",
+    "mathring",
+    "mathrm",
+    "mathtt",
     "max",
+    "mbox",
+    "measuredangle",
+    "medspace",
+    "mho",
     "mid",
+    "middle",
     "min",
+    "mod",
     "models",
     "mp",
     "mu",
+    "multimap",
+    "nLeftarrow",
+    "nLeftrightarrow",
+    "nRightarrow",
     "nabla",
     "natural",
+    "ncong",
     "ne",
     "nearrow",
     "neg",
+    "negmedspace",
+    "negthickspace",
+    "negthinspace",
     "neq",
+    "nexists",
+    "ngeq",
+    "ngtr",
     "ni",
+    "nleftarrow",
+    "nleftrightarrow",
+    "nleq",
+    "nless",
+    "nmid",
     "nolimits",
     "not",
     "notin",
+    "nparallel",
+    "nprec",
+    "nrightarrow",
+    "nsim",
+    "nsubseteq",
+    "nsucc",
+    "nsupseteq",
     "nu",
+    "nvDash",
+    "nvdash",
     "nwarrow",
     "odot",
     "oint",
@@ -728,30 +875,51 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "oslash",
     "otimes",
     "overbrace",
+    "overleftarrow",
+    "overleftrightarrow",
     "overline",
+    "overrightarrow",
+    "overset",
+    "owns",
     "parallel",
     "partial",
     "perp",
+    "phantom",
     "phi",
     "pi",
     "pm",
+    "pmod",
     "prec",
+    "preccurlyeq",
     "preceq",
+    "precsim",
     "prime",
     "prod",
+    "projlim",
     "propto",
     "psi",
     "qquad",
     "quad",
+    "rVert",
     "rangle",
     "rbrace",
+    "rbrack",
     "rceil",
+    "restriction",
     "rfloor",
     "rho",
     "right",
     "rightarrow",
+    "rightarrowtail",
     "rightharpoondown",
     "rightharpoonup",
+    "rightleftarrows",
+    "rightleftharpoons",
+    "rightrightarrows",
+    "rightsquigarrow",
+    "rightthreetimes",
+    "rtimes",
+    "rvert",
     "scriptscriptstyle",
     "scriptstyle",
     "searrow",
@@ -763,43 +931,76 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "simeq",
     "sin",
     "sinh",
+    "smash",
     "smile",
     "spadesuit",
+    "sphericalangle",
     "sqcap",
     "sqcup",
     "sqrt",
+    "sqsubset",
     "sqsubseteq",
+    "sqsupset",
     "sqsupseteq",
+    "square",
+    "stackrel",
     "star",
     "subset",
     "subseteq",
+    "subsetneq",
     "succ",
+    "succcurlyeq",
     "succeq",
+    "succsim",
     "sum",
     "sup",
     "supset",
     "supseteq",
+    "supsetneq",
     "surd",
     "swarrow",
     "tan",
     "tanh",
     "tau",
+    "tbinom",
+    "text",
     "textstyle",
+    "tfrac",
+    "therefore",
     "theta",
+    "thickspace",
+    "thinspace",
     "tilde",
     "times",
     "to",
     "top",
     "triangle",
+    "triangledown",
     "triangleleft",
+    "triangleq",
     "triangleright",
+    "twoheadleftarrow",
+    "twoheadrightarrow",
+    "ulcorner",
     "underbrace",
+    "underleftarrow",
+    "underleftrightarrow",
     "underline",
+    "underrightarrow",
+    "underset",
     "uparrow",
     "updownarrow",
+    "upharpoonleft",
+    "upharpoonright",
     "uplus",
     "upsilon",
+    "upuparrows",
+    "urcorner",
+    "vDash",
+    "varTheta",
     "varepsilon",
+    "varkappa",
+    "varnothing",
     "varphi",
     "varpi",
     "varrho",
@@ -809,17 +1010,42 @@ const CONTEXT_COMMANDS: &[&str] = &[
     "vdots",
     "vec",
     "vee",
+    "veebar",
     "vert",
+    "vphantom",
     "wedge",
     "widehat",
     "widetilde",
     "wp",
     "wr",
     "xi",
+    "xleftarrow",
+    "xrightarrow",
     "zeta",
     "{",
     "|",
     "}",
+];
+
+/// Operators that take a bracket after them for options in ConTeXt.
+const CONTEXT_OPERATORS_WITH_OPTIONS: &[&str] = &[
+    "bigcap",
+    "bigcup",
+    "bigodot",
+    "bigoplus",
+    "bigotimes",
+    "bigsqcup",
+    "biguplus",
+    "bigvee",
+    "bigwedge",
+    "coprod",
+    "iiiint",
+    "iiint",
+    "iint",
+    "int",
+    "oint",
+    "prod",
+    "sum",
 ];
 
 /// `\big` and its relatives, which take a delimiter.
@@ -1157,7 +1383,10 @@ pub(super) fn serialized(kind: MathType, source: &str) -> Result<String, String>
     if kind == MathType::DisplayMath && display_environment_name(source).is_some() {
         return serialized_environment(source);
     }
-    let mut formula = Formula::new(source)?;
+    serialized_formula(kind, Formula::new(source)?)
+}
+
+fn serialized_formula(kind: MathType, mut formula: Formula) -> Result<String, String> {
     formula.numbered_depth = (kind == MathType::DisplayMath).then_some(0);
     let end = formula.contents(0)?;
     if end != End::Source {
@@ -1173,7 +1402,9 @@ pub(super) fn serialized(kind: MathType, source: &str) -> Result<String, String>
 /// The formula written anew for ConTeXt, which is not LaTeX: only commands
 /// that both have, with the same meaning.
 pub(super) fn serialized_for_context(kind: MathType, source: &str) -> Result<String, String> {
-    let formula = serialized(kind, source)?;
+    let mut formula = Formula::new(source)?;
+    formula.is_for_context = true;
+    let formula = serialized_formula(kind, formula)?;
     let mut rest = formula.as_str();
     while let Some((_, after)) = rest.split_once('\\') {
         let letters = after
@@ -1247,6 +1478,7 @@ struct Formula<'a> {
     /// The depth of what has an equation number, where `\tag` and `\label`
     /// are allowed.
     numbered_depth: Option<u8>,
+    is_for_context: bool,
 }
 
 fn unsupported_command(name: &str) -> String {
@@ -1297,6 +1529,7 @@ impl<'a> Formula<'a> {
             pieces: 0,
             repetitions: 1,
             numbered_depth: None,
+            is_for_context: false,
         })
     }
 
@@ -1459,7 +1692,14 @@ impl<'a> Formula<'a> {
                 .filter(|ch| ch.is_ascii_alphanumeric() || "+-*/=".contains(*ch))
                 .ok_or_else(missing)?;
             self.rest = &self.rest[ch.len_utf8()..];
-            self.output.push(ch);
+            // Without braces, an alphabet of ConTeXt goes on to the end.
+            if self.is_for_context && command.starts_with('\\') {
+                self.output.push('{');
+                self.output.push(ch);
+                self.output.push('}');
+            } else {
+                self.output.push(ch);
+            }
         }
         Ok(())
     }
@@ -1499,17 +1739,31 @@ impl<'a> Formula<'a> {
         } else if let Some(name) = listed(OPERATORS, name) {
             self.push_command(name)?;
             self.limits()?;
+            if self.is_for_context
+                && self.rest.starts_with('[')
+                && CONTEXT_OPERATORS_WITH_OPTIONS.contains(&name)
+            {
+                self.output.push_str("{}");
+            }
         } else if let Some(&(name, arguments, repetitions)) =
             COMMANDS.iter().find(|(command, ..)| *command == name)
         {
             self.output.push('\\');
             self.output.push_str(name);
-            if matches!(name, "xleftarrow" | "xrightarrow") {
-                self.option(name, depth)?;
+            let is_arrow = matches!(name, "xleftarrow" | "xrightarrow");
+            if is_arrow && self.option(name, depth)? && self.is_for_context {
+                return Err(format!(
+                    "\\{name} with an optional argument, which means something else to context"
+                ));
             }
             self.repeated(repetitions, |formula| {
                 (0..arguments).try_for_each(|_| formula.argument(&format!("\\{name}"), depth))
             })?;
+            if is_arrow && self.is_for_context && self.rest.trim_start().starts_with('{') {
+                return Err(format!(
+                    "\\{name} with a group after it, which context would put under the arrow"
+                ));
+            }
         } else if let Some(name) = listed(TEXT_COMMANDS, name) {
             self.text(name, depth)?;
         } else if let Some(name) = listed(DELIMITER_SIZES, name) {
@@ -1728,6 +1982,12 @@ impl<'a> Formula<'a> {
                     let name = listed(&["{", "}", "%", "&", "#", "_", "$", " "], name)
                         .ok_or_else(|| format!("\\{name} in the text of \\{command}"))?;
                     self.push_command(name)?;
+                }
+                // Two of these mark a hyphen there and do not print.
+                '|' if self.is_for_context => {
+                    return Err(format!(
+                        "the character '|' in the text of \\{command} with context"
+                    ));
                 }
                 _ if ch == '~' || is_text_character(ch) => self.output.push(ch),
                 _ => return Err(format!("the character {ch:?} in the text of \\{command}")),
@@ -2633,6 +2893,40 @@ mod tests {
     }
 
     #[test]
+    fn formulas_for_context_keep_their_text_and_meaning() {
+        for (source, expected) in [
+            (r"\mathbb R x", r"\mathbb {R} x"),
+            (r"\frac12", r"\frac{1}{2}"),
+            (r"x_2^\mathrm{T}", r"x_2^{\mathrm{T}}"),
+            (r"\int [f+g]dx", r"\int {}[f+g]dx"),
+            (r"\sum\limits[a]", r"\sum\limits{}[a]"),
+            (r"\sum_0 [a]", r"\sum_0 [a]"),
+            (r"\sin [a]", r"\sin [a]"),
+            (r"\xrightarrow{n} [b]", r"\xrightarrow{n} [b]"),
+            (r"\text{if $x>0$ [1]}", r"\text{if $x>0$ [1]}"),
+            (r"\left(a\middle|b\right)", r"\left(a\middle|b\right)"),
+        ] {
+            let formula = serialized_for_context(MathType::InlineMath, source);
+            assert_eq!(formula.as_deref(), Ok(expected), "{source}");
+            let again = serialized_for_context(MathType::InlineMath, expected);
+            assert_eq!(again.as_deref(), Ok(expected), "{source}");
+        }
+        for (source, problem) in [
+            (r"\xrightarrow[a]{b}", "optional argument"),
+            (r"\xleftarrow{b} {c}", "group after it"),
+            (r"\text{a|b}", "'|' in the text"),
+            (r"\text{\ctxlua{x}}", r"\ctxlua in the text"),
+            (r"\begin{matrix}a\end{matrix}", r"\begin is not"),
+            (r"\operatorname{x}", r"\operatorname is not"),
+            (r"\ntriangleleft", r"\ntriangleleft is not"),
+            (r"\cancel{x}", r"\cancel is not"),
+        ] {
+            let error = serialized_for_context(MathType::InlineMath, source).unwrap_err();
+            assert!(error.contains(problem), "{source}: {error}");
+        }
+    }
+
+    #[test]
     fn context_gets_only_reviewed_commands_of_the_tables() {
         for name in CONTEXT_COMMANDS {
             let is_known = [RELATIONS, SYMBOLS, OPERATORS, CONTROL_SYMBOLS]
@@ -2640,7 +2934,11 @@ mod tests {
                 .chain([DELIMITERS, DELIMITER_SIZES])
                 .any(|list| list.contains(name))
                 || COMMANDS.iter().any(|(command, ..)| command == name)
-                || ["left", "right", "limits", "nolimits", "not", "sqrt"].contains(name);
+                || TEXT_COMMANDS.contains(name)
+                || [
+                    "left", "middle", "right", "limits", "nolimits", "not", "sqrt",
+                ]
+                .contains(name);
             assert!(is_known, "{name}");
         }
         let mut random = Random(0x2545_f491_4f6c_dd1d);

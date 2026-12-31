@@ -72,7 +72,7 @@ fn may_refer(css: &str) -> bool {
 }
 
 /// The text of a style field, or `None` if it is more than text.
-fn style_text(value: &MetaValue) -> Option<String> {
+pub(super) fn style_text(value: &MetaValue) -> Option<String> {
     match value {
         MetaValue::Bool(_) => Some(String::new()),
         MetaValue::String(text) => Some(text.clone()),
