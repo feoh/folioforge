@@ -124,9 +124,6 @@
     "crates/folio-formats/tests/compat/options/control-characters.json": [
       "docx-writer-sweep-d97973a4"
     ],
-    "crates/folio-formats/tests/compat/pdf/writer/context-more-formulas.json": [
-      "docx-writer-letters-as-operators-in-formulas"
-    ],
     "crates/folio-formats/tests/compat/robustness/reader/notes-in-notes.djot.expected.json": [
       "docx-writer-note-inside-note"
     ],
@@ -259,15 +256,9 @@
     "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json": [
       "fodt-writer-formula-joined-words"
     ],
-    "crates/folio-formats/tests/compat/pdf/writer/context-more-formulas.json": [
-      "odt-writer-letters-as-operators-in-formulas"
-    ],
     "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json": [
       "fodt-writer-formula-joined-words",
       "fodt-writer-formula-lost-braces"
-    ],
-    "crates/folio-formats/tests/compat/pdf/writer/letters-as-operators.json": [
-      "odt-writer-letters-as-operators-in-formulas"
     ],
     "crates/folio-formats/tests/compat/pdf/writer/pdf-image.json": [
       "odt-writer-size-of-a-pdf-image"
@@ -373,9 +364,6 @@
     "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json": [
       "odt-writer-formula-joined-words"
     ],
-    "crates/folio-formats/tests/compat/pdf/writer/context-more-formulas.json": [
-      "odt-writer-letters-as-operators-in-formulas"
-    ],
     "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json": [
       "odt-writer-formula-joined-words",
       "odt-writer-formula-lost-braces"
@@ -442,12 +430,6 @@
     ],
     "crates/folio-formats/tests/compat/options/control-characters.json": [
       "pptx-writer-sweep-d97973a4"
-    ],
-    "crates/folio-formats/tests/compat/pdf/writer/context-more-formulas.json": [
-      "docx-writer-letters-as-operators-in-formulas"
-    ],
-    "crates/folio-formats/tests/compat/pdf/writer/letters-as-operators.json": [
-      "docx-writer-letters-as-operators-in-formulas"
     ]
   },
   "revealjs": {
