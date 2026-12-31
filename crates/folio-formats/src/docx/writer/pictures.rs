@@ -396,6 +396,9 @@ impl DocumentWriter<'_> {
         {
             return None;
         }
+        let natural_size =
+            natural_size(&asset.bytes, self.options.markup.dpi, &mut self.pdf_budget);
+        self.pdf_budget.warn_if_run_out(source, self.context);
         let id = self.unique_id();
         let media_type = media_type(&asset, source);
         self.pictures.push(Picture {
@@ -403,8 +406,7 @@ impl DocumentWriter<'_> {
             id,
             file: format!("rId{id}{}", file_extension(&media_type)),
             media_type,
-            natural_size: natural_size(&asset.bytes, self.options.markup.dpi, &mut self.pdf_budget)
-                .unwrap_or(UNKNOWN_SIZE),
+            natural_size: natural_size.unwrap_or(UNKNOWN_SIZE),
             bytes: asset.bytes,
         });
         Some(self.pictures.len() - 1)

@@ -275,11 +275,13 @@ impl Output<'_> {
             return Ok(None);
         }
         let media_type = media_type(&asset, source);
+        let aspect_ratio = shapes::aspect_ratio(&asset.bytes, &mut self.pdf_budget);
+        self.pdf_budget.warn_if_run_out(source, self.context);
         self.media.push(Media {
             source: source.to_owned(),
             file: format!("image{number}{extension}"),
             media_type,
-            aspect_ratio: shapes::aspect_ratio(&asset.bytes, &mut self.pdf_budget),
+            aspect_ratio,
             bytes: asset.bytes,
         });
         Ok(Some(self.media.len() - 1))

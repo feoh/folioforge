@@ -4,31 +4,89 @@
 //! it stands. Other boxes, `/Rotate`, `/UserUnit` and references to an array
 //! or a number do not count.
 use flate2::bufread::ZlibDecoder;
+use folio_core::{model::DiagnosticCode, resource::ConversionContext};
 use std::{io::Read, ops::Range};
 
 /// How deep object streams may stand in each other. In sound files they do not.
 const MAX_DEPTH: usize = 8;
 /// What opening a stream costs, however short it is: the decoder has a window.
 const OPENING: usize = 16 << 10;
-const WORK_PER_BYTE: usize = 32;
+/// The work that every image has for itself, whatever the others need: this and
+/// `FREE_PER_BYTE` for its bytes. It is enough for each of 1591 PDF files that
+/// were measured; the most that one of them needs is 638 182.
+const FREE: usize = 64 << 10;
+const FREE_PER_BYTE: usize = 8;
+const MOST_PER_IMAGE: usize = 8 << 20;
 /// A page this large is no page, and OpenDocument has no way to write a length
 /// with an exponent, which Pandoc uses from here on.
 const TOO_LARGE: f64 = 1e7;
+/// A page with sides that differ more is no page, and scaled to the width of
+/// the text it has no height. A thin line can well have a ratio of 1000.
+const MOST_ASPECT_RATIO: f64 = 1e4;
 
-/// The bytes that may be read and written to unpack the streams of all PDF
-/// images of a document. Each image brings `WORK_PER_BYTE` for its bytes; what
-/// it needs beyond that comes out of `spare`, which all images share.
+/// The bytes that may be read and written to measure the PDF images of a
+/// document, beyond what each has for itself.
 pub(crate) struct Budget {
-    spare: usize,
-    total: usize,
+    shared: usize,
+    has_run_out: bool,
 }
 
 impl Default for Budget {
     fn default() -> Self {
         Self {
-            spare: 4 << 20,
-            total: 256 << 20,
+            shared: 32 << 20,
+            has_run_out: false,
         }
+    }
+}
+
+impl Budget {
+    /// For the formats in which Pandoc says nothing about an unknown size: say
+    /// so if the image that was just measured may well have one.
+    pub(crate) fn warn_if_run_out(&mut self, source: &str, context: &mut ConversionContext) {
+        if self.take_has_run_out() {
+            let name = if source.len() > 200 { "data" } else { source };
+            context.warn(
+                DiagnosticCode::ResourceNotFound,
+                format!(
+                    "could not determine image size for {name}: too much work to unpack the PDF"
+                ),
+                None,
+            );
+        }
+    }
+
+    /// Whether an image measured since the last call has no size because the
+    /// work for it was too much.
+    fn take_has_run_out(&mut self) -> bool {
+        std::mem::take(&mut self.has_run_out)
+    }
+}
+
+/// The work left for one image.
+struct Work {
+    left: usize,
+    has_run_out: bool,
+}
+
+impl Work {
+    fn new(left: usize) -> Self {
+        Self {
+            left,
+            has_run_out: false,
+        }
+    }
+
+    fn charge(&mut self, amount: usize) -> Option<()> {
+        match self.left.checked_sub(amount) {
+            Some(left) => self.left = left,
+            None => {
+                self.left = 0;
+                self.has_run_out = true;
+                return None;
+            }
+        }
+        Some(())
     }
 }
 
@@ -39,23 +97,26 @@ pub(crate) fn is_pdf(bytes: &[u8]) -> bool {
 /// Width and height of the first media box, in points. The corners can stand
 /// in any order; Pandoc writes negative sizes for some of them.
 pub(crate) fn page_size(bytes: &[u8], budget: &mut Budget) -> Option<(f64, f64)> {
-    let own = bytes.len().saturating_mul(WORK_PER_BYTE);
-    let limit = own.saturating_add(budget.spare).min(budget.total);
-    let mut work = limit;
+    let own = bytes
+        .len()
+        .saturating_mul(FREE_PER_BYTE)
+        .saturating_add(FREE);
+    let limit = own.saturating_add(budget.shared).min(MOST_PER_IMAGE);
+    let mut work = Work::new(limit);
     let corners = first_media_box(bytes, &mut work, 0);
-    let done = limit - work;
-    budget.total -= done;
-    budget.spare -= done.saturating_sub(own);
+    budget.shared -= (limit - work.left).saturating_sub(own);
+    budget.has_run_out |= corners.is_none() && work.has_run_out;
     let [left, bottom, right, top] = corners?;
     let (width, height) = ((right - left).abs(), (top - bottom).abs());
-    let is_size = |side: f64| side > 0.0 && side < TOO_LARGE;
-    (is_size(width) && is_size(height)).then_some((width, height))
+    let (short, long) = (width.min(height), width.max(height));
+    let is_page = short > 0.0 && long < TOO_LARGE && long / short <= MOST_ASPECT_RATIO;
+    is_page.then_some((width, height))
 }
 
 /// After an object stream without a box the search goes on behind it. Only if
 /// there is no box there, the bytes that were passed over count, from the last
 /// such stream to the first.
-fn first_media_box(bytes: &[u8], work: &mut usize, depth: usize) -> Option<[f64; 4]> {
+fn first_media_box(bytes: &[u8], work: &mut Work, depth: usize) -> Option<[f64; 4]> {
     let mut streams = None;
     let mut passed_over = Vec::new();
     let mut at = 0;
@@ -64,7 +125,7 @@ fn first_media_box(bytes: &[u8], work: &mut usize, depth: usize) -> Option<[f64;
         match token(bytes, slash) {
             Some(Token::MediaBox(corners)) => return Some(corners),
             Some(Token::ObjectStream(end)) if depth < MAX_DEPTH => {
-                let streams = streams.get_or_insert_with(|| Streams::of(bytes));
+                let streams = streams.get_or_insert_with(|| Streams::of(bytes, work));
                 if let Some(stream) = streams.first_after(end) {
                     let corners = box_in_stream(&bytes[stream.clone()], work, depth);
                     if corners.is_some() {
@@ -98,7 +159,7 @@ fn first_media_box(bytes: &[u8], work: &mut usize, depth: usize) -> Option<[f64;
     None
 }
 
-fn box_in_stream(stream: &[u8], work: &mut usize, depth: usize) -> Option<[f64; 4]> {
+fn box_in_stream(stream: &[u8], work: &mut Work, depth: usize) -> Option<[f64; 4]> {
     first_media_box(&unpack(stream, work)?, work, depth + 1)
 }
 
@@ -126,22 +187,31 @@ fn token(bytes: &[u8], at: usize) -> Option<Token> {
 struct Streams(Vec<Range<usize>>);
 
 impl Streams {
-    fn of(bytes: &[u8]) -> Self {
+    /// None if there are too many of them.
+    fn of(bytes: &[u8], work: &mut Work) -> Self {
         const KEYWORD: &[u8] = b"stream";
+        // A vector that grows has the room twice.
+        const COST: usize = 2 * size_of::<Range<usize>>();
         let is_line_end = |at: usize| matches!(bytes.get(at), Some(b'\r' | b'\n'));
         let mut streams = Vec::new();
         let mut end = None;
-        for at in (0..bytes.len()).rev() {
-            if bytes[at..].starts_with(b"endstream") {
-                end = Some(at);
+        let mut before = bytes.len();
+        while let Some(at) = bytes[..before].iter().rposition(|byte| *byte == b's') {
+            before = at;
+            if !bytes[at..].starts_with(KEYWORD) {
+                continue;
             }
             let start = at + KEYWORD.len();
-            if let Some(end) = end
-                && bytes[at..].starts_with(KEYWORD)
+            if bytes[..at].ends_with(b"end") {
+                end = Some(at - 3);
+            } else if let Some(end) = end
                 && at > 0
                 && is_line_end(at - 1)
                 && is_line_end(start)
             {
+                if work.charge(COST).is_none() {
+                    return Self(Vec::new());
+                }
                 streams.push(start..end);
             }
         }
@@ -159,22 +229,24 @@ impl Streams {
 }
 
 /// The unpacked data, if all of it is sound. Bytes after its end do not matter.
-fn unpack(stream: &[u8], work: &mut usize) -> Option<Vec<u8>> {
-    *work = work.checked_sub(OPENING)?;
+fn unpack(stream: &[u8], work: &mut Work) -> Option<Vec<u8>> {
+    work.charge(OPENING)?;
     let line_ends = stream
         .iter()
         .take_while(|byte| matches!(byte, b'\r' | b'\n'));
     let stream = &stream[line_ends.count()..];
-    let mut decoder = ZlibDecoder::new(&stream[..stream.len().min(*work)]);
+    let readable = stream.len().min(work.left);
+    let mut decoder = ZlibDecoder::new(&stream[..readable]);
     let mut objects = Vec::new();
+    // One byte more than allowed tells that there is too much.
     let result = decoder
         .by_ref()
-        .take(*work as u64)
+        .take(work.left as u64 + 1)
         .read_to_end(&mut objects);
-    let is_complete = objects.len() < *work;
-    let done = objects.len().saturating_add(decoder.total_in() as usize);
-    *work = work.saturating_sub(done);
-    (result.is_ok() && is_complete).then_some(objects)
+    let read = decoder.total_in() as usize;
+    let is_cut = readable < stream.len() && read >= readable && result.is_err();
+    work.charge(objects.len() + read + usize::from(is_cut))?;
+    result.is_ok().then_some(objects)
 }
 
 fn is_space(byte: u8) -> bool {
@@ -287,9 +359,16 @@ mod tests {
         }
         assert_eq!(
             size(&[b"/MediaBox [0 0 9999999 15]"]),
-            Some((9_999_999.0, 15.0))
+            None,
+            "a ratio over 10000"
         );
-        assert_eq!(size(&[b"/MediaBox [0 0 15 10000000]"]), None);
+        assert_eq!(
+            size(&[b"/MediaBox [0 0 9999999 1000]"]),
+            Some((9_999_999.0, 1000.0))
+        );
+        assert_eq!(size(&[b"/MediaBox [0 0 1 10000]"]), Some((1.0, 10_000.0)));
+        assert_eq!(size(&[b"/MediaBox [0 0 1 10001]"]), None);
+        assert_eq!(size(&[b"/MediaBox [0 0 1500 10000000]"]), None);
         let endless = format!("/MediaBox [0 0 1{} 15]", "0".repeat(400));
         assert_eq!(size(&[endless.as_bytes()]), None);
     }
@@ -357,31 +436,46 @@ mod tests {
     }
 
     #[test]
-    fn opening_streams_uses_up_the_budget() {
+    fn opening_streams_is_charged() {
         // The outer stream is sound: a box behind all the openings is found.
         let mut budget = Budget::default();
         let size = page_size(&openings(BOX), &mut budget);
         assert_eq!(size, Some((30.0, 15.0)));
+        assert!(!budget.take_has_run_out());
         assert_eq!(page_size(&openings(b""), &mut budget), None);
-        assert!(budget.spare < OPENING, "{}", budget.spare);
+        assert!(budget.take_has_run_out());
+        assert!(!budget.take_has_run_out());
     }
 
     #[test]
-    fn all_images_share_a_budget() {
+    fn an_ordinary_image_is_measured_after_costly_ones() {
+        let marks = [
+            b"/Type /ObjStm ",
+            &b"\nstream".repeat(1 << 20)[..],
+            b"\nendstream",
+        ]
+        .concat();
+        let bomb = object_stream(&pack(&vec![b' '; 16 << 20]));
+        let costly = [
+            openings(b""),
+            [b"%PDF-1.5\n", &object_stream(&pack(&marks))[..]].concat(),
+            [b"%PDF-1.5\n", &bomb[..]].concat(),
+            [b"%PDF-1.5\n", &bomb[..], &vec![b' '; 1 << 20]].concat(),
+        ];
+        let sound = [b"%PDF-1.5\n", &object_stream(&pack(BOX))[..]].concat();
         let mut budget = Budget::default();
-        let file = openings(b"");
-        let before = budget.total;
-        for _ in 0..500 {
-            assert_eq!(page_size(&file, &mut budget), None);
+        for _ in 0..5 {
+            for file in &costly {
+                assert_eq!(page_size(file, &mut budget), None);
+                assert!(budget.take_has_run_out());
+                assert_eq!(page_size(&sound, &mut budget), Some((30.0, 15.0)));
+            }
         }
-        let limit = (4 << 20) + 500 * file.len() * WORK_PER_BYTE;
-        assert!(before - budget.total <= limit);
-        // Boxes that need no unpacking, or little, are still found.
-        let plain = [b"%PDF-1.5\n", BOX].concat();
-        assert_eq!(page_size(&plain, &mut budget), Some((30.0, 15.0)));
-        let packed = object_stream(&pack(BOX));
-        let sound = [b"%PDF-1.5\n", &packed[..], &[b' '; 1000]].concat();
-        assert_eq!(page_size(&sound, &mut budget), Some((30.0, 15.0)));
+        assert_eq!(budget.shared, 0);
+        // A damaged or an empty file does not count as too much work.
+        assert_eq!(page_size(&sound[..sound.len() - 25], &mut budget), None);
+        assert_eq!(page_size(b"%PDF-1.5\n", &mut budget), None);
+        assert!(!budget.take_has_run_out());
     }
 
     #[test]
