@@ -519,6 +519,309 @@ const DELIMITERS: &[&str] = &[
     "vert",
 ];
 
+/// What ConTeXt may get: the commands of plain TeX for formulas, which it
+/// defines too, `\frac` and `\sqrt`. Its other commands have the names of
+/// LaTeX only now and then, and where they do not, TeX leaves the command out.
+const CONTEXT_COMMANDS: &[&str] = &[
+    " ",
+    "!",
+    "#",
+    "$",
+    "%",
+    "&",
+    ",",
+    ";",
+    ">",
+    "Big",
+    "Bigg",
+    "Biggl",
+    "Biggm",
+    "Biggr",
+    "Bigl",
+    "Bigm",
+    "Bigr",
+    "Delta",
+    "Downarrow",
+    "Gamma",
+    "Im",
+    "Lambda",
+    "Leftarrow",
+    "Leftrightarrow",
+    "Longleftarrow",
+    "Longleftrightarrow",
+    "Longrightarrow",
+    "Omega",
+    "Phi",
+    "Pi",
+    "Pr",
+    "Psi",
+    "Re",
+    "Rightarrow",
+    "Sigma",
+    "Theta",
+    "Uparrow",
+    "Updownarrow",
+    "Upsilon",
+    "Vert",
+    "Xi",
+    "_",
+    "acute",
+    "aleph",
+    "alpha",
+    "amalg",
+    "angle",
+    "approx",
+    "arccos",
+    "arcsin",
+    "arctan",
+    "arg",
+    "ast",
+    "asymp",
+    "backslash",
+    "bar",
+    "beta",
+    "big",
+    "bigcap",
+    "bigcirc",
+    "bigcup",
+    "bigg",
+    "biggl",
+    "biggm",
+    "biggr",
+    "bigl",
+    "bigm",
+    "bigodot",
+    "bigoplus",
+    "bigotimes",
+    "bigr",
+    "bigsqcup",
+    "bigtriangledown",
+    "bigtriangleup",
+    "biguplus",
+    "bigvee",
+    "bigwedge",
+    "bmod",
+    "bot",
+    "bowtie",
+    "breve",
+    "bullet",
+    "cap",
+    "cdot",
+    "cdotp",
+    "cdots",
+    "check",
+    "chi",
+    "circ",
+    "clubsuit",
+    "colon",
+    "cong",
+    "coprod",
+    "cos",
+    "cosh",
+    "cot",
+    "coth",
+    "csc",
+    "cup",
+    "dagger",
+    "dashv",
+    "ddagger",
+    "ddot",
+    "ddots",
+    "deg",
+    "delta",
+    "det",
+    "diamond",
+    "diamondsuit",
+    "dim",
+    "displaystyle",
+    "div",
+    "dot",
+    "doteq",
+    "downarrow",
+    "ell",
+    "emptyset",
+    "epsilon",
+    "equiv",
+    "eta",
+    "exists",
+    "exp",
+    "flat",
+    "forall",
+    "frac",
+    "frown",
+    "gamma",
+    "gcd",
+    "ge",
+    "geq",
+    "gets",
+    "gg",
+    "grave",
+    "hat",
+    "hbar",
+    "heartsuit",
+    "hom",
+    "hookleftarrow",
+    "hookrightarrow",
+    "iff",
+    "imath",
+    "in",
+    "inf",
+    "infty",
+    "int",
+    "iota",
+    "jmath",
+    "kappa",
+    "ker",
+    "lambda",
+    "land",
+    "langle",
+    "lbrace",
+    "lceil",
+    "ldotp",
+    "ldots",
+    "le",
+    "left",
+    "leftarrow",
+    "leftharpoondown",
+    "leftharpoonup",
+    "leftrightarrow",
+    "leq",
+    "lfloor",
+    "lg",
+    "lim",
+    "liminf",
+    "limits",
+    "limsup",
+    "ll",
+    "ln",
+    "lnot",
+    "log",
+    "longleftarrow",
+    "longleftrightarrow",
+    "longmapsto",
+    "longrightarrow",
+    "lor",
+    "mapsto",
+    "max",
+    "mid",
+    "min",
+    "models",
+    "mp",
+    "mu",
+    "nabla",
+    "natural",
+    "ne",
+    "nearrow",
+    "neg",
+    "neq",
+    "ni",
+    "nolimits",
+    "not",
+    "notin",
+    "nu",
+    "nwarrow",
+    "odot",
+    "oint",
+    "omega",
+    "ominus",
+    "oplus",
+    "oslash",
+    "otimes",
+    "overbrace",
+    "overline",
+    "parallel",
+    "partial",
+    "perp",
+    "phi",
+    "pi",
+    "pm",
+    "prec",
+    "preceq",
+    "prime",
+    "prod",
+    "propto",
+    "psi",
+    "qquad",
+    "quad",
+    "rangle",
+    "rbrace",
+    "rceil",
+    "rfloor",
+    "rho",
+    "right",
+    "rightarrow",
+    "rightharpoondown",
+    "rightharpoonup",
+    "scriptscriptstyle",
+    "scriptstyle",
+    "searrow",
+    "sec",
+    "setminus",
+    "sharp",
+    "sigma",
+    "sim",
+    "simeq",
+    "sin",
+    "sinh",
+    "smile",
+    "spadesuit",
+    "sqcap",
+    "sqcup",
+    "sqrt",
+    "sqsubseteq",
+    "sqsupseteq",
+    "star",
+    "subset",
+    "subseteq",
+    "succ",
+    "succeq",
+    "sum",
+    "sup",
+    "supset",
+    "supseteq",
+    "surd",
+    "swarrow",
+    "tan",
+    "tanh",
+    "tau",
+    "textstyle",
+    "theta",
+    "tilde",
+    "times",
+    "to",
+    "top",
+    "triangle",
+    "triangleleft",
+    "triangleright",
+    "underbrace",
+    "underline",
+    "uparrow",
+    "updownarrow",
+    "uplus",
+    "upsilon",
+    "varepsilon",
+    "varphi",
+    "varpi",
+    "varrho",
+    "varsigma",
+    "vartheta",
+    "vdash",
+    "vdots",
+    "vec",
+    "vee",
+    "vert",
+    "wedge",
+    "widehat",
+    "widetilde",
+    "wp",
+    "wr",
+    "xi",
+    "zeta",
+    "{",
+    "|",
+    "}",
+];
+
 /// `\big` and its relatives, which take a delimiter.
 const DELIMITER_SIZES: &[&str] = &[
     "big", "Big", "bigg", "Bigg", "bigl", "Bigl", "biggl", "Biggl", "bigm", "Bigm", "biggm",
@@ -865,6 +1168,28 @@ pub(super) fn serialized(kind: MathType, source: &str) -> Result<String, String>
         return Ok("{}".to_owned());
     }
     Ok(formula.output)
+}
+
+/// The formula written anew for ConTeXt, which is not LaTeX: only commands
+/// that both have, with the same meaning.
+pub(super) fn serialized_for_context(kind: MathType, source: &str) -> Result<String, String> {
+    let formula = serialized(kind, source)?;
+    let mut rest = formula.as_str();
+    while let Some((_, after)) = rest.split_once('\\') {
+        let letters = after
+            .find(|ch: char| !ch.is_ascii_alphabetic())
+            .unwrap_or(after.len());
+        let (name, after) = after.split_at(letters.max(1));
+        if !CONTEXT_COMMANDS.contains(&name) {
+            return Err(format!("\\{name} is not a supported command with context"));
+        }
+        rest = after;
+    }
+    // `\startformula` takes a bracket after it for its options.
+    if kind == MathType::DisplayMath && formula.trim_start().starts_with('[') {
+        return Ok(format!("{{}}{formula}"));
+    }
+    Ok(formula)
 }
 
 /// Raw TeX written anew, if it is one displayed environment and nothing else.
@@ -2305,6 +2630,49 @@ mod tests {
         }
         // The check would be empty if the grammar refused nearly all of them.
         assert!(accepted[0] > 2_000 && accepted[1] > 200, "{accepted:?}");
+    }
+
+    #[test]
+    fn context_gets_only_reviewed_commands_of_the_tables() {
+        for name in CONTEXT_COMMANDS {
+            let is_known = [RELATIONS, SYMBOLS, OPERATORS, CONTROL_SYMBOLS]
+                .into_iter()
+                .chain([DELIMITERS, DELIMITER_SIZES])
+                .any(|list| list.contains(name))
+                || COMMANDS.iter().any(|(command, ..)| command == name)
+                || ["left", "right", "limits", "nolimits", "not", "sqrt"].contains(name);
+            assert!(is_known, "{name}");
+        }
+        let mut random = Random(0x2545_f491_4f6c_dd1d);
+        let mut accepted = 0;
+        for round in 0..8_000 {
+            let kind = [MathType::InlineMath, MathType::DisplayMath][round % 2];
+            let prefix = ["", "[a]", " [style=\\hostile]", "x"][round % 4];
+            let source = format!("{prefix}{}", random.formula(2));
+            let Ok(output) = serialized_for_context(kind, &source) else {
+                continue;
+            };
+            accepted += 1;
+            check_output(kind, &output);
+            // Writing it anew once more, as the last check does, changes nothing.
+            assert_eq!(
+                serialized_for_context(kind, &output).as_deref(),
+                Ok(output.as_str())
+            );
+            if kind == MathType::DisplayMath {
+                assert!(!output.trim_start().starts_with('['), "{output:?}");
+            }
+            let names = output.split('\\').skip(1).map(|rest| {
+                let letters = rest
+                    .find(|ch: char| !ch.is_ascii_alphabetic())
+                    .unwrap_or(rest.len());
+                &rest[..letters.max(rest.chars().next().map_or(0, char::len_utf8))]
+            });
+            for name in names {
+                assert!(CONTEXT_COMMANDS.contains(&name), "{name:?} in {output:?}");
+            }
+        }
+        assert!(accepted > 500, "{accepted}");
     }
 
     #[test]

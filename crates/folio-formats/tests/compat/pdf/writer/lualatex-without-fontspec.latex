@@ -1,0 +1,11 @@
+\documentclass{article}
+% The default template needs luaotfload, which not every TeX Live has.
+\usepackage{amsmath,amssymb,cancel,graphicx}
+\usepackage{longtable,booktabs,array,calc}
+\usepackage{hyperref}
+\providecommand{\tightlist}{}
+\providecommand{\pandocbounded}[1]{#1}
+\newcounter{none}
+\begin{document}
+$body$
+\end{document}

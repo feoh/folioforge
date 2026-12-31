@@ -647,49 +647,91 @@ fn engine_failures_carry_the_exit_status_of_pandoc() {
     }
 }
 
+/// What the engine gets for a document, and what the conversion says.
+fn engine_input(document: &Document, engine: &str, images: &Scratch) -> (Option<String>, String) {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, engine, "success");
+    let mut context = image_context(images, ResourceQuotas::default());
+    // The stub writes no PDF where groff should; only its input matters.
+    let result = converted(document, &executable, &mut context);
+    let message = result.err().map(|error| error.to_string());
+    let source = fs::read_to_string(scratch.0.join("input.log")).ok();
+    (source, message.unwrap_or_default())
+}
+
 #[test]
-fn supported_formulae_reach_only_the_validated_tex_routes() {
-    for engine in [
-        "pdflatex",
-        "pdflatex-dev",
-        "xelatex",
-        "lualatex",
-        "lualatex-dev",
-        "context",
-        "latexmk",
-        "tectonic",
-    ] {
-        let scratch = Scratch::new();
-        let executable = fake_engine(&scratch, engine, "success");
-        let options = FormatOptions {
-            pdf_engine: Some(executable.to_string_lossy().into_owned()),
-            ..FormatOptions::default()
-        };
-        let mut document = Document::empty();
-        document.blocks.push(Block::Para(vec![
-            Inline::Math(MathType::InlineMath, "x^2 + y^2".into()),
-            Inline::Space,
-            Inline::Math(MathType::DisplayMath, r"\frac{1}{2}".into()),
-        ]));
-        let mut context = empty_conversion_context();
-        let mut output = BufferedOutput::default();
-        let result = PdfWriter.write(&document, &options, &mut context, &mut output);
-        if matches!(engine, "pdflatex" | "pdflatex-dev" | "xelatex") {
-            result.unwrap();
-            let source = fs::read_to_string(scratch.0.join("input.log")).unwrap();
-            assert!(source.contains(r"\(x^2 + y^2\)"), "{engine}");
-            assert!(source.contains(r"\[\frac{1}{2}\]"), "{engine}");
+fn supported_formulae_reach_every_tex_route() {
+    let mut document = Document::empty();
+    document.blocks.push(Block::Para(vec![
+        Inline::Math(MathType::InlineMath, "x^2 + y^2".into()),
+        Inline::Space,
+        Inline::Math(MathType::DisplayMath, r"\frac{1}{2}".into()),
+    ]));
+    for (engine, ..) in routes()
+        .into_iter()
+        .filter(|(_, _, extension, _)| *extension == "tex")
+    {
+        let (source, message) = engine_input(&document, engine, &Scratch::new());
+        assert_eq!(message, "", "{engine}");
+        let source = source.unwrap();
+        let expected = if engine == "context" {
+            ["$x^2 + y^2$", r"\startformula \frac{1}{2} \stopformula"]
         } else {
-            assert!(
-                result
-                    .unwrap_err()
-                    .to_string()
-                    .contains("math is unsupported")
-            );
-            assert!(!scratch.0.join("args.log").exists(), "{engine}");
-            assert!(output.main.is_empty());
+            [r"\(x^2 + y^2\)", r"\[\frac{1}{2}\]"]
+        };
+        for formula in expected {
+            assert!(source.contains(formula), "{engine}: {source}");
         }
     }
+}
+
+/// ConTeXt has no environments of LaTeX, and other commands of its own.
+#[test]
+fn context_gets_only_formulas_that_it_shares_with_latex() {
+    let input = |kind, source: &str| {
+        let mut document = Document::empty();
+        document
+            .blocks
+            .push(Block::Para(vec![Inline::Math(kind, source.to_owned())]));
+        engine_input(&document, "context", &Scratch::new())
+    };
+    for (kind, formula, named) in [
+        (MathType::InlineMath, r"\input{private}", r"\input"),
+        (MathType::InlineMath, r"\ctxlua{os.exit()}", r"\ctxlua"),
+        (
+            MathType::InlineMath,
+            r"\externalfigure[x]",
+            r"\externalfigure",
+        ),
+        (MathType::InlineMath, r"\mathbb{R}", r"\mathbb"),
+        (MathType::InlineMath, r"x\text{a|b}", r"\text"),
+        (MathType::DisplayMath, r"x\tag{1}", r"\tag"),
+        (
+            MathType::DisplayMath,
+            r"\begin{align}a&=b\end{align}",
+            r"\begin",
+        ),
+        (MathType::InlineMath, "x$ \\input y $", "'$'"),
+        (MathType::DisplayMath, r"x \stopformula", r"\stopformula"),
+    ] {
+        let (source, message) = input(kind, formula);
+        assert!(source.is_none(), "{formula}");
+        assert!(message.contains(named), "{formula}: {message}");
+    }
+    // A bracket here would hold options, and its text would be lost.
+    let (source, message) = input(MathType::DisplayMath, " [0,1] \\subset A");
+    assert_eq!(message, "");
+    let source = source.unwrap();
+    let (_, formula) = source.split_once("\\startformula ").unwrap();
+    assert!(formula.starts_with("{} [0,1]"), "{formula}");
+    // The writer leaves this out, like Pandoc.
+    let mut document = Document::empty();
+    document.blocks.push(Block::RawBlock(
+        "latex".into(),
+        r"\begin{align}a&=b\end{align}".into(),
+    ));
+    let (source, _) = engine_input(&document, "context", &Scratch::new());
+    assert!(!source.unwrap().contains("a&=b"));
 }
 
 #[test]
@@ -699,6 +741,14 @@ fn unsupported_tex_formula_in_a_note_or_metadata_never_reaches_the_engine() {
         ("pdflatex", true),
         ("pdflatex-dev", false),
         ("pdflatex-dev", true),
+        ("lualatex", false),
+        ("lualatex", true),
+        ("latexmk", false),
+        ("latexmk", true),
+        ("tectonic", false),
+        ("tectonic", true),
+        ("context", false),
+        ("context", true),
     ] {
         let scratch = Scratch::new();
         let executable = fake_engine(&scratch, engine, "success");
@@ -836,12 +886,12 @@ fn raw_tex_is_accepted_only_when_it_is_one_displayed_formula() {
     for (engine, source, is_accepted) in [
         ("pdflatex", "\\begin{align}\na &= b\n\\end{align}", true),
         ("pdflatex-dev", "\\begin{align}\na &= b\n\\end{align}", true),
-        ("lualatex", "\\begin{align}\na &= b\n\\end{align}", false),
-        (
-            "lualatex-dev",
-            "\\begin{align}\na &= b\n\\end{align}",
-            false,
-        ),
+        ("lualatex", "\\begin{align}\na &= b\n\\end{align}", true),
+        ("lualatex-dev", "\\begin{align}\na &= b\n\\end{align}", true),
+        ("latexmk", "\\begin{align}\na &= b\n\\end{align}", true),
+        ("tectonic", "\\begin{align}\na &= b\n\\end{align}", true),
+        ("lualatex", r"\directlua{os.exit()}", false),
+        ("tectonic", r"\input{tide}", false),
         ("pdflatex-dev", r"\input{tide}", false),
         ("pdflatex", r"\begin{align}\input{tide}\end{align}", false),
         ("pdflatex", r"\begin{align}a\end{align}\input{tide}", false),
@@ -915,25 +965,78 @@ fn image_writer_error(
     error.to_string()
 }
 
+/// No engine gets the name that the document has for an image. groff gets no
+/// file, and the engines that read HTML need not open one.
 #[test]
-fn image_documents_fail_before_unverified_engine_routes_can_drop_the_asset() {
-    let scratch = Scratch::new();
-    fs::write(scratch.0.join("swatch.png"), PNG).unwrap();
-    let document = image_document(&["swatch.png"]);
-    let mut context = image_context(&scratch, ResourceQuotas::default());
-    for (engine, ..) in routes() {
-        if matches!(engine, "pdflatex" | "pdflatex-dev" | "xelatex") {
+fn every_engine_gets_images_only_under_generated_names() {
+    let images = Scratch::new();
+    fs::write(images.0.join("private.png"), PNG).unwrap();
+    let document = image_document(&["private.png"]);
+    for (engine, _, extension, _) in routes() {
+        let (source, message) = engine_input(&document, engine, &images);
+        let source = source.unwrap_or_else(|| panic!("{engine}: {message}"));
+        let expected = match extension {
+            "html" => "src=\"data:image/png;base64,iVBORw0KGgo",
+            "ms" => "[IMAGE: Swatch] \\\" \"image-0\"",
+            "typ" => "image(\"image-0.png\", alt: \"Swatch\")",
+            _ if engine == "context" => "\\externalfigure[image-0.png]",
+            _ => "{image-0.png}",
+        };
+        assert!(source.contains(expected), "{engine}: {source}");
+        assert!(!source.contains("private"), "{engine}: {source}");
+    }
+}
+
+/// groff prints the description of any other image and opens none of them.
+#[test]
+fn groff_opens_no_image() {
+    let images = Scratch::new();
+    for name in ["a.svg", "b.gif", "c.pdf", "d.ps", "e.EPS", "f.png"] {
+        fs::write(images.0.join(name), format!("%PDF-1.4 {name}")).unwrap();
+    }
+    for engine in ["groff", "pdfroff"] {
+        for name in ["a.svg", "b.gif", "f.png"] {
+            let (source, _) = engine_input(&image_document(&[name]), engine, &images);
+            let source = source.unwrap();
+            assert!(source.contains("[IMAGE: Swatch]"), "{engine}: {source}");
+        }
+        for name in ["c.pdf", "d.ps", "e.EPS", "data:application/pdf,x"] {
+            let (source, message) = engine_input(&image_document(&[name]), engine, &images);
+            assert!(source.is_none(), "{engine} {name}");
+            assert!(message.contains("PostScript images"), "{message}");
+        }
+    }
+}
+
+/// An SVG image can name other files, which these engines would open.
+#[test]
+fn svg_images_reach_no_engine() {
+    let images = Scratch::new();
+    fs::write(images.0.join("swatch.svg"), include_bytes!("swatch.svg")).unwrap();
+    for (engine, _, extension, _) in routes() {
+        if extension == "ms" {
             continue;
         }
-        let executable = fake_engine(&scratch, engine, "success");
-        let error = image_writer_error(&document, &executable, &mut context);
-        assert!(
-            error.contains("images are not supported"),
-            "{engine}: {error}"
-        );
+        let (source, message) = engine_input(&image_document(&["swatch.svg"]), engine, &images);
+        assert!(source.is_none(), "{engine}");
+        assert!(message.contains("SVG images"), "{engine}: {message}");
     }
-    assert_eq!(context.total_bytes(), 0);
-    assert!(!scratch.0.join("cwd.log").exists());
+}
+
+/// An image in the text of the source counts each time it is used.
+#[test]
+fn repeated_images_cannot_make_the_source_of_an_html_engine_huge() {
+    let images = Scratch::new();
+    let mut large = PNG.to_vec();
+    large.resize(8 * 1024 * 1024, 0);
+    fs::write(images.0.join("large.png"), large).unwrap();
+    let document = image_document(&["large.png"; 20]);
+    let (source, message) = engine_input(&document, "weasyprint", &images);
+    assert!(source.is_none());
+    assert!(
+        message.contains("image reference byte limit exceeded"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -973,7 +1076,13 @@ fn pdf_image_staging_deduplicates_distinct_filenames_by_digest() {
             ..ResourceQuotas::default()
         },
     );
-    let images = super::images::stage(&mut staged_document, &document, &mut context).unwrap();
+    let images = super::images::stage(
+        &mut staged_document,
+        &document,
+        super::resolve_route(Some("pdflatex"), None).unwrap(),
+        &mut context,
+    )
+    .unwrap();
     assert_eq!(images.len(), 1);
     assert_eq!(&*images[0].bytes, PNG);
     assert_eq!(images[0].name, "image-0.png");
@@ -1019,7 +1128,12 @@ fn pdf_image_staging_applies_quotas_to_carried_assets() {
         ),
     ] {
         let mut context = image_context(&scratch, quotas);
-        let staged = super::images::stage(&mut document.clone(), &document, &mut context);
+        let staged = super::images::stage(
+            &mut document.clone(),
+            &document,
+            super::resolve_route(Some("pdflatex"), None).unwrap(),
+            &mut context,
+        );
         let Err(error) = staged else {
             panic!("expected {limit}")
         };

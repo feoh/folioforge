@@ -1,33 +1,56 @@
-//! Only these generated filenames, never the original image references, reach TeX.
+//! Only generated names or `data:` addresses, never the original image
+//! references, reach an engine.
 
-use super::{EngineRoute, MAX_ENGINE_OUTPUT};
+use super::{EngineRoute, Intermediate, MAX_ENGINE_OUTPUT};
 use crate::latex::engine::is_svg;
 use crate::registry::FormatError;
 use crate::walk::{self, Part};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use folio_core::model::{Attr, ContentDigest, DiagnosticCode, Document, Inline};
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// How an image gets into the source of an engine.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ImageUse {
+    /// The engine reads a file in its directory.
+    File,
+    /// groff prints the description; the name stands in a comment.
+    Description,
+    /// The address holds the image, so that the engine need not read files.
+    Address,
+}
+
+impl ImageUse {
+    pub(super) fn of(intermediate: Intermediate) -> Self {
+        match intermediate {
+            Intermediate::Latex
+            | Intermediate::Beamer
+            | Intermediate::Context
+            | Intermediate::Typst => Self::File,
+            Intermediate::Ms => Self::Description,
+            Intermediate::Html => Self::Address,
+        }
+    }
+}
 
 pub(super) struct StagedImage {
     pub(super) name: String,
     pub(super) bytes: Arc<[u8]>,
 }
 
-pub(super) fn check_references(
-    route: EngineRoute,
-    count: u64,
-    context: &ConversionContext,
-) -> Result<(), FormatError> {
+pub(super) fn check_references(count: u64, context: &ConversionContext) -> Result<(), FormatError> {
     if count == 0 {
         return Ok(());
     }
     // In particular, don't even resolve document paths on Windows: filesystem
     // canonicalization can contact a UNC share before the resource root check.
-    if !cfg!(unix) || !route.accepts_math_and_images() {
+    if !cfg!(unix) {
         return Err(FormatError::new(
             "pdf",
-            "images are not supported on this PDF engine route or platform (requires pdflatex, pdflatex-dev or xelatex on Unix)",
+            "images are not supported in PDF on this platform (requires Unix)",
         ));
     }
     // Allow at most this many bytes of generated references before cloning the
@@ -52,6 +75,63 @@ fn raster_extension(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// What the image is called in the source of the engine.
+fn generated_name(
+    usage: ImageUse,
+    route: EngineRoute,
+    index: usize,
+    url: &str,
+    media_type: Option<&str>,
+    bytes: &[u8],
+) -> Result<String, FormatError> {
+    let is_svg = is_svg(url) || media_type == Some("image/svg+xml");
+    if usage == ImageUse::Description {
+        // groff would open these: its macros for PDF run other programs with a
+        // shell, and PostScript is a program itself. The name decides, so what
+        // another file holds does not matter.
+        let url = url.to_ascii_lowercase();
+        if [".pdf", ".ps", ".eps"].iter().any(|end| url.ends_with(end))
+            || matches!(
+                media_type,
+                Some("application/pdf" | "application/postscript")
+            )
+        {
+            return Err(FormatError::new(
+                "pdf",
+                format!(
+                    "PDF and PostScript images are not supported with the {} PDF engine",
+                    route.engine
+                ),
+            ));
+        }
+        return Ok(format!("image-{index:x}"));
+    }
+    if is_svg {
+        let message = format!(
+            "could not convert image {url}: SVG images are not supported in PDF; use PNG or JPEG"
+        );
+        return Err(FormatError {
+            // Pandoc converts these with rsvg-convert for TeX. Where that is
+            // not installed, it warns and the engine fails.
+            engine_status: route.intermediate.is_latex().then_some(43),
+            ..FormatError::new("pdf", message)
+        });
+    }
+    let extension = raster_extension(bytes)
+        .ok_or_else(|| FormatError::new("pdf", "PDF image staging supports only PNG and JPEG"))?;
+    Ok(match usage {
+        ImageUse::Address => {
+            let kind = if extension == "jpg" {
+                "jpeg"
+            } else {
+                extension
+            };
+            format!("data:image/{kind};base64,{}", STANDARD.encode(bytes))
+        }
+        _ => format!("image-{index:x}.{extension}"),
+    })
+}
+
 /// The LaTeX writer puts dimensions into graphicx options. Only pass plain
 /// numbers and known units, not other image attributes.
 fn is_dimension(value: &str) -> bool {
@@ -70,8 +150,10 @@ fn is_dimension(value: &str) -> bool {
 pub(super) fn stage(
     document: &mut Document,
     source: &Document,
+    route: EngineRoute,
     context: &mut ConversionContext,
 ) -> Result<Vec<StagedImage>, FormatError> {
+    let usage = ImageUse::of(route.intermediate);
     context.check_time().map_err(resource_error)?;
     let quotas = context.resource_quotas();
     let carried: HashMap<&str, _> = source
@@ -86,6 +168,7 @@ pub(super) fn stage(
     let mut by_digest = HashMap::<ContentDigest, usize>::new();
     let mut by_reference = HashMap::<String, usize>::new();
     let mut total = 0u64;
+    let mut named = 0u64;
     let mut outcome = Ok(());
     walk::document(document, &mut |part| {
         if outcome.is_err() {
@@ -99,8 +182,19 @@ pub(super) fn stage(
         };
         let mut is_missing = false;
         outcome = (|| {
+            // An address can be as long as an image, and every use repeats it.
+            let mut name_of = |image: &StagedImage| {
+                named = named.saturating_add(image.name.len() as u64);
+                if named > MAX_ENGINE_OUTPUT {
+                    return Err(FormatError::new(
+                        "pdf",
+                        "PDF image reference byte limit exceeded",
+                    ));
+                }
+                Ok(image.name.clone())
+            };
             if let Some(&index) = by_reference.get(&target.url) {
-                target.url = staged[index].name.clone();
+                target.url = name_of(&staged[index])?;
                 return Ok(());
             }
             let resolved;
@@ -127,23 +221,6 @@ pub(super) fn stage(
             let index = match by_digest.get(&asset.digest) {
                 Some(&index) => index,
                 None => {
-                    if is_svg(&target.url) || asset.media_type.as_deref() == Some("image/svg+xml") {
-                        // Pandoc converts these with rsvg-convert. Where that
-                        // is not installed, it warns and the engine fails.
-                        return Err(FormatError {
-                            engine_status: Some(43),
-                            ..FormatError::new(
-                                "pdf",
-                                format!(
-                                    "could not convert image {}: SVG images are not supported in PDF; use PNG or JPEG",
-                                    target.url
-                                ),
-                            )
-                        });
-                    }
-                    let extension = raster_extension(&asset.bytes).ok_or_else(|| {
-                        FormatError::new("pdf", "PDF image staging supports only PNG and JPEG")
-                    })?;
                     let size = asset.bytes.len() as u64;
                     if size > quotas.max_resource_bytes {
                         return Err(FormatError::new(
@@ -165,15 +242,23 @@ pub(super) fn stage(
                         ));
                     }
                     let index = staged.len();
+                    let name = generated_name(
+                        usage,
+                        route,
+                        index,
+                        &target.url,
+                        asset.media_type.as_deref(),
+                        &asset.bytes,
+                    )?;
                     by_digest.insert(asset.digest, index);
                     staged.push(StagedImage {
-                        name: format!("image-{index:x}.{extension}"),
+                        name,
                         bytes: Arc::clone(&asset.bytes),
                     });
                     index
                 }
             };
-            let original = std::mem::replace(&mut target.url, staged[index].name.clone());
+            let original = std::mem::replace(&mut target.url, name_of(&staged[index])?);
             by_reference.insert(original, index);
             Ok(())
         })();
@@ -198,6 +283,9 @@ pub(super) fn stage(
     });
     outcome?;
     context.check_time().map_err(resource_error)?;
+    if usage != ImageUse::File {
+        staged.clear();
+    }
     Ok(staged)
 }
 
