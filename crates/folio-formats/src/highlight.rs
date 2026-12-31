@@ -775,6 +775,11 @@ const MAX_CODE_TOKENS: usize = 2_000_000;
 /// for code that reaches a limit of the definition.
 const DEFINITION_FIRST: &[&str] = &["bash", "cmake", "latex", "perl"];
 
+/// The least number of steps that a definition may take before a lexer takes over.
+/// Ordinary code of 80 bytes takes at most 8,000, and some short code of Bash would
+/// take any number.
+const MIN_STEPS_BEFORE_LEXER: usize = 200_000;
+
 fn syntax_set() -> &'static SyntaxSet {
     static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
     SYNTAXES.get_or_init(two_face::syntax::extra_no_newlines)
@@ -793,7 +798,8 @@ pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, Cust
     }
     if let Some(name) = highlighter_language(language) {
         if DEFINITION_FIRST.contains(&name)
-            && let Some(Ok(tokens)) = tokenizer::tokenize_bundled(name, source)
+            && let Some(Ok(tokens)) =
+                tokenizer::tokenize_bundled(name, source, MIN_STEPS_BEFORE_LEXER)
         {
             return Ok(Some(tokens));
         }
@@ -805,7 +811,7 @@ pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, Cust
             }
             return Ok(Some(tokens));
         }
-        if let Some(tokens) = tokenizer::tokenize_bundled(name, source) {
+        if let Some(tokens) = tokenizer::tokenize_bundled(name, source, tokenizer::MAX_STEPS) {
             return tokens.map(Some);
         }
     }

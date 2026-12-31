@@ -17,7 +17,7 @@ use std::sync::Arc;
 const MAX_CODE_BYTES: usize = 512 * 1024;
 /// Rules tried and steps of patterns for one code block, over all its
 /// positions. A longer block gets more of them for each byte.
-const MAX_STEPS: usize = 50_000_000;
+pub(super) const MAX_STEPS: usize = 50_000_000;
 const STEPS_PER_BYTE: usize = 100;
 const MAX_CONTEXT_DEPTH: usize = 100_000;
 /// Contexts that the end of one line may enter.
@@ -55,16 +55,18 @@ pub fn tokenize_custom_definitions(
 }
 
 /// The tokens of `source` by the bundled definition of a language, which is
-/// named as `highlighter_language` does. `None` means that there is none.
+/// named as `highlighter_language` does. Long code may take more than `most_steps`.
+/// `None` means that there is none.
 pub(super) fn tokenize_bundled(
     reference: &str,
     source: &str,
+    most_steps: usize,
 ) -> Option<Result<Vec<Token>, CustomSyntaxError>> {
     let origin = Origin {
         language: bundled::language_for_reference(reference)?,
         is_custom: false,
     };
-    let most_steps = MAX_STEPS.max(source.len().saturating_mul(STEPS_PER_BYTE));
+    let most_steps = most_steps.max(source.len().saturating_mul(STEPS_PER_BYTE));
     Some(Tokenizer::new(origin, &[], most_steps).run(source))
 }
 
@@ -166,8 +168,8 @@ struct Piece {
 /// How much code a lexer sees at first. It gets twice as much each time that
 /// this is not enough, so short pieces of code cost little.
 const FIRST_WINDOW: usize = 256;
-/// How much of a long line a lexer sees after the position. Its patterns read no
-/// further.
+/// How much of a long line the lexers for reStructuredText and PHP see after the
+/// position, because a mark counts only with its end.
 const LOOK_AHEAD: usize = 1024;
 
 impl Borrowed {
@@ -277,11 +279,14 @@ impl Borrowed {
     /// Let the lexer see enough of the code for the next piece.
     fn look_ahead(&mut self, source: &str) {
         let code = &source.as_bytes()[self.start..];
-        // A piece at the end of what the lexer has seen may go on after it, and a
-        // mark may have its end in the rest of the line.
+        // A piece at the end of what the lexer has seen may go on after it.
+        let least = match self.lexer {
+            "restructuredtext" | "php page" | "php source" => LOOK_AHEAD,
+            _ => 0,
+        };
         while self.window < code.len() {
             let seen = &code[self.position - self.start..self.window];
-            let sees_line = seen.len() >= LOOK_AHEAD || seen.contains(&b'\n');
+            let sees_line = seen.len() >= least || seen.contains(&b'\n');
             if sees_line && self.piece().is_some_and(|piece| !piece.is_last) {
                 break;
             }
@@ -324,7 +329,8 @@ fn forgets_groups(lexer: &str, kind: TokenKind, text: &str) -> bool {
             let starts_code = [".. code::", ".. code-block::"]
                 .iter()
                 .any(|mark| text.starts_with(mark));
-            mark.starts_with(".. ") && !mark.starts_with(".. |") && !starts_code
+            mark.starts_with("__ ")
+                || mark.starts_with(".. ") && !mark.starts_with(".. |") && !starts_code
         }
         _ => false,
     }
@@ -1171,7 +1177,7 @@ fn escape_length(text: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::super::{Token, TokenKind, tokenize};
-    use super::tokenize_bundled;
+    use super::{MAX_STEPS, tokenize_bundled};
     use crate::linear_time::assert_linear;
     use std::time::Duration;
 
@@ -1226,10 +1232,29 @@ mod tests {
     fn code_beyond_a_limit_of_a_definition_goes_to_the_lexer() {
         for language in super::super::DEFINITION_FIRST {
             let source = "a ".repeat(40_000);
-            assert!(matches!(tokenize_bundled(language, &source), Some(Err(_))));
+            let result = tokenize_bundled(language, &source, MAX_STEPS);
+            assert!(matches!(result, Some(Err(_))));
             let tokens = tokenize(language, &source).unwrap().unwrap();
             assert_eq!(text(&tokens), source, "{language}");
         }
+    }
+
+    #[test]
+    fn short_code_with_endless_ways_to_match_goes_to_the_lexer_soon() {
+        for end in ["", "}"] {
+            let source = format!("echo {{{}{end}", "{a}".repeat(25));
+            let most_steps = super::super::MIN_STEPS_BEFORE_LEXER;
+            assert!(most_steps <= MAX_STEPS / 100);
+            let result = tokenize_bundled("bash", &source, most_steps);
+            assert!(matches!(result, Some(Err(_))), "{source}");
+            assert_eq!(kind_of("bash", &source, "echo"), TokenKind::BuiltIn);
+        }
+        // Many such blocks cost no more than their number.
+        assert_linear("bash: braces", 10, Duration::from_secs(20), |size| {
+            for _ in 0..size {
+                kind_of("bash", &format!("echo {{{}", "{a}".repeat(25)), "echo");
+            }
+        });
     }
 
     #[test]

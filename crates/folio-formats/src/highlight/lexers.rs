@@ -405,7 +405,8 @@ impl<'s> Lexer<'s> {
 
     /// Take text of a comment as the definition for comments marks it.
     fn take_marked(&mut self, kind: TokenKind, text: &str) {
-        let tokens = super::tokenizer::tokenize_bundled("comments", text);
+        let tokens =
+            super::tokenizer::tokenize_bundled("comments", text, super::tokenizer::MAX_STEPS);
         for token in tokens.and_then(Result::ok).unwrap_or_default() {
             let kind = match token.kind {
                 TokenKind::Comment => kind,
@@ -628,6 +629,11 @@ mod tests {
                 r#"<kw <?php> <at #[><cn A>(<dv 1>)<at ]> f(...<va $b><ot ,> <fl 1.><ot ,> <er 09><ot ,> <st "><va $>{<va a>}<st  ><va $b>[<st k>]<st ">)<ot ;> <kw ?>> <op <><ot ?>php"#,
             ),
             (
+                "cmake",
+                r##"set(a "b ${c}" ON) # d"##,
+                r##"<kw set>(a <st "b ><dv ${c}><st "> <ot ON>) <co # d>"##,
+            ),
+            (
                 "r script",
                 r#"x <- c(1, b = TRUE)"#,
                 r#"x <ot <-> <fu c>(<dv 1>, <at b => <cn TRUE>)"#,
@@ -768,6 +774,7 @@ mod tests {
                 "<<'A",
                 "<<\"A€",
                 "x = <<~'A\nb\nA\n",
+                "<<<A\n\\u\n}é\n",
                 ":nth-child(*) a{}",
                 ":nth-child(:b(é",
                 "{-",

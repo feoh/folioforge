@@ -617,18 +617,15 @@ fn string(lexer: &mut Lexer<'_>, close: char) {
         if character == close {
             return lexer.take(TokenKind::String, 1);
         }
-        // Only a string in double quotes has this escape.
-        if close == '`' && lexer.starts_with("\\{") {
-            lexer.take(TokenKind::String, 1);
-            continue;
-        }
-        text_part(lexer, character);
+        text_part(lexer, character, Some(close));
     }
 }
 
-fn text_part(lexer: &mut Lexer<'_>, character: char) {
+/// One part of a string that ends with `quote`, or of a here-document, which has no
+/// escapes.
+fn text_part(lexer: &mut Lexer<'_>, character: char, quote: Option<char>) {
     match character {
-        '\\' => {
+        '\\' if quote.is_some() => {
             let rest = lexer.rest();
             let digits = |start: usize, limit: usize, radix: u32| {
                 rest.chars()
@@ -640,8 +637,10 @@ fn text_part(lexer: &mut Lexer<'_>, character: char) {
             let length = match lexer.peek_at(1) {
                 Some('0'..='7') => 1 + digits(1, 3, 8),
                 Some('x') => 2 + digits(2, 2, 16),
-                Some('u') => super::find_within(rest, b'}', 12).map_or(0, |index| index + 1),
-                Some('n' | 't' | 'r' | 'v' | 'e' | 'f' | '\\' | '$' | '"' | '`' | '{') => 2,
+                Some('u') => escape_of_code_point(rest),
+                Some('n' | 't' | 'r' | 'v' | 'e' | 'f' | '\\' | '$') => 2,
+                Some('{') if quote == Some('"') => 2,
+                next if next == quote => 2,
                 _ => 0,
             };
             if length == 0 {
@@ -687,6 +686,22 @@ fn text_part(lexer: &mut Lexer<'_>, character: char) {
             }
         },
         _ => lexer.take_char(TokenKind::String),
+    }
+}
+
+/// Length of an escape such as `\u{41}`, or 0.
+fn escape_of_code_point(text: &str) -> usize {
+    let Some(digits) = text.strip_prefix("\\u{") else {
+        return 0;
+    };
+    let count = digits
+        .bytes()
+        .take_while(|byte| byte.is_ascii_hexdigit())
+        .count();
+    if count > 0 && digits[count..].starts_with('}') {
+        count + 4
+    } else {
+        0
     }
 }
 
@@ -756,7 +771,7 @@ fn here_document(lexer: &mut Lexer<'_>) -> bool {
         let end = lexer.position + line.len();
         while lexer.position < end {
             match lexer.peek() {
-                Some(character) if !is_plain => text_part(lexer, character),
+                Some(character) if !is_plain => text_part(lexer, character, None),
                 _ => lexer.take_char(TokenKind::String),
             }
         }

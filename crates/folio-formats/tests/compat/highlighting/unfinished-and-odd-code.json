@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "php"
+     ],
+     []
+    ],
+    "echo \"${level\";\n$low = 1;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    ".. __ .. note:: the tide\n"
+   ]
+  }
+ ]
+}

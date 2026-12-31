@@ -83,6 +83,12 @@ The end `?>` of PHP leaves such a block, and some marks of the inner language, s
 as a number in PHP or a reference in reStructuredText, make Pandoc forget how the
 block began and so miss its end. Folioforge does the same.
 
+These known gaps record where the colors differ from Pandoc's:
+
+- `html-writer-highlighted-lua-methods-and-calls`: methods and calls in Lua.
+- `html-writer-highlighted-unfinished-and-odd-code`: unfinished or senseless code in
+  PHP and reStructuredText.
+
 ### Definitions that are not bundled
 
 The files of 19 languages are not bundled: two are under the GNU Free
@@ -128,6 +134,9 @@ A limit never makes a conversion fail. Code that reaches one is written like
 code of an unknown language, with all its text, and a warning names the limit.
 The warning is missing for code inside a block `{code}` of Jira that reaches a
 limit of its own language.
+Code in bash, cmake, latex or perl that reaches a limit of the bundled definition
+keeps colors, but those of the lexer, and draws no warning. For these four the
+definition may take 200,000 steps, or 100 for each byte if that is more.
 
 | Code in | Block | Line | Tokens | Work |
 | --- | --- | --- | --- | --- |
