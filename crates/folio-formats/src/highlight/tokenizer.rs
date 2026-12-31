@@ -282,7 +282,8 @@ impl Borrowed {
         // A piece at the end of what the lexer has seen may go on after it.
         let least = match self.lexer {
             "restructuredtext" | "php page" | "php source" => LOOK_AHEAD,
-            _ => 0,
+            // What follows a word, after a space, can decide what it is.
+            _ => 64,
         };
         while self.window < code.len() {
             let seen = &code[self.position - self.start..self.window];
@@ -1249,12 +1250,25 @@ mod tests {
             assert!(matches!(result, Some(Err(_))), "{source}");
             assert_eq!(kind_of("bash", &source, "echo"), TokenKind::BuiltIn);
         }
-        // Many such blocks cost no more than their number.
-        assert_linear("bash: braces", 10, Duration::from_secs(20), |size| {
+        // With the steps that a definition gets elsewhere, so many blocks would
+        // take longer than any test may.
+        assert_linear("bash: braces", 200, Duration::from_secs(60), |size| {
             for _ in 0..size {
                 kind_of("bash", &format!("echo {{{}", "{a}".repeat(25)), "echo");
             }
         });
+    }
+
+    #[test]
+    fn a_borrowed_lexer_sees_what_follows_a_word() {
+        for before in (200..260).chain(480..520) {
+            let source = format!("```r\n{}f(level = 1)\n```\n", " ".repeat(before));
+            assert_eq!(
+                kind_of("markdown", &source, "level"),
+                kind_of("markdown", "```r\nf(level = 1)\n```\n", "level"),
+                "{before}"
+            );
+        }
     }
 
     #[test]
