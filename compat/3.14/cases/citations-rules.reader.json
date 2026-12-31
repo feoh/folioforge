@@ -3824,7 +3824,7 @@
       "citeproc",
       "citations-space-after-an-elided-particle-behind-another"
     ],
-    "known_gap": "Behind a dropping particle, Pandoc writes a space after an elided one, \"Ann van d’ Lee\". Folioforge writes \"Ann van d’Lee\", as both do without the first particle. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "known_gap": "Behind a dropping particle, Pandoc writes a space after an elided one, \"Ann van d’ Lee\". Folioforge writes \"Ann van d’Lee\", as both do without the first particle. No text of the document is lost. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3845,7 +3845,7 @@
       "citeproc",
       "citations-delimiter-behind-a-name-that-shows-nothing"
     ],
-    "known_gap": "Pandoc writes the delimiter behind a name whose only part is an empty suffix, \", Ann Lee\". Folioforge leaves out the name with its delimiter. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "known_gap": "Pandoc writes the delimiter behind a name whose only part is an empty suffix, \", Ann Lee\". Folioforge leaves out the name with its delimiter. No text of the document is lost. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3866,7 +3866,7 @@
       "citeproc",
       "citations-initials-beside-an-empty-family-name"
     ],
-    "known_gap": "With initialize-with, Pandoc abbreviates the given name of an author with an empty family name, \"A.\", but not of one without a family name, \"Ann\". Folioforge writes \"Ann\" for both. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "known_gap": "With initialize-with, Pandoc abbreviates the given name of an author with an empty family name, \"A.\", but not of one without a family name, \"Ann\". Folioforge writes \"Ann\" for both. No text of the document is lost. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3887,7 +3887,7 @@
       "citeproc",
       "citations-hyphen-at-the-end-of-a-given-name"
     ],
-    "known_gap": "Pandoc abbreviates the given name \"P-\" to \"P.-.\" and writes no space between \"P-\" and the family name. Folioforge writes \"P. Lee\" and \"P- Lee\". No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "known_gap": "Pandoc abbreviates the given name \"P-\" to \"P.-.\" and writes no space between \"P-\" and the family name. Folioforge writes \"P. Lee\" and \"P- Lee\". No text of the document is lost. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
