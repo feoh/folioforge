@@ -1,0 +1,49 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "c"
+     ],
+     []
+    ],
+    "#define LOW(TIDE, x) HIGH(TIDE) uint##x\n#define _GNU_SOURCE 1\nchar c = '\\101';\nprintf(\"%by %li\", x);"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "char c = '\\x1b';\n/// low\\nhigh\nint x;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "r"
+     ],
+     []
+    ],
+    "x < /b * /c <> d"
+   ]
+  }
+ ]
+}

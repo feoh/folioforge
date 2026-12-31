@@ -771,10 +771,6 @@ const MAX_CODE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_LINE_BYTES: usize = 64 * 1024;
 const MAX_CODE_TOKENS: usize = 2_000_000;
 
-/// Languages whose bundled definition gives the tokens. Their lexers take over
-/// for code that reaches a limit of the definition.
-const DEFINITION_FIRST: &[&str] = &["bash", "cmake", "latex", "perl"];
-
 /// The least number of steps that a definition may take before a lexer takes over.
 /// Ordinary code of 80 bytes takes at most 8,000, and some short code of Bash would
 /// take any number.
@@ -797,10 +793,15 @@ pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, Cust
         )));
     }
     if let Some(name) = highlighter_language(language) {
-        if DEFINITION_FIRST.contains(&name)
-            && let Some(Ok(tokens)) =
-                tokenizer::tokenize_bundled(name, source, MIN_STEPS_BEFORE_LEXER)
-        {
+        // Pandoc reads the same definitions. A lexer stands for one that is not bundled,
+        // and takes over for code that reaches a limit of the definition.
+        let most_steps = if lexers::is_known(name) {
+            MIN_STEPS_BEFORE_LEXER
+        } else {
+            tokenizer::MAX_STEPS
+        };
+        let by_definition = tokenizer::tokenize_bundled(name, source, most_steps);
+        if let Some(Ok(tokens)) = by_definition {
             return Ok(Some(tokens));
         }
         if let Some(tokens) = lexers::tokenize(name, source) {
@@ -811,8 +812,8 @@ pub fn tokenize(language: &str, source: &str) -> Result<Option<Vec<Token>>, Cust
             }
             return Ok(Some(tokens));
         }
-        if let Some(tokens) = tokenizer::tokenize_bundled(name, source, tokenizer::MAX_STEPS) {
-            return tokens.map(Some);
+        if let Some(fault) = by_definition {
+            return fault.map(Some);
         }
     }
     tokenize_generic(language, source).map_err(CustomSyntaxError::Limit)

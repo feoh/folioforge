@@ -1,0 +1,62 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    ".. _low tide: http://example.org/a\n.. _a: b: c\n.. __ .. |x| image:: foo\n.. |low+| x+y:: tide\n.. |@low| replace:: tide\n.. _low!: tide"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    ":param class_: the tide\n:a ``b: c`` d: high\n:\\\\: b\ngoes on: low\n:a::b: c"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    "See \"http://example.org/a\"# and http://example.org/b\"+ or :a::`x` and `y`:b: too."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    "Tide::\n\n  \n\tlow\n   high\n\nTide::\n\nlow\n\n  high\nlow"
+   ]
+  }
+ ]
+}

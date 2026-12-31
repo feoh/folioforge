@@ -1,8 +1,8 @@
 //! Languages with braces: C#, Kotlin, Scala and Swift.
 use super::TokenKind::{
-    Alert, Attribute, BaseN, BuiltIn, Character, Comment, ControlFlow, Error, Extension, Float,
-    Function, Import, Keyword, Normal, Number, Operator, SpecialChar, SpecialString, String, Tag,
-    Type, Variable, VerbatimString,
+    Attribute, BaseN, BuiltIn, Character, Comment, ControlFlow, Error, Extension, Float, Function,
+    Import, Keyword, Normal, Number, Operator, SpecialChar, SpecialString, String, Type, Variable,
+    VerbatimString,
 };
 use super::table::{
     Go, Grammar, block_comment, context, embed, first, include, line_comment, look, rule, words,
@@ -15,7 +15,7 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
         "code",
         Normal,
         &[
-            rule("///", Comment).enter("documentation"),
+            embed(super::doxygen::lines_length, super::doxygen::lines),
             rule("//", Comment).enter("line comment"),
             embed(super::doxygen::block_length, super::doxygen::whole),
             rule(r"/\*", Comment).enter("comment"),
@@ -64,31 +64,6 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
         ],
     )
     .line_end(Go::Leave(1)),
-    context(
-        "documentation",
-        Comment,
-        &[
-            rule(r"</?[\w:]+>?", Keyword).enter("documentation tag"),
-            include("alert"),
-        ],
-    )
-    .line_end(Go::Leave(1)),
-    context(
-        "documentation tag",
-        Normal,
-        &[
-            rule("/?>", Keyword).leave(),
-            rule(r"\s+[\w:]+=", Tag),
-            rule(r#""[^"]*""#, Type),
-            look("", Go::Leave(1)),
-        ],
-    )
-    .line_end(Go::Leave(2)),
-    context(
-        "alert",
-        Comment,
-        &[rule(r"\b(?:TODO|FIXME|NOTE|BUG|HACK)\b", Alert)],
-    ),
     line_comment("line comment"),
     block_comment("comment", &[rule(r"\*/", Comment).leave()]),
 ]);

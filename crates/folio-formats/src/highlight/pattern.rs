@@ -675,6 +675,13 @@ impl Parser<'_> {
                 break;
             }
             is_first = false;
+            // Only in a set can characters be quoted, and none of them starts a range.
+            if character == '\\' && self.take("Q") {
+                let (quoted, rest) = self.rest.as_str().split_once("\\E")?;
+                members.extend(quoted.chars().map(|quoted| Member::Range(quoted, quoted)));
+                self.rest = rest.chars();
+                continue;
+            }
             if character == '['
                 && let Some(member) = self.named_class()
             {
@@ -689,7 +696,9 @@ impl Parser<'_> {
                 }
             };
             let after = self.rest.as_str();
-            let is_range = after.starts_with('-') && !after[1..].starts_with(']');
+            let is_range = after.starts_with('-')
+                && !after[1..].starts_with(']')
+                && !after[1..].starts_with("\\Q");
             if !is_range {
                 members.push(Member::Range(first, first));
                 continue;
@@ -1697,6 +1706,10 @@ mod tests {
             ("[]a]+", "a]b", Some("a]")),
             ("[\\300-\\326]", "\u{c0}", Some("\u{c0}")),
             ("[[:^alpha:]]+", "-1a", Some("-1")),
+            ("[\\Q+-9]\\E]+", "9-]+5", Some("9-]+")),
+            ("[a-\\Qc\\E]+", "a-cb", Some("a-c")),
+            ("[\\Qa\\E-c]+", "a-cb", Some("a-c")),
+            ("[\\Q\\E]", "\\", None),
             ("\\w+", "a\u{e9}_9-", Some("a\u{e9}_9")),
             ("\\w+", "e\u{301}x", Some("e")),
             ("\\d+", "12\u{663}", Some("12")),
@@ -1768,6 +1781,8 @@ mod tests {
             "(a)\\k1",
             "(a)\\g{-1}",
             "[\\e]",
+            "[\\Q]",
+            "[a\\Eb]",
         ] {
             assert!(
                 Pattern::new(pattern, false, false, false).is_none(),

@@ -518,11 +518,25 @@ fn comment(lexer: &mut Lexer<'_>) {
     if let Some(length) = long_bracket(&lexer.rest()[2..]) {
         lexer.comment(length + 2);
     } else if lexer.starts_with("---") || lexer.starts_with("--!") {
-        let line = &lexer.rest()[..lexer.line_length()];
-        lexer.take_marked("doxygenlua", TokenKind::Comment, line);
+        let length = documentation_length(lexer.rest());
+        lexer.take_marked("doxygenlua", TokenKind::Comment, &lexer.rest()[..length]);
         lexer.enclose(start);
     } else {
         lexer.comment(lexer.line_length());
+    }
+}
+
+/// The length of the documentation comment at the start of `text`, with those that
+/// start with `--!` on the next lines. A formula or an example goes on in them.
+fn documentation_length(text: &str) -> usize {
+    let mut length = text.find('\n').unwrap_or(text.len());
+    loop {
+        let rest = &text[length..];
+        let next = rest.trim_start();
+        if !next.starts_with("--!") {
+            return length;
+        }
+        length += rest.len() - next.len() + next.find('\n').unwrap_or(next.len());
     }
 }
 

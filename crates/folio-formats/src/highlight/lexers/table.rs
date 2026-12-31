@@ -44,6 +44,9 @@ enum Matcher {
     Include(&'static str),
     /// Text of another language, whose length the first function tells.
     Embed(fn(&str) -> usize, fn(&mut Lexer<'_>)),
+    /// Text of another language that finds its end itself, where the first function
+    /// tells that it starts.
+    Lend(fn(&str) -> bool, fn(&mut Lexer<'_>)),
 }
 
 #[derive(Clone, Copy)]
@@ -101,6 +104,13 @@ pub(super) const fn include(context: &'static str) -> Rule {
 pub(super) const fn embed(length: fn(&str) -> usize, run: fn(&mut Lexer<'_>)) -> Rule {
     Rule {
         matcher: Matcher::Embed(length, run),
+        ..rule("", TokenKind::Normal)
+    }
+}
+
+pub(super) const fn lend(starts: fn(&str) -> bool, run: fn(&mut Lexer<'_>)) -> Rule {
+    Rule {
+        matcher: Matcher::Lend(starts, run),
         ..rule("", TokenKind::Normal)
     }
 }
@@ -275,6 +285,7 @@ enum Step {
         list: HashMap<String, Move>,
     },
     Embed(fn(&str) -> usize, fn(&mut Lexer<'_>), Move),
+    Lend(fn(&str) -> bool, fn(&mut Lexer<'_>), Move),
 }
 
 #[derive(Clone, Copy)]
@@ -383,6 +394,10 @@ impl Grammar {
                     add_patterns(&mut steps, &mut patterns, place);
                     steps.push(Step::Embed(length, run, step));
                 }
+                Matcher::Lend(starts, run) => {
+                    add_patterns(&mut steps, &mut patterns, place);
+                    steps.push(Step::Lend(starts, run, step));
+                }
                 Matcher::Include(_) => {}
             }
         }
@@ -448,6 +463,11 @@ pub(super) fn run(lexer: &mut Lexer<'_>, grammar: &Grammar) {
             if let Some(found) = found {
                 let position = lexer.position;
                 match found.run {
+                    // It finds its end itself.
+                    Some(run) if found.length == 0 => {
+                        run(lexer);
+                        lexer.enclose(position);
+                    }
                     Some(run) => embedded(lexer, found.length, run),
                     None => lexer.take(found.step.kind, found.length),
                 }
@@ -639,5 +659,10 @@ fn find(
                 run: Some(*run),
             })
         }
+        Step::Lend(starts, run, step) => starts(lexer.rest()).then_some(Found {
+            step: *step,
+            length: 0,
+            run: Some(*run),
+        }),
     }
 }

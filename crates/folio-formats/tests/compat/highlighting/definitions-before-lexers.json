@@ -1,0 +1,140 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "python"
+     ],
+     []
+    ],
+    "def low():\n    yield from high()\n\nx = re.compile(r\"^(?i)([a-z]+|\\d{2,})$\")\ny = \"{tide:path} {...}\"\nr\"\"\"Tide \\d\"\"\"\nz = b\"%s {a}\""
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "julia"
+     ],
+     []
+    ],
+    "m = match(r\"^([0-9A-F]+)(\\.\\.)? +\"i, line)\ntide = Dict{UInt32,Vector{UInt32}}()\na ≥ b ⊻ c"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ruby"
+     ],
+     []
+    ],
+    "puts \"low\" if tide.high?(:now)\nx = %w[a b]\ndef self.low = tide&.fetch(:depth) { |d| d / 2 }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cpp"
+     ],
+     []
+    ],
+    "#define TIDE(x) low_##x\ntemplate <typename T> constexpr auto low(T &&t) -> decltype(t) { return 0x1p3 + 1'000; }"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "java"
+     ],
+     []
+    ],
+    "var tide = switch (x) { case 1 -> \"\"\"\n  low\n  \"\"\"; default -> null; };\nsealed interface Low permits High {}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "octave"
+     ],
+     []
+    ],
+    "x = [1 2]'; % tide\nprintf(\"%d\\n\", numel(x)); y.low = @(t) t.^2;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "makefile"
+     ],
+     []
+    ],
+    "TIDE ?= $(shell date)\n%.o: %.c | low\n\t@echo $@ $(patsubst %,low-%,$^)\nifeq ($(A),b)\nendif"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "terraform"
+     ],
+     []
+    ],
+    "resource \"tide\" \"low\" {\n  for_each = { for k, v in var.tides : k => v }\n  name = \"${each.key}-low\"\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sql"
+     ],
+     []
+    ],
+    "CREATE TABLE tide (id INTEGER PRIMARY KEY, low NUMERIC(4, 2) DEFAULT 0.5);\nSELECT 'a''b' || \"c\" FROM tide WHERE low IS NOT NULL;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mermaid"
+     ],
+     []
+    ],
+    "quadrantChart\n    title Tides\n    x-axis Low --> High\n    quadrant-1 High - soon\n    Harbour A: [0.3, 0.6]"
+   ]
+  }
+ ]
+}

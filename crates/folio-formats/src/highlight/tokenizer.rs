@@ -2,7 +2,7 @@
 
 use super::definition::{
     Context, CustomSyntaxDefinition, CustomSyntaxError, Language, List, Matcher, Move, Rule,
-    Target, find_custom_syntax,
+    Target, find_custom_syntax, read_language,
 };
 use super::lexers::is_word_character;
 use super::pattern::{FirstCharacters, Pattern, is_alphanumeric};
@@ -72,13 +72,18 @@ pub(super) fn tokenize_bundled(
     Some(Tokenizer::new(origin, &[], most_steps).run(source))
 }
 
-/// Marks the comments of one block of code for its lexers, by bundled definitions.
-/// All of them share a number of steps, however often a lexer starts anew.
+/// Marks the comments of one block of code for its lexers, by bundled definitions,
+/// and code of another language in it. All comments share a number of steps, and so
+/// does all such code, however often a lexer starts anew.
 pub(super) struct CommentMarks {
     /// The definitions that were used, by reference name.
     tokenizers: Vec<(&'static str, Tokenizer<'static>)>,
     steps: usize,
     most_steps: usize,
+    code_length: usize,
+    /// The languages of the code inside, by name.
+    lent: Vec<(&'static str, Tokenizer<'static>)>,
+    lent_steps: usize,
 }
 
 impl CommentMarks {
@@ -89,7 +94,48 @@ impl CommentMarks {
             steps: 0,
             most_steps: (code_length.saturating_mul(STEPS_PER_BYTE))
                 .saturating_add(MIN_COMMENT_STEPS),
+            code_length,
+            lent: Vec::new(),
+            lent_steps: 0,
         }
+    }
+
+    /// The tokens of the code in the language of this name that starts at `start` and
+    /// goes on through `{code}` where the language leaves it alone, or to the end of
+    /// the source. `None` means that the code reaches a limit.
+    pub(super) fn code_in_jira(
+        &mut self,
+        name: &'static str,
+        source: &str,
+        start: usize,
+        line_end: usize,
+    ) -> Option<Vec<Token>> {
+        let known = (self.lent.iter()).position(|(known, _)| *known == name);
+        let index = known.unwrap_or_else(|| {
+            let origin = Origin {
+                language: Arc::new(definition_of_code_in_jira(name)),
+                is_custom: false,
+            };
+            let mut tokenizer = Tokenizer::new(origin, &[], self.most_steps);
+            tokenizer.comments = Rc::new(RefCell::new(Self::new(self.code_length)));
+            tokenizer.last = Some(Place {
+                language: 0,
+                context: 2,
+            });
+            self.lent.push((name, tokenizer));
+            self.lent.len() - 1
+        });
+        let tokenizer = &mut self.lent[index].1;
+        tokenizer.steps.set(self.lent_steps);
+        tokenizer.restart();
+        let code = Place {
+            language: 0,
+            context: 1,
+        };
+        tokenizer.stack.push((code, Vec::new()));
+        let result = tokenizer.read_from(source, start, line_end);
+        self.lent_steps = tokenizer.steps.get();
+        result.ok().map(|()| std::mem::take(&mut tokenizer.tokens))
     }
 
     /// The tokens of a comment, which are only those of its first part if the
@@ -118,6 +164,56 @@ impl CommentMarks {
         self.steps = tokenizer.steps.get();
         std::mem::take(&mut tokenizer.tokens)
     }
+}
+
+/// Rules for code between marks of Jira. The settings of the code are the first context,
+/// to which the end `?>` of PHP leads back, the code is the second, and what follows it
+/// the last.
+fn definition_of_code_in_jira(name: &str) -> Language {
+    // The context whose rules count, and where it goes when none of them matches.
+    let (context, otherwise) = match name {
+        "Bash" => ("", "Command"),
+        "JavaScript" | "Swift" => ("Normal", ""),
+        "Ruby" => ("Ruby", "Expr"),
+        "YAML" => ("", "Lvl0Text"),
+        // Without a context, it would wait for a mark such as `<?php`.
+        "PHP/PHP" => ("code", ""),
+        _ => ("", ""),
+    };
+    let otherwise = if otherwise.is_empty() {
+        String::new()
+    } else {
+        format!(r##"fallthroughContext="{otherwise}##{name}""##)
+    };
+    let definition = format!(
+        r##"<language name="Code in Jira" section="Markup" extensions="">
+  <highlighting>
+    <contexts>
+      <context name="Settings" attribute="Text" lineEndContext="#stay">
+        <DetectChar attribute="Mark" context="Code" char="}}"/>
+        <DetectChar attribute="Mark" context="#stay" char="|"/>
+        <DetectChar attribute="Text" context="Value" char="="/>
+        <DetectIdentifier attribute="Name" context="#stay"/>
+      </context>
+      <context name="Code" attribute="Text" lineEndContext="#stay" {otherwise}>
+        <StringDetect attribute="Mark" context="After" String="{{code}}"/>
+        <IncludeRules context="{context}##{name}"/>
+      </context>
+      <context name="After" attribute="Text" lineEndContext="#stay"/>
+      <context name="Value" attribute="Value" lineEndContext="#stay">
+        <AnyChar context="#pop" String="|}}" lookAhead="true"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Text" defStyleNum="dsNormal"/>
+      <itemData name="Mark" defStyleNum="dsDecVal"/>
+      <itemData name="Name" defStyleNum="dsOthers"/>
+      <itemData name="Value" defStyleNum="dsString"/>
+    </itemDatas>
+  </highlighting>
+</language>"##
+    );
+    read_language(&definition, "code-in-jira").expect("the definition is right")
 }
 
 /// A language that the code uses.
@@ -189,6 +285,8 @@ struct Tokenizer<'a> {
     tokens: Vec<Token>,
     steps: Cell<usize>,
     most_steps: usize,
+    /// The context in which nothing more is read.
+    last: Option<Place>,
 }
 
 /// Tokens that a lexer gives to the code from `start` on, as long as the rules of
@@ -257,9 +355,14 @@ impl Borrowed {
         self.window = (window..code.len())
             .find(|end| code.is_char_boundary(*end))
             .unwrap_or(code.len());
+        let is_in_line = !source[..self.start].is_empty() && !source[..self.start].ends_with('\n');
+        let lexer = match self.lexer {
+            // Only whole lines count.
+            "diff" if is_in_line => "diff in a line",
+            lexer => lexer,
+        };
         (self.tokens, self.enclosed) =
-            lexers::lex(self.lexer, &code[..self.window], self.comments.clone())
-                .unwrap_or_default();
+            lexers::lex(lexer, &code[..self.window], self.comments.clone()).unwrap_or_default();
         self.current = 0;
         self.taken = 0;
         self.advance(self.position - self.start);
@@ -440,6 +543,7 @@ impl<'a> Tokenizer<'a> {
             tokens: Vec::new(),
             steps: Cell::new(0),
             most_steps,
+            last: None,
         }
     }
 
@@ -459,22 +563,45 @@ impl<'a> Tokenizer<'a> {
     }
 
     fn read(&mut self, source: &str) -> Result<(), CustomSyntaxError> {
-        if source.is_empty() {
+        let line_end = source.find('\n').unwrap_or(source.len());
+        self.read_from(source, 0, line_end)
+    }
+
+    /// Read the code from `start`, whose line ends at `line_end`. What comes before it
+    /// on the line can matter to rules.
+    fn read_from(
+        &mut self,
+        source: &str,
+        start: usize,
+        line_end: usize,
+    ) -> Result<(), CustomSyntaxError> {
+        if start == source.len() {
             return Ok(());
         }
-        let mut lines = source.split('\n').peekable();
-        let mut line_start = 0;
-        while let Some(line) = lines.next() {
+        let before = &source[..start];
+        let mut line_start = before.rfind('\n').map_or(0, |end| end + 1);
+        let mut position = start - line_start;
+        let mut next_end = Some(line_end);
+        while let Some(line_end) = next_end {
+            let line = &source[line_start..line_end];
             if line.len() > MAX_LINE_BYTES {
                 return Err(CustomSyntaxError::Limit(format!(
                     "code line exceeds the {MAX_LINE_BYTES} byte syntax-highlighting limit"
                 )));
             }
             let continues = self
-                .line(source, line_start, line)
+                .line(source, line_start, line, position)
                 .map_err(CustomSyntaxError::Limit)?;
-            line_start += line.len() + 1;
-            if lines.peek().is_some() {
+            if self.last.is_some_and(|last| last == self.place()) {
+                break;
+            }
+            line_start = line_end + 1;
+            position = 0;
+            next_end = source.get(line_start..).map(|rest| {
+                let length = rest.find('\n').unwrap_or(rest.len());
+                line_start + length
+            });
+            if next_end.is_some() {
                 super::push_token(&mut self.tokens, TokenKind::Normal, "\n");
             }
             if !continues {
@@ -609,10 +736,16 @@ impl<'a> Tokenizer<'a> {
     }
 
     /// Returns whether the line goes on in the next one.
-    fn line(&mut self, source: &str, line_start: usize, line: &str) -> Result<bool, String> {
+    fn line(
+        &mut self,
+        source: &str,
+        line_start: usize,
+        line: &str,
+        position: usize,
+    ) -> Result<bool, String> {
         let mut cursor = Cursor {
             line,
-            position: 0,
+            position,
             first_non_space: line.len() - line.trim_start().len(),
         };
         self.exhausted.get_mut().clear();
@@ -626,6 +759,9 @@ impl<'a> Tokenizer<'a> {
                 return Err("code block exceeds the syntax-highlighting token limit".into());
             }
             let place = self.place();
+            if self.last == Some(place) {
+                break;
+            }
             let position = cursor.position;
             let rules = self.rules(place);
             let language = self.language(place.language);
@@ -1345,8 +1481,18 @@ mod tests {
     }
 
     #[test]
+    fn code_in_jira_that_reaches_a_limit_keeps_its_text() {
+        let long = "a ".repeat(MAX_LINE_BYTES);
+        for name in ["java", "lua", "php", "yaml"] {
+            let source = format!("{{code:{name}}}\n{long}\n{{code}} *tide*\n{{code}}low{{code}}");
+            let tokens = tokenize("jira", &source).unwrap().unwrap();
+            assert_eq!(text(&tokens), source, "{name}");
+        }
+    }
+
+    #[test]
     fn code_beyond_a_limit_of_a_definition_goes_to_the_lexer() {
-        for language in super::super::DEFINITION_FIRST {
+        for language in ["bash", "cmake", "java", "json", "latex", "perl", "python"] {
             let source = "a ".repeat(40_000);
             let result = tokenize_bundled(language, &source, MAX_STEPS);
             assert!(matches!(result, Some(Err(_))));

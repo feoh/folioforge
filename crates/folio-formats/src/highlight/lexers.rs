@@ -79,7 +79,8 @@ pub(super) fn lex(
         "c" => c::run(&mut lexer, false),
         "c++" | "iso c++" => c::run(&mut lexer, true),
         "css" => css::run(&mut lexer),
-        "diff" => diff::run(&mut lexer),
+        "diff" => diff::run(&mut lexer, true),
+        "diff in a line" => diff::run(&mut lexer, false),
         "go" => go::run(&mut lexer),
         "haskell" => haskell::run(&mut lexer),
         "html" => html::run(&mut lexer),
@@ -158,6 +159,8 @@ const ALERTS: &[&str] = &[
     "DEPRECATED",
     "FIXME",
     "HACK",
+    "NOLINT",
+    "NOQA",
     "NOTE",
     "NOTICE",
     "SECURITY",
@@ -189,9 +192,19 @@ fn word_kind(words: Words, word: &str) -> Option<TokenKind> {
         .map(|(kind, _)| *kind)
 }
 
-/// Whether a tag may follow this character in a comment.
-fn starts_mark(previous: Option<char>) -> bool {
-    previous.is_none_or(|previous| previous.is_whitespace() || "/*(".contains(previous))
+/// Whether this character of a comment parts words.
+fn parts_words(character: char) -> bool {
+    character.is_whitespace() || table::SEPARATORS.contains(character)
+}
+
+/// Whether this character may stand before the settings for the editor Kate.
+fn parts_settings(character: char) -> bool {
+    parts_words(character) && !"*+-:\u{a0}".contains(character)
+}
+
+/// Whether this character may stand next to a tag of SPDX.
+fn parts_tags(character: char) -> bool {
+    parts_words(character) && !"-.:\u{a0}".contains(character)
 }
 
 pub(super) fn is_word_character(character: char) -> bool {
@@ -348,8 +361,7 @@ impl<'s> Lexer<'s> {
     /// Take a word of a comment, a mark in it or one other character, but
     /// nothing after `end`.
     fn comment_piece(&mut self, kind: TokenKind, end: usize) {
-        let is_word =
-            |character: char| !character.is_whitespace() && !table::SEPARATORS.contains(character);
+        let is_word = |character: char| !parts_words(character);
         let rest = &self.source[self.position..end];
         let word = &rest[..rest.find(|next| !is_word(next)).unwrap_or(rest.len())];
         let previous = self.previous();
@@ -360,10 +372,10 @@ impl<'s> Lexer<'s> {
             "" => self.take_char(kind),
             _ if previous.is_some_and(is_word) => self.take(kind, word.len()),
             "BEGIN" | "END" => self.take(TokenKind::RegionMarker, word.len()),
-            "SPDX" if starts_mark(previous) => self.license_tag(kind, rest),
-            "kate" if starts_mark(previous) && previous != Some('*') => {
-                self.editor_settings(kind, rest)
-            }
+            "SPDX" if previous.is_none_or(parts_tags) => self.license_tag(kind, rest),
+            "kate" if previous.is_none_or(parts_settings) => self.editor_settings(kind, rest),
+            // Unlike the word in capitals, it needs its colon.
+            "noqa" if rest.starts_with("noqa:") => self.take(TokenKind::Alert, "noqa:".len()),
             _ if ALERTS.contains(&word) => self.take(TokenKind::Alert, word.len()),
             _ => self.take(kind, word.len()),
         }
@@ -373,7 +385,7 @@ impl<'s> Lexer<'s> {
     fn license_tag(&mut self, kind: TokenKind, rest: &str) {
         let tag = LICENSE_TAGS.iter().find(|tag| {
             (rest.strip_prefix(**tag))
-                .is_some_and(|after| after.is_empty() || after.starts_with(char::is_whitespace))
+                .is_some_and(|after| after.is_empty() || after.starts_with(parts_tags))
         });
         let Some(tag) = tag else {
             return self.take(kind, "SPDX".len());

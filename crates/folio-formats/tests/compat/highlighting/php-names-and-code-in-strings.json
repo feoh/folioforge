@@ -1,0 +1,62 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "php"
+     ],
+     []
+    ],
+    "$tide->count; Tide::if; $a->FOO; Echo COUNT($a); ereg(\"a\", $b); _(\"low\");\nfunction each() {} function LOW() {}\nif# tide\n($a) {}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "php"
+     ],
+     []
+    ],
+    "$a = \"{$tide->{$low}} and ${high} } {$x['}'] /* } */ } end\";\n$b = \"{$a \"x{$c}y\" } z\";\n$c = \"${ low} {$1} {$`a} b\";\n$d = \"{$a ?> b } c\";"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "php"
+     ],
+     []
+    ],
+    "echo <<<TIDE\n{$a\n->b} ${c\nTIDE;\n} low\nTIDE;\n$e = 1;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "php"
+     ],
+     []
+    ],
+    "#[$ tide $$ ($a)]\nclass Tide {}"
+   ]
+  }
+ ]
+}

@@ -1,323 +1,47 @@
 //! PHP.
-use super::{Lexer, TokenKind, Words, is_word_character, word_kind};
+use super::{Lexer, TokenKind, is_word_character};
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
-const WORDS: Words = &[
-    (
-        TokenKind::BuiltIn,
-        &[
-            "ArrayAccess",
-            "ArrayIterator",
-            "ArrayObject",
-            "Closure",
-            "Countable",
-            "DateInterval",
-            "DateTime",
-            "DateTimeImmutable",
-            "DateTimeZone",
-            "Error",
-            "ErrorException",
-            "Exception",
-            "Generator",
-            "InvalidArgumentException",
-            "Iterator",
-            "IteratorAggregate",
-            "JsonSerializable",
-            "LogicException",
-            "PDO",
-            "PDOException",
-            "RuntimeException",
-            "Serializable",
-            "SplObjectStorage",
-            "Stringable",
-            "Throwable",
-            "Traversable",
-            "TypeError",
-            "__construct",
-            "__get",
-            "stdClass",
-        ],
-    ),
+/// The words that Pandoc was seen to mark, in small letters. Their case does not
+/// matter, nor whether they name a member.
+const WORDS: &[(TokenKind, &str)] = &[
+    (TokenKind::Function, include_str!("words/php_functions.txt")),
+    (TokenKind::BuiltIn, include_str!("words/php_classes.txt")),
+    (TokenKind::Constant, include_str!("words/php_constants.txt")),
+    // Functions that newer versions of PHP do not have or advise against.
+    (TokenKind::Error, include_str!("words/php_outdated.txt")),
     (
         TokenKind::ControlFlow,
-        &[
-            "break",
-            "case",
-            "catch",
-            "continue",
-            "default",
-            "die",
-            "do",
-            "else",
-            "elseif",
-            "endfor",
-            "endforeach",
-            "endif",
-            "endswitch",
-            "endwhile",
-            "exit",
-            "finally",
-            "for",
-            "foreach",
-            "goto",
-            "if",
-            "match",
-            "return",
-            "switch",
-            "throw",
-            "try",
-            "while",
-            "yield",
-        ],
-    ),
-    (
-        TokenKind::Constant,
-        &[
-            "E_ALL",
-            "PHP_EOL",
-            "PHP_INT_MAX",
-            "__CLASS__",
-            "__DIR__",
-            "__FILE__",
-            "__FUNCTION__",
-            "__LINE__",
-            "__METHOD__",
-            "__NAMESPACE__",
-        ],
+        "break case catch continue default die do else elseif endfor endforeach endif \
+         endswitch endwhile exit finally for foreach goto if match return switch throw try \
+         while yield",
     ),
     (
         TokenKind::Type,
-        &[
-            "array", "bool", "float", "int", "iterable", "mixed", "never", "object", "readonly",
-            "string", "void",
-        ],
+        "array bool float int iterable mixed never object readonly string void",
     ),
     (
         TokenKind::Keyword,
-        &[
-            "FALSE",
-            "NULL",
-            "TRUE",
-            "abstract",
-            "as",
-            "callable",
-            "class",
-            "clone",
-            "const",
-            "declare",
-            "echo",
-            "empty",
-            "enddeclare",
-            "enum",
-            "eval",
-            "extends",
-            "false",
-            "final",
-            "fn",
-            "function",
-            "global",
-            "implements",
-            "include",
-            "include_once",
-            "instanceof",
-            "insteadof",
-            "interface",
-            "isset",
-            "list",
-            "namespace",
-            "new",
-            "null",
-            "parent",
-            "print",
-            "private",
-            "protected",
-            "public",
-            "require",
-            "require_once",
-            "resource",
-            "self",
-            "static",
-            "trait",
-            "true",
-            "unset",
-            "use",
-            "var",
-        ],
+        "__halt_compiler abstract as callable class clone const declare echo empty \
+         enddeclare enum eval extends false final fn function global implements include \
+         include_once instanceof insteadof interface isset list namespace new null numeric \
+         parent print private protected public require require_once resource self static \
+         trait true unset use var",
     ),
-    (TokenKind::Operator, &["and", "or", "xor"]),
+    (TokenKind::Operator, "and or xor"),
 ];
 
-const FUNCTIONS: Words = &[(
-    TokenKind::Function,
-    &[
-        "abs",
-        "array_chunk",
-        "array_column",
-        "array_combine",
-        "array_diff",
-        "array_fill",
-        "array_filter",
-        "array_flip",
-        "array_key_exists",
-        "array_keys",
-        "array_map",
-        "array_merge",
-        "array_pop",
-        "array_push",
-        "array_reduce",
-        "array_reverse",
-        "array_search",
-        "array_shift",
-        "array_slice",
-        "array_splice",
-        "array_sum",
-        "array_unique",
-        "array_unshift",
-        "array_values",
-        "arsort",
-        "asort",
-        "basename",
-        "call_user_func",
-        "ceil",
-        "chr",
-        "class_exists",
-        "compact",
-        "copy",
-        "count",
-        "curl_exec",
-        "curl_init",
-        "date",
-        "define",
-        "defined",
-        "dirname",
-        "end",
-        "error_log",
-        "explode",
-        "extract",
-        "fclose",
-        "feof",
-        "fgets",
-        "file",
-        "file_exists",
-        "file_get_contents",
-        "file_put_contents",
-        "filter_var",
-        "floor",
-        "fopen",
-        "fread",
-        "function_exists",
-        "fwrite",
-        "get_class",
-        "getenv",
-        "header",
-        "html_entity_decode",
-        "htmlspecialchars",
-        "implode",
-        "in_array",
-        "ini_set",
-        "intval",
-        "is_array",
-        "is_bool",
-        "is_callable",
-        "is_dir",
-        "is_file",
-        "is_float",
-        "is_int",
-        "is_null",
-        "is_numeric",
-        "is_object",
-        "is_string",
-        "is_subclass_of",
-        "iterator_to_array",
-        "join",
-        "json_decode",
-        "json_encode",
-        "key",
-        "ksort",
-        "lcfirst",
-        "ltrim",
-        "max",
-        "mb_strlen",
-        "mb_substr",
-        "md5",
-        "method_exists",
-        "microtime",
-        "min",
-        "mkdir",
-        "mktime",
-        "mysqli_connect",
-        "mysqli_query",
-        "next",
-        "nl2br",
-        "number_format",
-        "ob_get_clean",
-        "ob_start",
-        "ord",
-        "parse_str",
-        "parse_url",
-        "password_hash",
-        "password_verify",
-        "preg_match",
-        "preg_match_all",
-        "preg_quote",
-        "preg_replace",
-        "preg_split",
-        "print_r",
-        "printf",
-        "property_exists",
-        "rand",
-        "random_int",
-        "range",
-        "realpath",
-        "register_shutdown_function",
-        "reset",
-        "round",
-        "rsort",
-        "rtrim",
-        "serialize",
-        "session_start",
-        "set_error_handler",
-        "setcookie",
-        "sha1",
-        "shuffle",
-        "sleep",
-        "sort",
-        "spl_autoload_register",
-        "sprintf",
-        "sqrt",
-        "str_contains",
-        "str_pad",
-        "str_repeat",
-        "str_replace",
-        "str_split",
-        "str_starts_with",
-        "strcmp",
-        "strip_tags",
-        "strlen",
-        "strpos",
-        "strrev",
-        "strstr",
-        "strtolower",
-        "strtotime",
-        "strtoupper",
-        "substr",
-        "substr_count",
-        "time",
-        "trigger_error",
-        "trim",
-        "uasort",
-        "ucfirst",
-        "ucwords",
-        "uksort",
-        "unlink",
-        "unserialize",
-        "urlencode",
-        "usleep",
-        "usort",
-        "var_dump",
-        "var_export",
-        "version_compare",
-    ],
-)];
+fn known_word(word: &str) -> Option<TokenKind> {
+    static KINDS: OnceLock<HashMap<&str, TokenKind>> = OnceLock::new();
+    let kinds = KINDS.get_or_init(|| {
+        let words = WORDS
+            .iter()
+            .flat_map(|(kind, list)| list.split_whitespace().map(|word| (word, *kind)));
+        words.collect()
+    });
+    kinds.get(word.to_ascii_lowercase().as_str()).copied()
+}
 
 /// Words whose condition in parentheses has rules of its own.
 const CONDITIONAL: &[&str] = &["for", "foreach", "if", "switch", "while"];
@@ -331,7 +55,12 @@ pub(super) enum Start {
     BorrowedCode,
     /// Text of another language up to a mark such as `<?php`.
     BorrowedPage,
+    /// Code in a string, up to its brace, and how many strings are open around it.
+    InString(usize),
 }
+
+/// How many strings with code may be open at once.
+const MAX_NESTING: usize = 64;
 
 /// Take a mark such as `<?php`. Returns whether there is one.
 fn opening_mark(lexer: &mut Lexer<'_>) -> bool {
@@ -365,12 +94,30 @@ pub(super) fn run(lexer: &mut Lexer<'_>, start_of_source: Start) {
     let mut awaits_condition = false;
     // Where the condition begins that is open, and how many parentheses are.
     let mut condition: Option<(usize, usize)> = None;
+    let nesting = match start_of_source {
+        Start::InString(nesting) => nesting,
+        _ => 0,
+    };
+    let mut braces = 0_usize;
     while let Some(character) = lexer.peek() {
         let start = lexer.position;
         if is_page && character != '\n' && !lexer.starts_with("?>") {
             is_page = false;
             if opening_mark(lexer) {
                 continue;
+            }
+        }
+        if nesting > 0 {
+            match character {
+                '{' if attribute == 0 => braces += 1,
+                '}' if attribute == 0 && braces == 0 => {
+                    lexer.take(TokenKind::Normal, 1);
+                    break;
+                }
+                '}' if attribute == 0 => braces -= 1,
+                // The string goes on with it.
+                '?' if lexer.starts_with("?>") => break,
+                _ => {}
             }
         }
         if lexer.starts_with("?>") {
@@ -422,14 +169,14 @@ pub(super) fn run(lexer: &mut Lexer<'_>, start_of_source: Start) {
         } else if lexer.starts_with("/*") {
             lexer.comment(lexer.length_through(2, "*/"));
         } else if lexer.starts_with("<<<") {
-            if here_document(lexer) {
+            if here_document(lexer, nesting) {
                 lexer.enclose(start);
             } else {
                 lexer.take(TokenKind::Error, 3);
             }
         } else if matches!(character, '"' | '`') {
             lexer.take(TokenKind::String, 1);
-            string(lexer, character);
+            string(lexer, character, nesting);
             lexer.enclose(start);
         } else if character == '\'' {
             single_quoted(lexer);
@@ -437,7 +184,12 @@ pub(super) fn run(lexer: &mut Lexer<'_>, start_of_source: Start) {
         } else if character == '$' {
             let name = variable_length(lexer.rest());
             if name == 0 {
-                lexer.take_span(TokenKind::Normal, |character| character == '$');
+                let kind = if attribute > 0 {
+                    TokenKind::Attribute
+                } else {
+                    TokenKind::Normal
+                };
+                lexer.take_span(kind, |character| character == '$');
             } else {
                 lexer.take(TokenKind::Variable, name);
             }
@@ -500,47 +252,19 @@ fn variable_length(text: &str) -> usize {
 
 fn word(lexer: &mut Lexer<'_>) {
     let word = lexer.word();
-    let before = &lexer.source[..lexer.position];
-    let is_member = before.ends_with("->") || (before.ends_with("::") && word != "class");
-    let is_call = lexer.next_visible(word.len()) == Some('(');
-    let is_constant = word.starts_with(|first: char| first.is_ascii_uppercase())
-        && !word.contains(|character: char| character.is_ascii_lowercase());
-    let kind = if before.ends_with("->") || before.ends_with(is_word_character) {
-        TokenKind::Normal
-    } else if is_member {
-        if is_constant {
-            TokenKind::Constant
-        } else {
-            TokenKind::Normal
-        }
-    } else if let Some(kind) = word_kind(WORDS, word) {
-        kind
-    } else if is_call && word_kind(FUNCTIONS, word).is_some() {
-        TokenKind::Function
-    } else if is_constant {
-        TokenKind::Constant
-    } else {
-        TokenKind::Normal
+    let previous = lexer.previous();
+    let is_apart = |next: Option<char>| {
+        next.is_none_or(|character| super::parts_words(character) || character == '@')
     };
+    let is_constant = !previous.is_some_and(is_word_character)
+        && word
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_');
+    let kind = known_word(word)
+        .filter(|_| is_apart(previous) && is_apart(lexer.peek_at(word.len())))
+        .or(is_constant.then_some(TokenKind::Constant))
+        .unwrap_or(TokenKind::Normal);
     lexer.take(kind, word.len());
-    if word == "function" {
-        lexer.take_span(TokenKind::Normal, |character| character == ' ');
-        let by_reference = lexer.starts_with("&");
-        lexer.take(TokenKind::Operator, usize::from(by_reference));
-        let name = lexer.word();
-        let is_number = name.starts_with(|first: char| first.is_ascii_digit());
-        if is_number || word_kind(WORDS, name).is_some() {
-            return;
-        }
-        let kind = if name.starts_with("__") {
-            TokenKind::BuiltIn
-        } else if word_kind(FUNCTIONS, name).is_some() {
-            TokenKind::Function
-        } else {
-            TokenKind::Normal
-        };
-        lexer.take(kind, name.len());
-    }
 }
 
 /// Whether a fraction without a whole part starts here, which it can only after
@@ -612,18 +336,18 @@ fn single_quoted(lexer: &mut Lexer<'_>) {
 }
 
 /// Text with variables, up to and including `close`.
-fn string(lexer: &mut Lexer<'_>, close: char) {
+fn string(lexer: &mut Lexer<'_>, close: char, nesting: usize) {
     while let Some(character) = lexer.peek() {
         if character == close {
             return lexer.take(TokenKind::String, 1);
         }
-        text_part(lexer, character, Some(close));
+        text_part(lexer, character, Some(close), nesting);
     }
 }
 
 /// One part of a string that ends with `quote`, or of a here-document, which has no
 /// escapes.
-fn text_part(lexer: &mut Lexer<'_>, character: char, quote: Option<char>) {
+fn text_part(lexer: &mut Lexer<'_>, character: char, quote: Option<char>, nesting: usize) {
     match character {
         '\\' if quote.is_some() => {
             let rest = lexer.rest();
@@ -651,26 +375,15 @@ fn text_part(lexer: &mut Lexer<'_>, character: char, quote: Option<char>) {
         }
         '\n' => lexer.take(TokenKind::Normal, 1),
         '{' | '$' if lexer.starts_with("{$") || lexer.starts_with("${") => {
-            let line = lexer.nearby_line();
-            let Some(end) = line.find('}') else {
+            if nesting >= MAX_NESTING {
                 return lexer.take(TokenKind::String, 1);
-            };
-            let end = lexer.position + end;
-            if character == '$' {
-                lexer.take(TokenKind::Variable, 1);
-                lexer.take(TokenKind::Normal, 1);
-                lexer.take_span(TokenKind::Variable, is_word_character);
-            } else {
-                lexer.take(TokenKind::Normal, 1);
             }
-            // The code has no brace, so it cannot hold such code again.
-            let mut inner = lexer.inner(&lexer.source[lexer.position..end]);
-            run(&mut inner, Start::BorrowedCode);
-            for token in inner.tokens {
-                super::super::push_token(&mut lexer.tokens, token.kind, &token.text);
-            }
-            lexer.position = end;
+            let has_dollar = character == '$';
+            lexer.take(TokenKind::Variable, usize::from(has_dollar));
             lexer.take(TokenKind::Normal, 1);
+            if first_name(lexer) {
+                run(lexer, Start::InString(nesting + 1));
+            }
         }
         '$' if lexer.starts_with("$$") => lexer.take(TokenKind::String, 1),
         '$' => match variable_length(lexer.rest()) {
@@ -686,6 +399,27 @@ fn text_part(lexer: &mut Lexer<'_>, character: char, quote: Option<char>) {
             }
         },
         _ => lexer.take_char(TokenKind::String),
+    }
+}
+
+/// Take the variable that code in a string starts with. Returns whether there is one;
+/// if not, the string goes on after the mistake.
+fn first_name(lexer: &mut Lexer<'_>) -> bool {
+    loop {
+        match lexer.peek() {
+            Some('\n') => lexer.take(TokenKind::Normal, 1),
+            Some('$') => lexer.take_span(TokenKind::Variable, |character| character == '$'),
+            Some(first) if first.is_ascii_alphabetic() || first == '_' => {
+                lexer.take_span(TokenKind::Variable, is_word_character);
+                return true;
+            }
+            next => {
+                if !matches!(next, Some('"' | '`')) {
+                    lexer.take_char(TokenKind::Error);
+                }
+                return false;
+            }
+        }
     }
 }
 
@@ -729,7 +463,7 @@ fn subscript(lexer: &mut Lexer<'_>) {
     }
 }
 
-fn here_document(lexer: &mut Lexer<'_>) -> bool {
+fn here_document(lexer: &mut Lexer<'_>, nesting: usize) -> bool {
     let line = lexer.nearby_line();
     if line.len() < lexer.line_length() {
         return false;
@@ -768,11 +502,12 @@ fn here_document(lexer: &mut Lexer<'_>) -> bool {
             lexer.take(TokenKind::Normal, lexer.line_length());
             return true;
         }
-        let end = lexer.position + line.len();
-        while lexer.position < end {
-            match lexer.peek() {
-                Some(character) if !is_plain => text_part(lexer, character, None),
-                _ => lexer.take_char(TokenKind::String),
+        // Code in the text can go on to other lines.
+        while let Some(character) = lexer.peek().filter(|character| *character != '\n') {
+            if is_plain {
+                lexer.take_char(TokenKind::String);
+            } else {
+                text_part(lexer, character, None, nesting);
             }
         }
     }

@@ -1,0 +1,75 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "diff"
+     ],
+     []
+    ],
+    "--- a/tide\n+++ b/tide\n@@ -1,2 +1,2 @@ low\n-low\n+high\nIndex: b\n===================\n--- c\n+++ d"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "diff"
+     ],
+     []
+    ],
+    "*** a\n--- b\n***************\n*** 1,2 ****\n! low\n--- 1,2 ----\n! high\n***************\n*** 4 ****\n- low"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "diff"
+     ],
+     []
+    ],
+    "diff -r a b\n---\n==== tide\n1,2c3 tide\n< low\n---\n> high\nOnly in a: tide\n--- c"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "diff"
+     ],
+     []
+    ],
+    "@@ low\ndiff a b\nOnly in a: b\n====\n+++ c"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "{code:diff}\n-low\n+high\n{code}\n*tide*\n{code:diff}\n@@ -1 +1 @@\n low\n{code}\n*tide*"
+   ]
+  }
+ ]
+}

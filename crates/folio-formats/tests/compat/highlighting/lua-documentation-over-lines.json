@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "lua"
+     ],
+     []
+    ],
+    "--- @f{a\n  --! b\n\n--! c @f} d\nlocal x = 1\n--- @f[ a\n--- b\n--! c"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "lua"
+     ],
+     []
+    ],
+    "--- @code\n--! x = 1\n--! @endcode\nlocal y = 2 --! @endcode"
+   ]
+  }
+ ]
+}

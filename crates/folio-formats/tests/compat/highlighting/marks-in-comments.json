@@ -1,0 +1,101 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "python"
+     ],
+     []
+    ],
+    "x = 1  # noqa: E501\n# NOQA: tide\n# a-noqa: b, (noqa:x) noqa\n\"\"\"TODO: the tide\n\nNOTE noqa: high\"\"\"\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "c"
+     ],
+     []
+    ],
+    "// NOLINT(tide)\n/* >kate: tab-width 2; */\nint x; // .kate: word-wrap on;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "javascript"
+     ],
+     []
+    ],
+    "// (SPDX-License-Identifier: MIT)\n// -SPDX-License-Identifier: MIT\n// noqa:low\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    ".. noqa: tide\n.. NOLINT\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "/// noqa: tide {{{\n/// @param depth &lt; \\n TODO\nint x;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "java"
+     ],
+     []
+    ],
+    "/** noqa: tide BEGIN ###\n * {@link TODO} @TODO\n * SPDX-License-Identifier: MIT\n */\nint x;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "haskell"
+     ],
+     []
+    ],
+    "-- kate: indent-width 2;\n-- noqa: tide\n"
+   ]
+  }
+ ]
+}

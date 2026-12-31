@@ -1,6 +1,6 @@
 //! The markup of Jira.
 use super::TokenKind::{Annotation, Character, Keyword, Normal, Number, Preprocessor, String, Tag};
-use super::table::{Go, Grammar, context, embed, include, rule};
+use super::table::{Go, Grammar, context, embed, include, lend, rule};
 use super::{Lexer, TokenKind};
 
 pub(super) static JIRA: Grammar = Grammar::new(&[
@@ -62,14 +62,14 @@ pub(super) static JIRA: Grammar = Grammar::new(&[
         "marks",
         Normal,
         &[
-            rule(r"\\\\", Number),
+            rule(r"\\\\|\\$", Number),
             rule(r"\\\S", Character),
             rule("---?", Number),
             rule(
-                r":[)(PD]|;\)|\((?:y|n|i|/|x|!|\+|-|\?|on|off|\*[rgby]?|flag|flagoff)\)",
+                r":[)(PD]|;\)|\((?:y|n|i|/|x|!|\+|-|\?|on|off|\*[rgby]?|flag|flagoff|[0-9])\)",
                 Number,
             ),
-            embed(code_length, code),
+            lend(starts_code, code),
             rule(r"\{noformat\}", Number).enter("code without tokens"),
             rule(r"\{quote\}", Number).enter("quote"),
             rule(r"(\{color:)[^}]+\}", Number).enter("color"),
@@ -152,41 +152,41 @@ pub(super) static JIRA: Grammar = Grammar::new(&[
     ),
 ]);
 
-/// How Jira names the languages that it knows, the language that each stands for
+/// How Jira names the languages that it knows, the definition that each stands for
 /// and the ends of the names of files in it. Other code is taken for Java.
 const LANGUAGES: &[(&str, &str, &[&str])] = &[
-    ("ada", "ada", &["ada", "adb", "ads"]),
-    ("bash", "bash", &["bash", "sh"]),
+    ("ada", "Ada", &["ada", "adb", "ads"]),
+    ("bash", "Bash", &["bash", "sh"]),
     (
         "cpp",
-        "cpp",
+        "C++",
         &["c", "c++", "cc", "cpp", "cxx", "h", "hh", "hpp"],
     ),
-    ("c", "cpp", &[]),
-    ("coldfusion", "coldfusion", &["cfc", "cfm", "cfml"]),
-    ("csharp", "cs", &["cs"]),
-    ("css", "css", &["css"]),
-    ("delphi", "pascal", &["pas"]),
-    ("diff", "diff", &["diff", "patch"]),
-    ("erlang", "erlang", &["erl"]),
-    ("groovy", "groovy", &["groovy", "gvy"]),
-    ("haskell", "haskell", &["hs"]),
-    ("html", "html", &["htm", "html"]),
-    ("java", "java", &["java"]),
-    ("javascript", "javascript", &["js", "mjs"]),
-    ("json", "json", &["json"]),
-    ("lua", "lua", &["lua"]),
-    ("none", "default", &[]),
-    ("perl", "perl", &["pl", "pm"]),
-    ("php", "php", &["php"]),
-    ("powershell", "powershell", &["ps1", "psd1", "psm1"]),
-    ("python", "python", &["py"]),
-    ("ruby", "ruby", &["gemspec", "rake", "rb"]),
-    ("scala", "scala", &["sbt", "scala"]),
-    ("sql", "sql", &["sql"]),
-    ("swift", "swift", &["swift"]),
-    ("xml", "xml", &["xml", "xsl", "xslt"]),
-    ("yaml", "yaml", &["yaml", "yml"]),
+    ("c", "C++", &[]),
+    ("coldfusion", "ColdFusion", &["cfc", "cfm", "cfml"]),
+    ("csharp", "C#", &["cs"]),
+    ("css", "CSS", &["css"]),
+    ("delphi", "Pascal", &["pas"]),
+    ("diff", "Diff", &["diff", "patch"]),
+    ("erlang", "Erlang", &["erl"]),
+    ("groovy", "Groovy", &["groovy", "gvy"]),
+    ("haskell", "Haskell", &["hs"]),
+    ("html", "HTML", &["htm", "html"]),
+    ("java", "Java", &["java"]),
+    ("javascript", "JavaScript", &["js", "mjs"]),
+    ("json", "JSON", &["json"]),
+    ("lua", "Lua", &["lua"]),
+    ("none", "Default", &[]),
+    ("perl", "Perl", &["pl", "pm"]),
+    ("php", "PHP/PHP", &["php"]),
+    ("powershell", "PowerShell", &["ps1", "psd1", "psm1"]),
+    ("python", "Python", &["py"]),
+    ("ruby", "Ruby", &["gemspec", "rake", "rb"]),
+    ("scala", "Scala", &["sbt", "scala"]),
+    ("sql", "SQL", &["sql"]),
+    ("swift", "Swift", &["swift"]),
+    ("xml", "XML", &["xml", "xsl", "xslt"]),
+    ("yaml", "YAML", &["yaml", "yml"]),
 ];
 
 /// The language that the first setting of a block of code names, by its name or
@@ -231,13 +231,8 @@ fn code_parts(text: &str) -> Option<(&str, &str)> {
     }
 }
 
-fn code_length(text: &str) -> usize {
-    let Some((_, after)) = code_parts(text) else {
-        return 0;
-    };
-    (after.find(CODE_END)).map_or(text.len(), |end| {
-        text.len() - after.len() + end + CODE_END.len()
-    })
+fn starts_code(text: &str) -> bool {
+    code_parts(text).is_some()
 }
 
 const CODE_END: &str = "{code}";
@@ -260,19 +255,28 @@ fn code(lexer: &mut Lexer<'_>) {
         setting(lexer, settings);
     }
     lexer.take(TokenKind::Number, 1);
-    let body = lexer.rest();
-    let body = body.strip_suffix(CODE_END).unwrap_or(body);
-    let tokens = super::super::tokenize(language.unwrap_or("java"), body);
-    match tokens.ok().flatten() {
+    let start = lexer.position;
+    let line_end = start + lexer.line_length();
+    let comments = lexer.comments.clone();
+    let tokens = comments.borrow_mut().code_in_jira(
+        language.unwrap_or("Java"),
+        lexer.source,
+        start,
+        line_end,
+    );
+    match tokens {
         Some(tokens) => {
             for token in tokens {
-                super::super::push_token(&mut lexer.tokens, token.kind, &token.text);
+                lexer.take(token.kind, token.text.len());
             }
-            lexer.position += body.len();
         }
-        None => lexer.take(TokenKind::Normal, body.len()),
+        // Code that reaches a limit stays plain.
+        None => {
+            let end = lexer.rest().find(CODE_END);
+            lexer.take(TokenKind::Normal, end.unwrap_or(lexer.rest().len()));
+            lexer.take(TokenKind::Number, end.map_or(0, |_| CODE_END.len()));
+        }
     }
-    lexer.take(TokenKind::Number, lexer.rest().len());
 }
 
 /// Take settings, of which each is a name or a name with a value.
@@ -283,13 +287,16 @@ fn setting(lexer: &mut Lexer<'_>, settings: &str) {
             Some((name, value)) => (name, Some(value)),
             None => (setting, None),
         };
-        for character in name.chars() {
-            let kind = if super::is_word_character(character) {
-                TokenKind::Tag
-            } else {
-                TokenKind::Normal
-            };
-            lexer.take(kind, character.len_utf8());
+        let end = lexer.position + name.len();
+        while lexer.position < end {
+            let is_part = |character: char| character.is_ascii_alphanumeric() || character == '_';
+            match lexer.peek() {
+                Some(first) if first.is_ascii_digit() => {
+                    lexer.take_span(TokenKind::Normal, is_part);
+                }
+                Some(first) if is_part(first) => lexer.take_span(TokenKind::Tag, is_part),
+                _ => lexer.take_char(TokenKind::Normal),
+            }
         }
         if let Some(value) = value {
             lexer.take(TokenKind::Normal, 1);

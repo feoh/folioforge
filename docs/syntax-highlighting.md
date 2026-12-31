@@ -27,9 +27,9 @@ Each of them gives its pinned everyday snippets the tokens that Pandoc 3.14
 gives them (cases `html-writer-highlighted-*`). Rare constructs can still come
 out differently.
 
-For bash, cmake, latex and perl the bundled definition, which Pandoc uses too,
-gives the tokens. Their lexers take over only for code that reaches a limit of the
-definition, such as a line of more than 64 KiB.
+For 48 of them the bundled definition, which Pandoc uses too, gives the tokens. Their
+lexers take over only for code that reaches a limit of the definition, such as a line of
+more than 64 KiB. The other 19 are those whose definition is not bundled (see below).
 
 The lexers were written from output that Pandoc was observed to give, not from
 syntax definition files. Many of them are tables of contexts and rules that one
@@ -83,13 +83,16 @@ The end `?>` of PHP leaves such a block, and some marks of the inner language, s
 as a number in PHP or a reference in reStructuredText, make Pandoc forget how the
 block began and so miss its end. Folioforge does the same.
 
-These known gaps record where the colors differ from Pandoc's:
+Code between marks `{code}` of Jira ends where the rules of its language let the mark
+count, so a mark in a string or a comment does not end it.
 
-- `html-writer-highlighted-borrowed-code-and-its-marks`: unfinished code between
-  marks of Jira, and the type of a script in HTML.
-- `html-writer-highlighted-lua-comments-with-odd-marks`: rare marks in comments of Lua.
-- `html-writer-highlighted-unfinished-and-odd-code`: unfinished or senseless code in
-  PHP and reStructuredText.
+One known gap records where the colors differ from Pandoc's:
+`html-writer-highlighted-c-csharp-and-r-rare-forms`, rare forms of C, C# and R.
+
+Patterns match as in Pandoc, with one exception that no bundled definition needs: for a
+group that repeats as rarely as possible right inside another repeat, such as
+`(?:(?:a)+?)+`, Pandoc's engine drops some of the ways to match and so can find a shorter
+text or none.
 
 ### Definitions that are not bundled
 
@@ -136,14 +139,14 @@ A limit never makes a conversion fail. Code that reaches one is written like
 code of an unknown language, with all its text, and a warning names the limit.
 The warning is missing for code inside a block `{code}` of Jira that reaches a
 limit of its own language.
-Code in bash, cmake, latex or perl that reaches a limit of the bundled definition
-keeps colors, but those of the lexer, and draws no warning. For these four the
-definition may take 200,000 steps, or 100 for each byte if that is more.
+Code in a language that has a bundled definition and a lexer keeps colors when it
+reaches a limit of the definition, but those of the lexer, and draws no warning. For
+these 48 the definition may take 200,000 steps, or 100 for each byte if that is more.
 
 | Code in | Block | Line | Tokens | Work |
 | --- | --- | --- | --- | --- |
-| A language with its own lexer, also bash, cmake, latex and perl | 8 MiB | no limit | 2,000,000 | |
-| A language with a bundled definition | 8 MiB | 64 KiB | 2,000,000 | 50,000,000 steps, or 100 for each byte if that is more |
+| A language with its own lexer | 8 MiB | no limit | 2,000,000 | |
+| A language with only a bundled definition | 8 MiB | 64 KiB | 2,000,000 | 50,000,000 steps, or 100 for each byte if that is more |
 | A language from `--syntax-definition` | 512 KiB | 64 KiB | 2,000,000 | 50,000,000 steps |
 
 A step is a rule that is tried or a step of a pattern's search, so the work

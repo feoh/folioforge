@@ -1,0 +1,88 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "{code:lua}x = \"a{code} b\" -- {code}\nlow{code} *tide*"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "{code:java|title=Tide.java|17=a|é=b}/* {code} */ f(\"{code}\"); {code} *tide* (1) \\"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "{code:bash}echo \"a {code}\" b\n{code}\n{code:yaml}a: b\nc: [{code}]\nd{code} low"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "{code:javascript}let x = \"{code}\"; // {code}\n{code} {code:ruby}a(:b) # {code}\n{code} {code:swift}let x = 1{code}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "{code:php}$a ?> low 17 b=c\nd|e} $b = \"{code}\";{code} *tide*"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "{code:python}\"\"\"{code}\"\"\" {code} {code}low{code}"
+   ]
+  }
+ ]
+}
