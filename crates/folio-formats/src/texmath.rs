@@ -305,6 +305,48 @@ mod tests {
         assert!(tex_to_inlines(&ranges).is_err());
     }
 
+    /// The text is that of Pandoc 3.14.
+    #[test]
+    fn what_follows_a_macro_is_read_once() {
+        for (macros, formula, expected) in [
+            (r"\newcommand{\a}{xyz}", r"\text{$\a$ tail}", "xyz tail"),
+            (
+                r"\newcommand{\a}{xyz}",
+                r"\text{$b \a c$ and $\a$ tail} \a",
+                "bxyzc and xyz tailxyz",
+            ),
+            (
+                r"\newcommand{\a}[1]{(#1)}",
+                r"\text{x $\a{b}$ y} \a c d",
+                "x (b) y(c)d",
+            ),
+            (
+                r"\newcommand{\a}{\text{p $q$ r}}",
+                r"\text{x $\a$ y} z",
+                "x p q r yz",
+            ),
+            // These are read again, because nothing closes the bar.
+            (r"\newcommand{\a}[1]{(#1)}", r"\lVert \a{b} c", "∥(b)c"),
+            (r"\newcommand{\a}{x}", r"\lVert \a{b} \lVert \a c", "∥xb∥xc"),
+            (r"\newcommand{\a}{\displaystyle}", r"\lVert{}\a", "∥"),
+            (r"\newcommand{\a}{\displaystyle}", r"\lVert{}\a x", "∥x"),
+            (
+                r"\newcommand{\a}{\lVert yyyyyyyyyy}",
+                r"\lVert \lVert x \rVert \a",
+                "∥‖x‖∥yyyyyyyyyy",
+            ),
+            (r"\newcommand{\a}{x}", r"\'\a b", "xb"),
+            // A comment in a formula hides the brace, but not one in the text.
+            ("", "\\text{a $b % }$\nc$ d} e", "a bc de"),
+            ("", r"\text{a % } b", "a % b"),
+            ("", r"\text{$\text{$a$ in}$ out}", "a in out"),
+        ] {
+            let source = format!("{macros}{formula}");
+            let inlines = tex_to_inlines(&source).unwrap_or_else(|error| panic!("{error}"));
+            assert_eq!(text(&inlines).replace('*', ""), expected, "{source}");
+        }
+    }
+
     #[test]
     fn nested_optional_arguments_stop_at_the_nesting_limit() {
         let nested = |depth| r"\sqrt[".repeat(depth) + &"]{x}".repeat(depth);

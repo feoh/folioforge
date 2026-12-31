@@ -121,13 +121,10 @@ fn html_math_fallback_emits_a_conversion_warning() {
         folio_core::model::DiagnosticCode::MathConversionFallback
     );
     assert!(warnings[0].message.contains("rendering as TeX"));
-    assert!(
-        warnings[0]
-            .cause
-            .as_deref()
-            .unwrap()
-            .contains("unsupported")
-    );
+    let cause = warnings[0].cause.as_deref().unwrap();
+    let shown = "\\unknowncommand{x}\n               ^\n\
+                 unexpected control sequence \\unknowncommand\nexpecting ";
+    assert!(cause.starts_with(shown), "{cause}");
 }
 
 #[test]

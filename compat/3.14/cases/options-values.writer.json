@@ -451,9 +451,88 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [
-      "unexpected eof"
+      "Could not convert TeX math \\frac{a}, rendering as TeX:\n  \\frac{a}\n          ^\n  unexpected eof\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace, \"\\\\allowbreak\", \"!\", \"'\", \"''\", \"'''\", \"''''\", \"*\", \"+\", \",\", \"-\", \".\", \"/\", \":\", \":=\", \";\", \"<\", \"=\", \">\", \"?\", \"@\", \"~\", \"\\\\\" or \"{\""
+    ]
+  },
+  {
+    "id": "options-html-formula-mistakes",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/formula-mistakes.md",
+    "json_document": "crates/folio-formats/tests/compat/options/formula-mistakes.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
     ],
-    "known_gap": "Task tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7. Pandoc's warning quotes the error of its formula parser: the source up to the mistake, a caret below it, what was not expected and a list of everything that its grammar accepts there. Folioforge says in its own words what is wrong (`missing TeX argument`), also in the field `message` of the log file. The list comes from the inner rules of a parser that Folioforge does not have, so the text cannot be derived."
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not convert TeX math x + \\foo + 1, rendering as TeX:\n  x + \\foo + 1\n           ^\n  unexpected control sequence \\foo\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
+      "Could not convert TeX math a # b, rendering as TeX:\n  a # b\n    ^\n  unexpected '#'\n  expecting \"\\\\\", \"{\", \"\\\\operatorname\", letter, digit, \".\", \"!\", \"'\", \"''\", \"'''\", \"''''\", \"*\", \"+\", \",\", \"-\", \".\", \"/\", \":\", \":=\", \";\", \"<\", \"=\", \">\", \"?\", \"@\", \"~\", \"_\", \"^\", \"'\", \"\\\\left\", \"\\\\lVert\", \"\\\\hyperref\", \"``\", \"''\", \"`\", \"~\", \"\\\\ \", \"\\\\\\\"\", \"\\\\#\", \"\\\\$\", \"\\\\%\", \"\\\\&\", \"\\\\'\", \"\\\\.\", \"\\\\=\", \"\\\\AA\", \"\\\\AE\", \"\\\\L\", \"\\\\O\", \"\\\\OE\", \"\\\\^\", \"\\\\_\", \"\\\\`\", \"\\\\aa\", \"\\\\ae\", \"\\\\c\", \"\\\\char\", \"\\\\l\", \"\\\\ldots\", \"\\\\o\", \"\\\\oe\", \"\\\\quad\", \"\\\\ss\", \"\\\\textasciicircum\", \"\\\\textasciitilde\", \"\\\\textbackslash\", \"\\\\u\", \"\\\\v\", \"\\\\{\", \"\\\\}\", \"\\\\~\" or end of input",
+      "Could not convert TeX math \\begin{matrix}a & x^{\\foo}\\end{matrix}, rendering as TeX:\n  \\begin{matrix}a & x^{\\foo}\\end{matrix}\n                     ^\n  unexpected \"^\"\n  expecting \"&\", \"\\\\\\\\\", \"\\\\cr\", white space or \"\\\\end\"",
+      "Could not convert TeX math \\begin{matrix}a\\end{pmatrix}, rendering as TeX:\n  begin{matrix}a\\end{pmatrix}\n                     ^\n  unexpected \"p\"\n  expecting white space or \"matrix\"",
+      "Could not convert TeX math \\text{\\foo}, rendering as TeX:\n  \\text{\\foo}\n         ^\n  unexpected \"f\"\n  expecting \" \", \"!\", \",\", \":\", \";\" or \">\"",
+      "Could not convert TeX math \\left( a \\right, rendering as TeX:\n  \\left( a \\right\n                 ^\n  unexpected eof\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace, \"\\\\allowbreak\", \"\\\\\", \".\", \"<\" or \">\""
+    ]
+  },
+  {
+    "id": "options-html-formula-mistake-in-number",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/formula-mistake-in-number.md",
+    "json_document": "crates/folio-formats/tests/compat/options/formula-mistake-in-number.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not convert TeX math \\num{a}, rendering as TeX:\n  \\num{a}\n       ^\n  unexpected \"a\"\n  expecting white space, \"+\", \"-\", \",\", \"+-\", \"i\", \"e\", \"x\", \" \" or \"}\""
+    ],
+    "known_gap": "Task tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7. Folioforge names a mistake in a `siunitx` number in its own words, without the line and the caret. Of 4,000 ordinary formulas that were broken at random, both programs refuse 2,933, and 2,896 of the messages are the same. The others differ in these ways, by measurement: a macro that is defined in the formula moves the caret (Pandoc counts in the expanded text and shows the line before it, Folioforge leaves the line out); letters right after `\\nonumber` or `\\label` count as part of the name (`expecting non-letter after \\nonumber`); Pandoc reads the columns of an array as a grammar and names a wrong one before a later mistake; and it stops at the first thing that it refuses, also where Folioforge can read it (see options-html-formulas-only-folioforge-reads)."
+  },
+  {
+    "id": "options-html-formulas-only-pandoc-reads",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/formulas-only-pandoc-reads.md",
+    "json_document": "crates/folio-formats/tests/compat/options/formulas-only-pandoc-reads.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "Task tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7. Pandoc converts these formulas and Folioforge leaves them as TeX with a warning: `\\operatorname` with a name that has no braces, a formula between `\\(` and `\\)` in `\\text`, and `\\not` before a group or a bracket, and a macro of the formula that is used in the words of `\\text` (in a formula between dollar signs there, it is read). This is a gap in the conversion and not in the text of the warning."
+  },
+  {
+    "id": "options-html-formulas-only-folioforge-reads",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/formulas-only-folioforge-reads.md",
+    "json_document": "crates/folio-formats/tests/compat/options/formulas-only-folioforge-reads.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not convert TeX math \\frac\\mathbf a b, rendering as TeX:\n  \\frac\\mathbf a b\n               ^\n  unexpected \"a\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
+      "Could not convert TeX math \\color{red}\\frac12, rendering as TeX:\n  \\color{red}\\frac12\n                  ^\n  unexpected \"1\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
+      "Could not convert TeX math \\begin{matrix}\\displaystyle\\\\ b\\end{matrix}, rendering as TeX:\n  ix}\\displaystyle\\\\ b\\end{matrix}\n                     ^\n  unexpected control sequence \\\\\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
+    ],
+    "known_gap": "Task tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7. Pandoc refuses these formulas and Folioforge converts them, so that only Pandoc warns. Pandoc takes no command with arguments of its own, such as `\\mathbf`, as an argument without braces, also not after `\\color{red}`, and wants something after `\\displaystyle`. TeX reads the last two; `\\frac\\mathbf a b` is no valid LaTeX, because `\\frac` takes `\\mathbf` alone. To follow Pandoc would replace a formula in the output by its source."
   },
   {
     "id": "options-html-print-default-template",

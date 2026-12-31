@@ -937,6 +937,27 @@ fn math_that_needs_layout_draws_a_warning_without_a_reason() {
 }
 
 #[test]
+fn a_mistake_in_a_formula_stands_below_the_warning() {
+    let files = Workspace::new("formula-mistake", &[("a.md", "$x \\foo$\n")]);
+    let output = files.run(&["a.md", "--log=log.json"]);
+    let expected =
+        r#"expecting "%", "\\label", "\\tag", "\\nonumber", whitespace or "\\allowbreak""#;
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        format!(
+            "folioforge: warning: a.md: Could not convert TeX math x \\foo, rendering as TeX:\n  \
+             x \\foo\n        ^\n  unexpected control sequence \\foo\n  {expected}\n"
+        )
+    );
+    let log = fs::read_to_string(files.path("log.json")).unwrap();
+    let log: serde_json::Value = serde_json::from_str(&log).unwrap();
+    assert_eq!(
+        log[0]["message"],
+        format!("x \\foo\n      ^\nunexpected control sequence \\foo\n{expected}")
+    );
+}
+
+#[test]
 fn a_highlighting_style_goes_to_the_output_named_before_it() {
     let files = Workspace::new("print-style", &[]);
     let theme = files.text(&["--print-highlight-style=kate"]);

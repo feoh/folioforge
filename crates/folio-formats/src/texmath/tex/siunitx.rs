@@ -123,7 +123,7 @@ fn number(mut source: &[char]) -> Parsed<Expr> {
                 parts.push(number);
                 source = after;
             }
-            _ => return Err(format!("unexpected {character:?} in a TeX number")),
+            _ => return Err(format!("unexpected {character:?} in a TeX number").into()),
         }
     }
     Ok(Expr::from_sequence(parts))
@@ -172,10 +172,10 @@ impl Parser {
     /// What a `siunitx` command whose name has been read stands for.
     pub(super) fn quantity(&mut self, name: &str) -> Parsed<Option<Expr>> {
         if matches!(name, "si" | "unit") {
+            let command = self.command.clone();
             let unit = self.unit_argument()?;
-            return unit
-                .map(Some)
-                .ok_or_else(|| "missing unit in TeX math".into());
+            self.command = command;
+            return unit.map(Some).ok_or_else(|| self.missing_brace());
         }
         if !matches!(
             name,
@@ -310,7 +310,7 @@ impl Parser {
             Some(name @ "cubed") if self.eat_command(name) => Some(number("3")),
             Some(name @ "tothe") if self.eat_command(name) => {
                 let exponent = Nucleus::plain(self.argument()?);
-                Some(self.scripts(exponent)?)
+                Some(self.scripts(exponent, false)?)
             }
             _ => None,
         };

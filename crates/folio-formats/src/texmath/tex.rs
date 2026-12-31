@@ -1,4 +1,5 @@
 //! Parser for the math subset of TeX.
+mod mistake;
 mod siunitx;
 
 use super::{
@@ -8,27 +9,25 @@ use super::{
     text_commands,
 };
 use crate::tiki::identifiers::is_letter;
+use mistake::{Argument, Before, Mistake};
 use std::collections::BTreeSet;
 
-type Parsed<T> = Result<T, String>;
+type Parsed<T> = Result<T, Mistake>;
 
 const MAX_MACRO_EXPANSIONS: usize = 1_000;
 
-pub(super) fn parse(source: &str) -> Parsed<Expr> {
+pub(super) fn parse(source: &str) -> Result<Expr, String> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err("TeX source exceeds the math conversion size limit".into());
     }
     let mut parser = Parser {
         input: source.chars().collect(),
-        position: 0,
-        depth: 0,
-        expansions: 0,
-        macros: Vec::new(),
-        open_norms: BTreeSet::new(),
-        in_range_unit: false,
+        ..Parser::default()
     };
-    let sequence = parser.sequence(End::Input)?;
-    Ok(Expr::from_sequence(sequence))
+    match parser.sequence(End::Input) {
+        Ok(sequence) => Ok(Expr::from_sequence(sequence)),
+        Err(mistake) => Err(mistake.report(&parser.input, !parser.macros.is_empty())),
+    }
 }
 
 struct Macro {
@@ -37,18 +36,41 @@ struct Macro {
     body: Vec<char>,
 }
 
+#[derive(Default)]
 struct Parser {
     input: Vec<char>,
     position: usize,
     depth: usize,
     expansions: usize,
     macros: Vec<Macro>,
+    /// Where each expansion was put into the input, and its length.
+    insertions: Vec<(usize, usize)>,
     /// How much input follows each `\lVert` that is known to have no `\rVert`.
     /// Expanding a macro moves positions, but not these distances.
-    open_norms: BTreeSet<usize>,
+    open_norms: BTreeSet<(usize, usize)>,
     /// Whether the unit of a range is being read.
     in_range_unit: bool,
+    /// Whether a formula in the text of a formula is being read.
+    in_text: bool,
+    /// The command whose arguments are read and the place after its name.
+    command: (String, usize),
+    /// Whether the last argument was one character that is no symbol.
+    after_character: bool,
+    /// Whether that character is one that a formula reserves, such as `&`.
+    after_reserved: bool,
+    /// Where the name of the last argument ends, if that is a command that
+    /// Pandoc does not take as an argument.
+    compound_end: Option<usize>,
+    /// What stands before the next sequence.
+    opening: Before,
+    /// What stood before the end of the last sequence.
+    before_end: Before,
+    /// Whether the next item stands in a cell after the first of its row.
+    in_later_cell: bool,
 }
+
+/// The name of `\over` or the like, what stands over it and where it ends.
+type Infix = (String, Vec<Expr>, usize);
 
 /// Where a sequence stops. The terminator itself is left for the caller.
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -57,10 +79,39 @@ enum End {
     Brace,
     /// A brace too, in an argument that knows the units of `siunitx`.
     Unit,
+    /// A brace too, after `\operatorname`.
+    Operator,
+    /// The end of an optional argument.
+    Bracket,
     Right,
     Cell,
+    /// Like a cell, in an `equation`.
+    Equation,
+    /// Like a cell, in a `\substack`, which ends with a brace.
+    Substack,
     Dollar,
     Norm,
+}
+
+impl End {
+    fn is_brace(self) -> bool {
+        matches!(self, Self::Brace | Self::Unit | Self::Operator)
+    }
+
+    fn is_cell(self) -> bool {
+        matches!(self, Self::Cell | Self::Equation | Self::Substack)
+    }
+}
+
+/// Whether a command is more than a symbol, a space or an accent. Pandoc takes
+/// no such command as an argument without braces.
+fn is_compound(name: &str) -> bool {
+    meaning(name).is_none() && accent(name).is_none() && space(name).is_none() && name != "sqrt"
+}
+
+/// A character that no sequence holds.
+fn is_reserved(character: char) -> bool {
+    matches!(character, '}' | '&' | '$' | '#' | '"')
 }
 
 /// What a braced group or token stands for before scripts are attached.
@@ -163,7 +214,7 @@ fn text_style(name: &str) -> Option<Style> {
 fn space(name: &str) -> Option<i32> {
     Some(match name {
         "," | "thinspace" => 167,
-        ":" | ">" | " " => 222,
+        ":" | ">" | " " | "\n" => 222,
         ";" | "thickspace" => 278,
         "!" | "negthinspace" => -167,
         "enspace" => 500,
@@ -331,8 +382,11 @@ impl Parser {
             return Err("TeX expression exceeds the nesting limit".into());
         }
         self.depth += 1;
+        let start = self.position;
+        let opening = std::mem::take(&mut self.opening);
+        let in_later_cell = opening == Before::LaterCell;
         let mut sequence = Vec::new();
-        let mut infix = None;
+        let mut infix: Option<Infix> = None;
         loop {
             self.skip_space();
             let command = self.peek_command();
@@ -340,37 +394,55 @@ impl Parser {
                 None => true,
                 // `\substack` ends with the brace that closes its argument.
                 // A `\left` group also ends at whatever ends the group around it.
-                Some('}') => matches!(end, End::Brace | End::Unit | End::Cell | End::Right),
-                Some('$') => end == End::Dollar,
-                Some('&') => matches!(end, End::Cell | End::Right),
+                Some('}') => end.is_brace() || end.is_cell() || end == End::Right,
+                Some('$') => matches!(end, End::Dollar | End::Right),
+                Some('&') => end.is_cell() || end == End::Right,
+                // The group around it tells what is wrong.
+                Some('#' | '"') => end == End::Right,
                 _ => match command.as_deref() {
                     Some("right") => end == End::Right,
                     Some("rVert") => end == End::Norm,
-                    Some("\\" | "end" | "cr") => matches!(end, End::Cell | End::Right),
+                    Some("\\" | "end" | "cr") => end.is_cell() || end == End::Right,
                     _ => false,
                 },
             };
-            if finished {
+            if finished || self.peek().is_some_and(is_reserved) {
+                let before = self.before(opening, start, !sequence.is_empty(), infix.as_ref());
+                if !finished {
+                    return Err(self.unexpected_in(end, before));
+                }
+                self.before_end = before;
                 break;
             }
             if let Some(name @ ("over" | "choose" | "atop" | "brace" | "brack")) =
                 command.as_deref()
             {
-                if infix.is_some() {
-                    return Err("ambiguous TeX fraction".into());
-                }
+                let slash = self.position;
                 self.position += 1 + name.len();
-                infix = Some((name.to_owned(), std::mem::take(&mut sequence)));
+                if infix.is_some() {
+                    self.command = (name.to_owned(), self.position);
+                    let mistake = self.unknown_command();
+                    return Err(if in_later_cell {
+                        mistake.back_to(slash)
+                    } else {
+                        mistake
+                    });
+                }
+                let numerator = std::mem::take(&mut sequence);
+                infix = Some((name.to_owned(), numerator, self.position));
                 continue;
             }
             if end == End::Unit && self.unit(&mut sequence)? {
                 continue;
             }
-            self.item(&mut sequence)?;
+            self.in_later_cell = in_later_cell;
+            let is_unit = end == End::Unit && command.is_some();
+            self.item(&mut sequence)
+                .map_err(|mistake| if is_unit { mistake.in_unit() } else { mistake })?;
         }
         self.depth -= 1;
         settle_binary_operators(&mut sequence);
-        let Some((name, mut numerator)) = infix else {
+        let Some((name, mut numerator, _)) = infix else {
             return Ok(sequence);
         };
         settle_binary_operators(&mut numerator);
@@ -397,8 +469,50 @@ impl Parser {
         )])
     }
 
+    /// What stands between the start of a sequence and the cursor.
+    fn before(
+        &self,
+        opening: Before,
+        start: usize,
+        has_items: bool,
+        infix: Option<&Infix>,
+    ) -> Before {
+        let is_space = |character: &char| character.is_whitespace();
+        let (name, end) = &self.command;
+        let is_style = matches!(
+            name.as_str(),
+            "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle"
+        );
+        match (opening, infix) {
+            (Before::LaterCell, _) => opening,
+            // A command before the start was looked at by the sequence around
+            // this one. To look again takes quadratic time.
+            _ if is_style && *end >= start && after_space(&self.input, *end) == self.position => {
+                Before::Style {
+                    has_space: *end < self.position,
+                }
+            }
+            (_, Some(_)) if has_items => Before::Denominator,
+            (_, Some((_, _, end))) => Before::Infix {
+                has_space: *end < self.position,
+            },
+            _ if has_items => Before::Items,
+            _ if start == self.position => opening,
+            (Before::Row | Before::RowCommand, _) => Before::RowStart,
+            (Before::ArrayRow | Before::RowStart, _) => opening,
+            _ if !self.input[start..self.position].iter().all(is_space) => Before::Ignored,
+            _ => Before::Space,
+        }
+    }
+
     /// Read one nucleus with its scripts and append it.
     fn item(&mut self, sequence: &mut Vec<Expr>) -> Parsed<()> {
+        let start = self.position;
+        let in_later_cell = std::mem::take(&mut self.in_later_cell);
+        let is_command = self.peek() == Some('\\');
+        // A `\left` group needs no end, so that its items are those of the cell.
+        let is_left = in_later_cell && self.peek_command().as_deref() == Some("left");
+        self.in_later_cell = is_left;
         let is_bare = matches!(self.peek(), Some('^' | '_'));
         let base = if self.peek() == Some('\'') {
             // Primes after nothing stand for themselves.
@@ -407,13 +521,20 @@ impl Parser {
         } else if is_bare {
             Some(Nucleus::plain(Expr::Identifier(String::new())))
         } else {
-            self.nucleus()?
+            self.nucleus().map_err(|mistake| {
+                if in_later_cell && is_command && !(is_left && mistake.is_settled()) {
+                    mistake.back_to(start)
+                } else {
+                    mistake
+                }
+            })?
         };
+        self.in_later_cell = false;
         if let Some(base) = base {
-            let mut expression = self.scripts(base)?;
+            let mut expression = self.scripts(base, in_later_cell)?;
             // Scripts on nothing are the base of those after them, once.
             if is_bare {
-                expression = self.scripts(Nucleus::plain(expression))?;
+                expression = self.scripts(Nucleus::plain(expression), in_later_cell)?;
             }
             sequence.push(expression);
         }
@@ -429,7 +550,18 @@ impl Parser {
         ["′", "″", "‴", "⁗"][primes.max(1) - 1]
     }
 
-    fn scripts(&mut self, nucleus: Nucleus) -> Parsed<Expr> {
+    /// The script after the `^` or `_` at the cursor.
+    fn script(&mut self, in_later_cell: bool) -> Parsed<Box<Expr>> {
+        let start = self.position;
+        self.position += 1;
+        match self.argument_of(Argument::Script) {
+            Ok(script) => Ok(Box::new(script)),
+            Err(mistake) if in_later_cell => Err(mistake.back_to(start)),
+            Err(mistake) => Err(mistake),
+        }
+    }
+
+    fn scripts(&mut self, nucleus: Nucleus, in_later_cell: bool) -> Parsed<Expr> {
         let mut limits = nucleus.limits;
         loop {
             self.skip_space();
@@ -447,12 +579,10 @@ impl Parser {
             self.skip_space();
             match self.peek() {
                 Some('^') if sup.is_none() => {
-                    self.position += 1;
-                    sup = Some(Box::new(self.argument()?));
+                    sup = Some(self.script(in_later_cell)?);
                 }
                 Some('_') if sub.is_none() => {
-                    self.position += 1;
-                    sub = Some(Box::new(self.argument()?));
+                    sub = Some(self.script(in_later_cell)?);
                 }
                 Some('\'') if sup.is_none() => {
                     let mark = self.primes();
@@ -489,31 +619,95 @@ impl Parser {
 
     /// A braced group, or the single token TeX would take as an argument.
     fn argument(&mut self) -> Parsed<Expr> {
+        self.argument_of(Argument::Token)
+    }
+
+    fn argument_of(&mut self, kind: Argument) -> Parsed<Expr> {
         if self.depth >= MAX_DEPTH {
             return Err("TeX expression exceeds the nesting limit".into());
         }
         self.depth += 1;
-        let argument = self.argument_token();
+        let argument = self.argument_token(kind);
         self.depth -= 1;
         argument
     }
 
-    fn argument_token(&mut self) -> Parsed<Expr> {
+    fn argument_token(&mut self, kind: Argument) -> Parsed<Expr> {
         self.skip_space();
-        match self.peek() {
-            Some('{') => {
+        let is_token = kind == Argument::Token;
+        let next = self.peek();
+        let is_plain = next.is_some_and(|next| !is_reserved(next) && !matches!(next, '^' | '_'));
+        if let Some(end) = self.compound_end.take()
+            && is_token
+            && !is_plain
+        {
+            return Err(self.after_command(end));
+        }
+        let Some(next) = next.filter(|next| is_token && *next != '}' || !is_reserved(*next)) else {
+            return Err(self.missing_argument(kind));
+        };
+        let compound_end = self
+            .peek_command()
+            .filter(|name| is_token && is_compound(name))
+            .map(|name| self.position + 1 + name.chars().count());
+        let command = std::mem::take(&mut self.command);
+        let argument = match next {
+            '{' => {
                 self.position += 1;
-                self.braced().map(Expr::from_sequence)
+                Expr::from_sequence(self.braced()?)
             }
-            Some(digit) if digit.is_ascii_digit() => {
+            _ if next.is_ascii_digit() => {
                 self.position += 1;
-                Ok(Expr::Number(digit.to_string()))
+                Expr::Number(next.to_string())
             }
-            None | Some('}' | '^' | '_' | '&' | '$') => Err("missing TeX argument".into()),
+            // A command takes any character.
+            _ if is_reserved(next) || is_token && matches!(next, '^' | '_') => {
+                self.position += 1;
+                Expr::Identifier(next.to_string())
+            }
+            // Scripts on nothing are the script of what stands before.
+            '^' | '_' => {
+                let script = Some(self.script(false)?);
+                let base = Box::new(Expr::Identifier(String::new()));
+                let (sub, sup) = if next == '^' {
+                    (None, script)
+                } else {
+                    (script, None)
+                };
+                Expr::Script { base, sub, sup }
+            }
+            '\\' if is_token => self.command_argument()?,
             _ => match self.nucleus()? {
-                Some(nucleus) => Ok(nucleus.expression),
-                None => self.argument(),
+                Some(nucleus) => nucleus.expression,
+                None => self.argument_of(kind)?,
             },
+        };
+        self.command = command;
+        self.compound_end = compound_end;
+        self.after_reserved = is_token && is_reserved(next);
+        self.after_character =
+            is_token && !matches!(next, '{' | '\\') && Self::is_plain_argument(next);
+        Ok(argument)
+    }
+
+    /// A command as the argument of another. If it cannot be read, Pandoc finds
+    /// the mistake after its name, except in an accent or a root.
+    fn command_argument(&mut self) -> Parsed<Expr> {
+        let name = self.peek_command().unwrap_or_default();
+        let end = self.position + 1 + name.chars().count();
+        // `\frac & \text{a}` in a table lacks its arguments.
+        if self.after_reserved && is_compound(&name) {
+            return Err(self.after_command(end));
+        }
+        match self.nucleus() {
+            Ok(Some(nucleus)) => Ok(nucleus.expression),
+            Ok(None) => self.argument(),
+            Err(mistake @ Mistake::Other(_)) => Err(mistake),
+            Err(_) if name.is_empty() => Err(Mistake::next(self.input.len(), None)),
+            Err(mistake) if accent(&name).is_some() || matches!(name.as_str(), "sqrt" | "surd") => {
+                Err(mistake.without_command())
+            }
+            Err(_) => Err(self.after_command(end)),
         }
     }
 
@@ -543,7 +737,7 @@ impl Parser {
             }
             Ok(sequence)
         } else {
-            Err("unclosed group in TeX".into())
+            Err(self.unexpected_in(end, self.before_end))
         }
     }
 
@@ -555,7 +749,7 @@ impl Parser {
     fn raw_argument(&mut self) -> Parsed<Vec<char>> {
         self.skip_space();
         if !self.eat('{') {
-            return Err("missing braced TeX argument".into());
+            return Err(self.missing_brace());
         }
         let start = self.position;
         let mut depth = 1usize;
@@ -574,7 +768,7 @@ impl Parser {
                 _ => {}
             }
         }
-        Err("unclosed group in TeX".into())
+        Err(self.unclosed_argument(start))
     }
 
     fn raw_text(&mut self) -> Parsed<String> {
@@ -591,16 +785,20 @@ impl Parser {
             return Err("TeX expression exceeds the nesting limit".into());
         }
         self.depth += 1;
+        let command = std::mem::take(&mut self.command);
+        let start = self.position;
         let mut sequence = Vec::new();
         loop {
             self.skip_space();
             if self.eat(']') {
                 self.depth -= 1;
+                self.command = command;
                 settle_binary_operators(&mut sequence);
                 return Ok(Some(sequence));
             }
-            if self.peek().is_none() {
-                return Err("unclosed optional TeX argument".into());
+            if self.peek().is_none_or(is_reserved) {
+                let before = self.before(Before::Start, start, !sequence.is_empty(), None);
+                return Err(self.unexpected_in(End::Bracket, before));
             }
             self.item(&mut sequence)?;
         }
@@ -628,9 +826,6 @@ impl Parser {
             '{' => {
                 let sequence = self.braced()?;
                 Expr::from_sequence(sequence)
-            }
-            '}' | '&' | '$' | '#' | '"' => {
-                return Err(format!("unexpected {character:?} in TeX math"));
             }
             '~' => Expr::Space(222),
             ':' if self.eat('=') => Expr::Symbol(Class::Relation, ":=".into()),
@@ -680,9 +875,13 @@ impl Parser {
 
     fn command(&mut self) -> Parsed<Option<Nucleus>> {
         let Some(name) = self.peek_command() else {
-            return Err("incomplete TeX command".into());
+            return Err(Mistake::next(self.input.len(), None));
         };
         self.position += 1 + name.chars().count();
+        self.command = (name.clone(), self.position);
+        self.after_character = false;
+        self.after_reserved = false;
+        self.compound_end = None;
         if let Some(index) = self.macros.iter().rposition(|entry| entry.name == name) {
             self.expand(index)?;
             return Ok(None);
@@ -736,7 +935,7 @@ impl Parser {
         let expression = match name.as_str() {
             // Not an accent here: what follows is an expression of its own.
             "^" => Expr::Symbol(Class::Ordinary, "^".into()),
-            _ if text_commands::is_accent(&name) => self.accented_letter(&name),
+            _ if text_commands::is_accent(&name) => self.accented_letter(&name)?,
             "textasciicircum" | "textasciitilde" | "textbackslash" => {
                 let letter = text_commands::letter(&name).unwrap_or_default();
                 Expr::Text(Style::Normal, letter.into())
@@ -752,22 +951,35 @@ impl Parser {
             "genfrac" => self.general_fraction()?,
             "sqrt" | "surd" => {
                 let index = self.optional_argument()?.map(Expr::from_sequence);
-                Expr::Root(index.map(Box::new), self.boxed_argument()?)
+                self.skip_space();
+                if name == "sqrt" && index.is_none() && matches!(self.peek(), None | Some('}')) {
+                    let root = Expr::Symbol(Class::Operator, "√".into());
+                    return Ok(Some(Nucleus::plain(root)));
+                }
+                // Pandoc takes a root without an argument for a symbol, so that
+                // a mistake in the command after it is that of the command.
+                let is_symbol = name == "sqrt" && index.is_none() && self.peek() == Some('\\');
+                let content = self.argument_of(if is_symbol {
+                    Argument::Item
+                } else {
+                    Argument::Token
+                })?;
+                Expr::Root(index.map(Box::new), Box::new(content))
             }
             "left" => self.delimited()?,
-            "middle" => match self.delimiter()? {
-                Expr::Symbol(_, text) => Expr::Middle(text),
-                _ => return Err("invalid TeX delimiter".into()),
+            "middle" => match self.delimiter() {
+                Ok(Expr::Symbol(_, text)) => Expr::Middle(text),
+                _ => return Err(self.unknown_command()),
             },
             "begin" => self.environment()?,
             "substack" => {
                 self.skip_space();
                 if !self.eat('{') {
-                    return Err("missing braced TeX argument".into());
+                    return Err(self.missing_brace());
                 }
-                let rows = self.rows()?;
+                let rows = self.rows(End::Substack, Before::Start)?;
                 if !self.eat('}') {
-                    return Err("unclosed group in TeX".into());
+                    return Err(self.unexpected_in(End::Substack, self.before_end));
                 }
                 let rows = rows
                     .into_iter()
@@ -809,15 +1021,28 @@ impl Parser {
             }
             "operatorname" | "mathop" => {
                 let limits = self.eat('*').then_some(Limits::Movable);
+                self.skip_space();
+                if self.peek() != Some('{') {
+                    return Err(self.missing_operator_name());
+                }
+                self.position += 1;
                 let start = self.position;
+                self.position -= 1;
                 let mut text: String = self
-                    .raw_argument()?
+                    .raw_argument()
+                    // What is missing at the end is told by what stands before.
+                    .unwrap_or_else(|_| vec!['{'])
                     .into_iter()
                     .filter(|character| !character.is_whitespace())
                     .collect();
                 if text.contains(['\\', '{', '}', '$', '^', '_', '~']) {
                     self.position = start;
-                    let argument = self.argument()?;
+                    let end = if name == "mathop" {
+                        End::Brace
+                    } else {
+                        End::Operator
+                    };
+                    let argument = Expr::from_sequence(self.braced_until(end)?);
                     // `\mathop{\sum}` stays the symbol that it was.
                     if name == "mathop" && matches!(argument, Expr::Symbol(..)) {
                         return Ok(Some(Nucleus {
@@ -841,13 +1066,13 @@ impl Parser {
                     "mathpunct" => Class::Punctuation,
                     _ => Class::Ordinary,
                 };
-                match self.argument()? {
+                match self.argument_of(Argument::Classed)? {
                     Expr::Symbol(_, text) | Expr::Identifier(text) => Expr::Symbol(class, text),
                     other => other,
                 }
             }
             "bmod" | "mod" => {
-                let modulus = self.argument()?;
+                let modulus = self.argument_of(Argument::Item)?;
                 Expr::Group(vec![
                     Expr::Space(if name == "mod" { 444 } else { 222 }),
                     Expr::Function("mod".into()),
@@ -856,7 +1081,7 @@ impl Parser {
                 ])
             }
             "pmod" => {
-                let modulus = self.argument()?;
+                let modulus = self.argument_of(Argument::Item)?;
                 Expr::Group(vec![
                     Expr::Space(222),
                     Expr::Symbol(Class::Open, "(".into()),
@@ -869,7 +1094,7 @@ impl Parser {
             "pod" => Expr::Group(vec![
                 Expr::Space(222),
                 Expr::Symbol(Class::Open, "(".into()),
-                self.argument()?,
+                self.argument_of(Argument::Item)?,
                 Expr::Symbol(Class::Close, ")".into()),
             ]),
             "boxed" => Expr::Boxed(self.boxed_argument()?),
@@ -877,16 +1102,33 @@ impl Parser {
             "cancel" => Expr::Struck(Strike::Up, self.boxed_argument()?),
             "bcancel" => Expr::Struck(Strike::Down, self.boxed_argument()?),
             "xcancel" => Expr::Struck(Strike::Cross, self.boxed_argument()?),
-            "ensuremath" => self.argument()?,
+            "ensuremath" => {
+                self.skip_space();
+                if matches!(self.peek(), None | Some('}')) {
+                    return Err(self.missing_brace());
+                }
+                self.argument()?
+            }
             // A link in a formula is its text.
             "hyperref" => {
                 self.skip_space();
                 if self.eat('[') {
-                    while self.next().ok_or("missing end of the label")? != ']' {}
+                    let start = self.position;
+                    while let Some(character) = self.next()
+                        && character != ']'
+                    {}
+                    if self.input[self.position - 1] != ']' {
+                        let before = if start == self.position {
+                            Before::Start
+                        } else {
+                            Before::Items
+                        };
+                        return Err(self.unexpected_in(End::Bracket, before));
+                    }
                     self.skip_space();
                 }
                 if self.peek() != Some('{') {
-                    return Err("missing TeX argument".into());
+                    return Err(self.missing_brace());
                 }
                 self.argument()?
             }
@@ -897,22 +1139,38 @@ impl Parser {
             "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" | "nonumber"
             | "allowbreak" => return Ok(None),
             "color" | "label" | "tag" => {
+                if name == "tag" {
+                    self.eat('*');
+                }
                 self.raw_argument()?;
                 return Ok(None);
             }
             "newcommand" | "renewcommand" | "providecommand" => {
-                self.define()?;
+                let command = self.command.clone();
+                // Pandoc takes no definition in the formulas of a text.
+                if self.in_text || self.define().is_err() {
+                    self.command = command;
+                    return Err(self.unknown_command());
+                }
                 return Ok(None);
             }
-            _ => return Err(format!("unsupported TeX command \\{name}")),
+            "end" => return Err(self.after_command(self.position)),
+            _ => return Err(self.unknown_command()),
         };
         Ok(Some(Nucleus::plain(expression)))
     }
 
     /// The character after a text accent, alone or in braces. Without one the
     /// name of the accent stands for itself.
-    fn accented_letter(&mut self, name: &str) -> Expr {
+    fn accented_letter(&mut self, name: &str) -> Parsed<Expr> {
         self.position = after_space(&self.input, self.position);
+        while let Some(command) = self.peek_command()
+            && let Some(index) = self.macros.iter().rposition(|entry| entry.name == command)
+        {
+            self.eat_command(&command);
+            self.expand(index)?;
+            self.position = after_space(&self.input, self.position);
+        }
         let braced = (self.peek() == Some('{')).then(|| {
             let start = after_space(&self.input, self.position + 1);
             let base = self.input.get(start).filter(|base| **base != '}');
@@ -930,7 +1188,7 @@ impl Parser {
             || name.to_owned(),
             |base| text_commands::accented(name, base),
         );
-        Expr::Text(Style::Normal, text)
+        Ok(Expr::Text(Style::Normal, text))
     }
 
     fn define(&mut self) -> Parsed<()> {
@@ -1002,12 +1260,19 @@ impl Parser {
         if self.input.len() + expansion.len() > MAX_SOURCE_BYTES {
             return Err("TeX source exceeds the math conversion size limit".into());
         }
+        self.insertions.push((self.position, expansion.len()));
         self.input.splice(self.position..self.position, expansion);
         Ok(())
     }
 
     fn length(&mut self) -> Parsed<i32> {
-        let text = self.raw_text()?;
+        let start = after_space(&self.input, self.position) + 1;
+        let text = match self.raw_text() {
+            Err(_) if self.input.get(start - 1) == Some(&'{') => {
+                return Err(self.wrong_length(start));
+            }
+            text => text?,
+        };
         let text = text.trim();
         let split = text
             .find(|character: char| character.is_ascii_alphabetic())
@@ -1016,39 +1281,47 @@ impl Parser {
         let number: f64 = number
             .trim()
             .parse()
-            .map_err(|_| "invalid TeX length".to_owned())?;
+            .map_err(|_| self.wrong_length(start))?;
         // Pandoc knows these units only.
         let per_unit = match unit {
             "em" => 1000.0,
             "pt" => 1000.0 / 12.0,
             "in" => 6000.0,
             "cm" => 50_000.0 / 21.0,
-            _ => return Err("unsupported TeX length unit".into()),
+            _ => return Err(self.wrong_length(start)),
         };
         Ok((number * per_unit).round().clamp(-1e6, 1e6) as i32)
     }
 
     /// The argument of `\\mspace`: a whole number of math units.
     fn math_units(&mut self) -> Parsed<i32> {
-        let text = self.raw_text()?;
+        let start = after_space(&self.input, self.position) + 1;
+        let text = match self.raw_text() {
+            Err(_) if self.input.get(start - 1) == Some(&'{') => {
+                return Err(self.wrong_length(start));
+            }
+            text => text?,
+        };
         text.strip_suffix("mu")
             .filter(|digits| digits.bytes().all(|byte| byte.is_ascii_digit()))
             .and_then(|digits| digits.parse::<f64>().ok())
             .map(|units| (units * 1000.0 / 18.0).round().min(1e6) as i32)
-            .ok_or_else(|| "unsupported TeX math space".to_owned())
+            .ok_or_else(|| self.wrong_length(start))
     }
 
     fn negation(&mut self) -> Parsed<Expr> {
         self.skip_space();
-        if self.peek() == Some('{') {
-            return Err("cannot negate a TeX group".into());
-        }
+        let is_group = self.peek() == Some('{');
         match self.argument()? {
+            _ if is_group => Err("cannot negate a TeX group".into()),
             Expr::Symbol(Class::Relation, text) => {
                 Ok(Expr::Symbol(Class::Relation, negated(&text)))
             }
             Expr::Identifier(text) => Ok(Expr::Identifier(text + "\u{338}")),
             Expr::Number(text) => Ok(Expr::Number(text + "\u{338}")),
+            Expr::Symbol(Class::Binary | Class::Operator, _) => {
+                Err(self.after_command(self.position))
+            }
             _ => Err("no negated form of this TeX symbol".into()),
         }
     }
@@ -1092,6 +1365,7 @@ impl Parser {
     /// A single delimiter symbol; `.` is not one.
     fn delimiter(&mut self) -> Parsed<Expr> {
         self.skip_space();
+        let start = self.position;
         let expression = if let Some(name) = self.peek_command() {
             self.position += 1 + name.chars().count();
             match meaning(&name) {
@@ -1101,7 +1375,7 @@ impl Parser {
                 {
                     Expr::Symbol(class, text.into())
                 }
-                _ => return Err("invalid TeX delimiter".into()),
+                _ => return Err(self.after_command(self.position)),
             }
         } else {
             match self.next() {
@@ -1114,8 +1388,11 @@ impl Parser {
                         (_, text, Meaning::Symbol(class)) => Some(Expr::Symbol(class, text.into())),
                         _ => None,
                     })
-                    .ok_or_else(|| "invalid TeX delimiter".to_owned())?,
-                None => return Err("missing TeX delimiter".into()),
+                    .ok_or_else(|| {
+                        self.position = start;
+                        self.missing_delimiter()
+                    })?,
+                None => return Err(self.missing_delimiter()),
             }
         };
         Ok(expression)
@@ -1126,21 +1403,30 @@ impl Parser {
         if self.eat('.') {
             return Ok(String::new());
         }
+        let start = self.position;
         match self.delimiter()? {
             Expr::Symbol(Class::Open | Class::Close, text) => Ok(text),
-            _ => Err("invalid TeX delimiter".into()),
+            _ => {
+                self.position = start;
+                Err(self.missing_delimiter())
+            }
         }
     }
 
     fn delimited(&mut self) -> Parsed<Expr> {
+        let in_later_cell = std::mem::take(&mut self.in_later_cell);
         let open = self.fence()?;
-        let mut content = self.sequence(End::Right)?;
+        if in_later_cell {
+            self.opening = Before::LaterCell;
+        }
+        let mut content = self.sequence(End::Right).map_err(Mistake::settled)?;
         // Braces around all of the content group nothing more than the fence.
         while let [Expr::Group(inner)] = content.as_mut_slice() {
             content = std::mem::take(inner);
         }
         // Without `\right` the group is closed by nothing.
         let close = if self.eat_command("right") {
+            self.command = ("right".to_owned(), self.position);
             self.fence()?
         } else {
             String::new()
@@ -1152,29 +1438,50 @@ impl Parser {
     /// symbol of its own and nothing is consumed.
     fn norm(&mut self) -> Option<Expr> {
         let (start, depth) = (self.position, self.depth);
-        let distance = self.input.len() - start;
-        if self.open_norms.contains(&distance) {
+        let (macros, insertions) = (self.macros.len(), self.insertions.len());
+        // The place alone is not enough: the body of a macro that is taken out
+        // again can have had a bar at the same distance from the end.
+        let place = (insertions, self.input.len() - start);
+        if self.open_norms.contains(&place) {
             return None;
         }
+        let command = self.command.clone();
         if let Ok(content) = self.sequence(End::Norm)
             && self.eat_command("rVert")
         {
             return Some(Expr::Delimited("‖".into(), content, "‖".into()));
         }
+        // The macros after the bar are read again, so take their bodies out.
+        for (position, length) in self.insertions.drain(insertions..).rev() {
+            self.input.drain(position..position + length);
+        }
+        self.macros.truncate(macros);
         self.position = start;
         self.depth = depth;
-        self.open_norms.insert(distance);
+        // It can have ended in a body that is gone.
+        self.command = command;
+        self.open_norms.insert(place);
         None
     }
 
-    fn rows(&mut self) -> Parsed<Vec<Vec<Vec<Expr>>>> {
+    /// The rows after `opening`, which tells an `array` from other tables.
+    fn rows(&mut self, end: End, mut opening: Before) -> Parsed<Vec<Vec<Vec<Expr>>>> {
         let mut rows = vec![Vec::new()];
+        let after_row = if end == End::Substack || opening == Before::RowStart {
+            Before::ArrayRow
+        } else {
+            Before::Row
+        };
         loop {
+            let mut start = self.position;
             self.skip_space();
             while self.eat_command("hline") {
+                opening = Before::RowCommand;
+                start = self.position;
                 self.skip_space();
             }
-            let mut cell = self.sequence(End::Cell)?;
+            self.opening = self.before(opening, start, false, None);
+            let mut cell = self.sequence(end)?;
             // Braces around all of a cell group nothing.
             while let [Expr::Group(inner)] = cell.as_mut_slice() {
                 cell = std::mem::take(inner);
@@ -1183,11 +1490,25 @@ impl Parser {
                 row.push(cell);
             }
             if self.eat('&') {
+                opening = Before::LaterCell;
                 continue;
             }
-            if self.eat_command("\\") || self.eat_command("cr") {
+            let is_word = self.eat_command("cr");
+            if is_word || self.eat_command("\\") {
+                opening = if is_word {
+                    Before::RowCommand
+                } else {
+                    after_row
+                };
+                let start = self.position;
                 self.skip_space();
-                if self.peek() == Some('[') {
+                if self.peek() != Some('[') {
+                    self.position = start;
+                } else if !self.input[self.position..].contains(&']') {
+                    // Read it as a formula, for the mistake in it.
+                    self.optional_argument()?;
+                } else {
+                    opening = Before::RowStart;
                     while self.next().is_some_and(|character| character != ']') {}
                 }
                 rows.push(Vec::new());
@@ -1198,15 +1519,27 @@ impl Parser {
     }
 
     fn environment(&mut self) -> Parsed<Expr> {
-        let name = self.raw_text()?;
+        self.skip_space();
+        if self.peek() != Some('{') {
+            return Err(self.missing_brace());
+        }
+        self.position += 1;
+        if let Some(mistake) = self.unknown_environment() {
+            return Err(mistake);
+        }
+        self.position -= 1;
+        let name = self.raw_text()?.trim().to_owned();
         let base = name.strip_suffix('*').unwrap_or(&name);
+        let after_name = self.position;
         let mut columns = Vec::new();
         match base {
             "array" => {
                 self.skip_space();
-                if self.peek() == Some('[') {
-                    return Err("unsupported position of a TeX array".into());
+                if self.peek() != Some('{') {
+                    self.position = after_name;
+                    return Err(self.missing_columns());
                 }
+                self.command = (base.to_owned(), after_name);
                 columns = self
                     .raw_argument()?
                     .into_iter()
@@ -1219,17 +1552,29 @@ impl Parser {
                     .collect();
             }
             "alignat" | "alignedat" => {
+                self.skip_space();
+                if self.peek() != Some('{') {
+                    self.position = after_name;
+                    return Err(self.missing_columns());
+                }
+                self.command = ("alignat".to_owned(), after_name);
                 self.raw_argument()?;
             }
             _ => {}
         }
+        self.command = Default::default();
         if base == "equation" {
-            let content = self.sequence(End::Cell)?;
-            self.finish_environment(&name)?;
+            let content = self.sequence(End::Equation)?;
+            self.finish_environment(&name, End::Equation)?;
             return Ok(Expr::from_sequence(content));
         }
-        let rows = self.rows()?;
-        self.finish_environment(&name)?;
+        let opening = if base == "array" {
+            Before::RowStart
+        } else {
+            Before::Start
+        };
+        let rows = self.rows(End::Cell, opening)?;
+        self.finish_environment(&name, End::Cell)?;
         let fenced = |open: &str, close: &str, rows| {
             Expr::Delimited(open.into(), vec![array(rows, Vec::new())], close.into())
         };
@@ -1269,65 +1614,66 @@ impl Parser {
                 let columns = repeated(&rows, &pattern);
                 array(rows, columns)
             }
-            _ => return Err(format!("unsupported TeX environment {name}")),
+            _ => return Err(format!("unsupported TeX environment {name}").into()),
         })
     }
 
-    fn finish_environment(&mut self, name: &str) -> Parsed<()> {
+    fn finish_environment(&mut self, name: &str, end: End) -> Parsed<()> {
         self.skip_space();
-        if self.eat_command("end") && self.raw_text()? == name {
-            Ok(())
-        } else {
-            Err(format!("unclosed TeX environment {name}"))
+        match self.peek_command().as_deref() {
+            Some("end") => {
+                if let Some(mistake) = self.wrong_end(name) {
+                    return Err(mistake);
+                }
+                self.position += "\\end".len();
+                self.raw_argument().map(|_| ())
+            }
+            Some("\\" | "cr") if end == End::Equation => Err(self.line_break()),
+            Some(_) => Err(format!("unclosed TeX environment {name}").into()),
+            None => Err(self.unexpected_in(end, self.before_end)),
         }
     }
 
+    /// The argument of `\text`. It is read in place, with the formulas in it, so
+    /// that a macro in one of them moves what follows along.
     fn text(&mut self, style: Style) -> Parsed<Expr> {
         self.skip_space();
-        let source = match self.peek() {
+        let start = self.position + 1;
+        match self.peek() {
+            Some('{') => self.position = start,
             // A single character needs no braces.
             Some(character)
                 if character.is_alphanumeric()
                     || character.is_ascii_punctuation()
-                        && !matches!(character, '$' | '%' | '\\' | '{' | '}') =>
+                        && !matches!(character, '$' | '%' | '\\' | '}') =>
             {
-                self.position += 1;
-                vec![character]
+                self.position = start;
+                return Ok(Expr::Text(style, text_character(character).to_string()));
             }
-            _ => self.raw_argument()?,
-        };
+            // Text can be one command, but none that is known only to formulas.
+            Some('\\') if self.input.get(start).is_some_and(char::is_ascii_alphabetic) => {
+                return Err(self.unknown_in_text(start));
+            }
+            _ => return Err(self.missing_brace()),
+        }
         let mut parts = Vec::new();
         let mut text = String::new();
-        let mut index = 0;
-        while let Some(character) = source.get(index).copied() {
-            index += 1;
-            let follows =
-                |marks: &str| source[index..].starts_with(&marks.chars().collect::<Vec<_>>());
+        let mut open_braces = 1usize;
+        loop {
+            let Some(character) = self.next() else {
+                return Err(self.unclosed_text(&self.input[start..]));
+            };
             match character {
                 '$' => {
-                    let length = source[index..]
-                        .iter()
-                        .position(|character| *character == '$')
-                        .ok_or_else(|| "unclosed math in TeX text".to_owned())?;
                     if !text.is_empty() {
                         parts.push(Expr::Text(style, std::mem::take(&mut text)));
                     }
-                    let mut inner = Parser {
-                        input: source[index..index + length].to_vec(),
-                        position: 0,
-                        depth: self.depth + 1,
-                        expansions: self.expansions,
-                        macros: Vec::new(),
-                        open_norms: BTreeSet::new(),
-                        in_range_unit: self.in_range_unit,
-                    };
-                    parts.push(Expr::from_sequence(inner.sequence(End::Input)?));
-                    index += length + 1;
+                    parts.push(self.formula_in_text()?);
                 }
-                '\\' => match source.get(index) {
+                '\\' => match self.peek() {
                     Some(escaped @ ('_' | '&' | '%' | '$' | '#' | '{' | '}' | ' ')) => {
-                        text.push(*escaped);
-                        index = after_space(&source, index + 1);
+                        text.push(escaped);
+                        self.position = after_space(&self.input, self.position + 1);
                     }
                     Some(mark @ (',' | ';' | ':' | '>' | '!')) => {
                         if !text.is_empty() {
@@ -1339,63 +1685,90 @@ impl Parser {
                             '!' => -167,
                             _ => 222,
                         }));
-                        index += 1;
+                        self.position += 1;
                     }
-                    _ => {
-                        let letters = source[index..]
-                            .iter()
-                            .take_while(|character| character.is_ascii_alphabetic())
-                            .count();
-                        let end = index + letters.max(1);
-                        let name: String = source[index..end.min(source.len())].iter().collect();
-                        index = after_space(&source, end.min(source.len()));
-                        if let Some(letter) = text_commands::letter(&name) {
-                            text.push_str(letter);
-                        } else if text_commands::is_accent(&name) {
-                            let (base, length) = match &source[index..] {
-                                ['{', base, '}', ..] => (*base, 3),
-                                [base, ..] if !matches!(base, '{' | '\\') => (*base, 1),
-                                _ => return Err("unsupported accent in TeX text".into()),
-                            };
-                            text.push_str(&text_commands::accented(&name, base));
-                            index += length;
-                        } else {
-                            return Err("unsupported command in TeX text".into());
-                        }
-                    }
+                    _ => self.command_in_text(&mut text)?,
                 },
-                '-' if follows("--") => {
+                '-' if self.input[self.position..].starts_with(&['-', '-']) => {
                     text.push('—');
-                    index += 2;
+                    self.position += 2;
                 }
-                '-' if follows("-") => {
-                    text.push('–');
-                    index += 1;
+                '-' if self.eat('-') => text.push('–'),
+                '`' if self.eat('`') => text.push('“'),
+                '\'' if self.eat('\'') => text.push('”'),
+                '{' => open_braces += 1,
+                '}' => {
+                    open_braces -= 1;
+                    if open_braces == 0 {
+                        break;
+                    }
                 }
-                '`' if follows("`") => {
-                    text.push('“');
-                    index += 1;
-                }
-                '\'' if follows("'") => {
-                    text.push('”');
-                    index += 1;
-                }
-                '`' => text.push('‘'),
-                '\'' => text.push('’'),
-                '~' => text.push('\u{a0}'),
-                '{' | '}' => {}
                 character if character.is_whitespace() => {
                     if !text.ends_with(' ') {
                         text.push(' ');
                     }
                 }
-                character => text.push(character),
+                character => text.push(text_character(character)),
             }
         }
         if !text.is_empty() || parts.is_empty() {
             parts.push(Expr::Text(style, text));
         }
         Ok(Expr::from_sequence(parts))
+    }
+
+    /// The formula after a `$` in a text, with the `$` that ends it.
+    fn formula_in_text(&mut self) -> Parsed<Expr> {
+        let command = std::mem::take(&mut self.command);
+        let was_in_text = std::mem::replace(&mut self.in_text, true);
+        self.depth += 1;
+        let sequence = self.sequence(End::Dollar);
+        self.in_text = was_in_text;
+        let sequence = sequence?;
+        self.depth -= 1;
+        self.command = command;
+        if !self.eat('$') {
+            return Err(self.unexpected_in(End::Dollar, self.before_end));
+        }
+        Ok(Expr::from_sequence(sequence))
+    }
+
+    /// The letter that a command in a text stands for, after its backslash.
+    fn command_in_text(&mut self, text: &mut String) -> Parsed<()> {
+        let start = self.position;
+        let name: String = match self.peek() {
+            Some(mark) if !mark.is_ascii_alphabetic() => mark.to_string(),
+            _ => self.input[start..]
+                .iter()
+                .take_while(|character| character.is_ascii_alphabetic())
+                .collect(),
+        };
+        self.position = after_space(&self.input, start + name.chars().count());
+        if let Some(letter) = text_commands::letter(&name) {
+            text.push_str(letter);
+        } else if text_commands::is_accent(&name) {
+            let (base, length) = match &self.input[self.position..] {
+                ['{', base, '}', ..] => (*base, 3),
+                [base, ..] if !matches!(base, '{' | '}' | '\\') => (*base, 1),
+                [] => return Err(self.unclosed_accent(&name)),
+                _ => return Err("unsupported accent in TeX text".into()),
+            };
+            text.push_str(&text_commands::accented(&name, base));
+            self.position += length;
+        } else {
+            return Err(self.unknown_in_text(start));
+        }
+        Ok(())
+    }
+}
+
+/// What a character of a text stands for.
+fn text_character(character: char) -> char {
+    match character {
+        '`' => '‘',
+        '\'' => '’',
+        '~' => '\u{a0}',
+        _ => character,
     }
 }
 
