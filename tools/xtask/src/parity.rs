@@ -24,7 +24,7 @@ const TASK_CROSS_FORMAT_OPTIONS: &str =
 const TASK_PACKAGE_WRITERS: &str = "tk-close-the-open-gaps-of-the-docx-pptx-opendocumen-5e8793";
 const TASK_PDF: &str = "tk-close-the-pdf-route-gaps-that-a-run-with-pdflate-4167b6";
 const TASK_PDF_ENGINES: &str = "tk-embed-svg-images-in-pdfs-take-more-context-formu-dfe741";
-const TASK_HIGHLIGHTING: &str = "tk-match-the-last-highlighting-differences-from-pan-4f7a8e";
+const TASK_HIGHLIGHTING: &str = "tk-match-the-last-highlighting-differences-in-lua-m-723485";
 
 const TASK_OVERLAPPING_CITATIONS: &str =
     "tk-match-the-given-names-pandoc-leaves-out-when-gro-ab6cc9";
