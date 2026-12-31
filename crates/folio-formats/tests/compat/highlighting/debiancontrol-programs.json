@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "debiancontrol"
+     ],
+     []
+    ],
+    "Source: tides\nSection: science\nPriority: optional\nMaintainer: Jane Miller <jane@example.org>\nUploaders: Ada Smith <ada@example.org>, Bo Lee <bo@example.org>\nBuild-Depends: debhelper-compat (= 13),\n               cargo,\n               libssl-dev (>= 3.0),\nBuild-Depends-Indep: python3-sphinx <!nodoc>\nStandards-Version: 4.7.0\nHomepage: https://tides.example.org/\nRules-Requires-Root: no\n\nPackage: tides\nArchitecture: linux-any\nMulti-Arch: foreign\nDepends: ${shlibs:Depends}, ${misc:Depends}, tides-data (>= ${source:Version}), adduser | base-files (>= 12)\nRecommends: gnuplot-nox [amd64 arm64] | gnuplot\nConflicts: old-tides (<< 2.0~)\nDescription: tables of the tides\n Tides computes when the water is high in a harbour and\n prints the times as a table.\n .\n This package has the program ${Program}."
+   ]
+  }
+ ]
+}

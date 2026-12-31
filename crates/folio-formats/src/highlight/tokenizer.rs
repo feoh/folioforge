@@ -1,14 +1,15 @@
 //! Splits code into tokens by the rules of syntax definitions.
 
-use super::bundled;
 use super::definition::{
     Context, CustomSyntaxDefinition, CustomSyntaxError, Language, List, Matcher, Move, Rule,
     Target, find_custom_syntax,
 };
 use super::pattern::{FirstCharacters, is_alphanumeric};
 use super::{MAX_CODE_TOKENS, MAX_LINE_BYTES, Token, TokenKind, prefix_length};
+use super::{bundled, lexers};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -79,7 +80,8 @@ struct Origin {
 enum Resolved {
     Context(Place),
     /// A context of a language that Pandoc has, but whose definition is not
-    /// bundled. Its rules count as absent.
+    /// bundled. A lexer stands for its rules where they are included; a move to
+    /// it counts as absent.
     LeftOut,
     Missing,
 }
@@ -94,6 +96,9 @@ struct Place {
 /// The rules of a context with included ones in place.
 struct Rules {
     entries: Vec<Entry>,
+    /// The lexer of a language whose rules are included here but whose
+    /// definition is not bundled. It takes what no rule matches.
+    lexer: Option<&'static str>,
     /// The rules that can match text which begins with an ASCII character,
     /// by the character, and last those for all others.
     by_first: RefCell<Vec<Option<Rc<[usize]>>>>,
@@ -123,9 +128,175 @@ struct Tokenizer<'a> {
     /// What is wrong with a rule that was tried.
     fault: RefCell<Option<String>>,
     stack: Vec<(Place, Captures)>,
+    borrowed: Option<Borrowed>,
     tokens: Vec<Token>,
     steps: Cell<usize>,
     most_steps: usize,
+}
+
+/// Tokens that a lexer gives to the code from `start` on, as long as the rules of
+/// one context match nothing in it.
+struct Borrowed {
+    lexer: &'static str,
+    place: Place,
+    start: usize,
+    /// How much of the code the lexer has seen.
+    window: usize,
+    tokens: Vec<Token>,
+    /// The strings, comments and the like, from `start` on. No other rule counts
+    /// inside them.
+    enclosed: Vec<Range<usize>>,
+    /// The current token and how much of it is taken.
+    current: usize,
+    taken: usize,
+    position: usize,
+    /// Whether the last piece was cut off at the end of a line.
+    is_cut: bool,
+}
+
+/// What a lexer has next.
+struct Piece {
+    kind: TokenKind,
+    length: usize,
+    /// Nothing that the lexer has seen comes after it.
+    is_last: bool,
+}
+
+/// How much code a lexer sees at first. It gets twice as much each time that
+/// this is not enough, so short pieces of code cost little.
+const FIRST_WINDOW: usize = 256;
+
+impl Borrowed {
+    fn new(lexer: &'static str, place: Place, source: &str, start: usize) -> Self {
+        let mut borrowed = Self {
+            lexer,
+            place,
+            start,
+            window: 0,
+            tokens: Vec::new(),
+            enclosed: Vec::new(),
+            current: 0,
+            taken: 0,
+            position: start,
+            is_cut: false,
+        };
+        borrowed.widen(source, FIRST_WINDOW);
+        borrowed
+    }
+
+    fn widen(&mut self, source: &str, window: usize) {
+        let code = &source[self.start..];
+        self.window = (window..code.len())
+            .find(|end| code.is_char_boundary(*end))
+            .unwrap_or(code.len());
+        (self.tokens, self.enclosed) =
+            lexers::lex(self.lexer, &code[..self.window]).unwrap_or_default();
+        self.current = 0;
+        self.taken = 0;
+        self.advance(self.position - self.start);
+    }
+
+    fn advance(&mut self, length: usize) {
+        self.taken += length;
+        while let Some(token) = self.tokens.get(self.current)
+            && self.taken >= token.text.len()
+        {
+            self.taken -= token.text.len();
+            self.current += 1;
+        }
+    }
+
+    /// Follow the code to `position` if only white space comes before it.
+    fn reaches(&mut self, source: &str, place: Place, position: usize) -> bool {
+        let is_next = self.place == place
+            && self.position <= position
+            && source[self.position..position].trim_start().is_empty();
+        if is_next && self.position < position {
+            self.advance(position - self.position);
+            self.position = position;
+            // What the lexer has not seen may still belong to a string.
+            while self.start + self.window <= position && self.start + self.window < source.len() {
+                self.widen(source, self.window.saturating_mul(2));
+            }
+        }
+        is_next
+    }
+
+    /// The first string or the like that does not end before the position.
+    fn next_enclosed(&self) -> Option<&Range<usize>> {
+        let position = self.position - self.start;
+        let next = (self.enclosed).partition_point(|part| part.end <= position);
+        self.enclosed.get(next)
+    }
+
+    /// Whether the position is inside a string or another token in which no
+    /// other rule counts.
+    fn is_inside_token(&self) -> bool {
+        let token = self.tokens.get(self.current);
+        let position = self.position - self.start;
+        (self.next_enclosed()).is_some_and(|part| part.start < position)
+            || self.is_cut && self.taken > 0 && token.is_some_and(|token| !is_divisible(token.kind))
+    }
+
+    /// What comes next: a word of a token that can stand for several, or the rest
+    /// of another token. Strings that follow each other are one token, of which
+    /// each is a piece.
+    fn piece(&self) -> Option<Piece> {
+        let token = self.tokens.get(self.current)?;
+        let rest = &token.text[self.taken..];
+        let position = self.position - self.start;
+        let length = match self.next_enclosed() {
+            Some(part) if part.start <= position => rest.len().min(part.end - position),
+            _ if is_divisible(token.kind) => plain_length(rest),
+            Some(part) => rest.len().min(part.start - position),
+            None => rest.len(),
+        };
+        // The text of a desktop entry that no rule matches is a key.
+        let kind = match token.kind {
+            TokenKind::Type if self.lexer == ".desktop" => TokenKind::Normal,
+            kind => kind,
+        };
+        Some(Piece {
+            kind,
+            length,
+            is_last: self.current + 1 == self.tokens.len() && length == rest.len(),
+        })
+    }
+
+    /// Take the next token, or its part before the end of the line.
+    fn next(&mut self, source: &str, line_end: usize) -> (TokenKind, usize) {
+        let code_length = source.len() - self.start;
+        // A piece at the end of what the lexer has seen may go on after it.
+        while self.window < code_length && self.piece().is_none_or(|piece| piece.is_last) {
+            self.widen(source, self.window.saturating_mul(2));
+        }
+        let most = line_end - self.position;
+        let piece = self.piece().unwrap_or(Piece {
+            kind: TokenKind::Normal,
+            length: most,
+            is_last: true,
+        });
+        let length = piece.length.min(most);
+        self.is_cut = length < piece.length;
+        self.advance(length);
+        self.position += length;
+        (piece.kind, length)
+    }
+}
+
+/// Whether Pandoc finds such a token with a pattern that has groups of its own,
+/// so that those of the pattern which led to the context are lost. This makes
+/// Markdown miss the end of a fenced block after a number in PHP.
+fn forgets_groups(lexer: &str, kind: TokenKind) -> bool {
+    match lexer {
+        "php" => matches!(kind, TokenKind::Number | TokenKind::Float),
+        _ => false,
+    }
+}
+
+/// Whether a token can stand for several that are next to each other.
+fn is_divisible(kind: TokenKind) -> bool {
+    matches!(kind, TokenKind::Normal | TokenKind::Operator)
 }
 
 struct Match {
@@ -157,6 +328,7 @@ impl<'a> Tokenizer<'a> {
             lists: HashMap::new(),
             fault: RefCell::default(),
             stack: vec![(start, Vec::new())],
+            borrowed: None,
             tokens: Vec::new(),
             steps: Cell::new(0),
             most_steps,
@@ -168,13 +340,17 @@ impl<'a> Tokenizer<'a> {
             return Ok(self.tokens);
         }
         let mut lines = source.split('\n').peekable();
+        let mut line_start = 0;
         while let Some(line) = lines.next() {
             if line.len() > MAX_LINE_BYTES {
                 return Err(CustomSyntaxError::Limit(format!(
                     "code line exceeds the {MAX_LINE_BYTES} byte syntax-highlighting limit"
                 )));
             }
-            let continues = self.line(line).map_err(CustomSyntaxError::Limit)?;
+            let continues = self
+                .line(source, line_start, line)
+                .map_err(CustomSyntaxError::Limit)?;
+            line_start += line.len() + 1;
             if lines.peek().is_some() {
                 super::push_token(&mut self.tokens, TokenKind::Normal, "\n");
             }
@@ -310,7 +486,7 @@ impl<'a> Tokenizer<'a> {
     }
 
     /// Returns whether the line goes on in the next one.
-    fn line(&mut self, line: &str) -> Result<bool, String> {
+    fn line(&mut self, source: &str, line_start: usize, line: &str) -> Result<bool, String> {
         let mut cursor = Cursor {
             line,
             position: 0,
@@ -334,8 +510,20 @@ impl<'a> Tokenizer<'a> {
                 super::push_token(&mut self.tokens, context.kind, &line[position..]);
                 return Ok(false);
             }
-            if let Some((entry, matched)) = self.first_match(&rules, cursor)? {
+            let is_inside_token = (self.borrowed.as_mut()).is_some_and(|borrowed| {
+                borrowed.reaches(source, place, line_start + position) && borrowed.is_inside_token()
+            });
+            let found = if is_inside_token {
+                None
+            } else {
+                self.first_match(&rules, cursor)?
+            };
+            if let Some((entry, matched)) = found {
                 let rule = &entry.rule;
+                // White space changes nothing for the lexer.
+                if !matches!(rule.matcher, Matcher::Spaces) || !rule.moves.is_empty() {
+                    self.borrowed = None;
+                }
                 let mut end = position + matched.length;
                 continues = matches!(rule.matcher, Matcher::LineContinue(_));
                 if !rule.lookahead && end > position {
@@ -367,6 +555,25 @@ impl<'a> Tokenizer<'a> {
                 }
                 continue;
             }
+            if let Some(lexer) = rules.lexer {
+                let (kind, length) =
+                    self.borrow(lexer, source, line_start + position, line.len() - position);
+                if !is_inside_token
+                    && forgets_groups(lexer, kind)
+                    && let Some((_, captures)) = self.stack.last_mut()
+                {
+                    captures.clear();
+                }
+                let kind = match kind {
+                    TokenKind::Normal => context.kind,
+                    kind => kind,
+                };
+                super::push_token(&mut self.tokens, kind, &line[position..position + length]);
+                cursor.position += length;
+                idle = 0;
+                continues = false;
+                continue;
+            }
             if let Some(moves) = &context.fallthrough {
                 idle += 1;
                 self.spend(1);
@@ -383,6 +590,31 @@ impl<'a> Tokenizer<'a> {
         Ok(continues)
     }
 
+    /// The kind and length of the next token of a lexer, at most to the end of the
+    /// line.
+    fn borrow(
+        &mut self,
+        lexer: &'static str,
+        source: &str,
+        position: usize,
+        rest_of_line: usize,
+    ) -> (TokenKind, usize) {
+        let place = self.place();
+        let known = self
+            .borrowed
+            .take()
+            .and_then(|mut known| known.reaches(source, place, position).then_some(known));
+        let mut borrowed = known.unwrap_or_else(|| {
+            self.spend(FIRST_WINDOW);
+            Borrowed::new(lexer, place, source, position)
+        });
+        let window = borrowed.window;
+        let next = borrowed.next(source, position + rest_of_line);
+        self.spend(borrowed.window - window);
+        self.borrowed = Some(borrowed);
+        next
+    }
+
     fn report(&self, fault: String) {
         self.fault.borrow_mut().get_or_insert(fault);
     }
@@ -396,19 +628,19 @@ impl<'a> Tokenizer<'a> {
             return rules.clone();
         }
         let language = self.language(place.language);
-        let mut entries = Vec::new();
         let mut included = HashSet::from([place]);
         let own = &language.contexts[place.context].rules;
-        self.collect(place.language, own, &mut included, &mut entries);
-        let rules = Rc::new(Rules::new(entries));
+        let mut rules = Rules::new(Vec::new());
+        self.collect(place.language, own, &mut included, &mut rules);
+        let rules = Rc::new(rules);
         self.rules.insert(place, rules.clone());
         rules
     }
 
     fn flatten(&mut self, language: usize, rules: &[Arc<Rule>]) -> Rules {
-        let mut entries = Vec::new();
-        self.collect(language, rules, &mut HashSet::new(), &mut entries);
-        Rules::new(entries)
+        let mut flat = Rules::new(Vec::new());
+        self.collect(language, rules, &mut HashSet::new(), &mut flat);
+        flat
     }
 
     /// Collect rules with included ones in place. A context that is included
@@ -418,7 +650,7 @@ impl<'a> Tokenizer<'a> {
         language: usize,
         rules: &[Arc<Rule>],
         included: &mut HashSet<Place>,
-        entries: &mut Vec<Entry>,
+        output: &mut Rules,
     ) {
         // Rules that are still to come, with the language that they are from
         // and the kind that takes the place of normal text.
@@ -439,7 +671,10 @@ impl<'a> Tokenizer<'a> {
                 Matcher::Rules(Move::Elsewhere(target), _) => {
                     match self.resolve(language, target) {
                         Resolved::Context(place) => Some(place),
-                        Resolved::LeftOut => continue,
+                        Resolved::LeftOut => {
+                            output.lexer = output.lexer.or(bundled::lexer(&target.language));
+                            continue;
+                        }
                         Resolved::Missing => None,
                     }
                 }
@@ -459,7 +694,7 @@ impl<'a> Tokenizer<'a> {
                 continue;
             }
             let first = self.first_characters(language, &rule);
-            entries.push(Entry {
+            output.entries.push(Entry {
                 language,
                 kind: if rule.kind == TokenKind::Normal {
                     normal
@@ -762,6 +997,7 @@ impl Rules {
     fn new(entries: Vec<Entry>) -> Self {
         Self {
             entries,
+            lexer: None,
             by_first: RefCell::new(vec![None; 129]),
         }
     }

@@ -230,7 +230,7 @@ The table says for each file which license it states and where: in the attribute
 
 All of them can be part of a work under version 3 of the GPL. A file that says GPL or LGPL without a version may be used under any version. Version 2 of the Library GPL (section 3) and version 2.1 of the Lesser GPL allow the terms of the GPL, version 2 or any newer one, instead of their own; that is how the files under these versions alone are combined with Folioforge. `LICENSE-LGPL-2.0` and `LICENSE-LGPL-2.1` hold these two licenses.
 
-These 19 files of the package are left out, and rules that refer to them count as absent:
+These 19 files of the package are left out. Folioforge's own lexers, written from observed output, stand for them, also where rules of other files refer to them:
 
 - `jira.xml`: GNU Free Documentation License (attribute)
 - `mediawiki.xml`: GNU Free Documentation License (attribute)

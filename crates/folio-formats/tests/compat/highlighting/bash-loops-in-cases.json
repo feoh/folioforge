@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "#!/bin/bash\n# Prints the tides of the ports that are given.\ndeclare -A levels\ndeclare -a ports=(alsund bergen) hours[0]=6\n\nreport() {\n  local port=\"${ports[i - 1]}\"\n  levels[$port]=\"high\"; hours[1]=12\n  if [[ $port =~ ^([a-z]+)-?[0-9]{1,2}$ && -n \"$port\" ]]; then\n    echo \"${BASH_REMATCH[1]}\"\n  fi\n}\n\ncase \"$1\" in\n  -a|--all)\n    for port in \"${ports[@]}\"; do\n      if [[ -f \"$port.csv\" ]]; then\n        report \"$port\"\n      fi\n    done\n    ;;\n  list)\n    while read -r name; do\n      names+=(\"$name\")\n    done < <(sort ports.txt)\n    exit 0\n    ;;\n  *) cat - >&2; exit 2 ;;\nesac\n\n(( total = (high + low) / 2 )) && diff <(sort a) <(sort b)"
+   ]
+  }
+ ]
+}

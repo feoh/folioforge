@@ -1,5 +1,5 @@
-//! Languages for settings and interfaces: GraphQL, INI files, Nix, Protocol
-//! Buffers and Terraform.
+//! Languages for settings and interfaces: Debian control files, desktop entries,
+//! GraphQL, INI files, Nix, Protocol Buffers and Terraform.
 use super::TokenKind::{
     Attribute, BaseN, BuiltIn, Character, Comment, Constant, ControlFlow, Error, Float, Keyword,
     Normal, Number, Operator, SpecialChar, SpecialString, String, Tag, Type, Variable,
@@ -320,4 +320,67 @@ pub(super) static TERRAFORM: Grammar = Grammar::new(&[
         &[rule(r"\}", SpecialString).leave()],
     ),
     line_comment("line comment"),
+]);
+
+pub(super) static DESKTOP: Grammar = Grammar::new(&[
+    context(
+        "key",
+        Type,
+        &[
+            rule(r"^\[.*\]$", Keyword),
+            first("#", Comment).enter("line comment"),
+            rule(r"\[.*\]", Number).enter("value"),
+            rule("=", Normal).enter("value"),
+        ],
+    ),
+    context("value", Normal, &[]).line_end(Go::Leave(1)),
+    line_comment("line comment"),
+]);
+
+pub(super) static DEBIAN_CONTROL: Grammar = Grammar::new(&[
+    context(
+        "field",
+        Normal,
+        &[
+            rule(
+                "^(?:Breaks|Build-Conflicts|Build-Conflicts-Indep|Build-Depends|\
+                 Build-Depends-Indep|Conflicts|Depends|Enhances|Pre-Depends|Provides|Recommends|\
+                 Replaces|Suggests):",
+                Keyword,
+            )
+            .enter("relations"),
+            rule("^[^ :]*:", Keyword).enter("value"),
+            rule("^ ", Type).enter("value"),
+        ],
+    ),
+    context(
+        "value",
+        Type,
+        &[
+            rule("<.*?@.*?>", Tag),
+            rule(r"\$\{", Keyword).enter("substitution"),
+        ],
+    )
+    .line_end(Go::Leave(1)),
+    context(
+        "relations",
+        Type,
+        &[
+            rule(r"[(\[]", Keyword).enter("restriction"),
+            rule("[,|]", Keyword),
+            include("value"),
+        ],
+    )
+    .line_end(Go::Leave(1)),
+    context(
+        "restriction",
+        Number,
+        &[
+            rule(r"[)\]]", Keyword).leave(),
+            rule("[!<=>]", Keyword),
+            rule(r"\$\{", Keyword).enter("substitution"),
+        ],
+    )
+    .line_end(Go::Leave(1)),
+    context("substitution", Variable, &[rule(r"\}", Keyword).leave()]).line_end(Go::Leave(1)),
 ]);

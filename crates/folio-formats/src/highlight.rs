@@ -1059,6 +1059,93 @@ mod tests {
     };
     use folio_core::model::Attr;
 
+    // The definitions of R, C and Lua are not bundled, so their lexers stand in.
+    #[test]
+    fn code_in_a_language_that_is_not_bundled_gets_the_tokens_of_its_lexer() {
+        for (language, source, kind, text) in [
+            ("rmarkdown", "a `r f(TRUE)` b", TokenKind::Constant, "TRUE"),
+            // The end of the code is not part of the string before it.
+            ("rmarkdown", "a `r \"b\"` c", TokenKind::String, "\"b\""),
+            ("rmarkdown", "a `r 'b'` c", TokenKind::String, "'b'"),
+            // A brace in a string does not end the example.
+            (
+                "rdoc",
+                "\\examples{f(\"\\n}\", n = 2)}",
+                TokenKind::Attribute,
+                "n =",
+            ),
+            (
+                "rmarkdown",
+                "```{r}\nx <- \"a\nb\"\n```\n`r 1`",
+                TokenKind::String,
+                "b\"",
+            ),
+            (
+                "rdoc",
+                "\\examples{\nf(x, n = 2)\n}",
+                TokenKind::Attribute,
+                "n =",
+            ),
+            (
+                "markdown",
+                "```c\n/* é\n```\n*/ int x;\n```\n",
+                TokenKind::Comment,
+                "*/",
+            ),
+            // A mark in the comment does not end it.
+            (
+                "markdown",
+                "```c\n/* TODO\n```\n*/ int x;\n```\n",
+                TokenKind::Comment,
+                "*/",
+            ),
+            // The string goes on after the line end, but not after its quote.
+            (
+                "markdown",
+                "```php\necho \"a\n$b\";\n```\nc\n",
+                TokenKind::Information,
+                "```",
+            ),
+            (
+                "context",
+                "\\startluacode\nlocal x\n\\stopluacode",
+                TokenKind::Keyword,
+                "local",
+            ),
+        ] {
+            let tokens = tokenize(language, source).unwrap().unwrap();
+            let all = tokens.iter().map(|token| token.text.as_str());
+            assert_eq!(all.collect::<String>(), source);
+            let is_found = tokens
+                .iter()
+                .any(|token| token.kind == kind && token.text.ends_with(text));
+            assert!(is_found, "{language}: {tokens:?}");
+        }
+    }
+
+    #[test]
+    fn many_pieces_of_another_language_take_linear_time() {
+        for (language, open, unit) in [
+            ("rmarkdown", "", "`r x` "),
+            ("rmarkdown", "```{r}\n", "x <- 1\n"),
+            ("rmarkdown", "```{r}\n", "f(\"a"),
+            ("rdoc", "\\examples{", "x {"),
+        ] {
+            let limit = std::time::Duration::from_secs(2);
+            crate::linear_time::assert_linear(
+                &format!("{language}: {unit:?}"),
+                5_000,
+                limit,
+                |size| {
+                    let source = format!("{open}{}", unit.repeat(size));
+                    let tokens = tokenize(language, &source).unwrap().unwrap();
+                    let length = tokens.iter().map(|token| token.text.len()).sum::<usize>();
+                    assert_eq!(length, source.len());
+                },
+            );
+        }
+    }
+
     #[test]
     fn recognizes_rust_tokens_and_preserves_source() {
         let source = "fn main() {\n    let answer = 42; // note\n}\n";

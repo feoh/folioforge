@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sci"
+     ],
+     []
+    ],
+    "// Tides of one day, by harmonic analysis.\nfunction [level, high] = tide(hours, amplitudes, phases)\n    level = zeros(hours);\n    for k = 1:size(amplitudes, \"*\")\n        omega = 2 * %pi / 12.42; // TODO: more constituents\n        level = level + amplitudes(k) * cos(omega * hours - phases(k));\n    end\n    high = max(level);\nendfunction\n\nhours = linspace(0, 24, 97)';\n[level, high] = tide(hours, [1.5, 0.3], [0.2; 1.1e-1]);\n\nclf();\nplot2d(hours, level, style = 5);\nxtitle(\"Tide\", \"hour\", \"level\");\nif high > 1.5 & ~isnan(high) then\n    mprintf(\"high water: %5.2f\\n\", high);\nelse\n    disp('low');\nend\nA = rand(3, 3); b = A \\ ones(3, 1);\nexec(\"tides.sci\", -1);"
+   ]
+  }
+ ]
+}

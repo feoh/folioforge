@@ -24,8 +24,8 @@ const TASK_CROSS_FORMAT_OPTIONS: &str =
 const TASK_PACKAGE_WRITERS: &str = "tk-close-the-open-gaps-of-the-docx-pptx-opendocumen-5e8793";
 const TASK_PDF: &str = "tk-close-the-pdf-route-gaps-that-a-run-with-pdflate-4167b6";
 const TASK_PDF_ENGINES: &str = "tk-embed-svg-images-in-pdfs-take-more-context-formu-dfe741";
-const TASK_LEFT_OUT_DEFINITIONS: &str =
-    "tk-highlight-the-12-programming-languages-whose-pan-fd4be1";
+const TASK_HIGHLIGHTING: &str =
+    "tk-match-the-last-highlighting-differences-from-pan-4f7a8e";
 
 const TASK_OVERLAPPING_CITATIONS: &str =
     "tk-match-the-given-names-pandoc-leaves-out-when-gro-ab6cc9";
@@ -56,7 +56,7 @@ const OWNERS: &[&str] = &[
     TASK_PACKAGE_WRITERS,
     TASK_PDF,
     TASK_PDF_ENGINES,
-    TASK_LEFT_OUT_DEFINITIONS,
+    TASK_HIGHLIGHTING,
     TASK_OVERLAPPING_CITATIONS,
     TASK_INITIALS,
     TASK_SECTION_ELEMENTS,
@@ -76,7 +76,7 @@ fn feature_task(feature: &str) -> Option<&'static str> {
         return Some(TASK_CROSS_FORMAT_OPTIONS);
     }
     match feature {
-        LEFT_OUT_DEFINITION => Some(TASK_LEFT_OUT_DEFINITIONS),
+        LEFT_OUT_DEFINITION => Some(TASK_HIGHLIGHTING),
         OVERLAPPING_CITATIONS => Some(TASK_OVERLAPPING_CITATIONS),
         "embedded-media" => Some(TASK_CROSS_FORMAT_OPTIONS),
         "citations" | "citeproc" | "repeated-and-missing-citations" | "nocite-wildcard" => {
@@ -98,9 +98,8 @@ fn option_task(option: &str) -> Option<&'static str> {
         "--toc/--table-of-contents/--toc-depth"
         | "--math-method/--mathml/--webtex/--katex/--mathjax/--gladtex" => TASK_MARKDOWN_FAMILY,
         "--tab-stop/--preserve-tabs" => TASK_LIGHTWEIGHT_FAMILY,
-        // What is left of them needs the definitions that cannot be bundled.
         "--syntax-highlighting/--no-highlight/--listings"
-        | "--highlight-style/--syntax-definition" => TASK_LEFT_OUT_DEFINITIONS,
+        | "--highlight-style/--syntax-definition" => TASK_HIGHLIGHTING,
         "-f/--from"
         | "-t/--to"
         | "+EXTENSION/-EXTENSION"
@@ -227,7 +226,7 @@ fn case_task(case: &Case, reader: &str, writer: &str) -> Result<&'static str, St
     };
     // Such a case is about highlighting too, but only a definition closes it.
     if case.features.iter().any(|id| id == LEFT_OUT_DEFINITION) {
-        return Ok(TASK_LEFT_OUT_DEFINITIONS);
+        return Ok(TASK_HIGHLIGHTING);
     }
     // It is about citations too, which come first in its features.
     if case.features.iter().any(|id| id == OVERLAPPING_CITATIONS) {
@@ -1164,7 +1163,7 @@ pub(super) fn run(
 mod tests {
     use super::{
         Completeness, EXIT_STATUS_CAUSE, Finding, REQUIRED_CASE_IDS, Results, Status,
-        TASK_BIB_FAMILY, TASK_CITATIONS, TASK_CROSS_FORMAT_OPTIONS, TASK_LEFT_OUT_DEFINITIONS,
+        TASK_BIB_FAMILY, TASK_CITATIONS, TASK_CROSS_FORMAT_OPTIONS, TASK_HIGHLIGHTING,
         TASK_PACKAGE_WRITERS, TASK_PDF, TASK_WIKI_FAMILY, TASK_XML_FAMILY, direction_owner,
         feature_task, is_owner, name_task, option_evidence, option_spellings, option_status,
         option_task, outstanding_summary, owner_for_cause, owner_of, require_case_references,
@@ -1254,7 +1253,7 @@ mod tests {
         let owned: Vec<_> = parse_cases()
             .expect("cases parse")
             .into_iter()
-            .filter(|case| owner_of(case) == Ok(TASK_LEFT_OUT_DEFINITIONS))
+            .filter(|case| owner_of(case) == Ok(TASK_HIGHLIGHTING))
             .map(|case| case.id)
             .collect();
         for id in [
@@ -1270,12 +1269,12 @@ mod tests {
                 .iter()
                 .any(|id| id == "options-html-syntax-definition-borrowed-rules")
         );
-        assert!(is_owner(TASK_LEFT_OUT_DEFINITIONS));
+        assert!(is_owner(TASK_HIGHLIGHTING));
         for option in [
             "--syntax-highlighting/--no-highlight/--listings",
             "--highlight-style/--syntax-definition",
         ] {
-            assert_eq!(option_task(option), Some(TASK_LEFT_OUT_DEFINITIONS));
+            assert_eq!(option_task(option), Some(TASK_HIGHLIGHTING));
         }
     }
 

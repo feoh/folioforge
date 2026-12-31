@@ -52,32 +52,38 @@ const NOT_BUNDLED_EXTENSIONS: &[(&str, &str)] = &[
 ];
 
 /// Languages of Pandoc 3.14 whose definitions are not here, because of their
-/// license or for want of one. Rules of these count as absent.
-const NOT_BUNDLED: [&str; 19] = [
-    ".desktop",
-    "Ada",
-    "C",
-    "C#",
-    "ColdFusion",
-    "Debian Control",
-    "Diff",
-    "IDL",
-    "Jira",
-    "Lua",
-    "MediaWiki",
-    "Objective-C",
-    "OpenCL",
-    "PHP/PHP",
-    "PostScript",
-    "R Script",
-    "SGML",
-    "reStructuredText",
-    "scilab",
+/// license or for want of one, with the names of their lexers.
+const NOT_BUNDLED: [(&str, &str); 19] = [
+    (".desktop", ".desktop"),
+    ("Ada", "ada"),
+    ("C", "c"),
+    ("C#", "c#"),
+    ("ColdFusion", "coldfusion"),
+    ("Debian Control", "debiancontrol"),
+    ("Diff", "diff"),
+    ("IDL", "idl"),
+    ("Jira", "jira"),
+    ("Lua", "lua"),
+    ("MediaWiki", "mediawiki"),
+    ("Objective-C", "objective-c"),
+    ("OpenCL", "opencl"),
+    ("PHP/PHP", "php"),
+    ("PostScript", "postscript"),
+    ("R Script", "r script"),
+    ("SGML", "sgml"),
+    ("reStructuredText", "restructuredtext"),
+    ("scilab", "scilab"),
 ];
 
 /// Whether Pandoc has a language of this name whose definition is not here.
 pub(super) fn is_left_out(name: &str) -> bool {
-    NOT_BUNDLED.contains(&name)
+    lexer(name).is_some()
+}
+
+/// The lexer that stands for the definition of such a language.
+pub(super) fn lexer(name: &str) -> Option<&'static str> {
+    let known = NOT_BUNDLED.iter().find(|(known, _)| *known == name);
+    known.map(|(_, lexer)| *lexer)
 }
 
 /// The class that code from a file of this name gets: the first language in the
@@ -137,7 +143,8 @@ fn source(file: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        LANGUAGES, NOT_BUNDLED, class_of_file, language_for_reference, read_language, source,
+        LANGUAGES, NOT_BUNDLED, class_of_file, is_left_out, language_for_reference, read_language,
+        source,
     };
 
     use sha2::{Digest, Sha256};
@@ -168,7 +175,10 @@ mod tests {
             let language = read_language(&source(file).unwrap(), file)
                 .unwrap_or_else(|error| panic!("{file}: {error}"));
             assert_eq!(language.name, *name);
-            assert!(!NOT_BUNDLED.contains(name), "{name}");
+            assert!(!is_left_out(name), "{name}");
+        }
+        for (name, lexer) in NOT_BUNDLED {
+            assert!(super::super::lexers::is_known(lexer), "{name}");
         }
     }
 

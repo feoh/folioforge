@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    ".. SPDX-License-Identifier: MIT\n\n.. _tides:\n\n===========\nTide tables\n===========\n\n:Author: Jane Miller\n:Version: 1.5\n\n*Tides* reads the level of the water and writes a **table**. See `the gauge\nguide`_, :ref:`installation` or the `home page <https://tides.example.org/>`_.\nThe option ``--window`` opens a window [1]_; |project| needs Python_ 3.\n\n.. contents:: Table of Contents\n   :depth: 2\n\nInstallation\n------------\n\n#. Get the package::\n\n      pip install tides\n      tides --help\n\n#. Run it:\n\n   .. code-block:: console\n\n      $ tides today\n\n.. code-block:: python\n   :linenos:\n   :caption: Read a gauge\n\n   from tides import read_gauge\n\n   def high(levels):\n       return max(levels)  # the *highest* level_\n\n.. note:: The levels are in metres.\n\n   They are measured each minute, see :py:func:`tides.read_gauge`.\n\n.. figure:: curve.png\n   :alt: Tide curve\n   :width: 80%\n\n   The curve of one day.\n\n=======  ======\nHarbour  Level\n=======  ======\nAlsund   1.2 m\nBergen   0.9 m\n=======  ======\n\n.. [1] It needs a display.\n.. [CIT2002] A citation.\n.. |project| replace:: *Tides*\n.. _the gauge guide: https://tides.example.org/gauges\n.. _Python: https://www.python.org/\n\n.. TODO: write about `errors`\n   and logging\n\n__ https://example.org/anonymous"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rest"
+     ],
+     []
+    ],
+    "API\n===\n\n.. module:: tides\n   :synopsis: Read gauges.\n\n.. class:: Gauge(port, *, timeout=3)\n\n   Reads one gauge. *port* is a ``str``; see `Ports`_ and :class:`Port`.\n\n   :param port: the name of the port\n   :type port: str\n   :raises ValueError: if ``port`` is empty\n\n   .. method:: read(self)\n\n      Return the level::\n\n         >>> Gauge('alsund').read()\n         1.2\n\n      .. versionadded:: 1.2\n\n.. highlight:: c\n.. image:: https://example.org/a_b.png\n   :target: https://example.org/\n\n+--------+-------+\n| Port   | Level |\n+========+=======+\n| a_     | `b`_  |\n+--------+-------+\n\n- item one, http://example.org/x_y.\n- item *two* (see [Knuth84]_)\n\n  .. code:: sh\n\n     ls *.txt | wc -l  # `x`_\n\nDefinition\n    The meaning_ of |it|.\n\n.. raw:: html\n\n   <b>x_</b>\n\n.. [Knuth84] D. Knuth, *Literate Programming*.\n.. |it| image:: it.png\n.. _Ports: ports.html\n.. _meaning: `Ports`_\n..\n   A comment block_\n   with two lines"
+   ]
+  }
+ ]
+}

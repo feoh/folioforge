@@ -1,0 +1,49 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "# Notes\n\n```rst\n.. note:: Ask first_\n```\n\nSome *text*."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\n$a = 1; ?> <b>text</b>\n```\n\nSome *text*."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\n<?php\n$level = high($a);\n```\nSome *text*.\n"
+   ]
+  }
+ ]
+}

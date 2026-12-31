@@ -1,0 +1,218 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "# Levels\n\n```c\n#include <stdio.h>\nint main(void) { /* not the end:\n```\n*/ return 0; }\n```\n\nSome *text*.\n\n```r\nx <- c(\"a\", TRUE) # b\nmean(x$y, na.rm = 1.5)\n```\n\n```desktop\n[Desktop Entry]\nName[de]=Tide\n```\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "quarto"
+     ],
+     []
+    ],
+    "The mean is `r mean(x) + 1`.\n\n```{r}\n#| echo: false\nlibrary(ggplot2)\nggplot(levels, aes(hour, level)) + geom_line()\n```\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "orgmode"
+     ],
+     []
+    ],
+    "* Levels\n#+BEGIN_SRC R\nx <- 1 # one\n#+END_SRC\n#+BEGIN_SRC php\n$level = high(\"Alsund\"); // TODO\n#+END_SRC\n#+BEGIN_SRC csharp\nint level = 3;\n#+END_SRC\nSome text\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rdoc"
+     ],
+     []
+    ],
+    "\\name{high}\n\\usage{high(x, y = c(\"a\", \"b\"), ...)}\n\\examples{\nif (a) { high(b) } # levels\n\\dontrun{high(\"x\")}\nx$y\n}\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sas"
+     ],
+     []
+    ],
+    "proc lua;\nsubmit;\nlocal x = \"a\" -- b\nendsubmit;\nrun;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rmarkdown"
+     ],
+     []
+    ],
+    "The pier is `r \"a\"` and *high*, or `r 'b'` and *low*.\nIt is `r paste(\"a\", \"\\\"b\\\"\")` or `r TRUE`.\n\n```{r levels}\nx <- \"a\n```\nb\"\nif (x > 3) { y %in% z }\n```\n\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rdoc"
+     ],
+     []
+    ],
+    "\\examples{\ncat(\"high\\n}\", sep = \"\")\n}\nSome \\bold{text}.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\necho \"Hello\n$name\";\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\necho \"Hello\n$name\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\n$a = <<<EOT\nit's \"Hello\n```\n$name\nEOT;\n$b = \"c\";\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\n$level = 1.5;\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\nif ($level > (2 + 1)) {\n    echo \"high\";\n}\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```c\n/* TODO: levels\n```\n*/\n#if 0\n```\n#endif\nint level;\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```cs\n/* levels\n```\n*/\nint level;\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```r\nx <- `the\n```\nlevel` + 1\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rmarkdown"
+     ],
+     []
+    ],
+    "It is `r mean(x) # TODO `high`, or *low*.\n"
+   ]
+  }
+ ]
+}

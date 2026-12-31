@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "coldfusion"
+     ],
+     []
+    ],
+    "<!--- The page of one harbour. TODO: cache the query --->\n<cfparam name=\"url.port\" default=\"alsund\">\n<cfset title = \"Tides of #HTMLEditFormat(url.port)#\">\n<cfset limit = 1.5>\n\n<cfquery name=\"levels\" datasource=\"tides\">\n  SELECT hour, level\n  FROM   readings\n  WHERE  port = <cfqueryparam value=\"#url.port#\" cfsqltype=\"cf_sql_varchar\">\n  ORDER BY hour\n</cfquery>\n\n<cffunction name=\"isHigh\" returntype=\"boolean\" output=\"false\">\n  <cfargument name=\"level\" type=\"numeric\" required=\"true\">\n  <cfreturn arguments.level GT limit>\n</cffunction>\n\n<cfscript>\n  // The highest level of the day\n  highest = 0;\n  for (i = 1; i LTE levels.recordCount; i = i + 1) {\n    if (levels.level[i] GT highest) {\n      highest = Max(highest, levels.level[i]);\n    } else {\n      names = ListAppend(names, 'low');\n    }\n  }\n</cfscript>\n\n<!DOCTYPE html>\n<html>\n<head>\n  <title><cfoutput>#title#</cfoutput></title>\n  <style type=\"text/css\">\n    /* The table */\n    table.tides { border: 1px solid #ccc; margin: 0 auto; }\n    .high, td.low { color: red; width: 50%; }\n  </style>\n  <script type=\"text/javascript\">\n    function show(id) {\n      var row = document.getElementById(id); /* may be null */\n      if (row != null) { row.style.display = \"block\"; }\n      return Math.round(2.5) + 1;\n    }\n  </script>\n</head>\n<body>\n  <h1 class=\"title\">Tides &amp; times</h1>\n  <a href=\"index.cfm?port=#url.port#\" title='Back'>Back</a>\n  <table class=\"tides\" border=\"0\">\n    <cfoutput query=\"levels\">\n      <cfif isHigh(level) AND hour NEQ 0>\n        <tr><td class=\"high\">#hour#</td><td>#NumberFormat(level, \"9.99\")#</td></tr>\n      <cfelse>\n        <tr><td colspan=\"2\">&nbsp;</td></tr>\n      </cfif>\n    </cfoutput>\n  </table>\n  <img src=\"curve.png\" alt=\"Curve\"/><br/>\n  <cf_footer year=\"2024\">\n  <!-- The end -->\n</body>\n</html>"
+   ]
+  }
+ ]
+}

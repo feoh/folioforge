@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "mediawiki"
+     ],
+     []
+    ],
+    "{{Infobox harbour\n| name   = Alsund\n| image  = [[File:Alsund harbour.jpg|250px]]\n| level  = {{convert|1.2|m|ft}}\n}}\n'''Alsund''' is a ''harbour'' with a [[tide gauge|gauge]].<ref name=\"guide\">{{cite web|url=https://tides.example.org/a?b=c|title=The guide}}</ref>\nIt opened in 1890,<ref>[https://tides.example.org The tide office], page 3.</ref> see also [[Bergen]].\n\n== History ==\nThe '''''oldest''''' gauge is at the pier.<!-- TODO: which pier? -->\n\n=== The gauge ===\n* It measures the level each minute.\n** Until 1950 by hand\n# First\n#: indented\n; Level : height of the water\n: in metres &ndash; or feet\n\n{| class=\"wikitable sortable\" style=\"width: 50%\"\n|+ Levels\n|-\n! Hour !! Level\n! scope=\"col\" | Note\n|-\n| 0:00 || 1.2 || ''high''\n|-\n| align=\"right\" | 6:12\n| 0.3\n| [[Low water]]\n|}\n\n<source lang=\"python\">\ndef level(hour):\n    return '''%d''' % hour\n</source>\n\n<nowiki>'''not bold'''</nowiki> and <br /> or <span class=\"note\">x</span>\n\n preformatted ''text''\n\n[[File:Curve.png|thumb|left|A ''curve'' of the [[tide]]]]\n[[Category:Harbours]]\n__NOTOC__\n{{DEFAULTSORT:Alsund}} --~~~~\n----\n#REDIRECT [[Tides]]"
+   ]
+  }
+ ]
+}

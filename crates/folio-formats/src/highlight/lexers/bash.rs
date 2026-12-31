@@ -257,12 +257,18 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
     let mut expect = Expect::Command;
     let mut cases = 0_usize;
     let mut awaits_in = false;
+    // Whether that `in` belongs to a `case`.
+    let mut in_starts_patterns = false;
     let mut documents: Vec<HereDocument> = Vec::new();
     // The `{`, `(` and `<(` that are open here.
     let mut groups: Vec<char> = Vec::new();
+    // What the open `<(` were in the place of.
+    let mut before_substitutions: Vec<Expect> = Vec::new();
     let mut open_parentheses = 0_usize;
-    // Where the name after `function` ends. More of a word there is a command.
-    let mut function_end = None;
+    let mut open_braces = 0_usize;
+    // Where a name such as the one after `function` ends. More of a word there is
+    // a command.
+    let mut command_start = None;
     // The command so far has only expansions, quotations and braces.
     let mut is_expanded = false;
     // Only blanks follow a word such as `if`.
@@ -317,6 +323,10 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 lexer.comment(length);
                 continue;
             }
+            '<' | '>' if expect == Expect::Test => {
+                lexer.take(TokenKind::Error, 1);
+                continue;
+            }
             '<' | '>' => {
                 if let Some(document) = redirection(lexer) {
                     documents.push(document);
@@ -324,6 +334,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                     target = Target::Awaited;
                 } else if lexer.previous() == Some('(') {
                     groups.push('<');
+                    before_substitutions.push(expect);
                     open_parentheses += 1;
                     expect = Expect::Command;
                 }
@@ -370,7 +381,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 lexer.take(TokenKind::Operator, 1);
                 groups.pop();
                 open_parentheses -= 1;
-                expect = Expect::Argument;
+                expect = before_substitutions.pop().unwrap_or(Expect::Argument);
                 continue;
             }
             ')' => {
@@ -384,6 +395,11 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 };
                 lexer.take(kind, 1);
                 expect = Expect::Command;
+                continue;
+            }
+            // As in `export f()`.
+            '(' if expect == Expect::Variable && part_end != Some(lexer.position) => {
+                array(lexer, nesting);
                 continue;
             }
             '(' if lexer.starts_with("((") => {
@@ -430,7 +446,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 continue;
             }
         }
-        let is_command = at_word_start || function_end == Some(lexer.position);
+        let is_command = at_word_start || command_start == Some(lexer.position);
         if at_word_start && is_number(word) && lexer.rest()[length..].starts_with(['<', '>']) {
             lexer.take(TokenKind::Number, length);
             continue;
@@ -444,14 +460,34 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 assignment(lexer, name, nesting);
                 continue;
             }
+            if let Some(name) = subscripted_name_length(lexer.rest()) {
+                lexer.take(TokenKind::Variable, name);
+                while subscript_length(lexer.rest()).is_some() {
+                    subscript(lexer, TokenKind::Operator, nesting);
+                }
+                if lexer.starts_with("=") || lexer.starts_with("+=") {
+                    assigned_value(lexer, nesting);
+                } else {
+                    command_start = Some(lexer.position);
+                }
+                continue;
+            }
+            // Without a `{` before it, the brace is no part of the word.
+            if character == '}' && open_braces == 0 {
+                lexer.take(TokenKind::Error, 1);
+                command_start = Some(lexer.position);
+                continue;
+            }
             match word {
                 "{" => {
                     lexer.take(TokenKind::Keyword, 1);
                     groups.push('{');
+                    open_braces += 1;
                     continue;
                 }
                 "}" => {
                     let kind = if closes_group(&mut groups, '{') {
+                        open_braces -= 1;
                         TokenKind::Keyword
                     } else {
                         TokenKind::Error
@@ -479,7 +515,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                         let length = spaces + name;
                         let parentheses = parentheses_length(&lexer.rest()[length..]);
                         lexer.take(TokenKind::Function, length + parentheses.unwrap_or(0));
-                        function_end = Some(lexer.position);
+                        command_start = Some(lexer.position);
                     }
                     continue;
                 }
@@ -503,17 +539,17 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                         "case" => {
                             cases += 1;
                             awaits_in = true;
+                            in_starts_patterns = true;
                             expect = Expect::Argument;
                         }
                         "for" | "select" => {
                             awaits_in = true;
+                            in_starts_patterns = false;
                             expect = Expect::Argument;
                         }
                         "esac" => {
                             cases = cases.saturating_sub(1);
-                            expect = Expect::Argument;
                         }
-                        "done" | "fi" => expect = Expect::Argument,
                         "return" => expect = Expect::Status,
                         _ => {}
                     }
@@ -524,7 +560,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                         "time" | "test" => Expect::Argument,
                         "let" => {
                             lexer.take(TokenKind::Normal, lexer.span(|next| next == ' '));
-                            arithmetic(lexer, nesting);
+                            arithmetic_until(lexer, nesting, Some('('));
                             Expect::Argument
                         }
                         _ if contains(DECLARING, word) => Expect::Variable,
@@ -552,7 +588,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
         if awaits_in && at_word_start && word == "in" {
             lexer.take(TokenKind::Keyword, 2);
             awaits_in = false;
-            if cases > 0 {
+            if in_starts_patterns {
                 expect = Expect::Pattern;
             }
             continue;
@@ -575,7 +611,13 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                     expect = Expect::Command;
                     continue;
                 }
-                "!" | "=" | "==" | "!=" | "=~" => {
+                "=~" if expect == Expect::Condition => {
+                    lexer.take(TokenKind::Other, length);
+                    lexer.take_span(TokenKind::Normal, |next| matches!(next, ' ' | '\t'));
+                    regular_expression(lexer, nesting);
+                    continue;
+                }
+                "!" | "=" | "==" | "!=" => {
                     lexer.take(TokenKind::Other, length);
                     continue;
                 }
@@ -595,14 +637,22 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 assignment(lexer, name, nesting);
                 continue;
             }
+            if let Some(name) = subscripted_name_length(lexer.rest()) {
+                lexer.take(TokenKind::Variable, name);
+                subscript(lexer, TokenKind::Variable, nesting);
+                if lexer.starts_with("=") || lexer.starts_with("+=") {
+                    assigned_value(lexer, nesting);
+                }
+                continue;
+            }
             if word.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_') {
-                lexer.take(TokenKind::Variable, length);
+                lexer.take(TokenKind::Variable, name_length(word));
                 continue;
             }
         }
         if matches!(expect, Expect::Argument | Expect::Variable | Expect::Status)
             && at_word_start
-            && is_option(word)
+            && (word == "-" || is_option(word))
         {
             let name = word
                 .match_indices(['=', '{'])
@@ -849,13 +899,128 @@ fn assignment_length(source: &str) -> Option<usize> {
     (is_name && (after.starts_with('=') || after.starts_with("+="))).then_some(name)
 }
 
+fn name_length(source: &str) -> usize {
+    source
+        .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+        .unwrap_or(source.len())
+}
+
+/// Length of the name of a variable with a subscript.
+fn subscripted_name_length(source: &str) -> Option<usize> {
+    let name = name_length(source);
+    let is_name = source.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_');
+    (is_name && subscript_length(&source[name..]).is_some()).then_some(name)
+}
+
+/// Length of a subscript in brackets that is not empty.
+fn subscript_length(source: &str) -> Option<usize> {
+    let inside = super::cut(source.strip_prefix('[')?);
+    inside
+        .find([']', '\n'])
+        .filter(|end| *end > 0 && inside[*end..].starts_with(']'))
+        .map(|end| end + 2)
+}
+
+fn subscript(lexer: &mut Lexer<'_>, bracket: TokenKind, nesting: usize) {
+    lexer.take(bracket, 1);
+    lexer.take_span(TokenKind::Number, |next| next.is_ascii_digit());
+    while let Some(character) = lexer.peek() {
+        match character {
+            ']' => return lexer.take(TokenKind::Operator, 1),
+            '\n' => return,
+            '$' | '`' | '"' | '\'' | '\\' | '*' | '?' => {
+                word_part(lexer, TokenKind::Normal, nesting);
+            }
+            _ => lexer.take_char(TokenKind::Normal),
+        }
+    }
+}
+
+/// Take the pattern after `=~`, up to white space outside its groups.
+fn regular_expression(lexer: &mut Lexer<'_>, nesting: usize) {
+    let mut depth = 0_usize;
+    while let Some(character) = lexer.peek() {
+        match character {
+            '\n' if depth > 0 => lexer.take(TokenKind::Normal, 1),
+            _ if character.is_whitespace() && depth == 0 => return,
+            '(' => {
+                depth += 1;
+                lexer.take(TokenKind::Operator, 1);
+            }
+            ')' => {
+                depth = depth.saturating_sub(1);
+                lexer.take(TokenKind::Operator, 1);
+            }
+            '|' | '^' | '.' | '*' | '+' | '?' => lexer.take(TokenKind::Preprocessor, 1),
+            '$' if !expansion(lexer, nesting) => lexer.take(TokenKind::Operator, 1),
+            '$' => {}
+            '"' | '\'' | '`' | '\\' => word_part(lexer, TokenKind::SpecialString, nesting),
+            '[' => character_set(lexer, nesting),
+            '{' => {
+                let count = lexer.nearby()[1..]
+                    .find(|next: char| !(next.is_ascii_digit() || next == ','))
+                    .filter(|end| *end > 0 && lexer.rest()[1 + end..].starts_with('}'));
+                let Some(count) = count else {
+                    lexer.take(TokenKind::SpecialString, 1);
+                    continue;
+                };
+                lexer.take(TokenKind::Variable, 1);
+                let end = lexer.position + count;
+                while lexer.position < end {
+                    lexer.take_span(TokenKind::Number, |next| next.is_ascii_digit());
+                    lexer.take(TokenKind::Operator, usize::from(lexer.starts_with(",")));
+                }
+                lexer.take(TokenKind::Variable, 1);
+            }
+            _ => lexer.take_char(TokenKind::SpecialString),
+        }
+    }
+}
+
+/// Take a set of characters in brackets.
+fn character_set(lexer: &mut Lexer<'_>, nesting: usize) {
+    lexer.take(TokenKind::Operator, 1);
+    lexer.take(TokenKind::Operator, usize::from(lexer.starts_with("^")));
+    let start = lexer.position;
+    while let Some(character) = lexer.peek() {
+        let is_first = lexer.position == start;
+        match character {
+            _ if character.is_whitespace() => return,
+            ']' if !is_first => return lexer.take(TokenKind::Operator, 1),
+            '[' if lexer.starts_with("[:") => {
+                lexer.take(TokenKind::Operator, 2);
+                lexer.take_span(TokenKind::Variable, |next| next.is_ascii_alphabetic());
+                lexer.take(
+                    TokenKind::Operator,
+                    2 * usize::from(lexer.starts_with(":]")),
+                );
+            }
+            '-' if !is_first && !lexer.starts_with("-]") => lexer.take(TokenKind::Operator, 1),
+            '$' | '`' | '"' | '\'' | '\\' => {
+                word_part(lexer, TokenKind::SpecialString, nesting);
+            }
+            _ => lexer.take_char(TokenKind::SpecialString),
+        }
+    }
+}
+
 fn assignment(lexer: &mut Lexer<'_>, name: usize, nesting: usize) {
     lexer.take(TokenKind::Variable, name);
+    assigned_value(lexer, nesting);
+}
+
+/// Take the operator of an assignment and an array after it. Another value is
+/// left.
+fn assigned_value(lexer: &mut Lexer<'_>, nesting: usize) {
     let operator = if lexer.starts_with("+=") { 2 } else { 1 };
     lexer.take(TokenKind::Operator, operator);
-    if !lexer.starts_with("(") {
-        return;
+    if lexer.starts_with("(") {
+        array(lexer, nesting);
     }
+}
+
+/// Take words in parentheses.
+fn array(lexer: &mut Lexer<'_>, nesting: usize) {
     lexer.take(TokenKind::Variable, 1);
     while let Some(character) = lexer.peek() {
         match character {
@@ -1013,11 +1178,7 @@ fn parameter(lexer: &mut Lexer<'_>, nesting: usize) {
     if lexer.starts_with("[@]") || lexer.starts_with("[*]") {
         lexer.take(TokenKind::Operator, 3);
     } else if lexer.starts_with("[") {
-        lexer.take(TokenKind::Operator, 1);
-        arithmetic(lexer, nesting);
-        if lexer.starts_with("]") {
-            lexer.take(TokenKind::Operator, 1);
-        }
+        subscript(lexer, TokenKind::Operator, nesting);
     }
     let rest = lexer.rest();
     let is_slice = rest.starts_with(':') && !rest[1..].starts_with(['-', '=', '+', '?']);
@@ -1062,15 +1223,21 @@ fn parameter(lexer: &mut Lexer<'_>, nesting: usize) {
 /// Lex an arithmetic expression up to an unmatched `)` or `]`, a slice's `:`
 /// or `}`, or the end of a line.
 fn arithmetic(lexer: &mut Lexer<'_>, nesting: usize) {
+    arithmetic_until(lexer, nesting, None);
+}
+
+/// The same, or up to another character.
+fn arithmetic_until(lexer: &mut Lexer<'_>, nesting: usize, end: Option<char>) {
     let mut open = 0_usize;
     while let Some(character) = lexer.peek() {
         match character {
+            _ if Some(character) == end => return,
             ')' | ']' if open == 0 => return,
             '}' | '\n' => return,
             ':' if open == 0 && nesting > 0 && !lexer.rest()[1..].starts_with(' ') => return,
             '(' | ')' => {
                 open = if character == '(' { open + 1 } else { open - 1 };
-                lexer.take(TokenKind::Operator, 1);
+                lexer.take(TokenKind::Normal, 1);
             }
             ';' => {
                 // `let` ends here, a `for` header goes on.

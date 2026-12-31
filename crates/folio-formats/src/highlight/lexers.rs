@@ -2,12 +2,15 @@
 //! get wrong. They cover everyday code and always keep every source byte.
 
 use super::{Token, TokenKind};
+use std::ops::Range;
 
+mod ada;
 mod bash;
 mod basic;
 mod build;
 mod c;
 mod cmake;
+mod coldfusion;
 mod config;
 mod css;
 mod curly;
@@ -17,22 +20,29 @@ mod functional;
 mod go;
 mod haskell;
 mod html;
+mod idl;
 mod java;
 mod javascript;
+mod jira;
 mod json;
 mod latex;
 mod lua;
 mod make;
+mod mediawiki;
 mod ml;
 mod numeric;
 mod objects;
+mod opencl;
 mod perl;
 mod php;
+mod postscript;
 mod python;
 mod r;
+mod rest;
 mod ruby;
 mod rust;
 mod sed;
+mod sgml;
 mod shell;
 mod sql;
 mod table;
@@ -48,6 +58,13 @@ pub(super) fn is_known(language: &str) -> bool {
 
 /// Tokens for a language by its reference name, if it has a lexer here.
 pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
+    lex(language, source).map(|(tokens, _)| tokens)
+}
+
+/// The same, with the strings, comments and other parts in which only rules of
+/// their own count, in order. Only lexers that stand for a definition which is not
+/// bundled tell of all of them.
+pub(super) fn lex(language: &str, source: &str) -> Option<(Vec<Token>, Vec<Range<usize>>)> {
     let mut lexer = Lexer::new(source);
     match language {
         "bash" => bash::run(&mut lexer),
@@ -104,9 +121,21 @@ pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
         "sed" => sed::run(&mut lexer),
         "terraform" => table::run(&mut lexer, &config::TERRAFORM),
         "zig" => table::run(&mut lexer, &zig::ZIG),
+        ".desktop" => table::run(&mut lexer, &config::DESKTOP),
+        "ada" => table::run(&mut lexer, &ada::ADA),
+        "coldfusion" => table::run(&mut lexer, &coldfusion::COLDFUSION),
+        "debiancontrol" => table::run(&mut lexer, &config::DEBIAN_CONTROL),
+        "idl" => table::run(&mut lexer, &idl::IDL),
+        "jira" => table::run(&mut lexer, &jira::JIRA),
+        "mediawiki" => table::run(&mut lexer, &mediawiki::MEDIAWIKI),
+        "opencl" => table::run(&mut lexer, &opencl::OPENCL),
+        "postscript" => table::run(&mut lexer, &postscript::POSTSCRIPT),
+        "restructuredtext" => table::run(&mut lexer, &rest::REST),
+        "scilab" => table::run(&mut lexer, &numeric::SCILAB),
+        "sgml" => table::run(&mut lexer, &sgml::SGML),
         _ => return None,
     }
-    Some(lexer.tokens)
+    Some((lexer.tokens, lexer.enclosed))
 }
 
 /// Words that stand out in comments.
@@ -131,6 +160,14 @@ const ALERTS: &[&str] = &[
     "###",
 ];
 
+/// Tags of SPDX, which stand out in comments.
+const LICENSE_TAGS: &[&str] = &[
+    "SPDX-FileContributor:",
+    "SPDX-FileCopyrightText:",
+    "SPDX-License-Identifier:",
+    "SPDX-LicenseInfoInFile:",
+];
+
 /// The words of a language by the kind of token they are, each list sorted.
 type Words = &'static [(TokenKind, &'static [&'static str])];
 
@@ -142,6 +179,11 @@ fn word_kind(words: Words, word: &str) -> Option<TokenKind> {
         .map(|(kind, _)| *kind)
 }
 
+/// Whether a tag may follow this character in a comment.
+fn starts_mark(previous: Option<char>) -> bool {
+    previous.is_none_or(|previous| previous.is_whitespace() || "/*(".contains(previous))
+}
+
 fn is_word_character(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
@@ -150,6 +192,8 @@ struct Lexer<'s> {
     source: &'s str,
     position: usize,
     tokens: Vec<Token>,
+    /// The parts that `lex` tells of.
+    enclosed: Vec<Range<usize>>,
     /// Where the line that was last measured ends, which keeps a long line from
     /// being scanned again for every token.
     line_end: std::cell::Cell<Option<usize>>,
@@ -163,6 +207,7 @@ impl<'s> Lexer<'s> {
             source,
             position: 0,
             tokens: Vec::new(),
+            enclosed: Vec::new(),
             line_end: std::cell::Cell::new(None),
             line_start: std::cell::Cell::new((0, true)),
         }
@@ -185,6 +230,14 @@ impl<'s> Lexer<'s> {
         let text = &self.rest()[..length];
         super::push_token(&mut self.tokens, kind, text);
         self.position += length;
+    }
+
+    /// Note that what was taken since `start` is one string, comment or the like.
+    fn enclose(&mut self, start: usize) {
+        while self.enclosed.last().is_some_and(|last| last.start >= start) {
+            self.enclosed.pop();
+        }
+        self.enclosed.push(start..self.position);
     }
 
     fn take_char(&mut self, kind: TokenKind) {
@@ -265,28 +318,99 @@ impl<'s> Lexer<'s> {
         cut(self.rest())
     }
 
-    /// Take a comment of `length` bytes, one line at a time.
+    /// Take a comment of `length` bytes.
     fn comment(&mut self, length: usize) {
-        let end = self.position + length;
+        let start = self.position;
+        let end = start + length;
         while self.position < end {
-            let rest = &self.source[self.position..end];
-            if let Some(alert) = ALERTS.iter().find(|alert| {
-                let is_word =
-                    |character: char| character.is_alphanumeric() || matches!(character, '_' | '#');
-                rest.starts_with(**alert)
-                    && !self.previous().is_some_and(is_word)
-                    && !rest[alert.len()..].starts_with(is_word)
-            }) {
-                self.take(TokenKind::Alert, alert.len());
-                continue;
+            self.comment_piece(TokenKind::Comment, end);
+        }
+        self.enclose(start);
+    }
+
+    /// Take a word of a comment, a mark in it or one other character, but
+    /// nothing after `end`.
+    fn comment_piece(&mut self, kind: TokenKind, end: usize) {
+        let is_word =
+            |character: char| !character.is_whitespace() && !table::SEPARATORS.contains(character);
+        let rest = &self.source[self.position..end];
+        let word = &rest[..rest.find(|next| !is_word(next)).unwrap_or(rest.len())];
+        let previous = self.previous();
+        match word {
+            "" if rest.starts_with("{{{") || rest.starts_with("}}}") => {
+                self.take(TokenKind::RegionMarker, 3);
             }
-            let length = rest.find(char::is_whitespace).map_or(rest.len(), |index| {
-                index
-                    + rest[index..]
-                        .find(|character: char| !character.is_whitespace())
-                        .unwrap_or(rest.len() - index)
-            });
-            self.take(TokenKind::Comment, length);
+            "" => self.take_char(kind),
+            _ if previous.is_some_and(is_word) => self.take(kind, word.len()),
+            "BEGIN" | "END" => self.take(TokenKind::RegionMarker, word.len()),
+            "SPDX" if starts_mark(previous) => self.license_tag(kind, rest),
+            "kate" if starts_mark(previous) && previous != Some('*') => {
+                self.editor_settings(kind, rest)
+            }
+            _ if ALERTS.contains(&word) => self.take(TokenKind::Alert, word.len()),
+            _ => self.take(kind, word.len()),
+        }
+    }
+
+    /// Take the tag of SPDX that `rest` may start with, and a license after it.
+    fn license_tag(&mut self, kind: TokenKind, rest: &str) {
+        let tag = LICENSE_TAGS.iter().find(|tag| {
+            (rest.strip_prefix(**tag))
+                .is_some_and(|after| after.is_empty() || after.starts_with(char::is_whitespace))
+        });
+        let Some(tag) = tag else {
+            return self.take(kind, "SPDX".len());
+        };
+        let mut length = tag.len();
+        if *tag == "SPDX-License-Identifier:" {
+            // A word that starts with a hyphen may end the comment.
+            let mut may_start = true;
+            for character in cut(&rest[length..]).chars() {
+                let is_part = match character {
+                    ' ' | '\t' | '(' | ')' => {
+                        may_start = true;
+                        true
+                    }
+                    '-' | '.' | '+' => !may_start,
+                    _ => {
+                        may_start = false;
+                        character.is_ascii_alphanumeric()
+                    }
+                };
+                if !is_part {
+                    break;
+                }
+                length += character.len_utf8();
+            }
+        }
+        self.take_marked(kind, &rest[..length]);
+    }
+
+    /// Take the settings for the editor Kate that `rest` may start with.
+    fn editor_settings(&mut self, kind: TokenKind, rest: &str) {
+        if !rest.starts_with("kate:") {
+            return self.take(kind, "kate".len());
+        }
+        let line = cut(rest).split('\n').next().unwrap_or_default();
+        let line = ["*/", "-->", "*)"]
+            .iter()
+            .filter_map(|close| line.find(close))
+            .min()
+            .map_or(line, |end| &line[..end]);
+        let length = line.rfind(';').map_or("kate:".len(), |end| end + 1);
+        self.take_marked(kind, &line[..length]);
+    }
+
+    /// Take text of a comment as the definition for comments marks it.
+    fn take_marked(&mut self, kind: TokenKind, text: &str) {
+        let tokens = super::tokenizer::tokenize_bundled("comments", text);
+        for token in tokens.and_then(Result::ok).unwrap_or_default() {
+            let kind = match token.kind {
+                TokenKind::Comment => kind,
+                marked => marked,
+            };
+            super::push_token(&mut self.tokens, kind, &token.text);
+            self.position += token.text.len();
         }
     }
 }
@@ -308,8 +432,11 @@ fn contains(words: &[&str], word: &str) -> bool {
 mod tests {
     use super::tokenize;
     use crate::linear_time::assert_linear;
+    use std::time::Duration;
 
     const LANGUAGES: &[&str] = &[
+        ".desktop",
+        "ada",
         "awk",
         "bash",
         "c",
@@ -317,9 +444,11 @@ mod tests {
         "c++",
         "clojure",
         "cmake",
+        "coldfusion",
         "common lisp",
         "css",
         "dart",
+        "debiancontrol",
         "diff",
         "dockerfile",
         "elixir",
@@ -330,9 +459,11 @@ mod tests {
         "groovy",
         "haskell",
         "html",
+        "idl",
         "ini files",
         "java",
         "javascript",
+        "jira",
         "json",
         "julia",
         "kotlin",
@@ -340,22 +471,28 @@ mod tests {
         "lua",
         "makefile",
         "matlab",
+        "mediawiki",
         "monobasic",
         "nix",
         "objective caml",
         "objective-c",
         "octave",
+        "opencl",
         "perl",
         "php",
+        "postscript",
         "powershell",
         "protobuf",
         "python",
         "r script",
+        "restructuredtext",
         "ruby",
         "rust",
         "scala",
         "scheme",
+        "scilab",
         "sed",
+        "sgml",
         "sql",
         "swift",
         "terraform",
@@ -400,6 +537,11 @@ mod tests {
                 "bash",
                 "count --all \"$x\" | wc -l",
                 "<ex count> <at --all> <st \"><va $x><st \"> <kw |> <fu wc> <at -l>",
+            ),
+            (
+                "bash",
+                "case a in b) for c in d; do e[1]=2; done;; esac",
+                "<cf case> a <kw in> <ss b><kw )> <cf for> c <kw in> d<kw ;> <cf do> <va e><op [><dv 1><op ]=>2<kw ;> <cf done;;> <cf esac>",
             ),
             (
                 "haskell",
@@ -512,6 +654,67 @@ mod tests {
                 r#"- a: [1, b] # c"#,
                 r#"<kw - ><fu a><kw :><at  ><kw [><dv 1><kw ,><at  b><kw ]><at  ><co # c>"#,
             ),
+            (
+                ".desktop",
+                r##"Name[de]=Tide # x"##,
+                r##"<dt Name><dv [de]>=Tide # x"##,
+            ),
+            (
+                "ada",
+                r##"pragma Pack (T); X := 16#F.8#E2 + 1.5; end if; -- (TODO) SPDX-License-Identifier: MIT"##,
+                r##"<kw pragma> <ex Pack> <op (>T<op )>; X <op :=> <bn 16#><fl F.8><bn #><dv E2> <op +> <fl 1.5>; <kw end if>; <co -- (><al TODO><co ) ><an SPDX-License-Identifier: MIT>"##,
+            ),
+            (
+                "debiancontrol",
+                r##"Depends: a (>= 1) | b [arm64], ${x:Y}"##,
+                r##"<kw Depends:><dt  a ><kw (>=><dv  1><kw )><dt  ><kw |><dt  b ><kw [><dv arm64><kw ],><dt  ><kw ${><va x:Y><kw }>"##,
+            ),
+            (
+                "idl",
+                r##"oneway void f(in any x, out octet y); // BEGIN"##,
+                r##"<kw oneway> <dt void> f<op (><kw in> <kw any> x<op ,> <kw out> <dt octet> y<op )>; <co // ><re BEGIN>"##,
+            ),
+            (
+                "opencl",
+                r##"kernel int2 f(__global half *a) { return 1.5f + 0x1F; }"##,
+                r##"<kw kernel> <dt int2> f<op (><kw __global> <dt half> <op *>a<op )> <op {> <kw return> <fl 1.5f> <op +> <bn 0x1F><op ;> <op }>"##,
+            ),
+            (
+                "postscript",
+                r##"/a { 72 mul (b) show } def % c"##,
+                r##"<dt /a> { <dv 72> <kw mul> <st (b)> <kw show> } <kw def> <co % c>"##,
+            ),
+            (
+                "scilab",
+                r##"y = sin(1.5e2) // c"##,
+                r##"y = <fu sin>(<fl 1.5e2>) <co // c>"##,
+            ),
+            (
+                "coldfusion",
+                r##"<cfset a = "b"> <cfscript>x = Now();</cfscript> &amp;"##,
+                r##"<fu <cfset><ot  a><fu  >=<fu  ><st "b"><fu >> <wa <cfscript>>x <kw => <fu Now><kw ()>;<wa </cfscript>> <in &amp;>"##,
+            ),
+            ("java", r##"a . b"##, r##"a <op .> <fu b>"##),
+            (
+                "jira",
+                r##"a *bold* [text|http://b.c] {{mono}} {code:python}pass{code}"##,
+                r##"a <dv *>bold<dv *> <dv [><an text><dv |><pp http://b.c><dv ]> <dv {{>mono<dv }}> <dv {code:><ot python><dv }><cf pass><dv {code}>"##,
+            ),
+            (
+                "mediawiki",
+                r##"'''a''' [[b|c]] {{d|e=f}} <br />"##,
+                r##"<dv '''>a<dv '''> <dv [[>b<dv |>c<dv ]]> <dv {{><ot d><dv |>e<dv =>f<dv }}> <kw <br >/>"##,
+            ),
+            (
+                "restructuredtext",
+                r##".. note:: a_ and :ref:`b`, ``c`` or `d`_"##,
+                r##"<dt .. note:: ><ot a_> and <kw :ref:><dv `b`>, <dt ``c``> or <ot `d`_>"##,
+            ),
+            (
+                "sgml",
+                r##"<a b="c" d>e</a>"##,
+                r##"<kw <a><ot  b>=<dt "c"><ot  d><kw >>e<kw </a>>"##,
+            ),
         ] {
             assert_eq!(classes(language, source), expected);
         }
@@ -521,6 +724,22 @@ mod tests {
     fn unfinished_code_keeps_every_byte() {
         for language in LANGUAGES {
             for source in [
+                "16#F.é",
+                "{code:é",
+                "{code}é{code",
+                "{panel:a=",
+                "[[é",
+                "{{a|b=",
+                "{|\n|é=\"",
+                "{|\n\n",
+                ".. é\n   \n   é",
+                "é::\n\n  é\n é",
+                ".. code::",
+                ":é:`é",
+                "<cfscript>é",
+                "<style>{é:",
+                "kate:é; SPDX-License-Identifier: é",
+                "-- kate: a",
                 "",
                 "'",
                 "\"",
@@ -624,7 +843,7 @@ mod tests {
         }
     }
 
-    const LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+    const LIMIT: Duration = Duration::from_secs(10);
 
     /// Text that lexers may scan again at every place, on one line each. A lexer
     /// that does so takes minutes for it.
@@ -632,6 +851,98 @@ mod tests {
         "/[", "'", "\"", "<", "<<A ", "$(", "$ {", "[", "@{", " ", "a:", "`${", "|", "&", "$ENV{",
         "é", "a-", "1.", "$$", "{", "\"\"", ";", "#", "\\", "(*",
     ];
+
+    const UNCLOSED_MARKS: &[(&str, &str)] = &[
+        ("bash", "(}"),
+        ("bash", "<(}"),
+        ("dockerfile", "RUN (}"),
+        // Spaces, because a search for one character passes over text fast.
+        (
+            "php",
+            "\"$a[                                                            ",
+        ),
+        ("ada", "16#"),
+        ("ada", "-- kate: a "),
+        ("ada", "-- SPDX-License-Identifier: MIT "),
+        ("jira", "{code:a"),
+        ("jira", "{color:a"),
+        ("jira", "{panel:a"),
+        ("mediawiki", "<nowiki a"),
+        ("restructuredtext", ":a:`b "),
+        ("restructuredtext", ".. a\n\n"),
+        ("restructuredtext", "a::\n\n"),
+    ];
+
+    /// The same for the marks of some languages and of comments.
+    const REPEATED_MARKS: &[(&str, &[&str])] = &[
+        (
+            "ada",
+            &[
+                "16#",
+                "-- SPDX-License-Identifier: MIT ",
+                "-- kate: a; ",
+                "-- {{{",
+            ],
+        ),
+        (
+            "coldfusion",
+            &["<a b=", "<cfset a", "<style>a{b:", "<script>a("],
+        ),
+        (
+            "jira",
+            &["*b", "_b", "{{", "{code}", "{code:a", "[a", "!a", "|a"],
+        ),
+        (
+            "mediawiki",
+            &[
+                "[[",
+                "{{",
+                "{{{",
+                "''",
+                "<a b=",
+                "[http://a ",
+                "{|\n|a=",
+                "== ",
+            ],
+        ),
+        (
+            "restructuredtext",
+            &[
+                "`a ",
+                "``a",
+                "|a",
+                ".. ",
+                ":a:`",
+                "a::\n b\n",
+                "*a",
+                "http://a>",
+            ],
+        ),
+        ("sgml", &["<a b=", "<!--", "<a "]),
+    ];
+
+    #[test]
+    fn repeated_marks_take_linear_time() {
+        for (language, units) in REPEATED_MARKS {
+            for unit in *units {
+                assert_linear(&format!("{language}: {unit:?}"), 20_000, LIMIT, |size| {
+                    classes(language, &unit.repeat(size));
+                });
+            }
+        }
+    }
+
+    /// Marks that never end, at a size at which looking for the end in the whole
+    /// line each time takes far longer than the limit.
+    #[test]
+    fn unclosed_marks_on_long_lines_take_linear_time() {
+        for (language, unit) in UNCLOSED_MARKS {
+            let name = format!("{language}: {unit:?}");
+            assert_linear(&name, 100_000, Duration::from_secs(1), |size| {
+                classes(language, &unit.repeat(size));
+            });
+        }
+    }
 
     /// The languages are shared out between tests, which run side by side.
     fn check_long_lines(part: usize) {

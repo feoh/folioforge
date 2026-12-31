@@ -9,17 +9,18 @@ such a name).
 ## Languages
 
 The 194 names that `pandoc --list-highlight-languages` prints get their tokens
-in four ways.
+in two ways.
 
 ### Own lexers
 
-These 55 have their own lexer in `crates/folio-formats/src/highlight/lexers`:
+These 67 have their own lexer in `crates/folio-formats/src/highlight/lexers`:
 
-awk, bash, c, clojure, cmake, commonlisp, cpp, cs, css, dart, diff,
-dockerfile, elixir, erlang, fsharp, go, graphql, groovy, haskell, html, ini,
-isocpp, java, javascript, json, julia, kotlin, latex, lua, makefile, matlab,
-monobasic, nix, objectivec, ocaml, octave, perl, php, powershell, protobuf,
-python, r, ruby, rust, scala, scheme, sed, sql, swift, terraform, toml,
+ada, awk, bash, c, clojure, cmake, coldfusion, commonlisp, cpp, cs, css, dart,
+debiancontrol, desktop, diff, dockerfile, elixir, erlang, fsharp, go, graphql,
+groovy, haskell, html, idl, ini, isocpp, java, javascript, jira, json, julia,
+kotlin, latex, lua, makefile, matlab, mediawiki, monobasic, nix, objectivec,
+ocaml, octave, opencl, perl, php, postscript, powershell, protobuf, python, r,
+rest, ruby, rust, scala, scheme, sci, sed, sgml, sql, swift, terraform, toml,
 typescript, xml, yaml, zig.
 
 Each of them gives its pinned everyday snippets the tokens that Pandoc 3.14
@@ -30,7 +31,9 @@ The lexers were written from output that Pandoc was observed to give, not from
 syntax definition files. Many of them are tables of contexts and rules that one
 lexer reads (`lexers/table.rs`). Its patterns take linear time and look at most
 1,024 bytes ahead. Documentation comments in the manner of Doxygen and
-JSDoc have one lexer for all languages (`lexers/doxygen.rs`). The word lists in `lexers/words`, `java_classes.txt` and
+JSDoc have one lexer for all languages (`lexers/doxygen.rs`). Words such as
+`TODO`, tags of SPDX, marks of regions and settings for the editor Kate stand
+out in the comments of every language. The word lists in `lexers/words`, `java_classes.txt` and
 `cmake_words.txt` hold candidate words that Pandoc was seen to mark.
 
 ### Bundled syntax definitions
@@ -65,35 +68,35 @@ with Pandoc (cases `html-writer-highlighted-*-definitions` and
 `html-writer-highlighted-*-languages`). `default` has a definition as well,
 which marks nothing, as in Pandoc.
 
-A definition can use rules of another language. Those of a language whose file
-is not bundled count as absent:
+A definition can use rules of another language. If the file of that language is
+not bundled, its own lexer takes the text that no other rule matches, such as
+the R code of R Markdown and of R manual pages, C and PHP in Markdown and Org,
+and Lua in ConTeXt. The rules of the outer definition count between its tokens.
+Strings, comments and conditions of the inner language keep those rules out, as
+in Pandoc.
 
-| Language | Where its code stays plain | In code of |
-| --- | --- | --- |
-| C, C#, PHP | fenced or source blocks | markdown and orgmode |
-| R | code chunks, inline code or examples | markdown, orgmode, quarto, rdoc and rmarkdown |
-| Lua | embedded Lua code | context and sas |
-| desktop | fenced blocks | markdown |
+These known gaps record where the colors differ from Pandoc's:
 
-### Without their definition
+- `html-writer-highlighted-borrowed-rules-in-markdown`: Pandoc misses the end of
+  some blocks `rst` in Markdown, and it does not know `<?php` in a block `php`,
+  nor `?>`, after which it takes text for HTML.
+- `html-writer-highlighted-latex-listings-in-lua`: LaTeX has its own lexer, which
+  takes a `lstlisting` with `language=Lua` for plain code. Pandoc reads it as Lua
+  and misses its end.
+- `html-writer-highlighted-cmake-documentation-comments`: the own lexer of CMake
+  does not mark reStructuredText in comments that start with `#[[.rst:`.
+- `html-writer-highlighted-bash-rare-forms`: elements of a Bash array with
+  subscripts, and some rarer forms.
+
+### Definitions that are not bundled
 
 The files of 19 languages are not bundled: two are under the GNU Free
-Documentation License, one is under version 2 of the GPL only, and 16 state no
-license. Seven of these languages have an own lexer (c, cs, diff, lua,
-objectivec, php and r). The other 12 differ from Pandoc:
-
-| What the code gets | Languages |
-| --- | --- |
-| Tokens of a generic grammar, which often differ from Pandoc's | ada, desktop, mediawiki, rest |
-| No tokens: the code stays plain | coldfusion, debiancontrol, idl, jira, opencl, postscript, sci, sgml |
-
-jira and mediawiki are left out for their license, the others because they
-state none. The known-gap case `html-writer-highlighted-left-out-definitions`
-holds samples of three of them and of code that needs rules of a file that is
-left out.
-
-The generic grammars come from `two-face` 0.5.3 (MIT OR Apache-2.0) with
-Syntect 5.3.0 (MIT).
+Documentation License (jira and mediawiki), one is under version 2 of the GPL
+only (r), and 16 state no license. Each of these languages has an own lexer:
+ada, c, coldfusion, cs, debiancontrol, desktop, diff, idl, jira, lua, mediawiki,
+objectivec, opencl, php, postscript, r, rest, sci and sgml. What Pandoc calls
+`idl` is the interface language of CORBA, not the Interactive Data Language, and
+a block `{code}` of Jira without the name of a language counts as Java.
 
 ## Writers
 
@@ -119,20 +122,22 @@ number; another value counts as 1.
   of the code is used, before the languages above. A definition file may have
   1 MiB. It can use contexts, rules and keyword lists of the other files given
   and of the bundled definitions (`##Python`); a given file hides a bundled one
-  of the same name from the given files, but not from the bundled ones. Rules
-  of a language that Pandoc has but that is not bundled, such as `##C`, count
-  as absent, which is a known gap.
+  of the same name from the given files, but not from the bundled ones. The
+  own lexer of a language stands for its rules if Pandoc has the language but
+  its definition is not bundled (`##C`). A move into a context of such a
+  language counts as absent.
 
 ## Limits
 
 A limit never makes a conversion fail. Code that reaches one is written like
 code of an unknown language, with all its text, and a warning names the limit.
+The warning is missing for code inside a block `{code}` of Jira that reaches a
+limit of its own language.
 
 | Code in | Block | Line | Tokens | Work |
 | --- | --- | --- | --- | --- |
 | A language with its own lexer | 8 MiB | no limit | 2,000,000 | |
 | A language with a bundled definition | 8 MiB | 64 KiB | 2,000,000 | 50,000,000 steps, or 100 for each byte if that is more |
-| A language with a generic grammar | 8 MiB | 64 KiB | 2,000,000 | |
 | A language from `--syntax-definition` | 512 KiB | 64 KiB | 2,000,000 | 50,000,000 steps |
 
 A step is a rule that is tried or a step of a pattern's search, so the work

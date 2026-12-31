@@ -265,6 +265,8 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
             follows_dot = character == '.';
             lexer.take(TokenKind::Operator, 1);
         } else {
+            // White space may stand between the dot and the name.
+            follows_dot = was_dot && character.is_whitespace();
             lexer.take_char(TokenKind::Normal);
         }
     }

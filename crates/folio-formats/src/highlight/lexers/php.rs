@@ -319,9 +319,17 @@ const FUNCTIONS: Words = &[(
     ],
 )];
 
+/// Words whose condition in parentheses has rules of its own.
+const CONDITIONAL: &[&str] = &["for", "foreach", "if", "switch", "while"];
+
 pub(super) fn run(lexer: &mut Lexer<'_>) {
     let mut in_attribute = false;
+    // Only white space and comments follow such a word.
+    let mut awaits_condition = false;
+    // Where the condition begins that is open, and how many parentheses are.
+    let mut condition: Option<(usize, usize)> = None;
     while let Some(character) = lexer.peek() {
+        let start = lexer.position;
         if lexer.starts_with("<?php") || lexer.starts_with("<?=") {
             let length = if lexer.starts_with("<?=") { 3 } else { 5 };
             lexer.take(TokenKind::Keyword, length);
@@ -345,18 +353,23 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
         } else if lexer.starts_with("/*") {
             lexer.comment(lexer.length_through(2, "*/"));
         } else if lexer.starts_with("<<<") && here_document(lexer) {
+            lexer.enclose(start);
         } else if matches!(character, '"' | '`') {
             lexer.take(TokenKind::String, 1);
             string(lexer, character);
+            lexer.enclose(start);
         } else if character == '\'' {
             single_quoted(lexer);
+            lexer.enclose(start);
         } else if character == '$' {
             let name = variable_length(lexer.rest());
             lexer.take(TokenKind::Variable, name.max(1));
         } else if character.is_ascii_digit() {
             number(lexer);
         } else if character.is_alphabetic() || character == '_' {
+            awaits_condition = CONDITIONAL.contains(&lexer.word());
             word(lexer, in_attribute);
+            continue;
         } else if lexer.starts_with("->") || lexer.starts_with("=>") || lexer.starts_with("::") {
             lexer.take(TokenKind::Normal, 2);
         } else if matches!(character, ';' | ',' | ':' | '?') && !lexer.starts_with("??") {
@@ -369,6 +382,20 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
         } else {
             lexer.take_char(TokenKind::Normal);
         }
+        condition = match (character, condition) {
+            ('(', Some((start, depth))) => Some((start, depth + 1)),
+            ('(', None) if awaits_condition => Some((start, 1)),
+            (')', Some((start, 1))) => {
+                lexer.enclose(start);
+                None
+            }
+            (')', Some((start, depth))) => Some((start, depth - 1)),
+            _ => condition,
+        };
+        awaits_condition &= character.is_whitespace() || matches!(character, '/' | '#');
+    }
+    if let Some((start, _)) = condition {
+        lexer.enclose(start);
     }
 }
 
@@ -531,9 +558,7 @@ fn text_part(lexer: &mut Lexer<'_>, character: char) {
                 if lexer.starts_with("->") && lexer.peek_at(2).is_some_and(char::is_alphabetic) {
                     lexer.take(TokenKind::Normal, 2);
                     lexer.take_span(TokenKind::Normal, is_word_character);
-                } else if lexer.starts_with("[")
-                    && lexer.rest()[..lexer.line_length()].contains(']')
-                {
+                } else if lexer.starts_with("[") && lexer.nearby_line().contains(']') {
                     let end = lexer.position + lexer.length_through(1, "]");
                     while lexer.position < end {
                         expression_part(lexer);

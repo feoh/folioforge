@@ -289,7 +289,9 @@ pub(super) fn run(lexer: &mut Lexer<'_>, is_cpp: bool) {
     let mut in_attribute = false;
     while let Some(character) = lexer.peek() {
         if character == '#' && lexer.at_line_start() {
+            let start = lexer.position;
             directive(lexer, is_cpp);
+            lexer.enclose(start);
         } else if is_cpp && lexer.starts_with("[[") {
             in_attribute = true;
             lexer.take(TokenKind::Operator, 2);
@@ -309,6 +311,7 @@ fn token(lexer: &mut Lexer<'_>, is_cpp: bool, plain: TokenKind) {
     let Some(character) = lexer.peek() else {
         return;
     };
+    let start = lexer.position;
     let rest = lexer.rest();
     if comment(lexer) || (is_cpp && raw_string(lexer)) {
         return;
@@ -318,11 +321,12 @@ fn token(lexer: &mut Lexer<'_>, is_cpp: bool, plain: TokenKind) {
             .is_some_and(|rest| rest.starts_with(['"', '\'']))
     });
     if let Some(prefix) = prefix {
-        return if rest[prefix.len()..].starts_with('"') {
+        if rest[prefix.len()..].starts_with('"') {
             string(lexer, prefix.len(), is_cpp);
         } else {
             character_literal(lexer, prefix.len());
-        };
+        }
+        return lexer.enclose(start);
     }
     if character.is_ascii_digit()
         || (character == '.' && lexer.peek_at(1).is_some_and(|next| next.is_ascii_digit()))

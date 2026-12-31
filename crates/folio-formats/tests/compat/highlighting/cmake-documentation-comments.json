@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cmake"
+     ],
+     []
+    ],
+    "#[[.rst:\nLevels are ``high`` or low.\n#]]\nset(level 1)\n"
+   ]
+  }
+ ]
+}

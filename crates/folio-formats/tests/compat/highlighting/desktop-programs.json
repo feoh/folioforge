@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "desktop"
+     ],
+     []
+    ],
+    "#!/usr/bin/env xdg-open\n[Desktop Entry]\nVersion=1.5\nType=Application\nName=Tide Table\nName[de]=Gezeitentafel\nName[pt_BR]=Tábua de marés\nComment=Shows when the water is high\nExec=tides --window %U\nIcon=org.example.tides\nTerminal=false\nMimeType=text/csv;application/json;\nCategories=Science;Geography;\nActions=today;\n\n# TODO: an action for tomorrow\n[Desktop Action today]\nName=Today\nExec=tides --day \"today\""
+   ]
+  }
+ ]
+}

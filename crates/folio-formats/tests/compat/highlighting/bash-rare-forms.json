@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "declare -A level=([high]=1 [low]=2)\ncoproc tide { measure; }\necho $\"high\" ${level@Q} @(high|low)\nmeasure 2>&-\ncase $level in\n  high) warn ;&\nesac\n"
+   ]
+  }
+ ]
+}
