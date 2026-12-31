@@ -198,6 +198,23 @@ fn bash_completes_options_and_their_values() {
     }
 }
 
+/// Without `compopt`, only "filenames" makes bash quote the names of files.
+/// A name like `x;touch y` would run as a command otherwise.
+#[test]
+fn bash_without_compopt_quotes_the_names_of_files() {
+    let Some(bash) = shell("bash") else {
+        return;
+    };
+    let directory = Directory::new("bash-without-compopt");
+    let script = directory.text(&["--completion=bash"]);
+    fs::write(directory.0.join("script"), script).unwrap();
+    let line = "enable -n compopt 2>/dev/null; source ./script; complete -p folioforge";
+    assert_eq!(
+        completions(&directory, &bash, line),
+        ["complete -o filenames -F _folioforge folioforge"]
+    );
+}
+
 #[test]
 fn zsh_and_fish_accept_their_scripts() {
     let directory = Directory::new("zsh-fish");

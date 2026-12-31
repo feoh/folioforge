@@ -14,10 +14,10 @@ How Folioforge's options differ from those of the pinned Pandoc 3.14 on purpose.
 
 `--completion=bash`, `zsh` and `fish` (and the deprecated `--bash-completion`) print Folioforge's own scripts, made from its own table of options. They share no text with those of Pandoc.
 
-`--print-default-data-file` prints only files that Folioforge contains anyway. `folioforge --completion=bash` lists their names.
+`--print-default-data-file` prints only files that Folioforge contains anyway, and the few parts that make the reference documents complete packages. `folioforge --completion=bash` lists their names.
 
 - The same as in Pandoc, to the byte: the 62 files in `templates/`, `default.csl`, `epub.css` and `odt/manifest.rdf`.
-- Folioforge's own under the name of Pandoc's: `reference.docx`, `reference.odt` and `reference.pptx`, and their parts in `docx/`, `odt/` and `pptx/`. They look different, but the styles and layouts have the names that the writers use. `reference.pptx` has no slides, so `pptx/ppt/slides/`, `pptx/ppt/notesSlides/` and `pptx/docProps/core.xml` are not there.
+- Made by Folioforge, under the name of Pandoc's: `reference.docx`, `reference.odt` and `reference.pptx`, and their parts in `docx/`, `odt/` and `pptx/`. Exceptions are `odt/manifest.rdf`, which is Pandoc's, and what `LICENSES.md` says under "Default PowerPoint parts". They look different, but the styles and layouts have the names that the writers use. `reference.pptx` has no slides, so `pptx/ppt/slides/`, `pptx/ppt/notesSlides/` and `pptx/docProps/core.xml` are not there.
 - Left out, with exit status 97 and the message for an unknown file:
   - `abbreviations`, `translations/`, `docbook-entities.txt` and `MANUAL.txt`: Folioforge has no such files, and does not ship copies of Pandoc's only to print them. The words of `abbreviations` are built into the Markdown reader; `--abbreviations` takes a file with others.
   - `init.lua` and `creole.lua`: Folioforge runs no Lua.

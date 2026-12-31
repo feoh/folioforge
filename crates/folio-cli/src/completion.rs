@@ -182,7 +182,13 @@ _folioforge()
     done < <(compgen "$paths" -- "$current")
 }
 
-complete -F _folioforge folioforge
+# Bash before 4.0, as on macOS, has no compopt. Without "filenames" it would put
+# the names of files on the command line unquoted, and run what they contain.
+if type compopt >/dev/null 2>&1; then
+    complete -F _folioforge folioforge
+else
+    complete -o filenames -F _folioforge folioforge
+fi
 "#;
 
 fn bash() -> String {

@@ -1,5 +1,6 @@
 //! The files that Folioforge uses by default, by the names that Pandoc gives its
-//! data files. Only files that Folioforge contains anyway are here;
+//! data files. Only files that Folioforge contains anyway are here, and
+//! the few parts that make the reference documents complete packages.
 //! `compat/3.14/option-gaps.md` says which of Pandoc's are left out.
 
 use crate::{csl, docx, epub, opendocument, package, pptx, template};
