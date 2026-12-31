@@ -179,7 +179,7 @@ fn messages_show_control_characters_as_symbols() {
     fs::create_dir_all(&directory).unwrap();
     let input = directory.join("a.md");
     fs::write(&input, "$\\text{\u{1b}[31m\u{7}\u{9b}2J}\\foo$\n").unwrap();
-    let output = isolated_command()
+    let output = isolated_command(&directory)
         .args(["-f", "markdown", "-t", "html", "--math-method=mathml"])
         .arg(format!("--log={}", directory.join("log").display()))
         .arg(&input)
