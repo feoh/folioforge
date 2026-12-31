@@ -1553,6 +1553,17 @@ fn matrix_faults(report: &Value) -> Vec<String> {
     cases.chain(pairs).collect()
 }
 
+/// The status of a case for PDF engines that this run did not select.
+const OTHER_ENGINE_ONLY: &str = "other_engine_only";
+
+/// Whether a pair could not be compared for want of an engine. Cases for other
+/// engines do not count, unless the pair has no case for the selected one.
+fn lacks_engine(rows: &[&Value]) -> bool {
+    rows.iter()
+        .any(|row| row["status"] == "conditional_unavailable")
+        || rows.iter().all(|row| row["status"] == OTHER_ENGINE_ONLY)
+}
+
 fn ensure_matrix_gate(report: &Value) -> Result<(), String> {
     let faults = matrix_faults(report);
     match faults.first() {
@@ -2563,7 +2574,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             )
         } else if !case_supports_engine(&case.pdf_engines, config.pdf_engine.as_deref()) {
             (
-                "conditional_unavailable",
+                OTHER_ENGINE_ONLY,
                 Some(format!(
                     "case applies only to {}",
                     case.pdf_engines.join(", ")
@@ -2730,10 +2741,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
                 )
             } else if !failure_details.is_empty() {
                 ("diff", Some(failure_details.join("; ")))
-            } else if case_rows
-                .iter()
-                .any(|row| row["status"] == "conditional_unavailable")
-            {
+            } else if lacks_engine(&case_rows) {
                 (
                     "conditional_unavailable",
                     Some(
@@ -2791,6 +2799,17 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
         .iter()
         .filter(|row| row["status"] == "conditional_unavailable")
         .count();
+    let other_engine = results
+        .iter()
+        .filter(|row| row["status"] == OTHER_ENGINE_ONLY)
+        .collect::<Vec<_>>();
+    for row in &other_engine {
+        println!(
+            "SKIP {}: {}",
+            row["case_id"].as_str().unwrap_or("unknown"),
+            row["detail"].as_str().unwrap_or_default()
+        );
+    }
     let mut pair_status_counts = BTreeMap::<String, usize>::new();
     for row in &pair_results {
         *pair_status_counts
@@ -2833,7 +2852,7 @@ fn run_compat(args: &[OsString]) -> Result<(), String> {
             "pdf_engine_sha256": config.pdf_engine.as_ref().filter(|path| path.is_file()).map(|path| sha256(path)).transpose()?,
             "pdf_tools_dir": config.pdf_tools_dir.as_ref().map(|path| path.to_string_lossy().into_owned()),
         },
-        "case_count": results.len(), "represented_pair_count": represented_pairs.len(), "passed": passed, "failed": failed, "conditional_unavailable": conditional,
+        "case_count": results.len(), "represented_pair_count": represented_pairs.len(), "passed": passed, "failed": failed, "conditional_unavailable": conditional, "other_engine_only": other_engine.len(),
         "fixture_diff_case_count": fixture_diffs,
         "pair_status_counts": pair_status_counts,
         "unrepresented_pair_count": unrepresented, "unrepresented_pairs": unrepresented_pairs,
@@ -3118,6 +3137,22 @@ mod tests {
         assert!(ensure_conformance_gate(&report("other_engine_only")).is_ok());
         assert!(ensure_conformance_gate(&report("failed")).is_err());
         assert!(ensure_conformance_gate(&report("conditional_unavailable")).is_err());
+    }
+
+    /// A case for another PDF engine says nothing of the pair, unless the pair
+    /// has no other case.
+    #[test]
+    fn cases_for_other_engines_leave_a_pair_comparable() {
+        let row = |status: &str| serde_json::json!({ "status": status });
+        let [passed, other, unavailable] = [
+            "passed",
+            super::OTHER_ENGINE_ONLY,
+            "conditional_unavailable",
+        ]
+        .map(row);
+        assert!(!super::lacks_engine(&[&passed, &other]));
+        assert!(super::lacks_engine(&[&other, &other]));
+        assert!(super::lacks_engine(&[&passed, &unavailable]));
     }
 
     #[test]
