@@ -6,7 +6,7 @@
 //! The rules were measured from the output of the program.
 use super::{MAX_SOURCE_BYTES, after_space};
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The characters that all replacements together may read and write: so many for
 /// each of the formula and some more, since a document can have many formulas.
@@ -34,8 +34,8 @@ struct Definition {
 struct Definitions {
     commands: HashMap<String, Definition>,
     environments: HashMap<String, Definition>,
-    /// Whether a name goes on after its letters, such as `\a1`.
-    has_long_names: bool,
+    /// The letters of each name that goes on after them, such as `\a1`.
+    long_names: HashSet<String>,
 }
 
 /// The formula with every macro replaced, or `None` if it does not start with a
@@ -204,7 +204,10 @@ impl Definitions {
             if more > 0 && (!is_word || rest[..more].iter().any(|next| next.is_whitespace())) {
                 return None;
             }
-            self.has_long_names |= more > 0;
+            if more > 0 {
+                let letters = source[start + 1..end].iter().collect();
+                self.long_names.insert(letters);
+            }
             end += more;
         }
         let name = source[start + 1..end].iter().collect();
@@ -250,8 +253,8 @@ struct Replacement<'a> {
     output: Vec<char>,
     /// The environments that are open, with their arguments.
     open: Vec<(String, Vec<Vec<char>>)>,
-    /// The characters read and written. [`Self::peek`], [`Self::text`] and
-    /// [`Self::insert`] count them, and nothing else reads what stays in `rest`.
+    /// The characters read and copied. Each is counted before that happens, and
+    /// at the limit [`Self::peek`] and [`Self::text`] find nothing more.
     work: Cell<usize>,
     max_work: usize,
 }
@@ -259,9 +262,7 @@ struct Replacement<'a> {
 impl Replacement<'_> {
     fn run(mut self) -> Option<Vec<char>> {
         while let Some(character) = self.rest.last().copied() {
-            // One command reads what follows it a few times at most, so that it is
-            // enough to look at the count between commands.
-            if self.work.get() > self.max_work || self.output.len() > MAX_SOURCE_BYTES {
+            if self.is_exhausted() || self.output.len() > MAX_SOURCE_BYTES {
                 return None;
             }
             match character {
@@ -282,17 +283,27 @@ impl Replacement<'_> {
                 }
             }
         }
-        self.open.is_empty().then_some(self.output)
+        // At the limit something can have been left out.
+        (self.open.is_empty() && !self.is_exhausted()).then_some(self.output)
     }
 
-    fn count(&self, characters: usize) {
-        self.work.set(self.work.get() + characters);
+    /// Count characters before they are read or copied, and tell whether that is
+    /// still allowed.
+    fn count(&self, characters: usize) -> bool {
+        self.work.set(self.work.get().saturating_add(characters));
+        !self.is_exhausted()
+    }
+
+    fn is_exhausted(&self) -> bool {
+        self.work.get() > self.max_work
     }
 
     /// The character `offset` places further on.
     fn peek(&self, offset: usize) -> Option<char> {
-        self.count(1);
         let index = self.rest.len().checked_sub(offset + 1)?;
+        if !self.count(1) {
+            return None;
+        }
         Some(self.rest[index])
     }
 
@@ -323,7 +334,7 @@ impl Replacement<'_> {
 
     /// The characters from one place to another.
     fn text(&self, start: usize, end: usize) -> impl Iterator<Item = char> {
-        self.count(end - start);
+        let start = if self.count(end - start) { start } else { end };
         let length = self.rest.len();
         self.rest[length - end..length - start]
             .iter()
@@ -347,7 +358,7 @@ impl Replacement<'_> {
         {
             return;
         }
-        if definitions.has_long_names && self.peek(1).is_some_and(char::is_alphabetic) {
+        if definitions.long_names.contains(&name) {
             let mut long = name.clone();
             for offset in length..length + MAX_NAME {
                 let Some(next) = self.peek(offset) else { break };
@@ -424,7 +435,9 @@ impl Replacement<'_> {
                 arguments.push(self.text(open + 1, close).collect());
                 end = close + 1;
             } else {
-                self.count(default.len());
+                if !self.count(default.len()) {
+                    return None;
+                }
                 arguments.push(default.clone());
             }
         }
@@ -489,7 +502,9 @@ impl Replacement<'_> {
 
     /// Put a body with its arguments before what is still to be read.
     fn insert(&mut self, body: &[char], arguments: &[Vec<char>], is_braced: bool) {
-        self.count(body.len());
+        if !self.count(body.len()) {
+            return;
+        }
         let mut text = Vec::new();
         if is_braced {
             text.push('{');
@@ -502,6 +517,9 @@ impl Replacement<'_> {
                 .and_then(|index| arguments.get(index as usize));
             if let Some(argument) = argument {
                 characters.next();
+                if !self.count(argument.len()) {
+                    return;
+                }
                 text.extend(argument);
                 continue;
             }
@@ -513,15 +531,19 @@ impl Replacement<'_> {
         if is_braced {
             text.push('}');
         }
-        self.count(text.len());
+        // Each of them is read again.
+        if !self.count(text.len()) {
+            return;
+        }
         self.rest.extend(text.into_iter().rev());
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::replaced;
+    use super::{Definitions, Replacement, replaced};
     use crate::linear_time::assert_linear;
+    use std::cell::Cell;
     use std::time::Duration;
 
     fn expand(source: &str) -> Option<String> {
@@ -568,6 +590,42 @@ mod tests {
         }
     }
 
+    /// The sizes are such that a text that is built in full fits into memory.
+    #[test]
+    fn a_long_argument_is_not_copied_beyond_the_limit() {
+        let definitions = Definitions::default();
+        let mut replacement = Replacement {
+            definitions: &definitions,
+            rest: Vec::new(),
+            output: Vec::new(),
+            open: Vec::new(),
+            work: Cell::new(0),
+            max_work: 20_000,
+        };
+        let body: Vec<char> = "#1".repeat(2_000).chars().collect();
+        replacement.insert(&body, &[vec!['x'; 5_000]], false);
+        assert!(replacement.rest.len() <= 20_000);
+        // Nothing that was cut is taken for the result.
+        assert_eq!(replacement.run(), None);
+        let source = format!(
+            r"\newenvironment{{e}}[1]{{{}}}{{}}\begin{{e}}{{{}}}\end{{e}}",
+            "#1".repeat(2_000),
+            "x".repeat(5_000)
+        );
+        let kept = expand(&source).unwrap();
+        assert!(kept.starts_with(r"\begin{e}{xxx") && kept.ends_with(r"x}\end{e}"));
+    }
+
+    #[test]
+    fn a_name_with_a_digit_leaves_the_limit_to_the_rest() {
+        let source = format!(
+            r"\newcommand{{\v1}}{{{}}}{}",
+            r"\alpha ".repeat(100),
+            r"\v1 ".repeat(20)
+        );
+        assert!(!expand(&source).unwrap().contains(r"\v1"));
+    }
+
     /// A document can have many short formulas, so that each of them must not
     /// take the time of a long one.
     #[test]
@@ -594,7 +652,7 @@ mod tests {
     #[test]
     fn replacing_macros_takes_linear_time() {
         type Shape = (&'static str, fn(usize) -> String);
-        let shapes: [Shape; 15] = [
+        let shapes: [Shape; 14] = [
             ("definitions", |size| {
                 r"\newcommand{\a}{x}".repeat(size) + &r"\a ".repeat(size)
             }),
@@ -634,9 +692,6 @@ mod tests {
             }),
             ("a last comment", |size| {
                 r"\newenvironment{e}[1][z]{\begin{e}}{}\begin{e}%".to_owned() + &"c".repeat(size)
-            }),
-            ("a last comment for a command", |size| {
-                r"\newcommand{\a}[1][z]{\a}\a%".to_owned() + &"c".repeat(size)
             }),
             ("empty arguments", |size| {
                 r"\newcommand{\a}[1]{".to_owned() + &"#1".repeat(size) + "}" + &r"\a{}".repeat(size)

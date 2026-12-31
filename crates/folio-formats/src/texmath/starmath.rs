@@ -927,7 +927,7 @@ impl StarMath<'_> {
             }
             Expr::Function(text)
                 if text.chars().all(char::is_alphanumeric)
-                    && !text.chars().all(char::is_numeric) =>
+                    && !text.starts_with(char::is_numeric) =>
             {
                 Piece::command(format!("func {text}"))
             }

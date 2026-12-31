@@ -73,6 +73,8 @@ fn render(expression: &Expr) -> String {
     match expression {
         Expr::Number(text) => text.clone(),
         Expr::Identifier(text) if text.is_empty() => "\"\"".into(),
+        // A letter with a slash over it is no name that Typst knows.
+        Expr::Identifier(text) if text.ends_with('\u{338}') => string(text),
         Expr::Identifier(text) => text.chars().map(word).collect(),
         Expr::Function(name) => {
             if KNOWN_OPERATORS.contains(&name.as_str()) {

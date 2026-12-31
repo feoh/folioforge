@@ -1461,24 +1461,10 @@ impl Parser {
             }
         }
         let mut expansion = Vec::new();
-        let mut body = self.macros[index].body.iter();
-        while let Some(character) = body.next() {
-            if *character != '#' {
-                expansion.push(*character);
-                continue;
-            }
-            let argument = body
-                .next()
-                .and_then(|digit| digit.to_digit(10))
-                .and_then(|number| arguments.get((number as usize).checked_sub(1)?))
-                .ok_or_else(|| "invalid parameter in TeX macro".to_owned())?;
-            expansion.extend(argument);
-        }
+        let room = MAX_SOURCE_BYTES.saturating_sub(self.input.len());
+        fill(&self.macros[index].body, &arguments, room, &mut expansion)?;
         if expansion.last().is_some_and(char::is_ascii_alphabetic) {
             expansion.push(' ');
-        }
-        if self.input.len() + expansion.len() > MAX_SOURCE_BYTES {
-            return Err("TeX source exceeds the math conversion size limit".into());
         }
         self.insertions.push((self.position, expansion.len()));
         self.input.splice(self.position..self.position, expansion);
@@ -1896,6 +1882,33 @@ fn keep_lone_operator(sequence: &mut [Expr]) {
     }
 }
 
+/// Append the body of a macro with its arguments, up to `room` characters.
+fn fill(
+    body: &[char],
+    arguments: &[Vec<char>],
+    room: usize,
+    expansion: &mut Vec<char>,
+) -> Parsed<()> {
+    let mut body = body.iter();
+    while let Some(character) = body.next() {
+        let next = if *character == '#' {
+            body.next()
+                .and_then(|digit| digit.to_digit(10))
+                .and_then(|number| arguments.get((number as usize).checked_sub(1)?))
+                .ok_or_else(|| "invalid parameter in TeX macro".to_owned())?
+                .as_slice()
+        } else {
+            std::slice::from_ref(character)
+        };
+        // Look before the copy: a body can name a long argument very often.
+        if expansion.len() + next.len() > room {
+            return Err("TeX source exceeds the math conversion size limit".into());
+        }
+        expansion.extend_from_slice(next);
+    }
+    Ok(())
+}
+
 /// Braces around all of the content group nothing more than the fence.
 fn ungroup(content: &mut Vec<Expr>) {
     while let [Expr::Group(inner)] = content.as_mut_slice() {
@@ -1935,4 +1948,21 @@ fn array(rows: Vec<Vec<Vec<Expr>>>, mut columns: Vec<ColumnAlignment>) -> Expr {
         columns,
         rows,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill;
+
+    /// The sizes are such that a text that is built in full fits into memory.
+    #[test]
+    fn a_long_argument_of_a_macro_is_not_copied_beyond_the_limit() {
+        let body: Vec<char> = "#1".repeat(2_000).chars().collect();
+        let mut expansion = Vec::new();
+        assert!(fill(&body, &[vec!['x'; 5_000]], 20_000, &mut expansion).is_err());
+        assert!(expansion.len() <= 20_000);
+        let mut expansion = Vec::new();
+        assert!(fill(&['a', '#', '1'], &[vec!['x'; 3]], 4, &mut expansion).is_ok());
+        assert_eq!(expansion, ['a', 'x', 'x', 'x']);
+    }
 }
