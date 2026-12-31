@@ -1107,8 +1107,6 @@ fn relative_css(input: &Path, root: &Path, path: &str) -> String {
     format!("{}{path}", "../".repeat(depth))
 }
 
-/// Names every document that a change made different, without shrinking it.
-/// UPDATE removes those that match now from the baseline; it never adds any.
 /// Whether the release line has the document as it is here. Without a release
 /// line to ask, it counts as such.
 fn on_release_line(root: &Path, input: &str) -> bool {
@@ -1126,6 +1124,10 @@ fn on_release_line(root: &Path, input: &str) -> bool {
     !has(LINE) || has(&format!("{LINE}:{input}")) && git(&["diff", "--quiet", LINE, "--", input])
 }
 
+/// Names every document that a change made different, without shrinking it.
+/// UPDATE removes those that match now from the baseline; it never adds any.
+/// A document in SAME_CAUSE differs for a recorded reason, so it is only
+/// counted. Lost text is always shown, with the cases that explain it.
 fn report_regressions(
     root: &Path,
     cases: &[Case],
@@ -1160,16 +1162,20 @@ fn report_regressions(
         details.insert((route.clone(), input.clone()), detail);
         routes.entry(route).or_default().insert(input);
     }
+    let same_cause = read_same_cause(root, cases)?;
+    let explained = |writer: &str, input: &str| same_cause.get(writer)?.get(input);
     let mut losses = 0;
     for ((_, (job, _)), words) in differing.iter().zip(lost) {
         if !words.is_empty() {
             losses += 1;
             let shown = words.iter().take(8).collect::<Vec<_>>();
+            let input = name(&job.input);
+            let note = explained(&job.writer, &input)
+                .map(|ids| format!(" (recorded: {})", ids.join(", ")))
+                .unwrap_or_default();
             println!(
-                "TEXT LOST {}>{} {} {shown:?}",
-                job.reader,
-                job.writer,
-                name(&job.input)
+                "TEXT LOST {}>{} {input} {shown:?}{note}",
+                job.reader, job.writer
             );
         }
     }
@@ -1186,12 +1192,18 @@ fn report_regressions(
     }
     let mut matching = 0;
     let mut regressions = Vec::new();
+    let mut known = 0;
     let mut released = BTreeMap::new();
     for (route, now) in &routes {
         let (new, fixed) = compare_with_baseline(baseline.get(route), now);
         matching += fixed;
         for input in new {
             if recorded.contains(&(route.clone(), input.clone())) {
+                continue;
+            }
+            let writer = route.split_once('>').map_or("", |(_, writer)| writer);
+            if explained(writer, &input).is_some() {
+                known += 1;
                 continue;
             }
             let is_released = *released
@@ -1215,6 +1227,9 @@ fn report_regressions(
             ""
         };
         println!("REGRESSION {route} {input}\n  {detail}{note}");
+    }
+    if known > 0 {
+        println!("{known} more differ for a reason that {SAME_CAUSE} records");
     }
     let new_documents = regressions.iter().filter(|(is_new, ..)| *is_new).count();
     let regressions = regressions.len();
