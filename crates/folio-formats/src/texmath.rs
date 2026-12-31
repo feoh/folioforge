@@ -328,6 +328,13 @@ mod tests {
             // These are read again, because nothing closes the bar.
             (r"\newcommand{\a}[1]{(#1)}", r"\lVert \a{b} c", "∥(b)c"),
             (r"\newcommand{\a}{x}", r"\lVert \a{b} \lVert \a c", "∥xb∥xc"),
+            (r"\newcommand{\a}{\displaystyle}", r"\lVert{}\a", "∥"),
+            (r"\newcommand{\a}{\displaystyle}", r"\lVert{}\a x", "∥x"),
+            (
+                r"\newcommand{\a}{\lVert yyyyyyyyyy}",
+                r"\lVert \lVert x \rVert \a",
+                "∥‖x‖∥yyyyyyyyyy",
+            ),
             (r"\newcommand{\a}{x}", r"\'\a b", "xb"),
             // A comment in a formula hides the brace, but not one in the text.
             ("", "\\text{a $b % }$\nc$ d} e", "a bc de"),

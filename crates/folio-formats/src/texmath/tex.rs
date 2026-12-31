@@ -47,7 +47,7 @@ struct Parser {
     insertions: Vec<(usize, usize)>,
     /// How much input follows each `\lVert` that is known to have no `\rVert`.
     /// Expanding a macro moves positions, but not these distances.
-    open_norms: BTreeSet<usize>,
+    open_norms: BTreeSet<(usize, usize)>,
     /// Whether the unit of a range is being read.
     in_range_unit: bool,
     /// Whether a formula in the text of a formula is being read.
@@ -1439,10 +1439,13 @@ impl Parser {
     fn norm(&mut self) -> Option<Expr> {
         let (start, depth) = (self.position, self.depth);
         let (macros, insertions) = (self.macros.len(), self.insertions.len());
-        let distance = self.input.len() - start;
-        if self.open_norms.contains(&distance) {
+        // The place alone is not enough: the body of a macro that is taken out
+        // again can have had a bar at the same distance from the end.
+        let place = (insertions, self.input.len() - start);
+        if self.open_norms.contains(&place) {
             return None;
         }
+        let command = self.command.clone();
         if let Ok(content) = self.sequence(End::Norm)
             && self.eat_command("rVert")
         {
@@ -1455,7 +1458,9 @@ impl Parser {
         self.macros.truncate(macros);
         self.position = start;
         self.depth = depth;
-        self.open_norms.insert(distance);
+        // It can have ended in a body that is gone.
+        self.command = command;
+        self.open_norms.insert(place);
         None
     }
 
