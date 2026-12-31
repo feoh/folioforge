@@ -3339,5 +3339,44 @@
       "File '' not found"
     ],
     "expected_warnings": []
+  },
+  {
+    "id": "citations-given-names-that-leave-two-pairs-alike",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-that-leave-two-pairs-alike.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-that-leave-two-pairs-alike.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-until-every-reference-has-one.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-that-leave-two-pairs-alike"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-initials-of-a-repeated-family-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/initials-of-a-repeated-family-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/initials-of-a-repeated-family-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=initials-of-a-repeated-family-name.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-initials-of-a-repeated-family-name"
+    ],
+    "known_gap": "With givenname-disambiguation-rule=\"all-names-with-initials\", Pandoc leaves both citations as \"Lee et al.\"; Folioforge shows the hidden names, \"Lee, Poe\" and \"Lee, Lee, et al.\". No text of the document is lost. When Pandoc adds the names is only partly measured. Task: tk-match-when-pandoc-adds-hidden-names-for-look-ali-dac144.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
