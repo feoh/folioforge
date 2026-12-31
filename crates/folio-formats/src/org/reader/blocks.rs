@@ -1498,7 +1498,16 @@ impl State<'_> {
         out: &mut Vec<Block>,
     ) {
         let mut source = String::new();
+        let goes_on = self.run_ons.end(lines[0]).is_some();
+        let mut elements = HashSet::new();
+        // The characters of the lines before, and where those end in the source.
+        let (mut length, mut counted) = (0, 0);
         for (index, line) in lines.iter().enumerate() {
+            length += source[counted..].chars().count();
+            counted = source.len();
+            if index > 0 && goes_on && self.interrupts(line) {
+                elements.insert(length - 1);
+            }
             if index == 0 {
                 source.push_str(match line.strip_prefix(' ') {
                     Some(line) => line.trim_start_matches([' ', '\t']),
@@ -1524,6 +1533,7 @@ impl State<'_> {
         let contents = inlines::parse_above(
             &source,
             line_below,
+            elements,
             opening,
             self.extensions,
             &self.context(),

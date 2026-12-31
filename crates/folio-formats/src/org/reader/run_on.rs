@@ -404,9 +404,42 @@ fn may_open(line: &str, kind: Kind) -> bool {
 mod tests {
     use crate::linear_time::assert_linear;
     use crate::org::reader::OrgReader;
+    use crate::registry::FormatError;
     use crate::registry::{FormatOptions, Reader};
+    use folio_core::model::Document;
     use folio_core::resource::{ConversionContext, ResourceOptions, ResourceQuotas};
     use std::time::Duration;
+
+    /// Read a document. Markup that is too ambiguous is refused.
+    fn read(source: &str) -> Result<Document, FormatError> {
+        let mut context = ConversionContext::new(ResourceOptions {
+            input_base: std::env::temp_dir(),
+            allowed_roots: Vec::new(),
+            search_paths: Vec::new(),
+            quotas: ResourceQuotas::default(),
+            source: None,
+        })
+        .unwrap();
+        let options = FormatOptions::default();
+        OrgReader.read(source.as_bytes(), &options, &mut context)
+    }
+
+    #[test]
+    fn code_that_would_close_below_repeated_markup_is_not_refused() {
+        for unit in ["*_=a_* ", "*_=a ~b_* ", "_=a "] {
+            let source = unit.repeat(500) + "\n- 7=\n";
+            assert!(read(&source).is_ok(), "{unit}");
+        }
+    }
+
+    #[test]
+    fn a_text_over_many_elements_takes_linear_time() {
+        let line = format!("- {}\n", "b".repeat(60));
+        assert_linear("\\(a - b \\)", 50_000, Duration::from_secs(2), |size| {
+            let source = format!("\\(a\n{}\\)\n", line.repeat(size));
+            read(&source).unwrap();
+        });
+    }
 
     #[test]
     fn looking_for_ends_below_takes_linear_time() {
@@ -451,20 +484,8 @@ mod tests {
             "[[a][b]]/c",
         ] {
             assert_linear(unit, 8_000, Duration::from_secs(10), |size| {
-                let mut context = ConversionContext::new(ResourceOptions {
-                    input_base: std::env::temp_dir(),
-                    allowed_roots: Vec::new(),
-                    search_paths: Vec::new(),
-                    quotas: ResourceQuotas::default(),
-                    source: None,
-                })
-                .unwrap();
-                // Markup that is too ambiguous is refused, also in time.
-                let source = unit.repeat(size);
-                let options = FormatOptions::default();
-                OrgReader
-                    .read(source.as_bytes(), &options, &mut context)
-                    .ok();
+                // What is refused has to be refused in time too.
+                read(&unit.repeat(size)).ok();
             });
         }
     }
