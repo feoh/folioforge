@@ -1,0 +1,88 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "php"
+     ],
+     []
+    ],
+    "<?php\n#[Tide(level: 1, kind: High::class)]\nfunction level(int ...$hours) { return sum(...$hours) . 1.; }\necho \"${level} {$tide->high(1, 'a')} $levels[low] $levels[-1] \\{$a}\";\n$text = <<<EOT\n  $level EOT\n  EOT;\n?>\n<p class=\"a\">High</p> <?= $level ?>\n<?php $low = 09;\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\n$level . \"low\"; ?>\n```\n\nSome *text*."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\n$level = $a.5;\n```\n\nSome *text*."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```rst\nThe *high* [1]_ ``level`` is :ref:`here`.\n```\n\nSome *text*."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```rst\n.. _level: https://example.org\n\nSee `the level`__.\n```\n\nSome *text*."
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "orgmode"
+     ],
+     []
+    ],
+    "#+BEGIN_SRC php\n<?php\necho 0x1F; ?>\n#+END_SRC\nSome *text*.\n#+BEGIN_SRC rst\nhigh_ water\n#+END_SRC\nSome *text*.\n"
+   ]
+  }
+ ]
+}

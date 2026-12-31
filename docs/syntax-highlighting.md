@@ -27,6 +27,10 @@ Each of them gives its pinned everyday snippets the tokens that Pandoc 3.14
 gives them (cases `html-writer-highlighted-*`). Rare constructs can still come
 out differently.
 
+For bash, cmake, latex and perl the bundled definition, which Pandoc uses too,
+gives the tokens. Their lexers take over only for code that reaches a limit of the
+definition, such as a line of more than 64 KiB.
+
 The lexers were written from output that Pandoc was observed to give, not from
 syntax definition files. Many of them are tables of contexts and rules that one
 lexer reads (`lexers/table.rs`). Its patterns take linear time and look at most
@@ -75,20 +79,9 @@ and Lua in ConTeXt. The rules of the outer definition count between its tokens.
 Strings, comments and conditions of the inner language keep those rules out, as
 in Pandoc.
 
-These known gaps record where the colors differ from Pandoc's:
-
-- `html-writer-highlighted-borrowed-rules-in-markdown`: Pandoc misses the end of
-  some blocks `rst` in Markdown, and it does not know `<?php` in a block `php`,
-  nor `?>`, after which it takes text for HTML.
-- `html-writer-highlighted-latex-listings-in-lua`: LaTeX has its own lexer, which
-  takes a `lstlisting` with `language=Lua` for plain code. Pandoc reads it as Lua
-  and misses its end.
-- `html-writer-highlighted-cmake-documentation-comments`: the own lexer of CMake
-  does not mark reStructuredText in comments that start with `#[[.rst:`.
-- `html-writer-highlighted-bash-rare-forms`: elements of a Bash array with
-  subscripts, and some rarer forms.
-- `html-writer-highlighted-perl-here-documents-in-calls`: a here-document of Perl
-  after the name of a function that is not built in, or with a space in its name.
+The end `?>` of PHP leaves such a block, and some marks of the inner language, such
+as a number in PHP or a reference in reStructuredText, make Pandoc forget how the
+block began and so miss its end. Folioforge does the same.
 
 ### Definitions that are not bundled
 
@@ -138,7 +131,7 @@ limit of its own language.
 
 | Code in | Block | Line | Tokens | Work |
 | --- | --- | --- | --- | --- |
-| A language with its own lexer | 8 MiB | no limit | 2,000,000 | |
+| A language with its own lexer, also bash, cmake, latex and perl | 8 MiB | no limit | 2,000,000 | |
 | A language with a bundled definition | 8 MiB | 64 KiB | 2,000,000 | 50,000,000 steps, or 100 for each byte if that is more |
 | A language from `--syntax-definition` | 512 KiB | 64 KiB | 2,000,000 | 50,000,000 steps |
 

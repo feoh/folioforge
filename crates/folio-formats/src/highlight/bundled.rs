@@ -80,6 +80,16 @@ pub(super) fn is_left_out(name: &str) -> bool {
     lexer(name).is_some()
 }
 
+/// The lexer that stands for the rules of one context of such a language, or of
+/// the first if it has no name.
+pub(super) fn lexer_of_context(name: &str, context: &str) -> Option<&'static str> {
+    match (name, context) {
+        ("PHP/PHP", "") => Some("php page"),
+        ("PHP/PHP", _) => Some("php source"),
+        _ => lexer(name),
+    }
+}
+
 /// The lexer that stands for the definition of such a language.
 pub(super) fn lexer(name: &str) -> Option<&'static str> {
     let known = NOT_BUNDLED.iter().find(|(known, _)| *known == name);

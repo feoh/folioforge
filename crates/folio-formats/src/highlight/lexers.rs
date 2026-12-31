@@ -82,7 +82,9 @@ pub(super) fn lex(language: &str, source: &str) -> Option<(Vec<Token>, Vec<Range
         "lua" => lua::run(&mut lexer),
         "makefile" => make::run(&mut lexer),
         "perl" => perl::run(&mut lexer),
-        "php" => php::run(&mut lexer),
+        "php" => php::run(&mut lexer, php::Start::Code),
+        "php page" => php::run(&mut lexer, php::Start::BorrowedPage),
+        "php source" => php::run(&mut lexer, php::Start::BorrowedCode),
         "python" => python::run(&mut lexer),
         "r script" => r::run(&mut lexer),
         "ruby" => ruby::run(&mut lexer),
@@ -184,7 +186,7 @@ fn starts_mark(previous: Option<char>) -> bool {
     previous.is_none_or(|previous| previous.is_whitespace() || "/*(".contains(previous))
 }
 
-fn is_word_character(character: char) -> bool {
+pub(super) fn is_word_character(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
 
@@ -621,6 +623,11 @@ mod tests {
                 r#"<va $a>->b(<st 'c'><ot ,> <cn FOO>)<ot ;>"#,
             ),
             (
+                "php",
+                r#"<?php #[A(1)] f(...$b, 1., 09, "${a} $b[k]"); ?> <?php"#,
+                r#"<kw <?php> <at #[><cn A>(<dv 1>)<at ]> f(...<va $b><ot ,> <fl 1.><ot ,> <er 09><ot ,> <st "><va $>{<va a>}<st  ><va $b>[<st k>]<st ">)<ot ;> <kw ?>> <op <><ot ?>php"#,
+            ),
+            (
                 "r script",
                 r#"x <- c(1, b = TRUE)"#,
                 r#"x <ot <-> <fu c>(<dv 1>, <at b => <cn TRUE>)"#,
@@ -970,6 +977,13 @@ mod tests {
         ("makefile", "", "else "),
         ("perl", "\"", "${"),
         ("php", "<?php \"", "\\u"),
+        ("php", "", "$"),
+        ("php", "\"", "${a"),
+        ("php", "\"", "$a["),
+        ("php", "#[", "["),
+        ("php page", "", "<?"),
+        ("php page", "", "a"),
+        ("php source", "if (", "("),
         ("python", "\"", "%("),
         ("python", "\"", "\\N{"),
         ("ruby", "<<A\n", "#{"),
