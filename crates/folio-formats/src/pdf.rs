@@ -115,9 +115,19 @@ impl EngineRoute {
         )
     }
 
-    /// Whether formulas and images may go to the engine.
-    fn accepts_math_and_images(&self) -> bool {
-        matches!(self.engine, "pdflatex" | "pdflatex-dev" | "xelatex")
+    /// The formula as it may go to an engine that reads TeX, or what in it is
+    /// not supported.
+    fn serialized_math(&self, kind: MathType, source: &str) -> Result<String, String> {
+        if self.intermediate == Intermediate::Context {
+            tex_math::serialized_for_context(kind, source)
+        } else {
+            tex_math::serialized(kind, source)
+        }
+    }
+
+    /// Whether the source for the engine has formulas in TeX.
+    fn has_tex_formulas(&self) -> bool {
+        self.intermediate.is_latex() || self.intermediate == Intermediate::Context
     }
 
     fn can_read(&self, format: Intermediate) -> bool {
@@ -253,7 +263,7 @@ fn write_within(
             "--pdf-engine-opt is supported only for pdflatex, xelatex, and lualatex routes and their -dev variants",
         ));
     }
-    images::check_references(route, image_count, context)?;
+    images::check_references(image_count, context)?;
     let mut engine_document = untrusted::without_outside_references(
         document,
         &options.template.metadata,
@@ -263,10 +273,10 @@ fn write_within(
     let images = if image_count == 0 {
         Vec::new()
     } else {
-        images::stage(&mut engine_document, document, context)?
+        images::stage(&mut engine_document, document, route, context)?
     };
-    if route.accepts_math_and_images() {
-        serialize_math(&mut engine_document);
+    if route.has_tex_formulas() {
+        serialize_math(&mut engine_document, route);
     }
     let intermediate = render_intermediate(&engine_document, options, route, context)?;
     check_input_size(&intermediate, &images, max_input)?;
@@ -400,15 +410,15 @@ fn resolve_route(engine: Option<&str>, format: Option<&str>) -> Result<EngineRou
 /// Replace every supported formula by what `tex_math` makes of it, also one
 /// that is raw TeX, such as `align` in Markdown. The others stay, and
 /// `check_raw_and_math` refuses those that the engine would get.
-fn serialize_math(document: &mut Document) {
+fn serialize_math(document: &mut Document, route: EngineRoute) {
     walk::document(document, &mut |part| {
         let (source, serialized) = match part {
             Part::Inline(Inline::Math(kind, source)) => {
-                let serialized = tex_math::serialized(*kind, source);
+                let serialized = route.serialized_math(*kind, source);
                 (source, serialized)
             }
             Part::RawBlock(format, source) | Part::Inline(Inline::RawInline(format, source))
-                if is_tex(format) =>
+                if route.intermediate.is_latex() && is_tex(format) =>
             {
                 let serialized = tex_math::serialized_environment(source);
                 (source, serialized)
@@ -432,16 +442,10 @@ fn validate_engine_math(
     kind: MathType,
     source: &str,
 ) -> Result<(), FormatError> {
-    if !route.intermediate.is_latex() && route.intermediate != Intermediate::Context {
+    if !route.has_tex_formulas() {
         return Ok(());
     }
-    if !route.accepts_math_and_images() {
-        return Err(FormatError::new(
-            "pdf",
-            format!("math is unsupported with the {} PDF engine", route.engine),
-        ));
-    }
-    let problem = match tex_math::serialized(kind, source) {
+    let problem = match route.serialized_math(kind, source) {
         // Only a formula that the serializer wrote is the same after it.
         Ok(serialized) if serialized == source => return Ok(()),
         Ok(_) => "the formula was not serialized".to_owned(),
@@ -662,7 +666,7 @@ fn check_raw_and_math(document: &Document, route: EngineRoute) -> Result<(), For
 
 /// Whether raw TeX is a formula that `serialize_math` wrote.
 fn is_serialized_environment(route: EngineRoute, format: &str, source: &str) -> bool {
-    route.accepts_math_and_images()
+    route.intermediate.is_latex()
         && is_tex(format)
         && tex_math::serialized_environment(source).is_ok_and(|serialized| serialized == source)
 }

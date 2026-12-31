@@ -2,13 +2,15 @@
 //! for a place where the engine would execute it. A writer that starts to copy
 //! another string fails here.
 
-use super::super::{Intermediate, render_intermediate, resolve_route, untrusted};
+use super::super::{Intermediate, images, render_intermediate, resolve_route, untrusted};
 use super::is_setting_name;
 use crate::json;
 use crate::registry::{
     CiteMethod, ExtensionOverride, FormatError, FormatOptions, SyntaxHighlighting,
 };
-use folio_core::model::{Attr, Block, Document, Inline, MathType, MetaValue, Target};
+use folio_core::model::{
+    Attr, Block, Document, Inline, MathType, MediaReference, MetaValue, Target,
+};
 use folio_core::resource::{ConversionContext, ResourceOptions};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -61,8 +63,22 @@ fn source_for(
 ) -> Result<String, FormatError> {
     let route = resolve_route(Some(engine), options.pdf_intermediate.as_deref()).unwrap();
     let mut context = context();
-    let document =
-        untrusted::without_outside_references(document, &[], route.intermediate, &mut context);
+    let mut source = document.clone();
+    let asset = context
+        .register_internal(
+            "swatch.png".to_owned(),
+            None,
+            include_bytes!("raster-swatch.png").to_vec(),
+        )
+        .unwrap();
+    source.media_references.push(MediaReference {
+        logical_path: "swatch.png".to_owned(),
+        digest: asset.digest,
+    });
+    source.media.insert(asset).unwrap();
+    let mut document =
+        untrusted::without_outside_references(&source, &[], route.intermediate, &mut context);
+    images::stage(&mut document, &source, route, &mut context)?;
     render_intermediate(&document, options, route, &mut context)
         .map(|source| String::from_utf8(source).unwrap())
 }
@@ -120,6 +136,9 @@ fn sample() -> Value {
     let plain_code = json!({"t": "CodeBlock", "c": [none, "wind"]});
     let note = json!({"t": "Note", "c": [para(json!([str("note")])), plain_code]});
     let inline_code = json!({"t": "Code", "c": [none, "wind"]});
+    let image = json!({"t": "Image", "c": [
+        attr("picture", &["photo"]), [str("picture"), note, inline_code], ["swatch.png", "title"]
+    ]});
     let row = |span| {
         json!([
             none,
@@ -132,7 +151,7 @@ fn sample() -> Value {
     json!({
         "pandoc-api-version": [1, 23, 1],
         "meta": {
-            "title": {"t": "MetaInlines", "c": [str("Title"), note, inline_code]},
+            "title": {"t": "MetaInlines", "c": [str("Title"), note, inline_code, image]},
             "subtitle": {"t": "MetaString", "c": "Subtitle words"},
             "author": {"t": "MetaList", "c": [
                 {"t": "MetaInlines", "c": [str("Author")]}, {"t": "MetaString", "c": "Author two"}
@@ -150,7 +169,7 @@ fn sample() -> Value {
             ]}
         },
         "blocks": [
-            {"t": "Header", "c": [1, attr("first", &["unnumbered"]), [str("Heading"), note, inline_code]]},
+            {"t": "Header", "c": [1, attr("first", &["unnumbered"]), [str("Heading"), note, inline_code, image]]},
             para(json!([
                 str("text"), {"t": "Space"}, str("."),
                 {"t": "Emph", "c": [str("emph"), note]}, str("after"),
@@ -162,7 +181,7 @@ fn sample() -> Value {
                 {"t": "Link", "c": [attr("link", &[]), [str("link")], ["http://host.example/a", "title"]]},
                 {"t": "Link", "c": [none, [str("inner")], ["#first", "title"]]},
                 {"t": "Link", "c": [["", [], [["reference-type", "ref"]]], [str("inner")], ["#first", ""]]},
-                note
+                image, note
             ])),
             para(json!([
                 {"t": "Cite", "c": [[citation("one", "NormalCitation")], [str("One")]]},
@@ -176,6 +195,8 @@ fn sample() -> Value {
             {"t": "DefinitionList", "c": [[[str("term"), note], [[para(json!([str("definition")]))]]]]},
             {"t": "Figure", "c": [attr("figure", &[]), [[str("short")], [{"t": "Plain", "c": [str("caption"), note]}]],
                 [{"t": "Plain", "c": [str("figure")]}]]},
+            {"t": "Figure", "c": [attr("photo", &[]), [null, [{"t": "Plain", "c": [str("caption")]}]],
+                [{"t": "Plain", "c": [image]}]]},
             {"t": "Table", "c": [attr("table", &[]), [null, [{"t": "Plain", "c": [str("caption")]}]],
                 [[{"t": "AlignLeft"}, {"t": "ColWidth", "c": 0.5}], [{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]],
                 [none, [row(1)]], [[none, 0, [], [row(2), row(1)]]], [none, []]]},
@@ -432,17 +453,33 @@ fn no_string_of_a_document_reaches_latex_as_a_command() {
     );
 }
 
-/// What the attacks on one engine show then holds for the other as well.
+/// What the attacks on pdflatex show then holds for the others as well.
 #[test]
 fn a_dev_engine_gets_the_same_source_as_the_engine_it_is_named_after() {
+    assert_same_source(&[("pdflatex", "pdflatex-dev"), ("lualatex", "lualatex-dev")]);
+}
+
+#[test]
+fn every_latex_engine_gets_the_source_of_pdflatex() {
+    assert_same_source(&[
+        ("pdflatex", "xelatex"),
+        ("pdflatex", "lualatex"),
+        ("pdflatex", "latexmk"),
+        ("pdflatex", "tectonic"),
+    ]);
+}
+
+fn assert_same_source(pairs: &[(&str, &str)]) {
     let hostile = sample()
         .to_string()
         .replace("\"wind\"", "\"}\\\\hostile{\"");
     let samples = [sample().to_string(), hostile];
     assert_ne!(samples[0], samples[1]);
-    for (engine, dev) in [("pdflatex", "pdflatex-dev"), ("lualatex", "lualatex-dev")] {
+    for &(engine, other) in pairs {
         for format in ["latex", "beamer"] {
-            let intermediate = resolve_route(Some(dev), Some(format)).unwrap().intermediate;
+            let intermediate = resolve_route(Some(other), Some(format))
+                .unwrap()
+                .intermediate;
             for (name, options) in variants(intermediate) {
                 let options = FormatOptions {
                     pdf_intermediate: Some(format.to_owned()),
@@ -453,7 +490,7 @@ fn a_dev_engine_gets_the_same_source_as_the_engine_it_is_named_after() {
                     let source = |engine| {
                         source_for(&document, &options, engine).map_err(|error| error.to_string())
                     };
-                    assert_eq!(source(dev), source(engine), "{dev} {format} {name}");
+                    assert_eq!(source(other), source(engine), "{other} {format} {name}");
                 }
             }
         }
@@ -918,7 +955,9 @@ fn html_attributes_neither_run_scripts_nor_name_files() {
                     || names.clone().any(|name| name.starts_with("on"))
                     || is_link && names.clone().any(|name| name == "rel")
                     || !is_link && names.clone().any(|name| name == "href")
-                    || names.clone().any(|name| name == "src")
+                    // Images are part of the source.
+                    || names.clone().filter(|name| *name == "src").count()
+                        > tag.matches("src=\"data:image/png;base64,").count()
                     || tag
                         .split("style=\"")
                         .skip(1)

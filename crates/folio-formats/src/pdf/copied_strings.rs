@@ -632,6 +632,10 @@ impl Guard<'_> {
                 }
                 Inline::Image(attr, children, _) => {
                     self.attributes(attr)?;
+                    // The first one names a setup of figures in ConTeXt.
+                    for class in &mut attr.classes {
+                        *class = self.identifier(class);
+                    }
                     self.argument(true, |guard| guard.inlines(children))?;
                 }
                 Inline::Note(blocks) => {
