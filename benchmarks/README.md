@@ -65,6 +65,8 @@ cargo run --locked -p xtask -- benchmark \
 
 All three targets passed on this run: a geometric mean speedup of 8.45 (at least 2), a worst 10 MiB peak-RSS ratio of 0.52 (at most 0.60), and an installed size of 24.8 MB against 169.9 MB.
 
+The `deviation` text in this report still says that the default stylesheets differ by design. That was out of date: the rows with the frozen arguments are valid.
+
 An earlier `final` run, of commit `d00fe3cd` on 2026-12-23, is in [`results/d00fe3cd-final.json`](results/d00fe3cd-final.json): a speedup of 9.45, an RSS ratio of 0.52 and 20.8 MB. It wrote to a tmpfs, so the two runs do not show by themselves whether Folioforge became slower.
 
 ## Profile

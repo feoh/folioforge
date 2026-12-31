@@ -46,4 +46,4 @@ cargo test --workspace --offline
 
 ## License
 
-Folioforge is free software under the GNU General Public License, version 3 or any later version; see [LICENSE](LICENSE). [LICENSES.md](LICENSES.md) lists the parts that come from other projects and their licenses.
+Folioforge is free software under the GNU General Public License, version 3 or any later version; see [LICENSE](LICENSE). [LICENSES.md](LICENSES.md) lists the parts that come from other projects and their licenses. Parts of the source are based on [Pandoc](https://pandoc.org) by John MacFarlane and contributors, and on libraries that Pandoc uses.

@@ -1,10 +1,114 @@
 # Licensing and provenance
 
-Folioforge is free software under the GNU General Public License, version 3 or any later version (`GPL-3.0-or-later`); see `LICENSE`. New contributions must be original or have documented provenance and a license that is compatible with it. Record third-party components and their license/attribution before adding them; retain required notices. Do not copy Pandoc source or redistribute its GPL reference binary with application artifacts.
+Folioforge is free software under the GNU General Public License, version 3 or any later version (`GPL-3.0-or-later`); see `LICENSE`. New contributions must be original or have documented provenance and a license that is compatible with it. Record third-party components and their license/attribution before adding them; retain required notices. Do not add code from Pandoc or its libraries, copied or ported, without naming it under "Code based on Pandoc and related projects" below. Do not redistribute the Pandoc program with application artifacts.
 
-Until 2026-12-29 the code was offered under MIT or Apache-2.0. Those terms still hold for the revisions published under them, and for test fixtures whose README names them; their texts stay in `LICENSE-MIT` and `LICENSE-APACHE`. Version 3 is needed because some linked crates are under Apache-2.0 only, which version 2 does not allow.
+Until 2026-12-29 the code was offered under MIT or Apache-2.0. Those terms still hold for the revisions published under them, except for the parts that were not Folioforge's to offer (see "Earlier revisions" in the two sections on Pandoc below), and for test fixtures whose README names them; their texts stay in `LICENSE-MIT` and `LICENSE-APACHE`. Version 3 is needed because some linked crates are under Apache-2.0 only, which version 2 does not allow.
 
 Pandoc 3.14 may be downloaded by test tooling from its official release for oracle comparisons, with checksum verification and GPL terms recorded in the test environment. It is not a runtime dependency. Reference output fixtures, templates, fonts, media, and slide assets require individual provenance and license review; do not add them merely because they are available in Pandoc's distribution.
+
+## Code based on Pandoc and related projects
+
+Parts of Folioforge's source are based on the source code of Pandoc and of libraries that Pandoc uses. The session logs of the AI agents that worked on Folioforge show that, for many formats, they worked from what they remembered of that source code and then compared the results with the Pandoc 3.14 program. Some comments in the code call it a port. A keyword search of the logs found no command that opened the source of Pandoc's readers or writers, but the logs do not show how close the code is to the original. Folioforge therefore names these projects as sources and follows their licenses.
+
+The search found such remarks for these readers: BibTeX, CommonMark, Creole, CSL JSON, Djot, DokuWiki, Haddock, ipynb, Jira, man, mdoc, MediaWiki, Muse, native, Org, reStructuredText, RTF, Textile, TikiWiki, TWiki, txt2tags and Vimwiki. It also found some for shared code, citations, templates, formulas and a few writers. **This list may be incomplete**: other parts may have the same origin.
+
+**Pandoc**, <https://github.com/jgm/pandoc>. Copyright (C) 2006-2024 John MacFarlane. GNU General Public License, version 2 or any later version; Folioforge uses it under version 3 (`LICENSE`), without any warranty. Pandoc's `COPYRIGHT` names these holders for single modules, all under the same license:
+
+| Modules | Copyright |
+| --- | --- |
+| Muse writer | 2017-2020 Alexander Krotov |
+| Texinfo writer | 2008-2024 John MacFarlane and Peter Wang |
+| OpenDocument writer | 2008-2024 Andrea Rossato and John MacFarlane |
+| Org writer | 2010-2024 Puneeth Chaganti, John MacFarlane, and Albert Krewinkel |
+| ZimWiki writer | 2017 Alex Ivkin |
+| Docx reader | 2014-2020 Jesse Rosenthal |
+| Textile reader | 2010-2024 Paul Rivier and John MacFarlane |
+| TikiWiki reader | 2017 Robin Lee Powell |
+| JATS reader | 2017-2018 Hamish Mackenzie |
+| EPUB reader | 2014-2024 Matthew Pickering and John MacFarlane |
+| Org reader | 2014-2024 Albert Krewinkel |
+| Jira reader and writer | 2019-2024 Albert Krewinkel |
+| FB2 reader | 2018-2019 Alexander Krotov |
+
+**Libraries** that the logs or the code name:
+
+| Library | Used for | Copyright | License |
+| --- | --- | --- | --- |
+| `citeproc` | citations, BibTeX and CSL JSON | 2020 John MacFarlane | BSD 2-clause, below |
+| `commonmark`, `commonmark-extensions` | CommonMark | 2018-2021 John MacFarlane | BSD 3-clause |
+| `djot` | Djot | 2023-2024 John MacFarlane | MIT |
+| `doctemplates` | templates | 2009-2019 John MacFarlane | BSD 3-clause |
+| `haddock-library` | Haddock | 2002-2010 Simon Marlow | BSD 2-clause, below |
+| `jira-wiki-markup` | Jira | 2019-2023 Albert Krewinkel | MIT |
+| `pandoc-types` | the document model | 2006-2023 John MacFarlane | BSD 3-clause |
+| `texmath` | formulas | 2009-2012 John MacFarlane, 2014 Jesse Rosenthal, 2014 Matthew Pickering | GPL, see below |
+
+The text of the BSD 3-clause license stands under "Embedded stylesheet rules", and that of the MIT License under "Embedded syntax definitions". They apply here with the copyright lines of this table.
+
+`texmath` states its license as `GPL-2` in its package description and includes the text of version 2. The copyright file of Debian's package `haskell-texmath`, from which the copyright line above is taken, gives it as version 2 or any later version. Folioforge relies on the later-version terms.
+
+The BSD 2-clause license, for `citeproc`:
+
+```text
+BSD 2-Clause License
+
+Copyright (c) 2020, John MacFarlane
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The BSD 2-clause license, for `haddock-library`:
+
+```text
+Copyright (c) 2002-2010, Simon Marlow
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the
+   distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+**Earlier revisions.** Folioforge's revisions before 2026-12-29 were offered under MIT or Apache-2.0 and did not name these sources. For any part that is based on Pandoc or `texmath`, that offer was not Folioforge's to make: those parts are under the GPL in those revisions too.
 
 ## Embedded data tables
 
@@ -429,7 +533,7 @@ Three kinds of small parts are equal to Pandoc's apart from white space. They ho
 | `ppt-slideLayouts-rels-slideLayout1.xml.rels` to `slideLayout11.xml.rels` | `661facc4260c5e3dced3f8f470814019803454684902d6fc7a1f33b90c28be3d` |
 | `ppt-tableStyles.xml` | `725acba2a910ac79f676c0ed4e94b1a274484de816b4a175ee3a92202a36e484` |
 
-A test (`tools/xtask/src/provenance.rs`) fails when a shipped data file equals one of Pandoc's, apart from white space, and its SHA-256 is neither here nor in the `README.md` of the templates.
+A test (`tools/xtask/src/provenance.rs`) fails when a file below `crates/`, other than Rust source and test data, equals one of Pandoc's data files apart from white space, and its SHA-256 is neither here nor in the `README.md` of the templates. It does not find partial or edited copies, or data inside Rust source.
 
 ## Macros in `ms` output
 

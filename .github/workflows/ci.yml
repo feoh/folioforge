@@ -237,15 +237,11 @@ jobs:
           jq -r '.targets | to_entries[] | select(.value.verdict != "pass") |
             "::warning title=Benchmark target not met (not enforced)::\(.key): \(.value)"' \
             "${reports[0]}"
-          # The rows that the targets count must all be valid. The two rows with
-          # default stylesheets differ by design (benchmarks/README.md), but
-          # must still convert.
+          # Every row must be valid, also the two that the targets do not count.
           jq -e '
             ([.routes[] | select(.counted_by_targets)] |
-              length == 8 and all(.status == "valid")) and
-            all(.routes[]; .status == "valid" or .status == "invalid") and
-            ([.routes[] | select(.status == "invalid") | .id] -
-              ["json-epub-1mib", "json-epub-10mib"] | length == 0)
+              length == 8) and
+            (.routes | length == 10 and all(.status == "valid"))
           ' "${reports[0]}"
       - name: Upload the benchmark report
         if: always() && steps.scope.outputs.measure == 'true'

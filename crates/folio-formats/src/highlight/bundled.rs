@@ -210,7 +210,12 @@ mod tests {
             assert!(row.ends_with(&end), "{row}");
             assert!(row.len() > start.len() + end.len(), "{row}");
         }
-        let recorded = licenses.lines().filter(|line| line.starts_with("| `"));
+        // Other sections have tables of their own.
+        let (_, section) = licenses
+            .split_once("\n## Embedded syntax definitions\n")
+            .unwrap();
+        let section = section.split("\n## ").next().unwrap();
+        let recorded = section.lines().filter(|line| line.starts_with("| `"));
         assert_eq!(recorded.count(), LANGUAGES.len());
     }
 }

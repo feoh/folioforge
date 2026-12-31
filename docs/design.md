@@ -20,7 +20,7 @@ Directions are implemented once per syntax, not once per pair. The import direct
 
 First executable slice: Markdown → JSON, JSON → HTML, then Markdown → HTML through the same registry. Expand reader and writer coverage independently; reference output is authoritative over a crate's defaults. CI should compare normalized structure/semantics rather than fragile container bytes, cover the full positive pair matrix, malformed input, and feature-level behavior.
 
-Keep the GPL reference binary in test infrastructure only. Do not copy code, fixtures, templates, fonts, or slide assets without compatible terms and provenance. Normal builds and conversions must not require Pandoc or engines on PATH.
+Keep the GPL reference binary in test infrastructure only. Do not copy or port code, fixtures, templates, fonts, or slide assets without compatible terms and a notice in `LICENSES.md`, which also names the code that is based on Pandoc. Normal builds and conversions must not require Pandoc or engines on PATH.
 
 Performance acceptance compares the same optimized host/tool versions/inputs, separately measuring cold process time, throughput, peak RSS, stripped download/install sizes, and engine overhead. Targets are ≥2× geometric-mean throughput and ≤60% reference peak RSS on a frozen native workload. These are targets, not results; no speed claim without reproducible measurements.
 
