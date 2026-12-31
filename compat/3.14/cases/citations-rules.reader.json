@@ -2317,8 +2317,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "Only with the by-cite rule. Pandoc leaves out a given name (\"A, C, et al.\") that Folioforge shows (\"A, Aa C, et al.\"). Known of the rule: references are told apart in groups that look alike, a group starts without added names, and given names come once, after the names that are shown have settled. Where the groups of first and later citations overlap, Folioforge keeps the given names of the earlier group that the later one does not need; Pandoc drops some of them, and which is not known. Frequency: 9 of 25,000 and 14 of 25,000 random documents built to trigger it, none of 6,200 ordinary random documents. 20 of these 23 have et-al settings of their own for later citations; the other 3 show the same symptom without them, so there may be a second cause. Tried on the first 25,000 (9 differ without a change): a group keeps the shown names of the one before, 111 differ; keeps its given names, 471; is skipped once it looks different, 562; that together with the next, 562; names of the group before fill in before given names are added, 9; or count where they are more, 10. Tried earlier, on 20,000 others and before given names came last (13 differed): given names of the earlier group dropped when the later one adds some, 61; when it adds none, 37; when it adds names, 50. Task: tk-match-the-given-names-pandoc-leaves-out-when-gro-ab6cc9."
+    "expected_warnings": []
   },
   {
     "id": "citations-given-names-of-several-pairs-after-a-short-list",
