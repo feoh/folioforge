@@ -10,6 +10,8 @@ folioforge -f docx -t markdown input.docx -o output.md
 folioforge -s --toc -t epub3 book.md -o book.epub
 ```
 
+`folioforge --completion=bash` prints a completion script; `zsh` and `fish` have one too, and each says how to install it. `folioforge -o reference.docx --print-default-data-file=reference.docx` writes the default reference document, whose styles you can change for `--reference-doc`.
+
 ## How close it is to Pandoc
 
 Output is compared with a pinned Pandoc 3.14 for every pair of an input and an output format, and in many thousands of cases for single features and options. That is evidence for those documents, not a promise for every document.

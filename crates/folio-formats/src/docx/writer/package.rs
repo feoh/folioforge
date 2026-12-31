@@ -77,6 +77,29 @@ const DEFAULT_PARTS: [(&str, &str); 11] = [
     ),
 ];
 
+/// What the default reference document has besides, to be a package of its own.
+const PACKAGE_PARTS: [(&str, &str); 5] = [
+    (
+        "[Content_Types].xml",
+        include_str!("../reference/content-types.xml"),
+    ),
+    ("_rels/.rels", include_str!("../reference/package.rels.xml")),
+    ("docProps/core.xml", include_str!("../reference/core.xml")),
+    (
+        "docProps/custom.xml",
+        include_str!("../reference/custom.xml"),
+    ),
+    (
+        "word/_rels/footnotes.xml.rels",
+        include_str!("../reference/footnotes.rels.xml"),
+    ),
+];
+
+/// All parts of the default reference document.
+pub(crate) fn reference_parts() -> impl Iterator<Item = (&'static str, &'static str)> {
+    PACKAGE_PARTS.into_iter().chain(DEFAULT_PARTS)
+}
+
 /// Settings every document starts from; a reference document's own win.
 const DEFAULT_SETTINGS: [(&str, &str); 17] = [
     ("zoom", "<w:zoom w:percent=\"100\" />"),

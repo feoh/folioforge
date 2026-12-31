@@ -814,6 +814,167 @@
     "expected_warnings": []
   },
   {
+    "id": "options-html-print-data-file-stylesheet",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-default-data-file=epub.css"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "data-files"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-data-file-citation-style",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-default-data-file=default.csl"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "data-files"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-data-file-template",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-default-data-file=templates/default.html5"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "data-files"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-data-file-partial-template",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-default-data-file=templates/styles.html"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "data-files"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-data-file-with-dots",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-default-data-file=docx/../templates/./default.latex"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "data-files"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-data-file-before-wrong-value",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-default-data-file=epub.css",
+      "--columns=0"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "data-files"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-data-file-unknown",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-default-data-file=nonesuch",
+      "--list-output-formats"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "data-files"
+    ],
+    "expected_exit": 97,
+    "expected_errors": [
+      "Could not find data file 'nonesuch'"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-print-data-file-outside",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--print-default-data-file=../epub.css"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "data-files"
+    ],
+    "expected_exit": 97,
+    "expected_errors": [
+      "Could not find data file '../epub.css'"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "options-html-completion-unknown-shell",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "json_document": "crates/folio-formats/tests/compat/options/code-at-end.json",
+    "writer_options": [
+      "--completion=csh"
+    ],
+    "compare_as": "text",
+    "feature_ids": [
+      "data-files"
+    ],
+    "expected_exit": 6,
+    "expected_errors": [
+      "Unknown completion shell 'csh'.  Expected one of: bash, zsh, fish."
+    ],
+    "expected_warnings": []
+  },
+  {
     "id": "options-html-self-contained-withdrawn",
     "reader": "json",
     "writer": "html",

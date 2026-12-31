@@ -1,6 +1,6 @@
 //! The document model to a PresentationML package.
 mod presentation;
-mod reference;
+pub(crate) mod reference;
 mod shapes;
 #[cfg(test)]
 mod tests;
