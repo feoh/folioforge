@@ -320,6 +320,12 @@ pub enum WrapMode {
     Preserve,
 }
 
+/// A message with text of a document in it, safe to show in a terminal. A
+/// carriage return would let the document write over the start of the line.
+pub fn terminal_message(text: &str) -> String {
+    sanitize_terminal_text(&text.replace("\r\n", "\n")).replace('\r', "\u{240d}")
+}
+
 pub(crate) fn sanitize_terminal_text(text: &str) -> String {
     text.chars()
         .map(|character| match character {

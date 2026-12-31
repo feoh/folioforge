@@ -171,6 +171,34 @@ fn warnings_can_be_silenced_logged_or_fatal() {
     assert!(!files.path("out.rtf").exists());
 }
 
+/// Text of a document in a message cannot give orders to the terminal. The log
+/// file keeps it, escaped as JSON.
+#[test]
+fn messages_show_control_characters_as_symbols() {
+    let directory = temp_path("control-characters-in-messages");
+    fs::create_dir_all(&directory).unwrap();
+    let input = directory.join("a.md");
+    fs::write(&input, "$\\text{\u{1b}[31m\u{7}\u{9b}2J}\\foo$\n").unwrap();
+    let output = isolated_command()
+        .args(["-f", "markdown", "-t", "html", "--math-method=mathml"])
+        .arg(format!("--log={}", directory.join("log").display()))
+        .arg(&input)
+        .output()
+        .unwrap();
+    let message = String::from_utf8(output.stderr).unwrap();
+    let log = fs::read_to_string(directory.join("log")).unwrap();
+    fs::remove_dir_all(&directory).unwrap();
+    assert!(
+        message.contains("\u{241b}[31m\u{2407}\u{fffd}2J"),
+        "{message:?}"
+    );
+    assert!(
+        !message.chars().any(|ch| ch.is_control() && ch != '\n'),
+        "{message:?}"
+    );
+    assert!(log.contains("\\u001b[31m"), "{log}");
+}
+
 #[test]
 fn the_log_file_has_the_place_of_a_missing_include() {
     let files = Workspace::new(

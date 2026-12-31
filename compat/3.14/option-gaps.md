@@ -7,6 +7,7 @@ How Folioforge's options differ from those of the pinned Pandoc 3.14 on purpose.
 | Route | Command | Difference |
 | --- | --- | --- |
 | Terminal escapes | `-t plain` or `-t ansi` for any document with control characters, such as a notebook with colored output and `--ipynb-output=all` | Pandoc passes the escape character on, Folioforge shows a symbol for it |
+| Terminal escapes in messages | a formula with an escape character that cannot be converted, with `--math-method=mathml` | Pandoc passes control characters of the document on to standard error, Folioforge shows a symbol for each; the `--log` file has them in both |
 
 `--lang` is not an option of Pandoc 3.14; it is Folioforge's own.
 

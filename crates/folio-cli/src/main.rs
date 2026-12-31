@@ -21,6 +21,7 @@ use folio_formats::registry::{
     FormatRegistry, MarkupOptions, MathMethod, OutputKind, ReadingOptions,
 };
 use folio_formats::template::{TemplateContext, TemplateFault, TemplateOptions, TemplateValue};
+use folio_formats::writer::terminal_message;
 use folio_formats::{ConversionContext, MetaValue, ResourceOptions};
 use log::Warning;
 use options::{LineEnding, Verbosity};
@@ -430,14 +431,14 @@ impl<W: Write> ArtifactSink for StdoutSink<W> {
 /// Print a warning unless `--quiet` was given.
 fn report(verbosity: Verbosity, warning: &str) {
     if verbosity >= Verbosity::Warning {
-        eprintln!("folioforge: warning: {warning}");
+        eprintln!("folioforge: warning: {}", terminal_message(warning));
     }
 }
 
 /// Print what Pandoc says at the level INFO if `--verbose` was given.
 fn report_notice(verbosity: Verbosity, notice: &str) {
     if verbosity >= Verbosity::Info {
-        eprintln!("folioforge: info: {notice}");
+        eprintln!("folioforge: info: {}", terminal_message(notice));
     }
 }
 
@@ -1313,7 +1314,7 @@ fn main() {
     match conversion.join() {
         Ok(Ok(())) => {}
         Ok(Err(failure)) => {
-            eprintln!("folioforge: {}", failure.message);
+            eprintln!("folioforge: {}", terminal_message(&failure.message));
             if failure.suggest_help {
                 eprintln!("Try folioforge --help for more information.");
             }
