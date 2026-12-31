@@ -71,20 +71,26 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
 
 /// Take a line. Returns whether it is a rule.
 fn line(lexer: &mut Lexer<'_>, is_indented: bool) -> bool {
-    if lexer.starts_with("\t") {
-        recipe(lexer, true);
-        return false;
-    }
-    lexer.take_span(TokenKind::Normal, is_blank);
-    let line = &lexer.rest()[..lexer.line_length()];
-    if line.is_empty() {
-        return false;
-    }
-    if line.starts_with('#') {
-        comment(lexer);
-        return false;
-    }
-    let word = line.split(is_blank).next().unwrap_or(line);
+    let (line, word) = loop {
+        if lexer.starts_with("\t") {
+            recipe(lexer, true);
+            return false;
+        }
+        lexer.take_span(TokenKind::Normal, is_blank);
+        let line = &lexer.rest()[..lexer.line_length()];
+        if line.is_empty() {
+            return false;
+        }
+        if line.starts_with('#') {
+            comment(lexer);
+            return false;
+        }
+        let word = line.split(is_blank).next().unwrap_or(line);
+        if word != "else" {
+            break (line, word);
+        }
+        lexer.take(TokenKind::ControlFlow, word.len());
+    };
     match word {
         "include" | "-include" | "sinclude" | "vpath" => {
             lexer.take(TokenKind::Keyword, word.len());
@@ -95,10 +101,6 @@ fn line(lexer: &mut Lexer<'_>, is_indented: bool) -> bool {
             lexer.take(TokenKind::ControlFlow, word.len());
             text(lexer, TokenKind::Normal, "");
             return false;
-        }
-        "else" => {
-            lexer.take(TokenKind::ControlFlow, word.len());
-            return self::line(lexer, is_indented);
         }
         "define" => {
             definition(lexer);

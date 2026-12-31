@@ -1084,28 +1084,41 @@ fn string(lexer: &mut Lexer<'_>) {
     }
 }
 
+/// Take a pseudo-class or pseudo-element with what its parentheses hold, which
+/// can be others.
 fn pseudo(lexer: &mut Lexer<'_>) {
+    // Whether each of those whose parentheses are open holds a formula.
+    let mut open: Vec<bool> = pseudo_name(lexer).into_iter().collect();
+    while let Some(is_formula) = open.last().copied()
+        && let Some(character) = lexer.peek()
+    {
+        match character {
+            ')' => {
+                lexer.take(TokenKind::Information, 1);
+                open.pop();
+            }
+            '{' | '}' | ';' => return,
+            ':' => open.extend(pseudo_name(lexer)),
+            '+' | '-' if is_formula => lexer.take(TokenKind::Operator, 1),
+            _ if is_formula && number(lexer) => {}
+            _ if character.is_whitespace() => lexer.take_char(TokenKind::Normal),
+            _ if is_formula && is_name(character) => lexer.take_span(TokenKind::Number, is_name),
+            _ => selector(lexer),
+        }
+    }
+}
+
+/// Take the name of a pseudo-class and the parenthesis after it. Returns whether
+/// that holds a formula, if there is one.
+fn pseudo_name(lexer: &mut Lexer<'_>) -> Option<bool> {
     lexer.take_span(TokenKind::Information, |character| character == ':');
     let is_formula = lexer.starts_with("nth-");
     lexer.take_span(TokenKind::Information, is_name);
     if !lexer.starts_with("(") {
-        return;
+        return None;
     }
     lexer.take(TokenKind::Information, 1);
-    while let Some(character) = lexer.peek() {
-        match character {
-            ')' => return lexer.take(TokenKind::Information, 1),
-            '{' | '}' | ';' => return,
-            '+' | '-' if is_formula => lexer.take(TokenKind::Operator, 1),
-            _ if is_formula && number(lexer) => {}
-            _ if character.is_whitespace() => lexer.take_char(TokenKind::Normal),
-            _ if is_formula => lexer.take_span(TokenKind::Number, is_name),
-            _ => selector(lexer),
-        }
-        if is_formula && lexer.previous() == Some(character) && !character.is_ascii() {
-            return;
-        }
-    }
+    Some(is_formula)
 }
 
 /// Take one part of a selector.

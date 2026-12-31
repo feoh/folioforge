@@ -408,7 +408,7 @@ fn raw_string(lexer: &mut Lexer<'_>) -> bool {
     else {
         return false;
     };
-    let Some(length) = rest[open.len()..].find('(').filter(|length| *length <= 16) else {
+    let Some(length) = super::find_within(&rest[open.len()..], b'(', 17) else {
         return false;
     };
     let delimiter = &rest[open.len()..open.len() + length];

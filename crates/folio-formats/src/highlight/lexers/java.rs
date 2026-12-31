@@ -471,6 +471,7 @@ pub(super) fn documentation(lexer: &mut Lexer<'_>) {
     let mut in_first_sentence = true;
     let mut in_inline_tag = false;
     let mut in_reference = false;
+    let mut may_close = true;
     lexer.take(TokenKind::Comment, 3);
     while lexer.position < end {
         let rest = &lexer.source[lexer.position..end];
@@ -498,7 +499,7 @@ pub(super) fn documentation(lexer: &mut Lexer<'_>) {
         } else if character == '\n' {
             in_reference = false;
             lexer.take(TokenKind::Normal, 1);
-        } else if let Some((length, is_whole)) = inline_tag(rest) {
+        } else if let Some((length, is_whole)) = inline_tag(rest, &mut may_close) {
             in_inline_tag = !is_whole;
             lexer.take(TokenKind::Annotation, length);
         } else if character == '}' && in_inline_tag {
@@ -522,7 +523,7 @@ pub(super) fn documentation(lexer: &mut Lexer<'_>) {
         } else if character == '<' {
             tag(lexer, end);
         } else if character == '&' {
-            match rest.find(';').filter(|length| *length < 12) {
+            match super::find_within(rest, b';', 12) {
                 Some(length) => lexer.take(TokenKind::Number, length + 1),
                 None => lexer.take(mark, 1),
             }
@@ -552,16 +553,18 @@ pub(super) fn documentation(lexer: &mut Lexer<'_>) {
 
 /// The length of the start of an inline tag such as `{@link`, and whether that
 /// is the whole of it.
-fn inline_tag(text: &str) -> Option<(usize, bool)> {
+/// `may_close` tells whether a brace can still close one in this comment.
+fn inline_tag(text: &str, may_close: &mut bool) -> Option<(usize, bool)> {
     let name = text.strip_prefix("{@")?;
     let length = name
         .find(|character| !super::is_word_character(character))
         .unwrap_or(name.len());
     match &name[..length] {
-        "code" | "literal" | "summary" | "systemProperty" => Some(
-            text.find('}')
-                .map_or((2 + length, true), |index| (index + 1, true)),
-        ),
+        "code" | "literal" | "summary" | "systemProperty" => {
+            let close = may_close.then(|| text.find('}')).flatten();
+            *may_close = close.is_some();
+            Some((close.map_or(2 + length, |index| index + 1), true))
+        }
         "inheritDoc" | "docRoot" if name[length..].starts_with('}') => Some((3 + length, true)),
         "link" | "linkplain" | "value" => Some((2 + length, false)),
         _ => None,

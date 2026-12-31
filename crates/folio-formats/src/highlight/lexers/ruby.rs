@@ -451,8 +451,14 @@ fn here_document_mark(lexer: &mut Lexer<'_>, state: &mut State) -> bool {
     if !text.starts_with(char::is_uppercase) {
         return false;
     }
-    state.here_documents.push(text.to_owned());
+    let quote = &rest[mark..mark + quoted];
+    let closes = rest[mark + quoted + name..].starts_with(quote);
     lexer.take(TokenKind::Operator, 2 + mark);
+    if !closes {
+        // The quote starts a string.
+        return true;
+    }
+    state.here_documents.push(text.to_owned());
     lexer.take(TokenKind::ControlFlow, name + 2 * quoted);
     true
 }
@@ -469,7 +475,9 @@ fn here_document(lexer: &mut Lexer<'_>, name: &str) {
         let end = lexer.position + line.len();
         while lexer.position < end {
             let rest = &lexer.source[lexer.position..end];
-            let substitution = rest.starts_with("#{").then(|| rest.find('}')).flatten();
+            let substitution = (rest.starts_with("#{"))
+                .then(|| super::cut(rest).find('}'))
+                .flatten();
             if let Some(close) = substitution {
                 lexer.take(TokenKind::SpecialChar, 2);
                 let mut inner = Lexer::new(&rest[2..close]);

@@ -149,12 +149,12 @@ fn named_argument(lexer: &mut Lexer<'_>) {
 
 fn environment(lexer: &mut Lexer<'_>, length: usize, tables: &mut usize) {
     let begins = lexer.starts_with("\\begin");
-    let name = lexer.rest()[length..]
-        .strip_prefix('{')
-        .and_then(|rest| rest.split_once('}'))
-        .map(|(name, _)| name.to_owned());
+    let name = lexer.rest()[length..].strip_prefix('{').and_then(|rest| {
+        let end = rest.find(['}', '\n', '{', '\\'])?;
+        rest[end..].starts_with('}').then(|| rest[..end].to_owned())
+    });
     lexer.take(TokenKind::Keyword, length);
-    let Some(name) = name.filter(|name| !name.contains(['\n', '{', '\\'])) else {
+    let Some(name) = name else {
         return;
     };
     let base = name.trim_end_matches('*');

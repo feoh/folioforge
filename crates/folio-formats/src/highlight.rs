@@ -1130,6 +1130,10 @@ mod tests {
             ("rmarkdown", "```{r}\n", "x <- 1\n"),
             ("rmarkdown", "```{r}\n", "f(\"a"),
             ("rdoc", "\\examples{", "x {"),
+            ("markdown", "```php\n", "f(\"a"),
+            ("markdown", "```c\n", "f(\"a\\\n"),
+            ("markdown", "```lua\n", "f([[a"),
+            ("context", "\\startluacode\n", "f(\"a\n"),
         ] {
             let limit = std::time::Duration::from_secs(2);
             crate::linear_time::assert_linear(

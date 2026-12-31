@@ -20,6 +20,6 @@ The case is `html-writer-highlighted-programs`; run it with `xtask compat writer
 
 `bash-loops-in-cases.json` holds a script with loops inside a `case`, subscripts and patterns after `=~`.
 
-`bash-rare-forms.json`, `cmake-documentation-comments.json` and `latex-listings-in-lua.json` hold code whose colors differ from Pandoc's, which their known gaps explain.
+`bash-rare-forms.json`, `perl-here-documents-in-calls.json`, `cmake-documentation-comments.json` and `latex-listings-in-lua.json` hold code whose colors differ from Pandoc's, which their known gaps explain.
 
 `Mini-Harbour.syntax` is `mini.syntax` under a name that is not the short name of a language, and `mini.css` a style sheet for a book.
