@@ -4,7 +4,7 @@
 //! an item's first block takes the marker in place of its indentation, whatever
 //! kind of block that is.
 use super::FORMAT;
-use crate::image_size::{self, ImageSize, Length};
+use crate::image_size::{self, ImageSize, Length, pdf::Budget};
 use crate::layout::blocks::list_markers;
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -18,7 +18,7 @@ use folio_core::model::{
     ListNumberStyle, MathType, MediaAsset, MetaValue, QuoteType, Row, Table, Target,
 };
 use folio_core::resource::{ConversionContext, ResolvedResource};
-use std::fmt::Write as _;
+use std::{collections::HashMap, fmt::Write as _};
 
 const TWIPS_PER_POINT: f64 = 20.0;
 const POINTS_PER_INCH: f64 = 72.0;
@@ -40,6 +40,8 @@ impl Writer for RtfWriter {
             font_size: FONT_SIZE,
             document,
             context,
+            natural_sizes: HashMap::new(),
+            pdf_budget: Budget::default(),
             lists: Vec::new(),
             list_depth: 0,
             unnumbered: false,
@@ -156,6 +158,9 @@ struct Renderer<'a> {
     font_size: u32,
     document: &'a Document,
     context: &'a mut ConversionContext,
+    /// The sizes of the images that were measured, by address.
+    natural_sizes: HashMap<String, Option<ImageSize>>,
+    pdf_budget: Budget,
     lists: Vec<NumberedList>,
     list_depth: usize,
     /// Notes, tables and definitions hold lists that only look like lists.
@@ -466,7 +471,15 @@ impl Renderer<'_> {
                 if bytes.is_empty() {
                     return Err("image contained no data".to_owned());
                 }
-                let size = ImageSize::read(&bytes).or_else(|| mislabelled_size(&bytes));
+                let size = match self.natural_sizes.get(&target.url) {
+                    Some(size) => *size,
+                    None => {
+                        let size = ImageSize::read(&bytes)
+                            .or_else(|| mislabelled_size(&bytes, &mut self.pdf_budget));
+                        self.natural_sizes.insert(target.url.clone(), size);
+                        size
+                    }
+                };
                 Ok((bytes, kind, size))
             });
         let (bytes, kind, size) = match picture {
@@ -669,7 +682,7 @@ fn list_tables(lists: &[NumberedList]) -> String {
 }
 
 /// The size of data that the name of a PNG or JPEG file does not lead to expect.
-pub(crate) fn mislabelled_size(bytes: &[u8]) -> Option<ImageSize> {
+pub(crate) fn mislabelled_size(bytes: &[u8], budget: &mut Budget) -> Option<ImageSize> {
     let dpi = if bytes.starts_with(b"RIFF") {
         96.0
     } else if image_size::pdf::is_pdf(bytes) || bytes.starts_with(b"%!PS") {
@@ -677,7 +690,7 @@ pub(crate) fn mislabelled_size(bytes: &[u8]) -> Option<ImageSize> {
     } else {
         return None;
     };
-    let (width, height) = crate::docx::writer::pictures::natural_size(bytes, 96)?;
+    let (width, height) = crate::docx::writer::pictures::natural_size(bytes, 96, budget)?;
     Some(ImageSize {
         width: width * dpi / 72.0,
         height: height * dpi / 72.0,

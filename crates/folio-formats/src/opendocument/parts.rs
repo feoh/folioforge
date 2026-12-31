@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     highlight::looks::Palette,
-    image_size::{ImageSize, Length, round_number, show_number, unknown_size_reason},
+    image_size::{ImageSize, Length, pdf::Budget, round_number, show_number, unknown_size_reason},
     package::{Package, PackageLimits, ReferenceError},
     registry::{FormatError, FormatOptions, SyntaxHighlighting},
     texmath,
@@ -65,6 +65,7 @@ struct PackagedObjects<'a> {
     text_width: f64,
     /// The sizes of the images that were measured, by address.
     natural_sizes: HashMap<String, Option<ImageSize>>,
+    pdf_budget: Budget,
     entries: Vec<Entry>,
     formulas: Vec<String>,
     warnings: Vec<(DiagnosticCode, String, Option<String>)>,
@@ -201,8 +202,9 @@ impl Objects for PackagedObjects<'_> {
         let natural = match self.natural_sizes.get(&target.url) {
             Some(size) => *size,
             None => {
-                let size = ImageSize::read_at(&asset.bytes, self.dpi)
-                    .or_else(|| crate::rtf::writer::mislabelled_size(&asset.bytes));
+                let size = ImageSize::read_at(&asset.bytes, self.dpi).or_else(|| {
+                    crate::rtf::writer::mislabelled_size(&asset.bytes, &mut self.pdf_budget)
+                });
                 self.natural_sizes.insert(target.url.clone(), size);
                 size
             }
@@ -543,6 +545,7 @@ pub(crate) fn build(
         dpi: options.markup.dpi,
         text_width: styles.text_width().unwrap_or(DEFAULT_TEXT_WIDTH),
         natural_sizes: HashMap::new(),
+        pdf_budget: Budget::default(),
         entries: Vec::new(),
         formulas: Vec::new(),
         warnings: Vec::new(),

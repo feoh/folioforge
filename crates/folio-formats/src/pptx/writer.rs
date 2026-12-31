@@ -104,6 +104,7 @@ struct Output<'a> {
     context: &'a mut ConversionContext,
     reference: Reference,
     media: Vec<Media>,
+    pdf_budget: crate::image_size::pdf::Budget,
     /// Numbers of the slides in the output.
     numbers: HashMap<SlideId, usize>,
     parts: BTreeMap<String, Vec<u8>>,
@@ -140,6 +141,7 @@ fn encode(
             .collect(),
         reference,
         media: Vec::new(),
+        pdf_budget: Default::default(),
         parts: BTreeMap::new(),
         slide_images: Vec::new(),
         package_images: Vec::new(),
@@ -277,7 +279,7 @@ impl Output<'_> {
             source: source.to_owned(),
             file: format!("image{number}{extension}"),
             media_type,
-            aspect_ratio: shapes::aspect_ratio(&asset.bytes),
+            aspect_ratio: shapes::aspect_ratio(&asset.bytes, &mut self.pdf_budget),
             bytes: asset.bytes,
         });
         Ok(Some(self.media.len() - 1))

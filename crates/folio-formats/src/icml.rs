@@ -1,7 +1,7 @@
 //! InDesign ICML writer.
 use crate::common::media::stored;
 use crate::docx::writer::pictures::{natural_size, pixel_aspect_ratio};
-use crate::image_size::unknown_size_reason;
+use crate::image_size::{pdf::Budget, unknown_size_reason};
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext};
@@ -37,6 +37,7 @@ impl Writer for IcmlWriter {
             character_styles: BTreeSet::new(),
             document,
             image_sizes: HashMap::new(),
+            pdf_budget: Budget::default(),
             soft_break: if options.wrap == WrapMode::Preserve {
                 "\n"
             } else {
@@ -86,8 +87,8 @@ struct Hyperlink {
     url: String,
 }
 
-fn image_metrics(bytes: &[u8], dpi: u32) -> Option<(f64, f64, f64)> {
-    let (width, height) = natural_size(bytes, dpi)?;
+fn image_metrics(bytes: &[u8], dpi: u32, budget: &mut Budget) -> Option<(f64, f64, f64)> {
+    let (width, height) = natural_size(bytes, dpi, budget)?;
     Some((
         width,
         height,
@@ -106,6 +107,7 @@ struct Icml<'a> {
     document: &'a Document,
     /// Natural sizes, or why they are unknown.
     image_sizes: HashMap<String, Result<(f64, f64, f64), String>>,
+    pdf_budget: Budget,
     /// What a line break in the source text becomes.
     soft_break: &'static str,
 }
@@ -657,8 +659,8 @@ impl Icml<'_> {
                     unknown_size_reason(bytes)
                 )
             };
-            let measured = |bytes: &[u8]| {
-                image_metrics(bytes, self.dpi)
+            let mut measured = |bytes: &[u8]| {
+                image_metrics(bytes, self.dpi, &mut self.pdf_budget)
                     .filter(|(width, height, ratio)| *width > 0.0 && *height > 0.0 && *ratio > 0.0)
                     .ok_or_else(|| unknown(bytes))
             };

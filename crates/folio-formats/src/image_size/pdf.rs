@@ -3,16 +3,34 @@
 //! an object that no page uses and in an object stream, which it unpacks where
 //! it stands. Other boxes, `/Rotate`, `/UserUnit` and references to an array
 //! or a number do not count.
-use flate2::read::ZlibDecoder;
+use flate2::bufread::ZlibDecoder;
 use std::{io::Read, ops::Range};
 
 /// How deep object streams may stand in each other. In sound files they do not.
 const MAX_DEPTH: usize = 8;
-/// The most bytes to read and write while unpacking the streams of a file:
-/// `MIN_WORK` and `WORK_PER_BYTE` for each byte of the file, up to `MAX_WORK`.
-const MIN_WORK: usize = 1 << 20;
+/// What opening a stream costs, however short it is: the decoder has a window.
+const OPENING: usize = 16 << 10;
 const WORK_PER_BYTE: usize = 32;
-const MAX_WORK: usize = 256 << 20;
+/// A page this large is no page, and OpenDocument has no way to write a length
+/// with an exponent, which Pandoc uses from here on.
+const TOO_LARGE: f64 = 1e7;
+
+/// The bytes that may be read and written to unpack the streams of all PDF
+/// images of a document. Each image brings `WORK_PER_BYTE` for its bytes; what
+/// it needs beyond that comes out of `spare`, which all images share.
+pub(crate) struct Budget {
+    spare: usize,
+    total: usize,
+}
+
+impl Default for Budget {
+    fn default() -> Self {
+        Self {
+            spare: 4 << 20,
+            total: 256 << 20,
+        }
+    }
+}
 
 pub(crate) fn is_pdf(bytes: &[u8]) -> bool {
     bytes.starts_with(b"%PDF")
@@ -20,15 +38,17 @@ pub(crate) fn is_pdf(bytes: &[u8]) -> bool {
 
 /// Width and height of the first media box, in points. The corners can stand
 /// in any order; Pandoc writes negative sizes for some of them.
-pub(crate) fn page_size(bytes: &[u8]) -> Option<(f64, f64)> {
-    let mut work = bytes
-        .len()
-        .saturating_mul(WORK_PER_BYTE)
-        .saturating_add(MIN_WORK)
-        .min(MAX_WORK);
-    let [left, bottom, right, top] = first_media_box(bytes, &mut work, 0)?;
+pub(crate) fn page_size(bytes: &[u8], budget: &mut Budget) -> Option<(f64, f64)> {
+    let own = bytes.len().saturating_mul(WORK_PER_BYTE);
+    let limit = own.saturating_add(budget.spare).min(budget.total);
+    let mut work = limit;
+    let corners = first_media_box(bytes, &mut work, 0);
+    let done = limit - work;
+    budget.total -= done;
+    budget.spare -= done.saturating_sub(own);
+    let [left, bottom, right, top] = corners?;
     let (width, height) = ((right - left).abs(), (top - bottom).abs());
-    let is_size = |side: f64| side.is_finite() && side > 0.0;
+    let is_size = |side: f64| side > 0.0 && side < TOO_LARGE;
     (is_size(width) && is_size(height)).then_some((width, height))
 }
 
@@ -140,6 +160,7 @@ impl Streams {
 
 /// The unpacked data, if all of it is sound. Bytes after its end do not matter.
 fn unpack(stream: &[u8], work: &mut usize) -> Option<Vec<u8>> {
+    *work = work.checked_sub(OPENING)?;
     let line_ends = stream
         .iter()
         .take_while(|byte| matches!(byte, b'\r' | b'\n'));
@@ -229,7 +250,10 @@ mod tests {
     }
 
     fn size(parts: &[&[u8]]) -> Option<(f64, f64)> {
-        page_size(&[b"%PDF-1.5\n", &parts.concat()[..]].concat())
+        page_size(
+            &[b"%PDF-1.5\n", &parts.concat()[..]].concat(),
+            &mut Budget::default(),
+        )
     }
 
     #[test]
@@ -261,6 +285,11 @@ mod tests {
         ] {
             assert_eq!(size(&[text.as_bytes()]), expected, "{text}");
         }
+        assert_eq!(
+            size(&[b"/MediaBox [0 0 9999999 15]"]),
+            Some((9_999_999.0, 15.0))
+        );
+        assert_eq!(size(&[b"/MediaBox [0 0 15 10000000]"]), None);
         let endless = format!("/MediaBox [0 0 1{} 15]", "0".repeat(400));
         assert_eq!(size(&[endless.as_bytes()]), None);
     }
@@ -319,6 +348,42 @@ mod tests {
         assert_eq!(size(&[&bomb, BOX]), Some((30.0, 15.0)));
     }
 
+    /// A small file whose object stream holds many more openings than fit.
+    fn openings(end: &[u8]) -> Vec<u8> {
+        let inner = b"/Type /ObjStm\nstream\n".repeat(50_000);
+        let file = object_stream(&pack(&[&inner, &b"\nendstream\n"[..], end].concat()));
+        assert!(file.len() < 5_000);
+        [b"%PDF-1.5\n", &file[..]].concat()
+    }
+
+    #[test]
+    fn opening_streams_uses_up_the_budget() {
+        // The outer stream is sound: a box behind all the openings is found.
+        let mut budget = Budget::default();
+        let size = page_size(&openings(BOX), &mut budget);
+        assert_eq!(size, Some((30.0, 15.0)));
+        assert_eq!(page_size(&openings(b""), &mut budget), None);
+        assert!(budget.spare < OPENING, "{}", budget.spare);
+    }
+
+    #[test]
+    fn all_images_share_a_budget() {
+        let mut budget = Budget::default();
+        let file = openings(b"");
+        let before = budget.total;
+        for _ in 0..500 {
+            assert_eq!(page_size(&file, &mut budget), None);
+        }
+        let limit = (4 << 20) + 500 * file.len() * WORK_PER_BYTE;
+        assert!(before - budget.total <= limit);
+        // Boxes that need no unpacking, or little, are still found.
+        let plain = [b"%PDF-1.5\n", BOX].concat();
+        assert_eq!(page_size(&plain, &mut budget), Some((30.0, 15.0)));
+        let packed = object_stream(&pack(BOX));
+        let sound = [b"%PDF-1.5\n", &packed[..], &[b' '; 1000]].concat();
+        assert_eq!(page_size(&sound, &mut budget), Some((30.0, 15.0)));
+    }
+
     #[test]
     fn changed_and_cut_files_do_not_panic() {
         let file = [
@@ -349,10 +414,10 @@ mod tests {
                     changed.extend(b"%PDF");
                 }
             }
-            page_size(&changed);
+            page_size(&changed, &mut Budget::default());
         }
         for length in 0..file.len() {
-            page_size(&file[..length]);
+            page_size(&file[..length], &mut Budget::default());
         }
     }
 
@@ -372,6 +437,7 @@ mod tests {
             ("line ends", b"\n"),
             ("stored blocks", stored),
             ("bombs", &bomb),
+            ("packed openings", &openings(b"")),
         ] {
             for start in [&b""[..], b"/MediaBox [", b"/Type /ObjStm\nstream\n"] {
                 for end in [&b""[..], b"\nendstream\n"] {
