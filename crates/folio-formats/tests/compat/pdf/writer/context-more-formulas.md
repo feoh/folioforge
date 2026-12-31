@@ -32,6 +32,6 @@ $\therefore$ $\triangleq$ $\twoheadleftarrow$ $\twoheadrightarrow$ $\upharpoonle
 $\blacklozenge$ $\blacksquare$ $\blacktriangle$ $\blacktriangledown$ $\boxdot$ $\boxminus$ $\boxplus$ $\boxtimes$ $\centerdot$ $\checkmark$ $\circledast$ $\circledcirc$
 $\circleddash$ $\complement$ $\curlyvee$ $\curlywedge$ $\dag$ $\daleth$ $\ddag$ $\divideontimes$ $\dotplus$ $\dots$ $\enspace$ $\eth$
 $\gimel$ $\hslash$ $\intercal$ $\lVert$ $\lbrack$ $\leftthreetimes$ $\llcorner$ $\lozenge$ $\lrcorner$ $\ltimes$ $\lvert$ $\maltese$
-$\measuredangle$ $\medspace$ $\mho$ $\negmedspace$ $\negthickspace$ $\negthinspace$ $\nexists$ $\rVert$ $\rbrack$ $\rightthreetimes$ $\rtimes$ $\rvert$
+$\measuredangle$ $\mho$ $\negthinspace$ $\nexists$ $\rVert$ $\rbrack$ $\rightthreetimes$ $\rtimes$ $\rvert$
 $\sphericalangle$ $\square$ $\thickspace$ $\thinspace$ $\triangledown$ $\ulcorner$ $\urcorner$ $\varTheta$ $\varkappa$ $\varnothing$ $\veebar$ $\iiiint$
 $\iiint$ $\iint$ $\injlim$ $\projlim$

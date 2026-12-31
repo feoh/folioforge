@@ -240,6 +240,7 @@ fn parse_elements(
         nodes: 0,
         expanded: 0,
         entities: HashMap::new(),
+        scope: Scope::default(),
         stack: vec![(Element::default(), Vec::new())],
     };
     parser.parse(source, 0)?;
@@ -258,6 +259,49 @@ struct Stream<'a> {
 /// Prefixes and the addresses they stand for.
 type Namespaces = Vec<(String, Rc<str>)>;
 
+/// The addresses of the prefixes that are declared at one place. A document can
+/// declare very many, so each is looked up by its name.
+#[derive(Default)]
+struct Scope {
+    /// The addresses of a prefix, the innermost last, each with the number of
+    /// the element that declares it.
+    addresses: HashMap<String, Vec<(usize, Rc<str>)>>,
+    entered: usize,
+}
+
+impl Scope {
+    fn find(&self, prefix: &str) -> Option<&Rc<str>> {
+        let (_, address) = self.addresses.get(prefix)?.last()?;
+        Some(address)
+    }
+
+    /// Declare the prefixes of an element. Returns those that `leave` has to
+    /// take away; of two with the same name the first counts.
+    fn enter(&mut self, namespaces: Namespaces) -> Vec<String> {
+        self.entered += 1;
+        let mut declared = Vec::with_capacity(namespaces.len());
+        for (prefix, address) in namespaces {
+            let addresses = self.addresses.entry(prefix.clone()).or_default();
+            if addresses
+                .last()
+                .is_none_or(|(element, _)| *element != self.entered)
+            {
+                addresses.push((self.entered, address));
+                declared.push(prefix);
+            }
+        }
+        declared
+    }
+
+    fn leave(&mut self, declared: Vec<String>) {
+        for prefix in declared {
+            if let Some(addresses) = self.addresses.get_mut(&prefix) {
+                addresses.pop();
+            }
+        }
+    }
+}
+
 struct Parser<'a> {
     stream: Option<Stream<'a>>,
     limits: ValidationLimits,
@@ -266,8 +310,9 @@ struct Parser<'a> {
     /// Bytes that came from entity values.
     expanded: usize,
     entities: HashMap<String, String>,
-    /// Open elements with the namespaces that each declares.
-    stack: Vec<(Element, Namespaces)>,
+    scope: Scope,
+    /// Open elements with the prefixes that each declares.
+    stack: Vec<(Element, Vec<String>)>,
 }
 
 impl Parser<'_> {
@@ -284,7 +329,8 @@ impl Parser<'_> {
                     self.stack.push(element);
                 }
                 Event::Empty(event) => {
-                    let (element, _) = self.element(&event).map_err(failure)?;
+                    let (element, declared) = self.element(&event).map_err(failure)?;
+                    self.scope.leave(declared);
                     self.close(element).map_err(failure)?;
                 }
                 Event::End(event) => {
@@ -294,13 +340,7 @@ impl Parser<'_> {
                     let qualified = std::str::from_utf8(event.name().into_inner())
                         .map_err(|cause| failure(cause.to_string()))?;
                     let (prefix, name) = qualified.split_once(':').unwrap_or(("", qualified));
-                    let namespace = self
-                        .stack
-                        .iter()
-                        .rev()
-                        .flat_map(|(_, declared)| declared)
-                        .find(|(declared, _)| declared == prefix)
-                        .map_or("", |(_, namespace)| namespace.as_ref());
+                    let namespace = self.scope.find(prefix).map_or("", |address| address);
                     let (open, _) = self.stack.last().expect("end tag has an open element");
                     if open.name != name || open.namespace.as_ref() != namespace {
                         return Err(failure(format!(
@@ -308,7 +348,8 @@ impl Parser<'_> {
                             open.qualified_name()
                         )));
                     }
-                    if let Some((element, _)) = self.stack.pop() {
+                    if let Some((element, declared)) = self.stack.pop() {
+                        self.scope.leave(declared);
                         self.close(element).map_err(failure)?;
                     }
                 }
@@ -434,7 +475,7 @@ impl Parser<'_> {
         }
     }
 
-    fn element(&mut self, event: &BytesStart<'_>) -> Result<(Element, Namespaces), String> {
+    fn element(&mut self, event: &BytesStart<'_>) -> Result<(Element, Vec<String>), String> {
         self.count()?;
         if self.stack.len() > self.limits.max_depth {
             return Err(format!(
@@ -463,13 +504,8 @@ impl Parser<'_> {
                 attributes.push((key, value));
             }
         }
-        let resolve = |prefix: &str| {
-            namespaces
-                .iter()
-                .chain(self.stack.iter().rev().flat_map(|(_, declared)| declared))
-                .find(|(declared, _)| declared == prefix)
-                .map(|(_, uri)| Rc::clone(uri))
-        };
+        let declared = self.scope.enter(namespaces);
+        let resolve = |prefix: &str| self.scope.find(prefix).map(Rc::clone);
         let namespace = resolve(prefix).unwrap_or_default();
         let attribute_namespaces = attributes
             .iter()
@@ -485,7 +521,7 @@ impl Parser<'_> {
                 attribute_namespaces,
                 children: Vec::new(),
             },
-            namespaces,
+            declared,
         ))
     }
 
@@ -750,6 +786,49 @@ mod tests {
             &children[0].namespace,
             &children[0].attribute_namespaces[0].1
         ));
+    }
+
+    #[test]
+    fn the_innermost_declaration_of_a_prefix_counts() {
+        let source = r#"<r xmlns="d" xmlns:a="1" xmlns:a="2"><a:x a:k=""/><m xmlns:a="3" xmlns=""><a:x b:k=""/><e/></m><a:x/><e/><a:y xmlns:a="4"/><a:x/></r>"#;
+        let mut found = Vec::new();
+        let mut open = parse(source, ValidationLimits::default()).unwrap();
+        while !open.is_empty() {
+            let Content::Element(mut element) = open.remove(0) else {
+                continue;
+            };
+            let keys = element.attribute_namespaces.iter();
+            let keys: Vec<_> = keys.map(|(_, address)| address.to_string()).collect();
+            found.push(format!("{}={}{keys:?}", element.name, element.namespace));
+            open.splice(0..0, std::mem::take(&mut element.children));
+        }
+        assert_eq!(
+            found.join(" "),
+            r#"r=d[] x=1["1"] m=[] x=3[] e=[] x=1[] e=d[] y=4[] x=1[]"#
+        );
+        assert!(
+            parse(
+                "<r xmlns:a='1'><m xmlns:a='2'></a:m></r>",
+                ValidationLimits::default()
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn many_namespaces_take_linear_time() {
+        let limit = std::time::Duration::from_secs(4);
+        crate::linear_time::assert_linear("namespaces", 1 << 20, limit, |size| {
+            let names: String = (0..size / 24)
+                .map(|at| format!(" xmlns:n{at}='u'"))
+                .collect();
+            for prefix in ["z", "undeclared"] {
+                let attributes = format!(" {prefix}:x=''").repeat(size / 14);
+                let elements = format!("<{prefix}:e/>").repeat(size / 14);
+                let source = format!("<r{names} xmlns:z='v'{attributes}>{elements}</r>");
+                parse(&source, ValidationLimits::default()).unwrap();
+            }
+        });
     }
 
     #[test]

@@ -10,7 +10,7 @@ use crate::xml_tree::{self, Content, Element};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use folio_core::model::ValidationLimits;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 const NAMESPACE: &str = "http://www.w3.org/2000/svg";
@@ -128,6 +128,9 @@ const FUNCTIONS: &[&str] = &[
     "var",
 ];
 
+/// Most attributes of one element that are written. None needs this many.
+const MAX_ATTRIBUTES: usize = 128;
+
 /// An SVG image that is safe to draw.
 #[derive(Debug)]
 pub(super) struct Drawing {
@@ -157,7 +160,7 @@ pub(super) fn rewritten(bytes: &[u8]) -> Result<Drawing, String> {
     if root.name != "svg" || !matches!(&*root.namespace, NAMESPACE | "") {
         return Err("its first element is not svg".to_owned());
     }
-    check_canvas(root)?;
+    let has_font_units = check_canvas(root)?;
     let mut writer = Writer {
         namespace: &root.namespace,
         output: String::with_capacity(source.len()),
@@ -165,12 +168,13 @@ pub(super) fn rewritten(bytes: &[u8]) -> Result<Drawing, String> {
         left_out_fonts: 0,
         pixels: 0,
         parts: HashMap::new(),
-        classes: HashMap::new(),
-        any_class: Uses::new(),
+        rules: HashMap::new(),
+        any_element: Uses::new(),
+        has_font_units,
         nodes: Vec::new(),
         followed: 0,
     };
-    writer.element(root, true)?;
+    writer.element(root, true, 0)?;
     writer.check_repetition()?;
     Ok(Drawing {
         markup: writer.output,
@@ -179,18 +183,25 @@ pub(super) fn rewritten(bytes: &[u8]) -> Result<Drawing, String> {
     })
 }
 
-/// Refuse a canvas that takes much memory, however small the image is.
-fn check_canvas(root: &Element) -> Result<(), String> {
-    let plain = |name: &str| {
+/// Refuse a canvas that takes much memory, however small the image is. Says
+/// whether its size depends on that of a letter, which is taken for the usual.
+fn check_canvas(root: &Element) -> Result<bool, String> {
+    let attribute = |name: &str| {
         let value = root.attributes.iter().find(|(key, _)| key == name)?;
-        let value = value.1.trim();
+        Some(value.1.trim())
+    };
+    let mut has_font_units = false;
+    let mut plain = |name: &str| {
+        let value = attribute(name)?;
         let digits = value.trim_end_matches(|ch: char| ch.is_ascii_alphabetic());
         let unit = value[digits.len()..].to_ascii_lowercase();
+        has_font_units |= matches!(unit.as_str(), "em" | "rem" | "ex" | "ch");
         let pixels = match unit.as_str() {
             "" | "px" => 1.0,
             "in" => 96.0,
             "cm" => 96.0 / 2.54,
             "mm" => 96.0 / 25.4,
+            "q" => 96.0 / 101.6,
             "pt" => 96.0 / 72.0,
             "pc" | "em" | "rem" => 16.0,
             "ex" | "ch" => 8.0,
@@ -198,26 +209,29 @@ fn check_canvas(root: &Element) -> Result<(), String> {
         };
         Some(digits.trim().parse::<f64>().ok()? * pixels)
     };
-    let view_box: Vec<f64> = root
-        .attributes
-        .iter()
-        .find(|(key, _)| key == "viewBox")
-        .map(|(_, value)| {
-            value
-                .split(|ch: char| ch == ',' || ch.is_whitespace())
-                .filter(|number| !number.is_empty())
-                .map(|number| number.parse().unwrap_or(f64::NAN))
-                .collect()
-        })
-        .unwrap_or_default();
-    let side = |name, index: usize| {
-        plain(name)
-            .or_else(|| view_box.get(index).copied())
-            .unwrap_or(1024.0)
+    let (width, height) = (plain("width"), plain("height"));
+    let view_box: Vec<f64> = attribute("viewBox")
+        .unwrap_or_default()
+        .split(|ch: char| ch == ',' || ch.is_whitespace())
+        .filter(|number| !number.is_empty())
+        .map(|number| number.parse().unwrap_or(f64::NAN))
+        .collect();
+    let (box_width, box_height) = match view_box[..] {
+        [_, _, width, height] if width != 0.0 && height != 0.0 => (width, height),
+        _ => (1024.0, 1024.0),
     };
+    // A side that is not given can follow from the other one.
+    let side = |given: Option<f64>, other: Option<f64>, own: f64, others: f64| {
+        given.unwrap_or_else(|| match other {
+            Some(other) if other * own / others > own => other * own / others,
+            _ => own,
+        })
+    };
+    let area =
+        side(width, height, box_width, box_height) * side(height, width, box_height, box_width);
     // This is false also for something that is no number.
-    if side("width", 2) * side("height", 3) <= MAX_CANVAS {
-        Ok(())
+    if area <= MAX_CANVAS {
+        Ok(has_font_units)
     } else {
         Err(format!(
             "its canvas has more than {MAX_CANVAS} pixels, or no size"
@@ -228,10 +242,14 @@ fn check_canvas(root: &Element) -> Result<(), String> {
 /// An element that was written, for `Writer::check_repetition`.
 #[derive(Default)]
 struct Node {
+    parent: usize,
+    kind: Kind,
     children: Vec<usize>,
-    /// The parts that it draws, and how often.
     uses: Uses,
-    classes: Vec<String>,
+    /// Properties that it sets itself, so that it does not inherit them.
+    set: Vec<Use>,
+    /// Its name, identifier and classes, as selectors write them.
+    names: Vec<String>,
     /// Most points of the line that it draws.
     points: u64,
     /// What it draws, once that is known.
@@ -239,40 +257,93 @@ struct Node {
     is_being_counted: bool,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+enum Kind {
+    /// Holds others and paints nothing itself.
+    #[default]
+    Group,
+    /// Is painted with what it inherits.
+    Shape,
+    /// Hands on what it inherits to what it repeats.
+    Repeat,
+    Pattern,
+    Marker,
+    /// Holds colors or steps of a filter, and is never painted.
+    Colors,
+}
+
+impl Kind {
+    fn of(name: &str) -> Self {
+        match name {
+            "circle" | "ellipse" | "line" | "path" | "polygon" | "polyline" | "rect" | "text"
+            | "textPath" | "tspan" => Self::Shape,
+            "use" => Self::Repeat,
+            "pattern" => Self::Pattern,
+            "marker" => Self::Marker,
+            "linearGradient" | "radialGradient" | "stop" | "filter" => Self::Colors,
+            _ if name.starts_with("fe") => Self::Colors,
+            _ => Self::Group,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 struct Drawn {
     elements: u64,
     points: u64,
 }
 
-/// How often an element draws a part that it refers to.
-#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
-enum Times {
+/// What a reference to a part is for.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum Use {
+    Link,
+    /// Drawn once for the element, whatever that holds.
     Once,
-    /// Its content inherits the reference.
-    EachElement,
-    EachPoint,
+    // These are inherited.
+    Fill,
+    Stroke,
+    MarkerStart,
+    MarkerEnd,
+    // Drawn at every point of a line.
+    Marker,
+    MarkerMid,
 }
 
-impl Times {
+impl Use {
     fn of(property: &str) -> Self {
         match property.to_ascii_lowercase().as_str() {
-            "fill" | "stroke" | "marker-start" | "marker-end" => Self::EachElement,
-            "marker" | "marker-mid" => Self::EachPoint,
-            // A variable can stand for the value of any property.
-            name if name.starts_with("--") => Self::EachPoint,
+            "fill" => Self::Fill,
+            "stroke" => Self::Stroke,
+            "marker-start" => Self::MarkerStart,
+            "marker-end" => Self::MarkerEnd,
+            "marker" => Self::Marker,
+            "marker-mid" => Self::MarkerMid,
             _ => Self::Once,
         }
+    }
+
+    /// Whether it can draw such a part. Another element may have the same
+    /// identifier, as a path and its gradient do in some drawings.
+    fn draws(self, part: Kind) -> bool {
+        match self {
+            Self::Link => true,
+            Self::Once => part != Kind::Shape,
+            Self::Fill | Self::Stroke => matches!(part, Kind::Pattern | Kind::Colors),
+            _ => part == Kind::Marker,
+        }
+    }
+
+    fn is_inherited(self) -> bool {
+        !matches!(self, Self::Link | Self::Once)
+    }
+
+    fn is_on_every_point(self) -> bool {
+        matches!(self, Self::Marker | Self::MarkerMid)
     }
 }
 
 /// References to parts of the image.
-type Uses = HashMap<Rc<str>, Times>;
-
-fn note_use(uses: &mut Uses, id: Rc<str>, times: Times) {
-    let noted = uses.entry(id).or_insert(times);
-    *noted = times.max(*noted);
-}
+type Uses = HashSet<(Use, Rc<str>)>;
 
 struct Writer<'a> {
     /// The namespace of the elements to write.
@@ -282,11 +353,14 @@ struct Writer<'a> {
     left_out_fonts: usize,
     /// Pixels of all images inside.
     pixels: u64,
-    /// Which element has an identifier.
-    parts: HashMap<Rc<str>, usize>,
-    /// What the rules of stylesheets refer to, by the classes they are for.
-    classes: HashMap<String, Uses>,
-    any_class: Uses,
+    /// The elements with an identifier. Programs differ in which they take if
+    /// there are several.
+    parts: HashMap<Rc<str>, Vec<usize>>,
+    /// What the rules of stylesheets refer to, by the elements they are for.
+    rules: HashMap<String, Uses>,
+    any_element: Uses,
+    /// Whether the size of the canvas depends on that of a letter.
+    has_font_units: bool,
     nodes: Vec<Node>,
     /// References followed so far to count what is drawn.
     followed: usize,
@@ -320,8 +394,16 @@ impl Writer<'_> {
 
     /// Write an element with its content. Returns its place in `nodes`, or
     /// nothing if it was left out.
-    fn element(&mut self, element: &Element, is_root: bool) -> Result<Option<usize>, String> {
-        if *element.namespace != *self.namespace {
+    fn element(
+        &mut self,
+        element: &Element,
+        is_root: bool,
+        parent: usize,
+    ) -> Result<Option<usize>, String> {
+        // A drawing without a namespace may still name it for some elements.
+        let is_svg = *element.namespace == *self.namespace
+            || self.namespace.is_empty() && *element.namespace == *NAMESPACE;
+        if !is_svg {
             return Ok(None);
         }
         let name = element.name.as_str();
@@ -342,7 +424,11 @@ impl Writer<'_> {
             Link::To(address) => Some(address),
         };
         let index = self.nodes.len();
-        self.nodes.push(Node::default());
+        self.nodes.push(Node {
+            parent,
+            kind: Kind::of(name),
+            ..Node::default()
+        });
         let mut uses = Uses::new();
         self.output.push('<');
         self.output.push_str(name);
@@ -352,7 +438,7 @@ impl Writer<'_> {
         }
         if let Some(address) = link {
             if let Some(id) = address.strip_prefix('#') {
-                uses.insert(id.into(), Times::Once);
+                uses.insert((Use::Link, id.into()));
             }
             self.push_attribute("xlink:href", &address);
         }
@@ -368,7 +454,7 @@ impl Writer<'_> {
                 match child {
                     Content::Text(text) => self.push_escaped(text),
                     Content::Element(child) => {
-                        if let Some(child) = self.element(child, false)? {
+                        if let Some(child) = self.element(child, false, index)? {
                             self.nodes[index].children.push(child);
                         }
                     }
@@ -408,30 +494,41 @@ impl Writer<'_> {
                     lower.as_str(),
                     "href" | "src" | "role" | "xmlns" | "base" | "target" | "ping"
                 )
-                // No element has this many, so that the search stays short.
-                || written.len() >= 128
                 || written.contains(&name)
             {
+                continue;
+            }
+            if written.len() >= MAX_ATTRIBUTES {
+                self.left_out += 1;
+                continue;
+            }
+            if is_root && self.has_font_units && name == "font-size" {
+                self.left_out += 1;
                 continue;
             }
             written.push(name);
             match name {
                 "id" => {
-                    self.parts.entry(value.as_str().into()).or_insert(index);
+                    self.parts
+                        .entry(value.as_str().into())
+                        .or_default()
+                        .push(index);
                     self.push_attribute(name, value);
                 }
                 "class" => {
                     self.push_attribute(name, value);
                 }
                 "style" => {
-                    let declarations = self.declarations(value, uses, is_root);
+                    let declarations = self.declarations(value, uses, is_root, Some(index));
                     self.push_attribute(name, &declarations);
                 }
-                _ => match references(value) {
+                _ => match references(value).filter(|_| !inherits_a_part(name, value)) {
                     Some(ids) => {
-                        for id in ids {
-                            note_use(uses, id.into(), Times::of(name));
+                        let purpose = Use::of(name);
+                        if purpose.is_inherited() && !may_inherit(value) {
+                            self.nodes[index].set.push(purpose);
                         }
+                        uses.extend(ids.into_iter().map(|id| (purpose, id.into())));
                         if matches!(name, "d" | "points") {
                             // A point takes at least two characters.
                             self.nodes[index].points = value.len() as u64 / 2 + 1;
@@ -442,15 +539,15 @@ impl Writer<'_> {
                 },
             }
         }
-        // Rules may come after what they are for, so note the classes only.
-        self.nodes[index].classes = element
-            .attributes
-            .iter()
-            .find(|(name, _)| name == "class")
-            .map_or("", |(_, value)| value)
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
+        // Rules may come after what they are for, so only note who it is.
+        let attribute = |name: &str| {
+            let attribute = element.attributes.iter().find(|(key, _)| key == name);
+            attribute.map_or("", |(_, value)| value)
+        };
+        let mut names = vec![element.name.clone(), format!("#{}", attribute("id"))];
+        let classes = attribute("class").split_whitespace();
+        names.extend(classes.map(|class| format!(".{class}")));
+        self.nodes[index].names = names;
     }
 
     /// Where a `href` leads.
@@ -528,8 +625,15 @@ impl Writer<'_> {
     }
 
     /// The declarations of a style that name nothing outside.
-    /// Those of the first element may not change the size of the canvas.
-    fn declarations(&mut self, source: &str, uses: &mut Uses, is_root: bool) -> String {
+    /// Those of the first element may not change the size of the canvas. `node`
+    /// is the element that has them, if they are not those of a rule.
+    fn declarations(
+        &mut self,
+        source: &str,
+        uses: &mut Uses,
+        is_root: bool,
+        node: Option<usize>,
+    ) -> String {
         let mut output = String::new();
         for declaration in split_outside(&without_comments(source), ';') {
             let Some((property, value)) = declaration.split_once(':') else {
@@ -541,16 +645,27 @@ impl Writer<'_> {
                 && property
                     .chars()
                     .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_');
-            if is_root && is_size(property) {
+            let is_font = self.has_font_units
+                && ["font", "font-size"]
+                    .iter()
+                    .any(|name| property.eq_ignore_ascii_case(name));
+            if is_root && (is_size(property) || is_font) || inherits_a_part(property, value) {
                 self.left_out += 1;
                 continue;
             }
-            match references(value).filter(|_| is_name) {
+            // A variable could bring a part to any property of any element.
+            let is_kept =
+                |ids: &Vec<&str>| is_name && (ids.is_empty() || !property.starts_with("--"));
+            match references(value).filter(is_kept) {
                 Some(ids) => {
-                    let times = Times::of(property);
-                    for id in ids {
-                        note_use(uses, id.into(), times);
+                    let purpose = Use::of(property);
+                    if let Some(node) = node
+                        && purpose.is_inherited()
+                        && !may_inherit(value)
+                    {
+                        self.nodes[node].set.push(purpose);
                     }
+                    uses.extend(ids.into_iter().map(|id| (purpose, id.into())));
                     output.push_str(property);
                     output.push(':');
                     output.push_str(value);
@@ -573,7 +688,7 @@ impl Writer<'_> {
             rest = after.trim_start();
             let prelude = prelude.trim();
             if prelude.starts_with('@') {
-                let is_harmless = ["@charset", "@font-face", "@keyframes", "@namespace"]
+                let is_harmless = ["@charset", "@font-face", "@keyframes"]
                     .iter()
                     .any(|name| prelude.starts_with(name));
                 self.left_out += usize::from(!is_harmless);
@@ -598,7 +713,7 @@ impl Writer<'_> {
             }
             let mut uses = Uses::new();
             let is_for_root = may_select_root(prelude);
-            let declarations = self.declarations(body, &mut uses, is_for_root);
+            let declarations = self.declarations(body, &mut uses, is_for_root, None);
             if !uses.is_empty() {
                 self.note_rule(prelude, &uses)?;
             }
@@ -623,29 +738,11 @@ impl Writer<'_> {
     fn note_rule(&mut self, selector: &str, uses: &Uses) -> Result<(), String> {
         for part in selector.split(',') {
             self.follow(uses.len() + 1)?;
-            // The class counts only if it is on the element itself, and a
-            // condition can turn it into its opposite.
-            let class = part
-                .trim()
-                .split_once('.')
-                .filter(|_| {
-                    !part
-                        .trim()
-                        .contains(|ch: char| ch.is_whitespace() || ">+~:[|".contains(ch))
-                })
-                .map(|(_, rest)| {
-                    rest.split(|ch: char| !ch.is_alphanumeric() && ch != '-' && ch != '_')
-                        .next()
-                        .unwrap_or_default()
-                        .to_owned()
-                });
-            let noted = match class {
-                Some(class) => self.classes.entry(class).or_default(),
-                None => &mut self.any_class,
+            let noted = match subject(part) {
+                Some(subject) => self.rules.entry(subject.to_owned()).or_default(),
+                None => &mut self.any_element,
             };
-            for (id, times) in uses {
-                note_use(noted, Rc::clone(id), *times);
-            }
+            noted.extend(uses.iter().cloned());
         }
         Ok(())
     }
@@ -653,65 +750,119 @@ impl Writer<'_> {
     /// Refuse an image whose parts repeat each other so often that drawing it
     /// takes very long or much memory.
     fn check_repetition(&mut self) -> Result<(), String> {
-        self.count_drawn(0, 0).map(|_| ())
+        let mut painted: Vec<Rc<Uses>> = Vec::with_capacity(self.nodes.len());
+        // Every element comes after the one that holds it.
+        for index in 0..self.nodes.len() {
+            self.follow(self.any_element.len())?;
+            let mut uses = std::mem::take(&mut self.nodes[index].uses);
+            uses.extend(self.any_element.iter().cloned());
+            for name in std::mem::take(&mut self.nodes[index].names) {
+                self.follow(1 + self.rules.get(&name).map_or(0, HashSet::len))?;
+                uses.extend(self.rules.get(&name).into_iter().flatten().cloned());
+            }
+            let node = &mut self.nodes[index];
+            let mut own: Uses = uses
+                .iter()
+                .filter(|(purpose, _)| purpose.is_inherited())
+                .cloned()
+                .collect();
+            uses.retain(|(purpose, _)| !purpose.is_inherited());
+            node.uses = uses;
+            let outer = painted.get(node.parent).filter(|_| index > 0).cloned();
+            let outer = outer.unwrap_or_default();
+            // Most elements only inherit, and share what they do.
+            if own.is_empty() && node.set.is_empty() {
+                painted.push(outer);
+                continue;
+            }
+            let set = std::mem::take(&mut node.set);
+            self.follow(outer.len() + own.len())?;
+            let is_inherited = |(purpose, _): &&(Use, Rc<str>)| !set.contains(purpose);
+            own.extend(outer.iter().filter(is_inherited).cloned());
+            painted.push(Rc::new(own));
+        }
+        self.count_drawn(0, 0, &painted).map(|_| ())
     }
 
-    fn count_drawn(&mut self, index: usize, reference_depth: usize) -> Result<Drawn, String> {
-        if let Some(drawn) = self.nodes[index].drawn {
+    /// The parts that a reference can mean.
+    fn drawn_parts(&mut self, purpose: Use, id: &str) -> Result<Vec<usize>, String> {
+        let Some(parts) = self.parts.get(id) else {
+            return Ok(Vec::new());
+        };
+        let drawn = parts
+            .iter()
+            .copied()
+            .filter(|part| purpose.draws(self.nodes[*part].kind))
+            .collect();
+        self.follow(parts.len())?;
+        Ok(drawn)
+    }
+
+    fn count_drawn(
+        &mut self,
+        index: usize,
+        reference_depth: usize,
+        painted: &[Rc<Uses>],
+    ) -> Result<Drawn, String> {
+        let node = &mut self.nodes[index];
+        if let Some(drawn) = node.drawn {
             return Ok(drawn);
         }
-        // Programs that draw do not follow a circle.
-        if self.nodes[index].is_being_counted {
-            return Ok(Drawn::default());
+        // Programs cut a circle at different places, if they do.
+        if node.is_being_counted {
+            return Err("its parts refer to each other in a circle".to_owned());
         }
         if reference_depth > MAX_REFERENCE_DEPTH {
             return Err("its parts refer to each other too deeply".to_owned());
         }
-        self.nodes[index].is_being_counted = true;
+        node.is_being_counted = true;
         let mut drawn = Drawn {
             elements: 1,
-            points: self.nodes[index].points,
+            points: node.points,
         };
-        for child in std::mem::take(&mut self.nodes[index].children) {
-            let child = self.count_drawn(child, reference_depth)?;
+        let kind = node.kind;
+        let uses = std::mem::take(&mut node.uses);
+        for child in std::mem::take(&mut node.children) {
+            let child = self.count_drawn(child, reference_depth, painted)?;
             drawn.elements = drawn.elements.saturating_add(child.elements);
             drawn.points = drawn.points.saturating_add(child.points);
         }
-        let mut targets = std::mem::take(&mut self.nodes[index].uses);
-        self.follow(self.any_class.len())?;
-        for (id, times) in &self.any_class {
-            note_use(&mut targets, Rc::clone(id), *times);
-        }
-        for class in std::mem::take(&mut self.nodes[index].classes) {
-            self.follow(1 + self.classes.get(&class).map_or(0, HashMap::len))?;
-            for (id, times) in self.classes.get(&class).into_iter().flatten() {
-                note_use(&mut targets, Rc::clone(id), *times);
+        self.follow(uses.len())?;
+        for (purpose, id) in uses {
+            if kind == Kind::Colors && purpose != Use::Link {
+                continue;
+            }
+            for part in self.drawn_parts(purpose, &id)? {
+                let part = self.count_drawn(part, reference_depth + 1, painted)?;
+                drawn.elements = drawn.elements.saturating_add(part.elements);
+                drawn.points = drawn.points.saturating_add(part.points);
             }
         }
-        self.follow(targets.len())?;
-        let mut parts = Vec::with_capacity(targets.len());
-        for (id, times) in targets {
-            if let Some(&part) = self.parts.get(&id) {
-                parts.push((times, self.count_drawn(part, reference_depth + 1)?));
-            }
-        }
-        // First what the element draws itself, because that inherits the rest.
-        parts.sort_unstable_by_key(|(times, _)| *times);
-        let mut own = drawn;
-        for (times, part) in parts {
-            let times = match times {
-                Times::Once => 1,
-                Times::EachElement => own.elements,
-                Times::EachPoint => own.elements.max(own.points),
+        if matches!(kind, Kind::Shape | Kind::Repeat) {
+            self.follow(painted[index].len())?;
+            // Text in text is a child with a count of its own.
+            let own = match kind {
+                Kind::Repeat => drawn,
+                _ => Drawn {
+                    elements: 1,
+                    points: self.nodes[index].points,
+                },
             };
-            drawn.elements = drawn
-                .elements
-                .saturating_add(part.elements.saturating_mul(times));
-            drawn.points = drawn
-                .points
-                .saturating_add(part.points.saturating_mul(times));
-            if times == 1 {
-                own = drawn;
+            for (purpose, id) in painted[index].iter() {
+                let times = if purpose.is_on_every_point() {
+                    own.points.max(own.elements)
+                } else {
+                    own.elements
+                };
+                for part in self.drawn_parts(*purpose, id)? {
+                    let part = self.count_drawn(part, reference_depth + 1, painted)?;
+                    drawn.elements = drawn
+                        .elements
+                        .saturating_add(part.elements.saturating_mul(times));
+                    drawn.points = drawn
+                        .points
+                        .saturating_add(part.points.saturating_mul(times));
+                }
             }
         }
         self.nodes[index].is_being_counted = false;
@@ -723,21 +874,63 @@ impl Writer<'_> {
     }
 }
 
+/// Whether a value can leave a property to the surrounding element.
+fn may_inherit(value: &str) -> bool {
+    let value = value.to_ascii_lowercase();
+    ["inherit", "unset", "revert", "var("]
+        .iter()
+        .any(|word| value.contains(word))
+}
+
+/// Whether an element takes a mask or the like from the one around it, which
+/// it does not do unless it says so. It would be drawn once more for each.
+fn inherits_a_part(property: &str, value: &str) -> bool {
+    let property = property.to_ascii_lowercase();
+    value.to_ascii_lowercase().contains("inherit")
+        && (property == "all"
+            || ["mask", "clip-path", "filter"]
+                .iter()
+                .any(|name| property.ends_with(name)))
+}
+
+/// The class, identifier or name that every element has for which a selector
+/// is, or nothing if that is not plain. It stands in the last part, before any
+/// condition.
+fn subject(selector: &str) -> Option<&str> {
+    if selector.contains(['(', '[', '"', '\'', '|']) {
+        return None;
+    }
+    let last = selector
+        .trim()
+        .rsplit(|ch: char| ch.is_whitespace() || ">+~".contains(ch))
+        .next()?;
+    let last = last.split(':').next()?;
+    let start = last.find('.').or_else(|| last.find('#')).unwrap_or(0);
+    let end = last[start..]
+        .char_indices()
+        .skip(1)
+        .find(|(_, ch)| ".#*".contains(*ch))
+        .map_or(last.len(), |(at, _)| start + at);
+    Some(&last[start..end]).filter(|subject| !matches!(*subject, "" | "*" | "." | "#"))
+}
+
 /// Whether a rule may be for the first element, whose size is the canvas.
 fn may_select_root(selector: &str) -> bool {
-    // It has no parent, so that a name of another element rules it out.
-    selector.split(',').any(|part| {
-        let last = part
-            .trim()
-            .rsplit(|ch: char| ch.is_whitespace() || ">+~".contains(ch))
-            .next()
-            .unwrap_or_default();
-        let name = last
-            .split(|ch: char| !ch.is_alphanumeric() && ch != '-')
-            .next()
-            .unwrap_or_default();
-        name.is_empty() || name.eq_ignore_ascii_case("svg")
-    })
+    // It has no parent, so that a name of another element rules it out. A
+    // condition can hold anything, also what looks like the end of a name.
+    selector.contains(['[', '(', ':', '"', '\''])
+        || selector.split(',').any(|part| {
+            let last = part
+                .trim()
+                .rsplit(|ch: char| ch.is_whitespace() || ">+~".contains(ch))
+                .next()
+                .unwrap_or_default();
+            let name = last
+                .split(|ch: char| !ch.is_alphanumeric() && ch != '-')
+                .next()
+                .unwrap_or_default();
+            name.is_empty() || name.eq_ignore_ascii_case("svg")
+        })
 }
 
 enum Link {
@@ -1095,6 +1288,11 @@ mod tests {
             ),
             (r#"<svg width="9000" height="9000"/>"#, "canvas"),
             (r#"<svg viewBox="0 0 1e9 1e9"/>"#, "canvas"),
+            (r#"<svg width="60000000" viewBox="0 0 1 1"/>"#, "canvas"),
+            (
+                r#"<svg height="90000" width="100%" viewBox="0 0 1 1"/>"#,
+                "canvas",
+            ),
             (r#"<svg viewBox="0 0 NaN 1"/>"#, "canvas"),
             (r#"<svg width="100in" height="100in"/>"#, "canvas"),
             (
@@ -1138,15 +1336,23 @@ mod tests {
         };
         for (open, close) in [
             ("<use href='#", "'/>"),
-            ("<g fill='url(#", ")'/>"),
+            ("<rect fill='url(#", ")'/>"),
             ("<g style='mask:url(#", ")'/>"),
         ] {
-            assert!(
-                rewritten(nested(open, close, 3).as_bytes()).is_ok(),
-                "{open}"
-            );
-            assert!(problem(&nested(open, close, 9)).contains("too often"));
-            assert!(problem(&nested(open, close, 5000)).contains("too"));
+            // Only a pattern or a gradient can fill something.
+            let image = |levels| {
+                let image = nested(open, close, levels);
+                if open.contains("fill") {
+                    image
+                        .replace("<g ", "<pattern ")
+                        .replace("</g>", "</pattern>")
+                } else {
+                    image
+                }
+            };
+            assert!(rewritten(image(3).as_bytes()).is_ok(), "{open}");
+            assert!(problem(&image(9)).contains("too often"));
+            assert!(problem(&image(5000)).contains("too"));
         }
         // The same through classes, also when the rules come last.
         let mut source = "<svg><g id='p0'/>".to_owned();
@@ -1155,11 +1361,11 @@ mod tests {
             source += &format!("<g id='p{level}'>");
             source += &format!("<g class='x c{level}'/>").repeat(10);
             source += "</g>";
-            rules += &format!("rect, g.c{level}{{clip-path:url(#p{})}}", level - 1);
+            rules += &format!("g.c{level}{{clip-path:url(#p{})}}", level - 1);
         }
         assert!(problem(&format!("{source}<style>{rules}</style></svg>")).contains("too often"));
         // The class that counts need not be the first of a selector.
-        let nested_rules = rules.replace("rect, g.c", ".r .c");
+        let nested_rules = rules.replace("g.c", ".r .c");
         let nested_source = source.replacen("<svg", "<svg class='r'", 1);
         assert!(
             problem(&format!(
@@ -1174,27 +1380,134 @@ mod tests {
             "<g style='marker-mid:url(#m)'>",
             "<g marker='url(#m)'>",
             "<style>g{marker-mid:url(#m)}</style><g>",
-            "<g style='--m:url(#m);marker-mid:var(--m)'>",
         ] {
             let source = format!("<svg>{marker}{group}{line}</g></svg>");
             assert!(problem(&source).contains("too often"), "{group}");
         }
         let children = "<rect/>".repeat(40_000);
-        let source = format!("<svg>{marker}<g fill='url(#m)'>{children}</g></svg>");
+        let pattern = marker.replace("marker", "pattern");
+        let source = format!("<svg>{pattern}<g fill='url(#m)'>{children}</g></svg>");
         assert!(problem(&source).contains("too often"));
         let points = "1 ".repeat(100_000);
         let marker = format!(
             "<svg><marker id='m'><g/><g/><g/><g/></marker><path marker-mid='url(#m)' d='{points}'/></svg>"
         );
         assert!(problem(&marker).contains("too often"));
-        // A circle is not followed.
+    }
+
+    #[test]
+    fn a_rule_is_for_what_its_last_part_names() {
+        for (selector, expected) in [
+            (".a", Some(".a")),
+            (" rect.a.b ", Some(".a")),
+            ("rect#i", Some("#i")),
+            ("#i.a", Some(".a")),
+            (".r > g .c:hover", Some(".c")),
+            ("g rect", Some("rect")),
+            ("rect:hover", Some("rect")),
+            ("*.a", Some(".a")),
+            (".r *", None),
+            ("*", None),
+            ("", None),
+            (":root", None),
+            (".a :not(.b)", None),
+            ("[class='a .b']", None),
+            ("s|rect", None),
+        ] {
+            assert_eq!(subject(selector), expected, "{selector:?}");
+        }
+    }
+
+    /// The deepest image that is accepted needs no more stack than there is.
+    #[test]
+    fn deep_parts_that_refer_to_each_other_fit_the_stack() {
+        let mut source = "<svg><g id='p0'/>".to_owned();
+        for level in 1..=MAX_REFERENCE_DEPTH {
+            let (open, close) = ("<g>".repeat(120), "</g>".repeat(120));
+            source += &format!(
+                "<g id='p{level}'>{open}<use href='#p{}'/>{close}</g>",
+                level - 1
+            );
+        }
+        // The last part comes first, so that the count follows all of them.
+        let first = format!("<svg><use href='#p{MAX_REFERENCE_DEPTH}'/>");
+        let deepest = source.replacen("<svg>", &first, 1) + "</svg>";
+        assert!(problem(&deepest).contains("too deeply"));
+        let first = format!("<svg><use href='#p{}'/>", MAX_REFERENCE_DEPTH - 1);
+        let accepted = source.replacen("<svg>", &first, 1) + "</svg>";
+        assert!(rewritten(accepted.as_bytes()).is_ok());
+    }
+
+    /// What a program draws where parts refer to each other in a circle depends
+    /// on where it stops, so no count of it is safe.
+    #[test]
+    fn circles_are_refused() {
+        let rects = "<rect/>".repeat(6_000);
+        let uses = "<use href='#b'/>".repeat(6_000);
         for source in [
-            "<svg><g id='a'><use href='#a'/></g></svg>",
-            "<svg><g id='a'><use href='#b'/></g><g id='b'><use href='#a'/></g></svg>",
-            "<svg><style>*{mask:url(#a)}</style><mask id='a'><g/></mask></svg>",
+            format!(
+                "<svg><g id='a'>{rects}<use href='#b'/></g><g id='b'><use href='#a'/></g>{uses}</svg>"
+            ),
+            "<svg><g id='a'><use href='#a'/></g></svg>".to_owned(),
+            "<svg><style>*{mask:url(#a)}</style><mask id='a'><g/></mask></svg>".to_owned(),
+            "<svg fill='url(#a)'><pattern id='a'><rect/></pattern><rect/></svg>".to_owned(),
+            "<svg><g id='a'/><g id='a'><use href='#a'/></g></svg>".to_owned(),
+        ] {
+            assert!(problem(&source).contains("circle"), "{source:.90}");
+        }
+        // A gradient is only colors, whatever it inherits. A rule is only for
+        // what its last part names.
+        for source in [
+            "<svg class='r'><style>.r .c{clip-path:url(#a)}</style><clipPath id='a'><rect/></clipPath><g class='c'/></svg>",
+            "<svg><style>g>g#b:hover,svg g.c.d{mask:url(#a)}</style><mask id='a'><g/></mask><g id='b'/></svg>",
+            "<svg><style>g path{fill:url(#a)}</style><pattern id='a'><rect/></pattern><g><path/></g></svg>",
+            "<svg fill='url(#a)'><linearGradient id='a'><stop/></linearGradient><rect/></svg>",
+            "<svg><style>*{stroke:url(#a)}</style><radialGradient id='a'><stop/></radialGradient></svg>",
+            "<svg fill='url(#a)'><pattern id='a'><rect fill='red'/></pattern><rect/></svg>",
+            "<svg><path id='a' fill='url(#a)'/><linearGradient id='a'><stop/></linearGradient></svg>",
         ] {
             assert!(rewritten(source.as_bytes()).is_ok(), "{source}");
         }
+    }
+
+    /// The content of a pattern inherits from the elements around the pattern.
+    #[test]
+    fn inherited_references_are_counted_where_they_are_drawn() {
+        let lines = |count: usize| "<path d='M0 0h1'/>".repeat(count);
+        let part = |name: &str, id: &str, own: &str| {
+            format!("<{name} id='{id}' {own}>{}</{name}>", lines(150))
+        };
+        // None of these parts draws itself.
+        let source = format!(
+            "<svg stroke='url(#b)' marker-start='url(#c)' marker-end='url(#d)'>{}{}{}{}</svg>",
+            part("pattern", "b", "stroke='none'"),
+            part("marker", "c", "stroke='red' marker-start='none'"),
+            part(
+                "marker",
+                "d",
+                "stroke='red' marker-start='none' marker-end='none'"
+            ),
+            lines(50)
+        );
+        assert!(problem(&source).contains("too often"));
+        let mask = part("mask", "m", "");
+        let children = "<g mask='inherit'/>".repeat(100);
+        let source = format!("<svg>{mask}<g mask='url(#m)'>{children}</g></svg>");
+        let drawing = rewritten(source.as_bytes()).unwrap();
+        assert!(!drawing.markup.contains("inherit") && drawing.left_out == 100);
+        for style in ["--p:url(#m)", "all:inherit", "clip-path:INHERIT"] {
+            let source = format!("<svg>{mask}<g style='{style};mask:var(--p)'/></svg>");
+            let drawing = rewritten(source.as_bytes()).unwrap();
+            assert!(
+                !drawing.markup.contains(style) && drawing.left_out == 1,
+                "{style}"
+            );
+        }
+        // Groups paint nothing themselves.
+        let gradient = "<linearGradient id='g'><stop/><stop/></linearGradient>";
+        let groups = format!("<g>{}</g>", lines(20)).repeat(1_000);
+        let source = format!("<svg fill='url(#g)'>{gradient}{groups}</svg>");
+        assert!(rewritten(source.as_bytes()).is_ok());
     }
 
     /// A selector list times a list of references grows faster than the image.
@@ -1323,6 +1636,11 @@ mod tests {
             "<svg width='1' height='1'><style>svg{width:90000px;color:red}</style></svg>",
             "<svg width='1' height='1'><style>a,* {height:90000px;color:red}</style></svg>",
             "<svg width='1' height='1' id='a'><style>#a{min-width:90000px;color:red}</style></svg>",
+            "<svg width='1' height='1' class='x y'><style>svg[class='x y']{width:90000px;color:red}</style></svg>",
+            "<svg width='1' height='1'><style>svg:not(g > b){width:90000px;color:red}</style></svg>",
+            "<svg width='10em' height='1ex' style='font-size:90000px;color:red'/>",
+            "<svg width='1em' height='1'><style>svg{font:90000px serif;color:red}</style></svg>",
+            "<svg width='1rem' height='1' font-size='90000' style='color:red'/>",
         ] {
             let drawing = rewritten(source.as_bytes()).unwrap();
             assert!(!drawing.markup.contains("90000"), "{}", drawing.markup);
@@ -1331,6 +1649,18 @@ mod tests {
         }
         let kept = "<style>rect,g circle{width:90px;}\n</style>";
         assert_eq!(inner(kept), kept);
+    }
+
+    #[test]
+    fn no_visible_part_is_lost_in_silence() {
+        let both = "<svg><s:rect xmlns:s='http://www.w3.org/2000/svg' width='1'/></svg>";
+        let markup = rewritten(both.as_bytes()).unwrap().markup;
+        assert!(markup.contains("<rect width=\"1\">"), "{markup}");
+        let sheet = "<style>@namespace s url(http://www.w3.org/2000/svg);s|rect{fill:red}</style>";
+        assert_eq!(drawing(sheet).left_out, 1);
+        let attributes: String = (0..200).map(|at| format!(" a{at}='1'")).collect();
+        let source = format!("<rect{attributes} fill='red'/>");
+        assert!(drawing(&source).left_out > 0);
     }
 
     #[test]
@@ -1344,6 +1674,7 @@ mod tests {
             ("urls", "", "url("),
             ("classes", "<g class='a a a a a a a a a a a a a a'/>", ""),
             ("selectors", "", ","),
+            ("identifiers", "<g id='a' mask='url(#a)'/>", ""),
             ("brackets", "", "["),
             (
                 "markers",
@@ -1364,6 +1695,13 @@ mod tests {
                 let _ = rewritten(source.as_bytes());
             });
         }
+        assert_linear("namespaces", 1 << 20, Duration::from_secs(4), |size| {
+            let names: String = (0..size / 24)
+                .map(|at| format!(" xmlns:n{at}='u'"))
+                .collect();
+            let uses = " z:x=''".repeat(size / 14);
+            let _ = rewritten(format!("<svg{names} xmlns:z='v'{uses}/>").as_bytes());
+        });
         assert_linear("attributes", 1 << 18, Duration::from_secs(10), |size| {
             let attributes: String = (0..size / 12).map(|at| format!(" a{at}='1'")).collect();
             let _ = rewritten(format!("<svg><g{attributes}/></svg>").as_bytes());

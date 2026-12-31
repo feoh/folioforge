@@ -53,11 +53,11 @@ An SVG image can include files, load images and stylesheets from anywhere, run s
 - stylesheets and `style` attributes only as plain rules with known functions; rules that start with `@` are left out;
 - no document type. Entities that it declares with a value are replaced, and one that names a file is an error.
 
-A warning says how many visible parts were left out. The image is refused if it is not UTF-8, is compressed (`.svgz`), nests deeper than 128 elements, has a canvas of more than 67,108,864 pixels (8,192 by 8,192), or if `use`, patterns, markers and the like repeat its parts more than 400,000 times. Rules may not change the size of the first element. `rsvg-convert` runs without a shell in the private directory, on generated names, within the time limit of the engine and, on Linux, with at most 2 GiB of memory; Typst and the HTML engines may use 4 GiB there, with all processes they start. On other systems only the limits on the image hold.
+A warning says how many visible parts were left out. The image is refused if it is not UTF-8, is compressed (`.svgz`), nests deeper than 128 elements, has a canvas of more than 67,108,864 pixels (8,192 by 8,192), if its parts refer to each other in a circle, or if `use`, patterns, markers and the like repeat them more than 400,000 times. Rules may not change the size of the first element. `rsvg-convert` runs without a shell in the private directory, on generated names, within the time limit of the engine and, on Linux, with at most 2 GiB of memory; Typst and the HTML engines may use 4 GiB there, with all processes they start. On other systems only the limits on the image hold.
 
-Twenty hostile images with addresses of files and of a local server in every place that can hold one were converted under `strace` with `pdflatex`, `xelatex`, ConTeXt, Typst, `weasyprint`, `wkhtmltopdf` and `pagedjs-cli`: no program looked at one of the files or connected to the server. From Pandoc, `weasyprint` did both.
+Twenty-five hostile images with addresses of files and of a local server in every place that can hold one were converted under `strace` with `pdflatex`, `xelatex`, ConTeXt, Typst, `weasyprint`, `wkhtmltopdf` and `pagedjs-cli`: no program looked at one of the files or connected to the server. The same trace shows that each of these programs, or `rsvg-convert` before it, opens the file when it gets such an image or address directly.
 
-1,500 SVG files of an Arch Linux system looked the same before and after, pixel by pixel, in `rsvg-convert`.
+Of 3,000 SVG files of an Arch Linux system, 2,998 looked the same before and after, pixel by pixel, in `rsvg-convert`. It cannot read the other two, which use a prefix without declaring it; written anew they can be drawn.
 
 ### Comparison
 
