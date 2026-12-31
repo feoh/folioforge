@@ -15,7 +15,7 @@ use crate::{
     tiki::identifiers::{IdentifierOptions, IdentifierRegistry, inline_list_to_identifier},
 };
 use folio_core::model::{Attr, Block, Inline, MetaValue, Table};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, hash_map};
 
 /// Give every section an identifier, and all identifiers the form that XML
 /// requires. The writer's extensions tell how an identifier is made from the
@@ -290,10 +290,21 @@ impl FileIndex {
         for (flows, file) in chapters {
             index.add_flows(flows, file);
         }
-        for places in [&mut index.unlisted, &mut index.left_out] {
-            for (identifier, place) in std::mem::take(places) {
-                index.places.entry(identifier).or_insert(place);
+        for (identifier, place) in std::mem::take(&mut index.unlisted) {
+            match index.places.entry(identifier) {
+                hash_map::Entry::Vacant(entry) => {
+                    entry.insert(place);
+                }
+                hash_map::Entry::Occupied(mut entry) if entry.get().naming == PlaceNaming::File => {
+                    let known = &mut entry.get_mut().repeated_in;
+                    known.extend(place.repeated_in);
+                    known.insert(place.file);
+                }
+                hash_map::Entry::Occupied(_) => {}
             }
+        }
+        for (identifier, place) in std::mem::take(&mut index.left_out) {
+            index.places.entry(identifier).or_insert(place);
         }
         index
     }
@@ -344,7 +355,10 @@ impl FileIndex {
             (&mut self.places, naming)
         };
         if let Some(place) = places.get_mut(identifier) {
-            if naming == PlaceNaming::OtherFile && place.file != file {
+            // A link has no prefix if the first of them is raw HTML, so only
+            // one of the same kind can stand in for it.
+            let is_raw = |naming| naming == PlaceNaming::FileOfRaw;
+            if place.file != file && is_raw(place.naming) == is_raw(naming) {
                 place.repeated_in.insert(file.to_owned());
             }
             return;

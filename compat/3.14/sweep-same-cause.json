@@ -173,6 +173,9 @@
     "crates/folio-formats/tests/compat/epub/writer/links-to-text-that-is-left-out.json": [
       "epub3-writer-links-to-text-that-is-left-out"
     ],
+    "crates/folio-formats/tests/compat/epub/writer/same-titles-inside-and-outside-a-division.json": [
+      "epub3-writer-same-titles-inside-and-outside-a-division"
+    ],
     "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
@@ -205,6 +208,9 @@
     ]
   },
   "epub2": {
+    "crates/folio-formats/tests/compat/epub/writer/same-titles-inside-and-outside-a-division.json": [
+      "epub3-writer-same-titles-inside-and-outside-a-division"
+    ],
     "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],

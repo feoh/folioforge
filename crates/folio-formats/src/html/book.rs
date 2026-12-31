@@ -19,8 +19,7 @@ pub(crate) struct Book {
 pub(crate) struct Place {
     pub file: String,
     pub naming: PlaceNaming,
-    /// Later files that have the identifier too. Only known for names that
-    /// links on the same page do not look up.
+    /// Later files that have the identifier too.
     pub repeated_in: HashSet<String>,
 }
 
@@ -60,11 +59,11 @@ impl LinkTargets<'_> {
             return Some((place, false));
         }
         let place = self.places.get(identifier)?;
-        let is_here = place.file == self.page;
+        let is_here = place.file == self.page || place.repeated_in.contains(self.page);
         let names_file = match place.naming {
             PlaceNaming::LeftOut if !self.names_page => return None,
             PlaceNaming::LeftOut => true,
-            PlaceNaming::OtherFile => !is_here && !place.repeated_in.contains(self.page),
+            PlaceNaming::OtherFile => !is_here,
             PlaceNaming::File | PlaceNaming::FileOfRaw => self.names_page || !is_here,
         };
         Some((place, names_file))
