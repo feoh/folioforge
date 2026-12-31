@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "lua"
+     ],
+     []
+    ],
+    "#!/usr/bin/lua\n---@class Harbor\n--- @param depth number in fathoms\n--! @see chart\nlocal type, select, _G <const>, next <foo> = type, select, _G\nlocal name --[[ of ]], format = other.type, x..upper\nother.end = package.path .. other.string.format .. string.format\nself:format(\"%d\", nil.x, a . type, LUA_PATH, _ENV.x)\nlist [[text]] list [=[text]=] list 'x' list\n(1)\nlow += 1.5foo.bar - 0xg .. 0x1p-4 .. 1..x\nlow ..= 1e5x != 2; foreach(global) .. math.pow\n$type type$ étype typeé TYPEé éTYPE\nx = \"a\\x4 \\u{} \\u{41} \\q \\[ \\\nb\" type\nx = 'open\n}, type\nfunction f() until end end\n"
+   ]
+  }
+ ]
+}

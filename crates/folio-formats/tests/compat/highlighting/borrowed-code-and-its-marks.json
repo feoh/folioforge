@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "{code:lua}return x{code} a\n{code:lua}\n-- x{code} a\n{code}\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "html"
+     ],
+     []
+    ],
+    "<script type=\"text/x-lua\">a</script>\n"
+   ]
+  }
+ ]
+}

@@ -385,7 +385,7 @@ impl<'s> Lexer<'s> {
                 length += character.len_utf8();
             }
         }
-        self.take_marked(kind, &rest[..length]);
+        self.take_marked("comments", kind, &rest[..length]);
     }
 
     /// Take the settings for the editor Kate that `rest` may start with.
@@ -400,13 +400,14 @@ impl<'s> Lexer<'s> {
             .min()
             .map_or(line, |end| &line[..end]);
         let length = line.rfind(';').map_or("kate:".len(), |end| end + 1);
-        self.take_marked(kind, &line[..length]);
+        self.take_marked("comments", kind, &line[..length]);
     }
 
-    /// Take text of a comment as the definition for comments marks it.
-    fn take_marked(&mut self, kind: TokenKind, text: &str) {
+    /// Take text of a comment as the bundled definition of `language` marks it.
+    fn take_marked(&mut self, language: &str, kind: TokenKind, text: &str) {
+        let end = self.position + text.len();
         let tokens =
-            super::tokenizer::tokenize_bundled("comments", text, super::tokenizer::MAX_STEPS);
+            super::tokenizer::tokenize_bundled(language, text, super::tokenizer::MAX_STEPS);
         for token in tokens.and_then(Result::ok).unwrap_or_default() {
             let kind = match token.kind {
                 TokenKind::Comment => kind,
@@ -415,6 +416,8 @@ impl<'s> Lexer<'s> {
             super::push_token(&mut self.tokens, kind, &token.text);
             self.position += token.text.len();
         }
+        // The definition failed, but the text has to stay.
+        self.take(kind, end - self.position);
     }
 }
 
@@ -607,6 +610,16 @@ mod tests {
                 "lua",
                 r#"local t = {x = #s .. 'a'}"#,
                 r#"<kw local> <va t> <op => <op {><va x> <op => <op #><va s> <op ..> <st 'a'><op }>"#,
+            ),
+            (
+                "lua",
+                "local type, a <x> = b.type, c:read()\nd {e} -= 1x",
+                "<kw local> <va type><op ,> <va a> <er <x>> <op => <va b><op .><va type><op ,> <va c><op :><fu read><op ()>\nd <op {><va e><op }> <er -=> <dv 1><er x>",
+            ),
+            (
+                "lua",
+                "\"a\\\nb\n}, function f() until end end",
+                "<st \"a><sc \\>\n<st b>\n<er },> <kw function> f<op ()> <cf until> <kw end> <cf end>",
             ),
             (
                 "makefile",
@@ -980,7 +993,18 @@ mod tests {
         ("java", "/** ", "{@code "),
         ("javascript", "/** ", "@a"),
         ("latex", "", "\\begin{"),
+        ("lua", "", "function "),
+        ("lua", "", "if end "),
+        ("lua", "", "a."),
+        ("lua", "", "--["),
+        ("lua", "", "[="),
+        ("lua", "", "'\n"),
+        ("lua", "'\n", "[-"),
+        ("lua", "a", " "),
+        ("lua", "local ", "a, "),
+        ("lua", "local a", "<"),
         ("lua", "\"", "\\u"),
+        ("lua", "\"", "\\z\n"),
         ("makefile", "", "else "),
         ("perl", "\"", "${"),
         ("php", "<?php \"", "\\u"),

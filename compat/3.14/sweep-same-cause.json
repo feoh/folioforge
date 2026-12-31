@@ -1,7 +1,7 @@
 {
   "ansi": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -44,8 +44,8 @@
     ]
   },
   "beamer": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -71,8 +71,8 @@
     ]
   },
   "chunkedhtml": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -85,8 +85,8 @@
     "crates/folio-formats/tests/compat/epub/reader/links-and-identifiers.expected.json": [
       "context-writer-sweep-2150bac4"
     ],
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -103,8 +103,8 @@
     ]
   },
   "docx": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -141,8 +141,8 @@
     ]
   },
   "dzslides": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -161,8 +161,8 @@
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -184,8 +184,8 @@
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -204,8 +204,8 @@
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -238,8 +238,8 @@
     ]
   },
   "fodt": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -276,8 +276,8 @@
     ]
   },
   "html4": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -287,8 +287,8 @@
     ]
   },
   "html5": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -298,8 +298,8 @@
     ]
   },
   "latex": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -321,16 +321,16 @@
     ]
   },
   "man": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
     ]
   },
   "ms": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -343,8 +343,8 @@
     ]
   },
   "odt": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -382,8 +382,8 @@
     ]
   },
   "opendocument": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -410,8 +410,8 @@
     ]
   },
   "pptx": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -433,8 +433,8 @@
     ]
   },
   "revealjs": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -481,8 +481,8 @@
     ]
   },
   "s5": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -495,8 +495,8 @@
     ]
   },
   "slideous": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
@@ -509,8 +509,8 @@
     ]
   },
   "slidy": {
-    "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json": [
-      "html-writer-highlighted-lua-methods-and-calls"
+    "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
+      "html-writer-highlighted-borrowed-code-and-its-marks"
     ],
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"

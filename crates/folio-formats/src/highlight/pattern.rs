@@ -182,7 +182,8 @@ pub(super) fn is_alphanumeric(character: char) -> bool {
     character.is_numeric() || character.is_alphabetic() && has_category("L", character)
 }
 
-fn is_word(character: char) -> bool {
+/// What `\w` stands for.
+pub(super) fn is_word(character: char) -> bool {
     character == '_'
         || is_alphanumeric(character)
         || !character.is_ascii() && has_category("Pc", character)
