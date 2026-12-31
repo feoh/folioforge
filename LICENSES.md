@@ -12,7 +12,7 @@ Parts of Folioforge's source are based on the source code of Pandoc and of libra
 
 This notice therefore covers all of Folioforge's format code: every reader and writer, and the code that they share, such as citations, templates, formulas and text layout. Any of it may be based on the projects below. The logs have such remarks about most of the readers, among them those for Markdown and CommonMark, the wiki formats, Org, reStructuredText, man, mdoc, BibTeX and CSL JSON.
 
-A keyword search of the logs found no command that opened source files of Pandoc's readers or writers. For DokuWiki, an agent did list names and strings from the compiled interface file of that reader in Pandoc 3.11, and other logs mention such files. The search can have missed something.
+A keyword search of the logs found no command that opened source files of Pandoc's readers or writers. For DokuWiki, an agent did list names and strings from the compiled interface file of that reader in Pandoc 3.11, and other logs mention such files. The log for Vimwiki speaks of reading that reader's source, but shows no command that did so. The search can have missed something.
 
 **Pandoc**, <https://github.com/jgm/pandoc>. Copyright (C) 2006-2024 John MacFarlane. GNU General Public License, version 2 or any later version; Folioforge uses it under version 3 (`LICENSE`), without any warranty. Pandoc's `COPYRIGHT` names these holders for single modules, all under the same license:
 
@@ -45,11 +45,12 @@ A keyword search of the logs found no command that opened source files of Pandoc
 | `haddock-library` | Haddock | 2002-2010 Simon Marlow | BSD 2-clause, below |
 | `jira-wiki-markup` | Jira | 2019-2023 Albert Krewinkel | MIT |
 | `pandoc-types` | the document model | 2006-2023 John MacFarlane | BSD 3-clause |
+| `parsec` | the rules by which many readers go back and try again | 1999-2000 Daan Leijen, 2007 Paolo Martini | BSD 2-clause, below |
 | `tagsoup` | scanning of HTML tags | 2006-2019 Neil Mitchell | BSD 3-clause |
 | `texmath` | formulas | 2009-2012 John MacFarlane, 2014 Jesse Rosenthal, 2014 Matthew Pickering | GPL, see below |
 | `typst` | Typst | 2023 John MacFarlane | BSD 3-clause |
 
-The text of the BSD 3-clause license stands under "Embedded stylesheet rules", and that of the MIT License under "Embedded syntax definitions". They apply here with the copyright lines of this table.
+The text of the BSD 3-clause license stands under "Embedded stylesheet rules", and that of the MIT License under "Embedded syntax definitions". They apply here with the copyright lines of this table. The third clause differs in who it names: Neil Mitchell for `tagsoup`, and "the copyright holder" and "its contributors" for `asciidoc`. The license files of `commonmark`, `commonmark-extensions`, `doclayout` and `doctemplates` have the unfilled words "Author name here" in that place.
 
 `texmath` states its license as `GPL-2` in its package description and includes the text of version 2. The copyright file of Debian's package `haskell-texmath`, from which the copyright line above is taken, gives it as version 2 or any later version. Folioforge relies on the later-version terms.
 
@@ -112,6 +113,32 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The BSD 2-clause license, for `parsec`:
+
+```text
+Copyright 1999-2000, Daan Leijen; 2007, Paolo Martini. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer in the
+  documentation and/or other materials provided with the distribution.
+
+This software is provided by the copyright holders "as is" and any express or
+implied warranties, including, but not limited to, the implied warranties of
+merchantability and fitness for a particular purpose are disclaimed. In no
+event shall the copyright holders be liable for any direct, indirect,
+incidental, special, exemplary, or consequential damages (including, but not
+limited to, procurement of substitute goods or services; loss of use, data,
+or profits; or business interruption) however caused and on any theory of
+liability, whether in contract, strict liability, or tort (including
+negligence or otherwise) arising in any way out of the use of this software,
+even if advised of the possibility of such damage.
 ```
 
 **Earlier revisions.** Folioforge's revisions before 2026-12-29 were offered under MIT or Apache-2.0 and did not name these sources. For any part that is based on Pandoc or `texmath`, that offer was not Folioforge's to make: those parts are under the GPL in those revisions too.

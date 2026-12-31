@@ -23,8 +23,9 @@ first table cell aborts the document). Constructs are memoised per position
 and quote context, so unmatched openers are not rescanned.
 
 `entities.rs` (2,125 HTML named character references) and the 268 URI schemes
-in `uri.rs` were recovered by black-box probing of the pinned reference with
-every candidate name taken from public HTML/URI-scheme vocabularies. For
+in `uri.rs` were checked by giving the pinned reference candidate names. The
+names came from the HTML standard and, for the schemes, from the IANA registry
+and Pandoc's own list as the author, an AI agent, remembered them. For
 the origin of the reader itself see "Code based on Pandoc and related projects"
 in `LICENSES.md`.
 
