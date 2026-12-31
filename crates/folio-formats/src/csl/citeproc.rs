@@ -21,7 +21,7 @@ use std::fmt;
 use std::rc::Rc;
 
 /// Pandoc's default style, Chicago Manual of Style author-date.
-const DEFAULT_STYLE: &str = include_str!("../../data/csl/chicago-author-date.csl");
+pub(crate) const DEFAULT_STYLE: &str = include_str!("../../data/csl/chicago-author-date.csl");
 const DEFAULT_STYLE_ID: &str = "http://www.zotero.org/styles/chicago-author-date";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

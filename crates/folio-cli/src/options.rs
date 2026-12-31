@@ -3,12 +3,14 @@
 
 use crate::book::BookArguments;
 use crate::citations::CitationOptions;
+use crate::completion;
 use crate::defaults;
 use crate::failure::{self, Failure};
 use crate::read_local_file;
 use folio_core::named_file;
 use folio_core::resource::MAX_INPUT_BYTES;
 use folio_formats::MetaValue;
+use folio_formats::data_files;
 use folio_formats::highlight;
 use folio_formats::registry::{
     BlockPosition, CaptionPosition, CiteMethod, Direction, EmailObfuscation, IpynbOutput,
@@ -111,14 +113,20 @@ pub(crate) struct Cli {
 /// What an option such as `--list-extensions` prints.
 #[derive(Debug)]
 pub(crate) struct Printout {
-    pub text: String,
+    pub content: Vec<u8>,
+    /// What it is, for messages.
+    pub kind: &'static str,
     /// The file for it, or `None` for standard output.
     pub output: Option<PathBuf>,
 }
 
 impl Printout {
     fn on_stdout(text: String) -> Self {
-        Self { text, output: None }
+        Self {
+            content: text.into_bytes(),
+            kind: "list",
+            output: None,
+        }
     }
 
     fn list<'a>(names: impl IntoIterator<Item = &'a str>) -> Self {
@@ -146,7 +154,7 @@ pub(crate) enum Verbosity {
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum Value {
+pub(crate) enum Value {
     /// The option takes no value.
     None,
     /// `true` or `false`, true when left out.
@@ -158,12 +166,12 @@ enum Value {
 }
 use Value::{None as Flag, Optional, Required, Switch};
 
-struct OptionSpec {
-    short: &'static str,
+pub(crate) struct OptionSpec {
+    pub short: &'static str,
     /// Long names; the first one is the name used in messages and settings.
-    long: &'static [&'static str],
-    value: Value,
-    help: &'static str,
+    pub long: &'static [&'static str],
+    pub value: Value,
+    pub help: &'static str,
 }
 
 const fn option(
@@ -181,7 +189,7 @@ const fn option(
 }
 
 /// Every option, in the order `--help` lists them.
-const OPTIONS: &[OptionSpec] = &[
+pub(crate) const OPTIONS: &[OptionSpec] = &[
     option(
         "fr",
         &["from", "read"],
@@ -735,6 +743,18 @@ const OPTIONS: &[OptionSpec] = &[
         "Write messages to a JSON file",
     ),
     option("", &["lang"], Required("LANG"), "Set the template language"),
+    option(
+        "",
+        &["completion"],
+        Required("SHELL"),
+        "Print a completion script for bash, zsh or fish",
+    ),
+    option(
+        "",
+        &["bash-completion"],
+        Flag,
+        "Deprecated: --completion=bash",
+    ),
     option("", &["list-input-formats"], Flag, "List input formats"),
     option("", &["list-output-formats"], Flag, "List output formats"),
     option(
@@ -760,6 +780,12 @@ const OPTIONS: &[OptionSpec] = &[
         &["print-default-template"],
         Required("FORMAT"),
         "Print the default template of a format",
+    ),
+    option(
+        "",
+        &["print-default-data-file"],
+        Required("FILE"),
+        "Print a file that is used by default, such as reference.docx or epub.css",
     ),
     option(
         "",
@@ -966,6 +992,7 @@ fn replacement(name: &str) -> Option<&'static str> {
         "mathjax" => "--math-method=mathjax[:URL]",
         "katex" => "--math-method=katex[:URL]",
         "gladtex" => "--math-method=gladtex[:URL]",
+        "bash-completion" => "--completion=bash",
         _ => return None,
     })
 }
@@ -1115,6 +1142,7 @@ impl Cli {
                 let styles = highlight::BUILT_IN_STYLES.iter().copied();
                 self.printout = Some(Printout::list(styles));
             }
+            "bash-completion" => self.print_completion("bash")?,
             "help" => print_and_exit(&usage()),
             "version" => print_version(),
             _ => return Err(failure::usage(format!("Unknown option --{name}."))),
@@ -1132,12 +1160,23 @@ impl Cli {
             "print-default-template" => self.print_template = Some(value.to_owned()),
             "list-extensions" => self.list_extensions(value)?,
             "print-highlight-style" => {
-                let output = self.output.clone().filter(|path| path.as_os_str() != "-");
                 self.printout = Some(Printout {
-                    text: highlight::style_as_theme(&parse_highlight_style(value)?),
-                    output,
+                    content: highlight::style_as_theme(&parse_highlight_style(value)?).into(),
+                    kind: "highlighting style",
+                    output: self.output_file(),
                 });
             }
+            "print-default-data-file" => {
+                let content = data_files::read(value).ok_or_else(|| {
+                    Failure::new(97, format!("Could not find data file '{value}'"))
+                })?;
+                self.printout = Some(Printout {
+                    content,
+                    kind: "data file",
+                    output: self.output_file(),
+                });
+            }
+            "completion" => self.print_completion(value)?,
             "data-dir" => self.data_dir = Some(path()),
             "metadata" => {
                 let (key, value) = parse_metadata(value);
@@ -1358,6 +1397,22 @@ impl Cli {
         Ok(())
     }
 
+    /// The file that an option before this one named, unless that is standard output.
+    fn output_file(&self) -> Option<PathBuf> {
+        self.output.clone().filter(|path| path.as_os_str() != "-")
+    }
+
+    fn print_completion(&mut self, shell: &str) -> Result<(), Failure> {
+        let script = completion::script(shell).ok_or_else(|| {
+            failure::option(format!(
+                "Unknown completion shell '{shell}'.  Expected one of: {}.",
+                completion::SHELLS.join(", ")
+            ))
+        })?;
+        self.printout = Some(Printout::on_stdout(script));
+        Ok(())
+    }
+
     fn list_extensions(&mut self, format: &str) -> Result<(), Failure> {
         let extensions = folio_formats::extensions::listing(format).ok_or_else(|| {
             failure::option(format!(
@@ -1535,7 +1590,7 @@ fn parse_highlight_style(value: &str) -> Result<SyntaxHighlighting, Failure> {
 
 /// Names of the engines that `--pdf-engine` accepts, bare or as a path, and
 /// in no other case.
-const PDF_ENGINES: &[&str] = &[
+pub(crate) const PDF_ENGINES: &[&str] = &[
     "weasyprint",
     "wkhtmltopdf",
     "pagedjs-cli",

@@ -32,7 +32,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const DEFAULT_STYLESHEET: &[u8] = include_bytes!("../../reference/epub.css");
+pub(crate) const DEFAULT_STYLESHEET: &str = include_str!("../../reference/epub.css");
 const CONTAINER_NAMESPACE: &str = "urn:oasis:names:tc:opendocument:xmlns:container";
 const XHTML: &str = "application/xhtml+xml";
 
@@ -82,7 +82,7 @@ impl EpubWriter {
         }
         stylesheets.extend(options.book.stylesheets.iter().cloned());
         if stylesheets.is_empty() {
-            stylesheets.push(DEFAULT_STYLESHEET.to_vec());
+            stylesheets.push(DEFAULT_STYLESHEET.into());
         }
         Ok(stylesheets)
     }

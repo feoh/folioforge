@@ -18,6 +18,7 @@ pub mod common;
 pub mod context;
 pub mod creole;
 pub mod csl;
+pub mod data_files;
 pub mod delim;
 pub mod djot;
 pub mod docbook;

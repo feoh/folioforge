@@ -1,5 +1,6 @@
 mod book;
 mod citations;
+mod completion;
 mod defaults;
 mod failure;
 mod fonts;
@@ -455,7 +456,7 @@ impl MessageOptions {
 }
 
 /// Write what an option prints. Unlike a conversion, this makes no directories.
-fn print_text(output: Option<&Path>, kind: &str, text: &str) -> Result<(), Failure> {
+fn print_content(output: Option<&Path>, kind: &str, content: &[u8]) -> Result<(), Failure> {
     let directory = output.and_then(Path::parent);
     if let (Some(path), Some(directory)) = (output, directory)
         && !directory.as_os_str().is_empty()
@@ -467,14 +468,19 @@ fn print_text(output: Option<&Path>, kind: &str, text: &str) -> Result<(), Failu
         )
         .into());
     }
-    deliver(output, kind, |sink| sink.write_main(text.as_bytes()))
+    if output.is_none() && std::str::from_utf8(content).is_err() {
+        validate_stdout_kind(OutputKind::Binary, io::stdout().is_terminal())
+            .map_err(|error| format!("{error}: {kind}"))?;
+    }
+    deliver(output, kind, |sink| sink.write_main(content))
 }
 
 /// Convert as the arguments ask.
 fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     let mut cli = options::parse_args(args)?;
-    if let Some(options::Printout { text, output }) = &cli.printout {
-        return print_text(output.as_deref(), "highlighting style", text);
+    if let Some(printout) = &cli.printout {
+        let output = printout.output.as_deref();
+        return print_content(output, printout.kind, &printout.content);
     }
     cli.embed_resources |= cli.self_contained;
     cli.standalone |= cli.self_contained;
@@ -482,7 +488,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
     if let Some(direction) = cli.list {
         let names = registry.names(direction).into_iter();
         let list: String = names.map(|name| format!("{name}\n")).collect();
-        return print_text(None, "list", &list);
+        return print_content(None, "list", list.as_bytes());
     }
     if let Some(format) = &cli.print_template {
         let file = format.rsplit('/').next().unwrap_or_default();
@@ -494,7 +500,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         let template = folio_formats::template::default_template(format, is_writer)
             .map_err(|error| Failure::new(97, error.message))?;
         let output = cli.output.as_deref().filter(|path| path.as_os_str() != "-");
-        return print_text(output, "template", template);
+        return print_content(output, "template", template.as_bytes());
     }
     if cli.dump_args {
         let output = cli.output.as_deref().unwrap_or(Path::new("-"));
@@ -502,7 +508,7 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Result<(), Failure> {
         for input in source_names(&cli) {
             names.push_str(&format!("{input}\n"));
         }
-        return print_text(None, "list", &names);
+        return print_content(None, "list", names.as_bytes());
     }
     for warning in std::mem::take(&mut cli.warnings) {
         report(cli.verbosity, &warning);

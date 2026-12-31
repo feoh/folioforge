@@ -83,13 +83,10 @@ impl Template {
 }
 
 /// Pandoc's own templates and their partials, by file name.
-fn bundled(name: &str) -> Option<&'static str> {
+pub(crate) const BUNDLED: &[(&str, &str)] = {
     macro_rules! templates {
         ($($name:literal),* $(,)?) => {
-            match name {
-                $($name => Some(include_str!(concat!("../templates/", $name))),)*
-                _ => None,
-            }
+            &[$(($name, include_str!(concat!("../templates/", $name)))),*]
         };
     }
     templates![
@@ -156,6 +153,13 @@ fn bundled(name: &str) -> Option<&'static str> {
         "passoptions.latex",
         "template.typst",
     ]
+};
+
+fn bundled(name: &str) -> Option<&'static str> {
+    BUNDLED
+        .iter()
+        .find(|(file, _)| *file == name)
+        .map(|(_, text)| *text)
 }
 
 /// The text of the default template of a format, with its partials unresolved.

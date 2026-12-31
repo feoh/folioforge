@@ -31,12 +31,14 @@ const CASES: &str = include_str!("../../../compat/3.14/conformance-cases.json");
 const REFERENCE_INVENTORY: &str = include_str!("../../../compat/3.14/manifest.json");
 const CASES_DIR: &str = "compat/3.14/cases";
 /// Options that print something and end, so that nothing is converted.
-const PRINTING_OPTIONS: [&str; 7] = [
+const PRINTING_OPTIONS: [&str; 9] = [
+    "--completion",
     "--list-extensions",
     "--list-highlight-languages",
     "--list-highlight-styles",
     "--list-input-formats",
     "--list-output-formats",
+    "--print-default-data-file",
     "--print-default-template",
     "--print-highlight-style",
 ];

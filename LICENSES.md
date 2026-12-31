@@ -549,7 +549,7 @@ These parts are from Pandoc 3.14, Copyright (C) 2006-2024 John MacFarlane, <http
 | `crates/folio-formats/reference/epub.css` | `epub.css`, unmodified | `932ab19ee3371838c3dd65eb770a6515e2730fc1c4bdd5a533984f2e355c8b24` |
 | `crates/folio-formats/reference/odt-manifest.rdf` | `odt/manifest.rdf`, unmodified | `aeb297984b26a30bd9a26f304b39bc7d91a2645749b35e7bf3f44c4b9511dc75` |
 
-- EPUB output contains the stylesheet unless `--css` names another; `odt` output contains the package description.
+- EPUB output contains the stylesheet unless `--css` names another; `odt` output contains the package description. `--print-default-data-file` prints both.
 - `ABBREVIATIONS` in `crates/folio-formats/src/md/parser/inlines.rs` holds the same 80 words as Pandoc's data file `abbreviations`, in another order. `NOTE_ABBREVIATIONS` in `crates/folio-formats/src/opml.rs` is a shorter list of such words.
 
 **Earlier revisions.** Revisions before 2026-12-29 were offered under MIT or Apache-2.0 and did not name this origin. That offer never covered these parts: the abbreviations and the package description (in the repository since 2026-12-22) and the stylesheet (since commit `c1b554df`, 2026-12-25) were under Pandoc's license in those revisions too.

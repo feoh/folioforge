@@ -18,6 +18,7 @@ NAMESPACES = (
     'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
 )
 MAIN = "application/vnd.openxmlformats-officedocument."
+PACKAGE_PARTS = {"[Content_Types].xml": "content-types.xml", "_rels/.rels": "package.rels.xml"}
 WIDTH, HEIGHT = 9144000, 5143500
 MARGIN, BODY_TOP, BODY_HEIGHT = 457200, 1200150, 3394472
 FULL = WIDTH - 2 * MARGIN
@@ -253,8 +254,8 @@ def main():
             entry = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
             entry.compress_type = zipfile.ZIP_DEFLATED
             package.writestr(entry, content)
-            if name.startswith(("ppt/", "docProps/")):
-                (PARTS / name.replace("/", "-").replace("_rels-", "rels-")).write_text(content, encoding="utf-8")
+            part = PACKAGE_PARTS.get(name) or name.replace("/", "-").replace("_rels-", "rels-")
+            (PARTS / part).write_text(content, encoding="utf-8")
 
 
 main()

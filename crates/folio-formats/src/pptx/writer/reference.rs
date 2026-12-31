@@ -59,6 +59,17 @@ const DEFAULT_PARTS: [(&str, &str); 34] = reference_parts! {
     "ppt/slideLayouts/_rels/slideLayout11.xml.rels" => "ppt-slideLayouts-rels-slideLayout11.xml.rels",
 };
 
+/// What the default reference document has besides, to be a package of its own.
+const PACKAGE_PARTS: [(&str, &str); 2] = reference_parts! {
+    "[Content_Types].xml" => "content-types.xml",
+    "_rels/.rels" => "package.rels.xml",
+};
+
+/// All parts of the default reference document.
+pub(crate) fn reference_parts() -> impl Iterator<Item = (&'static str, &'static str)> {
+    PACKAGE_PARTS.into_iter().chain(DEFAULT_PARTS)
+}
+
 /// Position and size in whole points.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct Frame {

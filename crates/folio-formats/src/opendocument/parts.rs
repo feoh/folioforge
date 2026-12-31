@@ -27,6 +27,21 @@ use std::{
 pub(crate) const MIMETYPE: &str = "application/vnd.oasis.opendocument.text";
 const DEFAULT_STYLES: &str = include_str!("../../reference/odt-styles.xml");
 const DEFAULT_RDF: &str = include_str!("../../reference/odt-manifest.rdf");
+/// All parts of the default reference document.
+pub(crate) const REFERENCE_PARTS: [(&str, &str); 6] = [
+    ("mimetype", MIMETYPE),
+    (
+        "META-INF/manifest.xml",
+        include_str!("../../reference/odt-package-manifest.xml"),
+    ),
+    (
+        "content.xml",
+        include_str!("../../reference/odt-content.xml"),
+    ),
+    ("manifest.rdf", DEFAULT_RDF),
+    ("meta.xml", include_str!("../../reference/odt-meta.xml")),
+    ("styles.xml", DEFAULT_STYLES),
+];
 const MAX_XML_DEPTH: usize = 512;
 
 /// Text width assumed when the reference document does not lay out a page.
