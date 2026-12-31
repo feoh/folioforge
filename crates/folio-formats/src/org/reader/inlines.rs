@@ -57,6 +57,23 @@ pub(super) fn parse(
     parser.objects().trimmed().0
 }
 
+/// The text of a paragraph that ends before the line `below`. At the line ends in
+/// `elements` something else would start if no object went on over them.
+pub(super) fn parse_above(
+    source: &str,
+    below: Option<&str>,
+    elements: HashSet<usize>,
+    opening: Opening,
+    extensions: Extensions,
+    notes: &Notes<'_>,
+) -> Vec<Inline> {
+    let chars: Vec<char> = source.chars().collect();
+    let mut parser = Parser::new(&chars, opening, extensions, notes, 0);
+    parser.below = below;
+    parser.elements = elements;
+    parser.objects().trimmed().0
+}
+
 /// The text after a paragraph, a heading or a table row, in which its objects
 /// may end.
 pub(super) struct Beyond<'a> {
@@ -85,6 +102,7 @@ pub(super) fn end_of_text(
 ) -> usize {
     let mut parser = Parser::new(&beyond.chars[own.clone()], opening, extensions, notes, 0);
     parser.beyond = Some((beyond, own.start));
+    parser.is_checking = true;
     let mut out = Inlines::default();
     while parser.place.at < parser.chars.len() {
         if is_row && parser.peek(0) == Some('|') {
@@ -160,8 +178,42 @@ struct Place {
     lines: usize,
     /// How many quotations are around this point.
     quotations: usize,
+    /// How much markup is around the innermost quotation or note.
+    marks_around_part: Option<usize>,
     /// One of them has single quotes. No other such one can start in it.
     in_single_quotes: bool,
+}
+
+/// A point in a search for the end of markup or of a single quotation, with all
+/// that decides whether the search ends well from there on.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Search {
+    at: usize,
+    /// Where the text ends, which can take in lines below.
+    end: usize,
+    mark: char,
+    around: Option<char>,
+    lines: usize,
+    in_single_quotes: bool,
+    /// Whether markup may open here, if that is known.
+    after_opening: Option<bool>,
+    after_space: bool,
+    after_word: bool,
+    /// How deep the search is in markup, quotations and notes, if it failed where
+    /// something was nested too deeply to be read.
+    nesting: Option<(usize, usize, usize)>,
+}
+
+/// How much of the markup around a place does not close, because Pandoc reads
+/// code in it on to the line below.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Unclosed {
+    #[default]
+    Nothing,
+    /// The code ends in the line below, and the markup around it does not.
+    Innermost,
+    /// That markup ends there too, so the markup around it does not.
+    InnermostTwo,
 }
 
 struct Parser<'a> {
@@ -170,19 +222,44 @@ struct Parser<'a> {
     extensions: Extensions,
     notes: &'a Notes<'a>,
     depth: usize,
-    /// Markup that was found not to close, with the markup around it.
-    unended: HashSet<(usize, Vec<char>, usize)>,
+    /// The points that searches which found no end went through. Another search
+    /// that comes to one of them fails as well, and leaves as much open.
+    failed: HashMap<Search, Unclosed>,
+    /// Something was not read as an object because it is nested too deeply.
+    too_deep: bool,
+    /// From where on markup too deep to be read was tried by itself, by the mark
+    /// around it, the lines crossed and whether it is in single quotes.
+    tried_alone: HashMap<(Option<char>, usize, bool), usize>,
+    is_trying_alone: bool,
+    /// Only where markup closes counts, not what is in it.
+    is_checking: bool,
+    /// The place where markup that was checked closes, by the points that the
+    /// search for its end went through.
+    closed: HashMap<Search, Place>,
+    /// The same for markup that was tried by itself. It can hold more markup
+    /// than where it stands, so its end can be another one.
+    closed_alone: HashMap<Search, Place>,
     /// Text that does not occur from a place on.
     absent: HashMap<String, usize>,
-    /// Up to where code opened with this mark is known not to close, by the
-    /// markup around it.
-    unended_code: HashMap<(char, Vec<char>), usize>,
-    /// By the mark, a place and the next one after it where that could close.
-    closings: HashMap<char, (usize, usize)>,
+    /// Where code opened with this mark is known not to close, by the mark around
+    /// it.
+    unended_code: HashMap<(char, Option<char>), Range<usize>>,
+    /// By the mark, a place and the next one after it where that could close, or
+    /// the end, and whether anything could.
+    closings: HashMap<char, (usize, usize, bool)>,
     note_depth: usize,
     source: OnceCell<Source>,
     /// The text that may be taken in, with the place in it where this one starts.
     beyond: Option<(&'a Beyond<'a>, usize)>,
+    /// The line below a paragraph, which starts another element.
+    below: Option<&'a str>,
+    /// The line ends that markup does not go on over, but code does.
+    elements: HashSet<usize>,
+    /// What code with the first mark, inside of markup with the second one, leaves
+    /// open if it goes on in that line.
+    closing_below: HashMap<(char, char), Unclosed>,
+    /// What code that was read before this place leaves open.
+    unclosed: Unclosed,
     /// The text ends where a paragraph would.
     is_affix: bool,
 }
@@ -234,13 +311,23 @@ impl<'a> Parser<'a> {
             extensions,
             notes,
             depth,
-            unended: HashSet::new(),
+            failed: HashMap::new(),
+            too_deep: false,
+            tried_alone: HashMap::new(),
+            is_trying_alone: false,
+            is_checking: false,
+            closed: HashMap::new(),
+            closed_alone: HashMap::new(),
             absent: HashMap::new(),
             unended_code: HashMap::new(),
             closings: HashMap::new(),
             note_depth: 0,
             source: OnceCell::new(),
             beyond: None,
+            below: None,
+            elements: HashSet::new(),
+            closing_below: HashMap::new(),
+            unclosed: Unclosed::Nothing,
             is_affix: false,
         }
     }
@@ -487,6 +574,10 @@ impl<'a> Parser<'a> {
     /// Read a part of the text that Pandoc reads by itself.
     fn nested(&mut self, source: &str) -> Inlines {
         self.place.after_opening = None;
+        if self.is_checking {
+            // To read it here as well would double the work at every level.
+            return Inlines::default();
+        }
         if self.depth >= MAX_DEPTH {
             return Inlines::str(source);
         }
@@ -532,7 +623,8 @@ impl<'a> Parser<'a> {
                 return None;
             }
             self.place.lines += 1;
-            if !self.place.open.is_empty() && self.place.lines > 1 {
+            let ends_markup = self.place.lines > 1 || self.elements.contains(&start.at);
+            if !self.place.open.is_empty() && ends_markup {
                 self.place = start;
                 return None;
             }
@@ -560,10 +652,15 @@ impl<'a> Parser<'a> {
             self.place.after_space = Some(self.place.at);
             return Some(Inlines::one(Inline::Space));
         }
+        let unclosed = self.unclosed;
         if !self.is_exhausted()
             && let Some(object) = self.markup_object(ch)
         {
             return Some(object);
+        }
+        if matches!(ch, '"' | '\'' | '[') {
+            // Code in an object that is none is read once more after its mark.
+            self.unclosed = unclosed;
         }
         self.go_back(start, chars);
         if !is_special(ch) {
@@ -680,24 +777,35 @@ impl<'a> Parser<'a> {
             return true;
         }
         let at = self.place.at;
-        let end = self.chars.len();
-        if let Some((from, closing)) = self.closings.get(&mark)
+        if let Some((from, closing, may_close)) = self.closings.get(&mark)
             && (*from..*closing).contains(&at)
         {
-            return *closing < end;
+            return *may_close;
         }
+        // Code can take in the line below, and with it what follows there.
+        let (chars, end) = match self.beyond {
+            Some((beyond, start)) => {
+                let own_end = start + self.chars.len();
+                let below = beyond.chars[own_end..].iter().skip(1);
+                let length = below.take_while(|ch| **ch != '\n').count() + 1;
+                let end = beyond.chars.len().min(own_end + length);
+                (&beyond.chars[start..end], end - start)
+            }
+            None => (self.chars, self.chars.len()),
+        };
         let closing = (at + 1..end)
             .find(|index| {
-                self.chars[*index] == mark
-                    && self.chars.get(index + 1).is_none_or(|next| {
+                chars[*index] == mark
+                    && chars.get(index + 1).is_none_or(|next| {
                         // The mark of the markup around can follow as well.
                         !next.is_alphanumeric() || next.is_whitespace()
                     })
             })
             .unwrap_or(end);
         self.spend((closing - at) / SCAN);
-        self.closings.insert(mark, (at, closing));
-        closing < end
+        let may_close = closing < end || self.below.is_some_and(|below| below.contains(mark));
+        self.closings.insert(mark, (at, closing, may_close));
+        may_close
     }
 
     fn close(&mut self) {
@@ -706,9 +814,130 @@ impl<'a> Parser<'a> {
         self.place.open.pop();
     }
 
+    /// The search for `mark` at this point.
+    fn search(&self, mark: char, around: Option<char>) -> Search {
+        let place = &self.place;
+        Search {
+            at: place.at,
+            end: self.chars.len(),
+            mark,
+            around,
+            // Outside of markup nobody counts them.
+            lines: if place.open.is_empty() {
+                0
+            } else {
+                place.lines
+            },
+            in_single_quotes: place.in_single_quotes,
+            after_opening: place.after_opening.map(|after| after == place.at),
+            after_space: place.after_space == Some(place.at),
+            after_word: place.after_word == Some(place.at),
+            nesting: None,
+        }
+    }
+
+    fn nesting(&self) -> (usize, usize, usize) {
+        let place = &self.place;
+        (place.open.len(), place.quotations, self.note_depth)
+    }
+
+    /// What is left open if a search came to this point before and found no end.
+    fn failed_from(&mut self, search: &Search) -> Option<Unclosed> {
+        if self.failed.is_empty() {
+            return None;
+        }
+        if let Some(unclosed) = self.failed.get(search) {
+            return Some(*unclosed);
+        }
+        let nested = Search {
+            nesting: Some(self.nesting()),
+            ..search.clone()
+        };
+        let unclosed = *self.failed.get(&nested)?;
+        self.too_deep = true;
+        Some(unclosed)
+    }
+
+    /// Where a search that came to this point before found its end.
+    fn closed_from(&mut self, search: &Search) -> Option<Place> {
+        if let Some(end) = self.closed.get(search) {
+            return Some(end.clone());
+        }
+        let nested = Search {
+            nesting: Some(self.nesting()),
+            ..search.clone()
+        };
+        let end = self.closed.get(&nested)?.clone();
+        self.too_deep = true;
+        Some(end)
+    }
+
+    /// Remember a search that found no end.
+    fn fail(&mut self, points: Vec<Search>, nesting: (usize, usize, usize), unclosed: Unclosed) {
+        let nesting = self.too_deep.then_some(nesting);
+        let points = points.into_iter();
+        self.failed
+            .extend(points.map(|point| (Search { nesting, ..point }, unclosed)));
+    }
+
+    /// Whether the markup here, which is nested too deeply to be read, would not
+    /// close anyway. Markup from the end of the text up to here is tried by
+    /// itself for that, so that each one finds the ones after it tried.
+    fn fails_alone(&mut self, mark: char) -> bool {
+        let at = self.place.at;
+        let around = self.place.open.last().copied();
+        let kind = (around, self.place.lines, self.place.in_single_quotes);
+        let end = self.chars.len();
+        let tried = self.tried_alone.get(&kind).copied().unwrap_or(end);
+        if !self.is_trying_alone && at < tried {
+            self.is_trying_alone = true;
+            std::mem::swap(&mut self.closed, &mut self.closed_alone);
+            let was_checking = std::mem::replace(&mut self.is_checking, true);
+            self.tried_alone.insert(kind, at);
+            self.spend((tried - at) / SCAN);
+            let (place, chars) = (self.place.clone(), self.chars);
+            let (unclosed, too_deep) = (self.unclosed, self.too_deep);
+            for from in (at..tried).rev() {
+                let mark = chars[from];
+                if self.is_exhausted() {
+                    break;
+                }
+                let is_after_word = from > 0 && chars[from - 1].is_alphanumeric();
+                if matches!(mark, '*' | '/' | '+' | '_') && !is_after_word {
+                    self.place = Place {
+                        at: from,
+                        after_opening: Some(from),
+                        open: around.into_iter().collect(),
+                        lines: place.lines,
+                        in_single_quotes: place.in_single_quotes,
+                        ..Place::default()
+                    };
+                    self.emphasis(mark);
+                    self.go_back(place.clone(), chars);
+                }
+            }
+            self.place = place;
+            (self.unclosed, self.too_deep) = (unclosed, too_deep);
+            self.is_trying_alone = false;
+            std::mem::swap(&mut self.closed, &mut self.closed_alone);
+            self.is_checking = was_checking;
+        }
+        let first = Search {
+            at: at + 1,
+            after_opening: Some(true),
+            after_space: false,
+            after_word: false,
+            ..self.search(mark, around)
+        };
+        self.failed.contains_key(&first)
+    }
+
     fn emphasis(&mut self, mark: char) -> Option<Inlines> {
-        let key = (self.place.at, self.place.open.clone(), self.place.lines);
-        if !self.opens() || self.place.open.len() >= MAX_DEPTH || self.unended.contains(&key) {
+        if !self.opens() {
+            return None;
+        }
+        if self.place.open.len() >= MAX_DEPTH {
+            self.too_deep |= !self.fails_alone(mark);
             return None;
         }
         // In a run of marks by itself the outer two enclose the others.
@@ -728,31 +957,96 @@ impl<'a> Parser<'a> {
         if !self.may_close(mark) {
             return None;
         }
+        if !self.is_checking {
+            // Markup that does not close can have much in it that does. That is
+            // not read before it is known to be of use.
+            let (place, chars) = (self.place.clone(), self.chars);
+            let (unclosed, too_deep) = (self.unclosed, self.too_deep);
+            self.is_checking = true;
+            let markup = self.emphasis(mark);
+            self.is_checking = false;
+            markup?;
+            self.go_back(place, chars);
+            (self.unclosed, self.too_deep) = (unclosed, too_deep);
+        }
+        let around = self.place.open.last().copied();
         self.open(mark);
+        let nesting = self.nesting();
+        let was_too_deep = std::mem::take(&mut self.too_deep);
+        // Code before this in a note or a quotation is about what is around that.
+        let unclosed_before = std::mem::take(&mut self.unclosed);
+        let mut points = Vec::new();
         let mut content = Inlines::default();
-        loop {
+        let is_closed = loop {
+            let point = self.search(mark, around);
+            if let Some(unclosed) = self.failed_from(&point) {
+                self.unclosed = unclosed;
+                break false;
+            }
+            if self.is_checking
+                && let Some(end) = self.closed_from(&point)
+            {
+                // What is in it does not matter here.
+                self.place.at = end.at;
+                self.place.lines = end.lines;
+                self.place.after_opening = end.after_opening;
+                break true;
+            }
+            points.push(point);
             match self.object() {
                 Some(object) => content.append(object),
-                None => {
-                    self.unended.insert(key);
-                    return None;
-                }
+                None => break false,
+            }
+            if self.unclosed != Unclosed::Nothing {
+                self.unclosed = match self.unclosed {
+                    Unclosed::InnermostTwo if around.is_some() => Unclosed::Innermost,
+                    _ => Unclosed::Nothing,
+                };
+                break false;
             }
             if self.closes(mark) {
-                break;
+                break true;
             }
+        };
+        if !is_closed {
+            self.fail(points, nesting, self.unclosed);
+        } else if self.is_checking {
+            let nesting = self.too_deep.then_some(nesting);
+            let end = Place {
+                open: Vec::new(),
+                ..self.place.clone()
+            };
+            points.retain(|point| point.end == self.chars.len());
+            let points = points.into_iter();
+            self.closed
+                .extend(points.map(|point| (Search { nesting, ..point }, end.clone())));
+        }
+        self.unclosed = self.unclosed.max(unclosed_before);
+        self.too_deep |= was_too_deep;
+        if !is_closed {
+            return None;
         }
         self.close();
         Some(marked_up(mark, content.trimmed().0))
     }
 
     fn verbatim(&mut self, mark: char) -> Option<Inlines> {
-        let key = (mark, self.place.open.clone());
-        let is_unended = self
-            .unended_code
-            .get(&key)
-            .is_some_and(|end| self.place.at < *end);
-        if !self.opens() || is_unended {
+        if !self.opens() {
+            return None;
+        }
+        let start = self.place.at;
+        let around = self.place.open.last().copied();
+        if self.peek(1) == Some(mark) && around.is_some() && self.peek(2) == around {
+            // The second mark would close at once here too.
+            return None;
+        }
+        let key = (mark, around);
+        if let Some(unended) = self.unended_code.get(&key)
+            && unended.contains(&start)
+        {
+            if unended.end == self.chars.len() {
+                self.unclosed = self.unclosed.max(self.left_open_below(mark));
+            }
             return None;
         }
         self.open(mark);
@@ -762,10 +1056,30 @@ impl<'a> Parser<'a> {
             if self.peek(0).is_none() && line_end.is_none() {
                 self.take_line_with(mark);
             }
+            // Code that starts further on in this line was read before, and what
+            // it looked through from its second character on does not close it.
+            if line_end.is_none()
+                && let Some(unended) = self.unended_code.get(&key)
+                && self.place.at > start + 2
+                && unended.contains(&(self.place.at - 2))
+            {
+                let end = unended.end;
+                self.place.open.pop();
+                if end == self.chars.len() {
+                    self.unclosed = self.unclosed.max(self.left_open_below(mark));
+                }
+                self.unended_code.insert(key, start..end);
+                return None;
+            }
             let ch = self.peek(0);
             if ch.is_none() || ch == Some('\n') && line_end.is_some() {
-                self.unended_code
-                    .insert(key, line_end.filter(|_| ch.is_some()).unwrap_or(usize::MAX));
+                self.place.open.pop();
+                // Only the line that it starts in was searched for other code.
+                let end = line_end.unwrap_or(self.chars.len());
+                if end == self.chars.len() {
+                    self.unclosed = self.unclosed.max(self.left_open_below(mark));
+                }
+                self.unended_code.insert(key, start..end);
                 return None;
             }
             let ch = ch?;
@@ -786,6 +1100,43 @@ impl<'a> Parser<'a> {
         self.close();
         let classes: &[&str] = if mark == '=' { &["verbatim"] } else { &[] };
         Some(Inlines::one(Inline::Code(attr(classes), content)))
+    }
+
+    /// What code inside of other markup leaves open, which opened in the last line
+    /// and does not close there, if it does so in the line below.
+    fn left_open_below(&mut self, mark: char) -> Unclosed {
+        let (Some(around), Some(below)) = (self.place.open.last().copied(), self.below) else {
+            return Unclosed::Nothing;
+        };
+        // Markup does not end inside of a quotation or a note in it.
+        let is_in_part = self.place.marks_around_part == Some(self.place.open.len());
+        let most = if is_in_part {
+            Unclosed::Innermost
+        } else {
+            Unclosed::InnermostTwo
+        };
+        if let Some(unclosed) = self.closing_below.get(&(mark, around)) {
+            return most.min(*unclosed);
+        }
+        let mut unclosed = Unclosed::Nothing;
+        let mut before = '\n';
+        let mut chars = below.chars().peekable();
+        while let Some(ch) = chars.next() {
+            let ends = chars
+                .peek()
+                .is_none_or(|next| AFTER_MARKUP.contains(*next) || *next == around);
+            if ends && !is_space(before) {
+                if unclosed == Unclosed::Nothing && ch == mark {
+                    unclosed = Unclosed::Innermost;
+                } else if unclosed == Unclosed::Innermost && ch == around {
+                    unclosed = Unclosed::InnermostTwo;
+                    break;
+                }
+            }
+            before = ch;
+        }
+        self.closing_below.insert((mark, around), unclosed);
+        most.min(unclosed)
     }
 
     fn script(&mut self, mark: char) -> Option<Inlines> {
@@ -892,12 +1243,19 @@ impl<'a> Parser<'a> {
             .count();
         let text = self.place.at + 5 + label;
         let is_empty = self.chars.get(text) == Some(&']');
-        if self.chars.get(text - 1) != Some(&':') || is_empty || self.note_depth >= MAX_DEPTH {
+        if self.chars.get(text - 1) != Some(&':') || is_empty {
+            return None;
+        }
+        if self.note_depth >= MAX_DEPTH {
+            self.too_deep = true;
             return None;
         }
         self.place.at = text;
         self.note_depth += 1;
+        let around = self.place.marks_around_part;
+        self.place.marks_around_part = Some(self.place.open.len());
         let contents = self.note_text();
+        self.place.marks_around_part = around;
         self.note_depth -= 1;
         let contents = contents?;
         self.place.at += 1;
@@ -915,10 +1273,13 @@ impl<'a> Parser<'a> {
                 };
                 return Inline::Span(place, Vec::new());
             }
-        } else if let Some(contents) = self.notes.definitions.get(&label)
-            && let Some(contents) = repetition::copy(contents)
-        {
-            return Inline::Note(contents);
+        } else if let Some(contents) = self.notes.definitions.get(&label) {
+            if self.is_checking {
+                return Inline::Note(Vec::new());
+            }
+            if let Some(contents) = repetition::copy(contents) {
+                return Inline::Note(contents);
+            }
         }
         Inline::Str(format!("[{label}]"))
     }
@@ -944,7 +1305,13 @@ impl<'a> Parser<'a> {
         }
         let close = self.citation_end()?;
         let source = self.slice(self.place.at, close + 1);
-        let citations = citations(&source, self.extensions, self.notes, self.depth + 1)?;
+        let affix = |text: &str| {
+            if self.is_checking {
+                return Inlines::default();
+            }
+            parse_affix(text, self.extensions, self.notes, self.depth + 1)
+        };
+        let citations = citations(&source, affix)?;
         let cite = Inline::Cite(citations, text(&source).0);
         self.place.at = close + 1;
         self.place.after_opening = None;
@@ -1353,15 +1720,14 @@ impl<'a> Parser<'a> {
     /// mark still opens, and takes in the rest of the text.
     fn quotation(&mut self, mark: char) -> Option<Inlines> {
         let is_single = mark == '\'';
-        let key = (self.place.at, self.place.open.clone(), self.place.lines);
         if self.place.after_word == Some(self.place.at)
             || is_blank(self.peek(1))
-            || self.place.quotations >= MAX_DEPTH
-            || is_single
-                && (self.place.in_single_quotes
-                    || self.unended.contains(&key)
-                    || !self.may_close(mark))
+            || is_single && (self.place.in_single_quotes || !self.may_close(mark))
         {
+            return None;
+        }
+        if self.place.quotations >= MAX_DEPTH {
+            self.too_deep = true;
             return None;
         }
         // The second of two apostrophes can start one, the first cannot unless a
@@ -1372,11 +1738,15 @@ impl<'a> Parser<'a> {
         {
             return None;
         }
-        let around = (self.place.quotations, self.place.in_single_quotes);
+        let around = self.place.clone();
         self.place.quotations += 1;
+        self.place.marks_around_part = Some(self.place.open.len());
         self.place.in_single_quotes |= is_single;
         self.place.at += 1;
         self.place.after_opening = Some(self.place.at);
+        let nesting = self.nesting();
+        let was_too_deep = std::mem::take(&mut self.too_deep);
+        let mut points = Vec::new();
         let mut contents = Inlines::default();
         let mut is_empty = true;
         let is_closed = loop {
@@ -1388,13 +1758,26 @@ impl<'a> Parser<'a> {
             if closes && self.peek(0) == Some(mark) {
                 break true;
             }
+            if is_single && !is_empty {
+                let point = self.search(mark, self.place.open.last().copied());
+                if self.failed_from(&point).is_some() {
+                    break false;
+                }
+                points.push(point);
+            }
             match self.object() {
                 Some(object) => contents.append(object),
                 None => break false,
             }
             is_empty = false;
         };
-        (self.place.quotations, self.place.in_single_quotes) = around;
+        if !is_closed {
+            self.fail(points, nesting, Unclosed::Nothing);
+        }
+        self.too_deep |= was_too_deep;
+        self.place.quotations = around.quotations;
+        self.place.marks_around_part = around.marks_around_part;
+        self.place.in_single_quotes = around.in_single_quotes;
         if self.is_exhausted() {
             return None;
         }
@@ -1410,7 +1793,6 @@ impl<'a> Parser<'a> {
             return Some(Inlines::one(Inline::Quoted(kind, contents.trimmed().0)));
         }
         if is_single {
-            self.unended.insert(key);
             return None;
         }
         let mut opened = Inlines::str('“');
@@ -1496,12 +1878,8 @@ fn citation_for(key: &str, mode: CitationMode) -> Citation {
     }
 }
 
-fn citations(
-    source: &str,
-    extensions: Extensions,
-    notes: &Notes<'_>,
-    depth: usize,
-) -> Option<Vec<Citation>> {
+/// The citations in `source`, with the text around their keys read by `affix`.
+fn citations(source: &str, affix: impl Fn(&str) -> Inlines) -> Option<Vec<Citation>> {
     let (style, rest) = source
         .strip_prefix("[cite")?
         .strip_suffix(']')?
@@ -1537,7 +1915,6 @@ fn citations(
     if !is_valid || parts.iter().all(|(_, key)| key.is_none()) {
         return None;
     }
-    let affix = |text: &str| parse_affix(text, extensions, notes, depth);
     let mut result: Vec<Citation> = Vec::new();
     let mut common_prefix = Vec::new();
     for (index, (mut prefix, key)) in parts.into_iter().enumerate() {
@@ -1698,6 +2075,79 @@ fn link_to(target: &str, label: Vec<Inline>) -> Inline {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_that_the_line_below_may_end_takes_linear_time() {
+        for (unit, end) in [
+            ("_=a ", "="),
+            ("_=a ", ""),
+            ("_=a_ ", "="),
+            ("*_=a_* ", "="),
+            ("*_=a_*\n", "="),
+            ("*_=a ~b_* ", "="),
+            ("*/_=a ~b ", "="),
+            ("*/_=a ~b ", ""),
+            ("'*_=a_* \"b ", "="),
+            ("*[fn:: =a /b/ c] d* ", "=*x"),
+            ("b=_\"_+\" ", "="),
+            ("*\"=a /b/ c\" d* ", "=*x"),
+        ] {
+            let limit = std::time::Duration::from_secs(10);
+            crate::linear_time::assert_linear(unit, 4_000, limit, |size| {
+                let steps = Cell::new(usize::MAX);
+                let notes = Notes {
+                    definitions: &HashMap::new(),
+                    later: None,
+                    links: &HashMap::new(),
+                    macros: &HashMap::new(),
+                    steps: &steps,
+                };
+                let extensions = Extensions {
+                    emphasis: true,
+                    scripts: true,
+                    smart: true,
+                    smart_quotes: true,
+                    ..Extensions::default()
+                };
+                let below = format!("- {}7{end}", "a =b ".repeat(size));
+                let text = unit.repeat(size) + "\n";
+                let opening = Opening::AtStart;
+                parse_above(
+                    &text,
+                    Some(&below),
+                    HashSet::new(),
+                    opening,
+                    extensions,
+                    &notes,
+                );
+                // Well within the steps that a document of this size gets.
+                let taken = usize::MAX - steps.get();
+                let allowed = (text.len() + below.len()) * 16 + 100_000;
+                assert!(taken < allowed, "{unit}: {taken} of {allowed}");
+            });
+        }
+    }
+
+    #[test]
+    fn markup_that_fails_only_where_it_is_too_deep_is_read_further_out() {
+        let steps = Cell::new(1_000_000);
+        let notes = Notes {
+            definitions: &HashMap::new(),
+            later: None,
+            links: &HashMap::new(),
+            macros: &HashMap::new(),
+            steps: &steps,
+        };
+        let extensions = Extensions {
+            emphasis: true,
+            scripts: true,
+            ..Extensions::default()
+        };
+        let text = "*a ".repeat(MAX_DEPTH + 10) + "*_b_*";
+        let inlines = parse(&text, Opening::AtStart, extensions, &notes);
+        let b = Inline::Underline(vec![Inline::Str("b".to_owned())]);
+        assert_eq!(inlines.last(), Some(&Inline::Strong(vec![b])));
+    }
 
     #[test]
     fn commands_whose_arguments_do_not_end_take_linear_time() {
