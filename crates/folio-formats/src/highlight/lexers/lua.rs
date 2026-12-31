@@ -129,6 +129,39 @@ const WORDS: Words = &[
     ),
 ];
 
+/// Fields of a metatable that have a meaning, sorted.
+const METAMETHODS: &[&str] = &[
+    "__add",
+    "__band",
+    "__bnot",
+    "__bor",
+    "__bxor",
+    "__call",
+    "__close",
+    "__concat",
+    "__div",
+    "__eq",
+    "__gc",
+    "__idiv",
+    "__index",
+    "__le",
+    "__len",
+    "__lt",
+    "__metatable",
+    "__mod",
+    "__mode",
+    "__mul",
+    "__name",
+    "__newindex",
+    "__pairs",
+    "__pow",
+    "__shl",
+    "__shr",
+    "__sub",
+    "__tostring",
+    "__unm",
+];
+
 pub(super) fn run(lexer: &mut Lexer<'_>) {
     // For each open block, whether a function opened it.
     let mut blocks: Vec<bool> = Vec::new();
@@ -222,22 +255,35 @@ fn word(lexer: &mut Lexer<'_>, blocks: &mut Vec<bool>, in_declaration: &mut bool
         }
         _ => {
             let next = lexer.next_visible(word.len());
-            word_kind(WORDS, word).unwrap_or(
-                if matches!(next, Some('(' | '"' | '\''))
-                    || (next == Some('{') && rest[word.len()..].starts_with('{'))
-                {
-                    TokenKind::Normal
-                } else if word == "_"
-                    || word.len() < 2 && word.starts_with(char::is_uppercase)
-                    || word.len() > 1
-                        && word.starts_with(char::is_uppercase)
-                        && !word.contains(char::is_lowercase)
-                {
-                    TokenKind::Constant
-                } else {
-                    TokenKind::Variable
-                },
-            )
+            let follows_dot = lexer.previous() == Some('.');
+            let precedes_dot = rest[word.len()..].starts_with('.');
+            let is_call = matches!(next, Some('(' | '"' | '\''))
+                || (next == Some('{') && rest[word.len()..].starts_with('{'));
+            // A field of a table, or a new variable, has no such meaning.
+            let is_own = follows_dot
+                || precedes_dot
+                || lexer.source[..lexer.position]
+                    .trim_end_matches(' ')
+                    .ends_with("local");
+            let is_global = matches!(word, "_ENV" | "_G" | "_VERSION");
+            if let Some(kind) = word_kind(WORDS, word).filter(|_| !is_global) {
+                kind
+            } else if !is_own && METAMETHODS.binary_search(&word).is_ok() {
+                TokenKind::BuiltIn
+            } else if !is_own && word == "__ipairs" {
+                // Newer versions of Lua do not have it.
+                TokenKind::Error
+            } else if is_global && !follows_dot && !precedes_dot {
+                TokenKind::Variable
+            } else if is_call {
+                TokenKind::Normal
+            } else if word.starts_with(|first: char| first == '_' || first.is_uppercase())
+                && !word.contains(|other: char| other.is_lowercase() || !other.is_ascii())
+            {
+                TokenKind::Constant
+            } else {
+                TokenKind::Variable
+            }
         }
     };
     lexer.take(kind, word.len());

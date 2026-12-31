@@ -24,6 +24,7 @@ pub(super) static REST: Grammar = Grammar::new(&[
             .enter("text"),
             rule(r"^\s*\.\. _[^:\\`]+(?::[^:\\`\s]+)*:$", Type).enter("text"),
             rule(r"^\s*\.\. [\w.-]+(?::[\w.-]+)*::(?: |$)", Type).enter("text"),
+            rule(r"^\s+__ ", Type).enter("text"),
             embed(comment_length, comment),
             look(r"^\s*::$", Go::Enter("text")),
             look(r"^\s*:(?:\\.|[^:\\])*:(?:\s|$)", Go::Enter("field")),
@@ -45,7 +46,7 @@ pub(super) static REST: Grammar = Grammar::new(&[
         &[
             rule("::$", Type).swap("literal block"),
             // Emphasis does not stand out, but nothing else is marked in it.
-            rule(before_end!(r"\*\S.*?\*"), Normal),
+            rule(before_end!(r"\*\S.*?\*"), Normal).whole(),
             rule(before_end!(r"``[^\s].*?``"), Type),
             rule(before_end!("_`.+?`"), Function),
             rule(before_end!("`[^ ].*?`__?"), Tag),

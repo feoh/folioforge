@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "lua"
+     ],
+     []
+    ],
+    "local Tide, _LOW = {}, 1\nTide.__index = Tide\nlocal meta = { __call = function(_, h) return h + _LOW end, __ipairs = nil }\nsetmetatable(Tide, meta)\n_G.HIGH = _VERSION\nfor _, __ in pairs(_G) do end\n"
+   ]
+  }
+ ]
+}

@@ -843,12 +843,18 @@ enum Operation {
         max: u32,
         greed: Greed,
     },
+    /// Note in a slot that no round of a loop has matched yet.
+    LoopEntry(usize),
     LoopStart(usize),
-    /// Go back for another round. One that matched nothing has failed, so
-    /// that another branch of it is tried.
+    /// Go back for another round. One that matched nothing ends the loop if it is
+    /// the first or `ends_empty` is set. Otherwise it has failed, so that another
+    /// branch of it is tried.
     LoopEnd {
         slot: usize,
+        /// The slot of `LoopEntry`.
+        entry: usize,
         start: usize,
+        ends_empty: bool,
     },
     /// What follows is matched on its own and ends in `Done`; `next` is after it.
     Look {
@@ -1015,7 +1021,10 @@ impl Compiler {
         if greed == Greed::Possessive {
             return self.atomic(|compiler| compiler.repeat(inner, min, max, Greed::Greedy));
         }
-        for _ in 0..min {
+        // The first round of `+` belongs to its loop, those of `{2,}` do not.
+        let has_first = max.is_none() && min == 1;
+        let copies = if has_first { 0 } else { min };
+        for _ in 0..copies {
             self.node(inner)?;
         }
         let fork = |body, end| match greed {
@@ -1024,11 +1033,21 @@ impl Compiler {
         };
         let Some(max) = max else {
             let slot = self.slots;
-            self.slots += 1;
+            let entry = slot + 1;
+            self.slots += 2;
+            self.add(Operation::LoopEntry(entry))?;
+            if has_first {
+                self.add(Operation::Jump(self.operations.len() + 2))?;
+            }
             let start = self.add(Operation::Fork(0, 0))?;
             self.add(Operation::LoopStart(slot))?;
             self.node(inner)?;
-            self.add(Operation::LoopEnd { slot, start })?;
+            self.add(Operation::LoopEnd {
+                slot,
+                entry,
+                start,
+                ends_empty: matches!(inner, Node::Group(..)),
+            })?;
             self.operations[start] = fork(start + 1, self.operations.len());
             return Some(());
         };
@@ -1058,6 +1077,9 @@ struct Frame {
 }
 
 const NO_FRAME: usize = usize::MAX;
+
+/// What the slot of `LoopEntry` holds before a round has matched.
+const NO_ROUND: usize = usize::MAX;
 
 #[derive(Clone, Copy, Debug)]
 struct State {
@@ -1378,9 +1400,23 @@ impl Machine<'_> {
                     self.set_slot(slot, position);
                     true
                 }
-                Operation::LoopEnd { slot, start } => {
-                    state.place = start;
-                    self.slots[slot] != position
+                Operation::LoopEntry(slot) => {
+                    self.set_slot(slot, NO_ROUND);
+                    true
+                }
+                Operation::LoopEnd {
+                    slot,
+                    entry,
+                    start,
+                    ends_empty,
+                } => {
+                    if self.slots[slot] == position {
+                        ends_empty || self.slots[entry] == NO_ROUND
+                    } else {
+                        self.set_slot(entry, position);
+                        state.place = start;
+                        true
+                    }
                 }
                 Operation::Look { negative, next } => {
                     let mark = self.undo.len();
@@ -1691,6 +1727,33 @@ mod tests {
         let nested = "(".repeat(10_000) + &")".repeat(10_000);
         assert!(Pattern::new(&nested, false, false, false).is_none());
         assert!(Pattern::new("(?:(?:(?:ab){99}){99}){99}", false, false, false).is_none());
+    }
+
+    // Expected lengths were observed with pinned Pandoc 3.14.
+    #[test]
+    fn a_round_that_matches_nothing_ends_or_fails_as_in_the_reference() {
+        let texts = ["c", "ac", "bc", "abc", "bac", "aac", "bbc", "abac", "aabbc"];
+        for (pattern, found) in [
+            ("(?:a?|b)*+c", "110101011"),
+            ("(?:a?|b)++c", "110101011"),
+            ("(?>(?:a?|b)+)c", "110101011"),
+            ("(a*|b)*+c", "110001000"),
+            ("(?:a?|b){2,}+c", "110001000"),
+            ("(?:|b)*+c", "100000000"),
+            ("(?:a?|b)*c", "111111111"),
+            ("(?:a?|b|c)*", "010101011"),
+            ("(a?|b|c)*", "000000000"),
+            ("(?:a?b?|c)*+", "011111111"),
+        ] {
+            let compiled = Pattern::new(pattern, false, false, false).unwrap();
+            let is_whole = |text: &&str| {
+                let result = compiled.match_start(text, None, &[], &mut 0, 10_000);
+                let length = result.unwrap().map_or(0, |found| found.length);
+                if length == text.len() { '1' } else { '0' }
+            };
+            let whole = texts.iter().map(is_whole).collect::<String>();
+            assert_eq!(whole, found, "{pattern}");
+        }
     }
 
     #[test]

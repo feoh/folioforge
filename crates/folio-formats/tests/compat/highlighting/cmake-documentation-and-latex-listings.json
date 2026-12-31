@@ -1,0 +1,49 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cmake"
+     ],
+     []
+    ],
+    "#[=======[.rst:\nLevels\n------\n\nReads the *high* water of the harbour, which is a rather long line that says little at all.\nIt sets :variable:`HIGH_TIDE_LEVEL` and ``find_package(Tide)``.\n#]=======]\nset(HIGH_TIDE_LEVEL 3)\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cmake"
+     ],
+     []
+    ],
+    "#[[.rst:\n.. command:: tide_level\n\nSee Levels_.\n#]]\nset(level 1)\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "latex"
+     ],
+     []
+    ],
+    "\\begin{lstlisting}[language=Python]\nlevel = \"high\"  # one\n\\end{lstlisting}\n\\begin{minted}{php}\n<?php $level = 1; ?>\n\\end{minted}\nSome \\emph{text}.\n"
+   ]
+  }
+ ]
+}

@@ -55,6 +55,8 @@ pub(super) struct Rule {
     joins_lines: bool,
     /// The rule only moves to another context.
     is_look: bool,
+    /// The rules of a language that borrows this one do not count in the token.
+    is_whole: bool,
 }
 
 pub(super) const fn rule(pattern: &'static str, kind: TokenKind) -> Rule {
@@ -64,6 +66,7 @@ pub(super) const fn rule(pattern: &'static str, kind: TokenKind) -> Rule {
         go: Go::Stay,
         joins_lines: false,
         is_look: false,
+        is_whole: false,
     }
 }
 
@@ -112,6 +115,13 @@ pub(super) const fn look(pattern: &'static str, go: Go) -> Rule {
 }
 
 impl Rule {
+    pub(super) const fn whole(self) -> Self {
+        Self {
+            is_whole: true,
+            ..self
+        }
+    }
+
     pub(super) const fn joins_lines(self) -> Self {
         Self {
             joins_lines: true,
@@ -273,6 +283,7 @@ struct Move {
     go: Target,
     joins_lines: bool,
     is_look: bool,
+    is_whole: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -330,6 +341,7 @@ impl Grammar {
                 go: self.target(rule.go),
                 joins_lines: rule.joins_lines,
                 is_look: rule.is_look,
+                is_whole: rule.is_whole,
             };
             match rule.matcher {
                 Matcher::Pattern(pattern)
@@ -438,6 +450,9 @@ pub(super) fn run(lexer: &mut Lexer<'_>, grammar: &Grammar) {
                 match found.run {
                     Some(run) => embedded(lexer, found.length, run),
                     None => lexer.take(found.step.kind, found.length),
+                }
+                if found.step.is_whole {
+                    lexer.enclose(position);
                 }
                 apply(&mut stack, found.step.go);
                 follow(lexer, grammar, &stack, &mut open, position);

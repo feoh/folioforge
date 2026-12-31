@@ -462,8 +462,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The text is the same, some colors differ. Pandoc reads `lstlisting` with `language=Lua` as Lua and misses its end, so the LaTeX after it is colored as Lua too. LaTeX has its own lexer here, which takes the listing for verbatim text and goes on with LaTeX after it. Task: tk-match-the-last-highlighting-differences-from-pan-4f7a8e."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-cmake-documentation-comments",
@@ -478,8 +477,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The text is the same, some colors differ. Pandoc marks reStructuredText in a comment of CMake that starts with `#[[.rst:`, and what ends it. CMake has its own lexer here, which takes all of it for a plain comment. Task: tk-match-the-last-highlighting-differences-from-pan-4f7a8e."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-bash-rare-forms",
@@ -494,8 +492,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The text is the same, some colors differ. The lexer for Bash does not know subscripts of the elements of an array, the name and braces after `coproc`, strings such as `$\"a\"`, `${a@Q}`, patterns such as `@(a|b)`, `>&-` and `;&` as Pandoc marks them. Task: tk-match-the-last-highlighting-differences-from-pan-4f7a8e."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-perl-here-documents-in-calls",
@@ -510,8 +507,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The text is the same, some colors differ. The lexer for Perl does not take `<<` for the start of a here-document after the name of a function that is not built in, nor when the name in quotes holds a space. Task: tk-match-the-last-highlighting-differences-from-pan-4f7a8e."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-borrowed-rules-in-markdown",
@@ -526,8 +522,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The text is the same, some colors differ. In a block `rst` of Markdown, Pandoc loses what it noted of the opening fence when a pattern of reStructuredText matches, so it takes the closing fence for interpreted text and the block does not end. In a block `php`, Pandoc does not know `<?php`, nor `?>`, after which it takes a tag for HTML. The lexers that stand for the two definitions, which are not bundled, know neither. Task: tk-match-the-last-highlighting-differences-from-pan-4f7a8e."
+    "expected_warnings": []
   },
   {
     "id": "html-writer-highlighted-borrowed-rules",
@@ -1572,5 +1567,11 @@
   {"id": "context-writer-highlighted-bash-subscripts-and-inner-parentheses", "reader": "json", "writer": "context", "input": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "json_document": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "compare_as": "text", "feature_ids": ["syntax-highlighting", "context-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
   {"id": "man-writer-highlighted-bash-subscripts-and-inner-parentheses", "reader": "json", "writer": "man", "input": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "json_document": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "compare_as": "text", "feature_ids": ["syntax-highlighting", "man-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
   {"id": "ms-writer-highlighted-bash-subscripts-and-inner-parentheses", "reader": "json", "writer": "ms", "input": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "json_document": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "compare_as": "text", "feature_ids": ["syntax-highlighting", "ms-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "opendocument-writer-highlighted-bash-subscripts-and-inner-parentheses", "reader": "json", "writer": "opendocument", "input": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "json_document": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "compare_as": "xml", "feature_ids": ["syntax-highlighting", "opendocument-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "opendocument-writer-highlighted-bash-subscripts-and-inner-parentheses", "reader": "json", "writer": "opendocument", "input": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "json_document": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "compare_as": "xml", "feature_ids": ["syntax-highlighting", "opendocument-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "html-writer-highlighted-shells-by-their-definitions", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/highlighting/shells-by-their-definitions.json", "json_document": "crates/folio-formats/tests/compat/highlighting/shells-by-their-definitions.json", "compare_as": "text", "feature_ids": ["syntax-highlighting", "html-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "html-writer-highlighted-cmake-documentation-and-latex-listings", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/highlighting/cmake-documentation-and-latex-listings.json", "json_document": "crates/folio-formats/tests/compat/highlighting/cmake-documentation-and-latex-listings.json", "compare_as": "text", "feature_ids": ["syntax-highlighting", "html-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "html-writer-highlighted-php-pages-and-borrowed-blocks", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/highlighting/php-pages-and-borrowed-blocks.json", "json_document": "crates/folio-formats/tests/compat/highlighting/php-pages-and-borrowed-blocks.json", "compare_as": "text", "feature_ids": ["syntax-highlighting", "html-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "html-writer-highlighted-unfinished-and-odd-code", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json", "json_document": "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json", "compare_as": "text", "feature_ids": ["syntax-highlighting", "html-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "The text is the same, some colors differ, all in code that is unfinished or makes no sense. After `${` or `{$` without a closing brace in a string of PHP, Pandoc goes on with code up to the next brace; the lexer here takes the mark for text, so that the string ends at its quote. The lexer for reStructuredText takes `.. __ .. note::` for a comment, Pandoc for a directive. Task: tk-match-the-last-highlighting-differences-from-pan-4f7a8e."},
+  {"id": "html-writer-highlighted-lua-metatables", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/highlighting/lua-metatables.json", "json_document": "crates/folio-formats/tests/compat/highlighting/lua-metatables.json", "compare_as": "text", "feature_ids": ["syntax-highlighting", "html-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "html-writer-highlighted-lua-methods-and-calls", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json", "json_document": "crates/folio-formats/tests/compat/highlighting/lua-methods-and-calls.json", "compare_as": "text", "feature_ids": ["syntax-highlighting", "html-writer"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "The text is the same, some colors differ. The lexer for Lua knows a function of the standard library only by its full name. Pandoc also marks methods such as `read` after a colon and names such as `execute` before `=`, but not names such as `select` or `type` after a dot. A name before a blank and a brace is a call for Pandoc, and `-=` is a mistake. About 1 of 22 lines of the Lua programs on the development machine differs for these reasons."}
 ]

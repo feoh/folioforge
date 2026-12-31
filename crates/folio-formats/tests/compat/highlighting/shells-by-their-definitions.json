@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "bash"
+     ],
+     []
+    ],
+    "declare -A level=([high]=1 [low tide]=\"$2\" [x$i]=$((3 + 1)))\nlevel+=([spring]=4)\necho $\"high\" \"${level[@]@Q}\" ${!level[*]} @(high|low)*.txt\ncoproc { measure; }\nmeasure 2>&- <&- &>>log\ncase $level in\n  high|spring) warn ;;&\n  *) : ;&\nesac\ncat <<-'TIDE' | sort\n\t$level\n\tTIDE\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "perl"
+     ],
+     []
+    ],
+    "my $text = lc <<\"HIGH TIDE\" . shore(<<LOW);\nlevel $level{high}\nHIGH TIDE\n@{[ low() ]}\nLOW\n$text =~ s/(\\b|_)(\\w)/\\U$2/g;\n$text =~ s{high}{ $1 // \"low\" }gex;\nprint {$out} qw(a b), 1.5;\n"
+   ]
+  }
+ ]
+}

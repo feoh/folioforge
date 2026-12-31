@@ -4,6 +4,7 @@ use super::definition::{
     Context, CustomSyntaxDefinition, CustomSyntaxError, Language, List, Matcher, Move, Rule,
     Target, find_custom_syntax,
 };
+use super::lexers::is_word_character;
 use super::pattern::{FirstCharacters, is_alphanumeric};
 use super::{MAX_CODE_TOKENS, MAX_LINE_BYTES, Token, TokenKind, prefix_length};
 use super::{bundled, lexers};
@@ -16,7 +17,7 @@ use std::sync::Arc;
 const MAX_CODE_BYTES: usize = 512 * 1024;
 /// Rules tried and steps of patterns for one code block, over all its
 /// positions. A longer block gets more of them for each byte.
-const MAX_STEPS: usize = 50_000_000;
+pub(super) const MAX_STEPS: usize = 50_000_000;
 const STEPS_PER_BYTE: usize = 100;
 const MAX_CONTEXT_DEPTH: usize = 100_000;
 /// Contexts that the end of one line may enter.
@@ -54,16 +55,18 @@ pub fn tokenize_custom_definitions(
 }
 
 /// The tokens of `source` by the bundled definition of a language, which is
-/// named as `highlighter_language` does. `None` means that there is none.
+/// named as `highlighter_language` does. Long code may take more than `most_steps`.
+/// `None` means that there is none.
 pub(super) fn tokenize_bundled(
     reference: &str,
     source: &str,
+    most_steps: usize,
 ) -> Option<Result<Vec<Token>, CustomSyntaxError>> {
     let origin = Origin {
         language: bundled::language_for_reference(reference)?,
         is_custom: false,
     };
-    let most_steps = MAX_STEPS.max(source.len().saturating_mul(STEPS_PER_BYTE));
+    let most_steps = most_steps.max(source.len().saturating_mul(STEPS_PER_BYTE));
     Some(Tokenizer::new(origin, &[], most_steps).run(source))
 }
 
@@ -165,6 +168,9 @@ struct Piece {
 /// How much code a lexer sees at first. It gets twice as much each time that
 /// this is not enough, so short pieces of code cost little.
 const FIRST_WINDOW: usize = 256;
+/// How much of a long line the lexers for reStructuredText and PHP see after the
+/// position, because a mark counts only with its end.
+const LOOK_AHEAD: usize = 1024;
 
 impl Borrowed {
     fn new(lexer: &'static str, place: Place, source: &str, start: usize) -> Self {
@@ -263,13 +269,34 @@ impl Borrowed {
         })
     }
 
-    /// Take the next token, or its part before the end of the line.
-    fn next(&mut self, source: &str, line_end: usize) -> (TokenKind, usize) {
-        let code_length = source.len() - self.start;
+    /// Whether the position is in a part in which no other rule counts, or at its
+    /// start.
+    fn is_enclosed(&self) -> bool {
+        let position = self.position - self.start;
+        (self.next_enclosed()).is_some_and(|part| part.start <= position)
+    }
+
+    /// Let the lexer see enough of the code for the next piece.
+    fn look_ahead(&mut self, source: &str) {
+        let code = &source.as_bytes()[self.start..];
         // A piece at the end of what the lexer has seen may go on after it.
-        while self.window < code_length && self.piece().is_none_or(|piece| piece.is_last) {
+        let least = match self.lexer {
+            "restructuredtext" | "php page" | "php source" => LOOK_AHEAD,
+            // What follows a word, after a space, can decide what it is.
+            _ => 64,
+        };
+        while self.window < code.len() {
+            let seen = &code[self.position - self.start..self.window];
+            let sees_line = seen.len() >= least || seen.contains(&b'\n');
+            if sees_line && self.piece().is_some_and(|piece| !piece.is_last) {
+                break;
+            }
             self.widen(source, self.window.saturating_mul(2));
         }
+    }
+
+    /// Take the next token, or its part before the end of the line.
+    fn next(&mut self, line_end: usize) -> (TokenKind, usize) {
         let most = line_end - self.position;
         let piece = self.piece().unwrap_or(Piece {
             kind: TokenKind::Normal,
@@ -286,10 +313,26 @@ impl Borrowed {
 
 /// Whether Pandoc finds such a token with a pattern that has groups of its own,
 /// so that those of the pattern which led to the context are lost. This makes
-/// Markdown miss the end of a fenced block after a number in PHP.
-fn forgets_groups(lexer: &str, kind: TokenKind) -> bool {
-    match lexer {
-        "php" => matches!(kind, TokenKind::Number | TokenKind::Float),
+/// Markdown miss the end of a fenced block after a number in PHP or a reference
+/// in reStructuredText.
+fn forgets_groups(lexer: &str, kind: TokenKind, text: &str) -> bool {
+    match (lexer, kind) {
+        // But not a fraction after a name, such as `.5` in `$a.5`.
+        ("php page" | "php source", TokenKind::Number | TokenKind::Float) => !text.starts_with('.'),
+        // References, but neither those to notes nor addresses.
+        ("restructuredtext", TokenKind::Tag) => {
+            text.starts_with('`') || text.chars().all(is_word_character)
+        }
+        // Explicit markup. The definition of a substitution has no such pattern, and
+        // that of a block of code belongs to the block.
+        ("restructuredtext", TokenKind::Type) => {
+            let mark = text.trim_start();
+            let starts_code = [".. code::", ".. code-block::"]
+                .iter()
+                .any(|mark| text.starts_with(mark));
+            mark.starts_with("__ ")
+                || mark.starts_with(".. ") && !mark.starts_with(".. |") && !starts_code
+        }
         _ => false,
     }
 }
@@ -544,8 +587,9 @@ impl<'a> Tokenizer<'a> {
                     idle += 1;
                 }
                 self.apply(entry.language, &rule.moves);
-                // The groups of a pattern belong to the context that it leads to.
-                if matched.groups.len() > 1
+                // The groups of a pattern belong to the context that it leads to. One
+                // of which no group took part leaves those of before.
+                if matched.groups.iter().skip(1).any(Option::is_some)
                     && let Some((_, captures)) = self.stack.last_mut()
                 {
                     let text = &line[position..];
@@ -556,19 +600,41 @@ impl<'a> Tokenizer<'a> {
                 continue;
             }
             if let Some(lexer) = rules.lexer {
-                let (kind, length) =
+                let (kind, length, is_enclosed) =
                     self.borrow(lexer, source, line_start + position, line.len() - position);
+                let text = &line[position..position + length];
+                // The end of PHP leaves the context that has borrowed its rules.
                 if !is_inside_token
-                    && forgets_groups(lexer, kind)
+                    && kind == TokenKind::Keyword
+                    && text == "?>"
+                    && matches!(lexer, "php page" | "php source")
+                {
+                    self.borrowed = None;
+                    if lexer == "php page" {
+                        super::push_token(&mut self.tokens, kind, text);
+                        cursor.position += length;
+                        idle = 0;
+                    } else if self.stack.len() == 1 {
+                        // Nothing takes the mark.
+                        idle = MAX_IDLE_MOVES;
+                    }
+                    idle += usize::from(lexer == "php source");
+                    self.apply(place.language, &[Move::Pop]);
+                    continue;
+                }
+                if !is_enclosed
+                    && forgets_groups(lexer, kind, text)
                     && let Some((_, captures)) = self.stack.last_mut()
                 {
                     captures.clear();
                 }
                 let kind = match kind {
+                    // Emphasis is plain even in a comment.
+                    TokenKind::Normal if lexer == "restructuredtext" && is_enclosed => kind,
                     TokenKind::Normal => context.kind,
                     kind => kind,
                 };
-                super::push_token(&mut self.tokens, kind, &line[position..position + length]);
+                super::push_token(&mut self.tokens, kind, text);
                 cursor.position += length;
                 idle = 0;
                 continues = false;
@@ -591,14 +657,14 @@ impl<'a> Tokenizer<'a> {
     }
 
     /// The kind and length of the next token of a lexer, at most to the end of the
-    /// line.
+    /// line, and whether it is in a part in which no other rule counts.
     fn borrow(
         &mut self,
         lexer: &'static str,
         source: &str,
         position: usize,
         rest_of_line: usize,
-    ) -> (TokenKind, usize) {
+    ) -> (TokenKind, usize, bool) {
         let place = self.place();
         let known = self
             .borrowed
@@ -609,10 +675,12 @@ impl<'a> Tokenizer<'a> {
             Borrowed::new(lexer, place, source, position)
         });
         let window = borrowed.window;
-        let next = borrowed.next(source, position + rest_of_line);
+        borrowed.look_ahead(source);
+        let is_enclosed = borrowed.is_enclosed();
+        let (kind, length) = borrowed.next(position + rest_of_line);
         self.spend(borrowed.window - window);
         self.borrowed = Some(borrowed);
-        next
+        (kind, length, is_enclosed)
     }
 
     fn report(&self, fault: String) {
@@ -672,7 +740,9 @@ impl<'a> Tokenizer<'a> {
                     match self.resolve(language, target) {
                         Resolved::Context(place) => Some(place),
                         Resolved::LeftOut => {
-                            output.lexer = output.lexer.or(bundled::lexer(&target.language));
+                            output.lexer = output.lexer.or_else(|| {
+                                bundled::lexer_of_context(&target.language, &target.context)
+                            });
                             continue;
                         }
                         Resolved::Missing => None,
@@ -1102,5 +1172,120 @@ fn escape_length(text: &str) -> usize {
         },
         Some('0') => 1 + count(tail, 8, 16),
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Token, TokenKind, tokenize};
+    use super::{MAX_STEPS, tokenize_bundled};
+    use crate::linear_time::assert_linear;
+    use std::time::Duration;
+
+    fn text(tokens: &[Token]) -> String {
+        tokens.iter().map(|token| token.text.as_str()).collect()
+    }
+
+    fn kind_of(language: &str, source: &str, part: &str) -> TokenKind {
+        let tokens = tokenize(language, source).unwrap().unwrap();
+        assert_eq!(text(&tokens), source);
+        let token = tokens.iter().find(|token| token.text.contains(part));
+        token.unwrap_or_else(|| panic!("{part:?}: {tokens:?}")).kind
+    }
+
+    // Expected kinds were observed with pinned Pandoc 3.14.
+    #[test]
+    fn a_match_without_groups_keeps_those_of_the_context() {
+        // `\\U` matches a pattern whose groups are all in other alternatives.
+        assert_eq!(kind_of("perl", "s/a/\\U$1/g; 23;", "23"), TokenKind::Number);
+    }
+
+    #[test]
+    fn borrowed_rules_leave_or_forget_the_context_as_the_reference_does() {
+        let block = |language: &str, code: &str| format!("```{language}\n{code}\n```\nx");
+        for (language, code, end) in [
+            ("php", "$a;", TokenKind::Information),
+            ("php", "$a.5;", TokenKind::Information),
+            ("php", "1.5;", TokenKind::String),
+            ("php", "$a ?> b", TokenKind::Information),
+            ("rst", "``a`` [1]_ *b*", TokenKind::Information),
+            ("rst", "a_", TokenKind::Number),
+            ("rst", ".. note:: a", TokenKind::Number),
+        ] {
+            let source = block(language, code);
+            let tokens = tokenize("markdown", &source).unwrap().unwrap();
+            assert_eq!(text(&tokens), source);
+            let close = tokens.iter().rfind(|token| token.text.contains("```"));
+            assert_eq!(close.unwrap().kind, end, "{source:?}: {tokens:?}");
+        }
+    }
+
+    #[test]
+    fn a_borrowed_mark_is_found_at_the_end_of_the_first_window() {
+        let role = ":variable:`HIGH_TIDE_LEVEL`";
+        for before in 200..260 {
+            let source = format!("#[[.rst:\n{} {role}\n#]]", "a".repeat(before));
+            assert_eq!(kind_of("cmake", &source, "variable"), TokenKind::Keyword);
+        }
+    }
+
+    #[test]
+    fn code_beyond_a_limit_of_a_definition_goes_to_the_lexer() {
+        for language in super::super::DEFINITION_FIRST {
+            let source = "a ".repeat(40_000);
+            let result = tokenize_bundled(language, &source, MAX_STEPS);
+            assert!(matches!(result, Some(Err(_))));
+            let tokens = tokenize(language, &source).unwrap().unwrap();
+            assert_eq!(text(&tokens), source, "{language}");
+        }
+    }
+
+    #[test]
+    fn short_code_with_endless_ways_to_match_goes_to_the_lexer_soon() {
+        for end in ["", "}"] {
+            let source = format!("echo {{{}{end}", "{a}".repeat(25));
+            let most_steps = super::super::MIN_STEPS_BEFORE_LEXER;
+            assert!(most_steps <= MAX_STEPS / 100);
+            let result = tokenize_bundled("bash", &source, most_steps);
+            assert!(matches!(result, Some(Err(_))), "{source}");
+            assert_eq!(kind_of("bash", &source, "echo"), TokenKind::BuiltIn);
+        }
+        // With the steps that a definition gets elsewhere, so many blocks would
+        // take longer than any test may.
+        assert_linear("bash: braces", 200, Duration::from_secs(60), |size| {
+            for _ in 0..size {
+                kind_of("bash", &format!("echo {{{}", "{a}".repeat(25)), "echo");
+            }
+        });
+    }
+
+    #[test]
+    fn a_borrowed_lexer_sees_what_follows_a_word() {
+        for before in (200..260).chain(480..520) {
+            let source = format!("```r\n{}f(level = 1)\n```\n", " ".repeat(before));
+            assert_eq!(
+                kind_of("markdown", &source, "level"),
+                kind_of("markdown", "```r\nf(level = 1)\n```\n", "level"),
+                "{before}"
+            );
+        }
+    }
+
+    #[test]
+    fn borrowed_rules_take_linear_time() {
+        for (open, unit) in [
+            ("```php\n", "?> a\n"),
+            ("```php\n", "$a = 1;\n"),
+            ("```php\n\"", "{$a} "),
+            ("```rst\n", "a_ *b* "),
+            ("```rst\n", ":a:`b` ``c`` "),
+        ] {
+            let name = format!("{open:?} and {unit:?}");
+            assert_linear(&name, 1_000, Duration::from_secs(10), |size| {
+                let source = format!("{open}{}", unit.repeat(size));
+                let tokens = tokenize("markdown", &source).unwrap().unwrap();
+                assert_eq!(text(&tokens), source);
+            });
+        }
     }
 }

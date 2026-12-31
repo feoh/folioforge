@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "lua"
+     ],
+     []
+    ],
+    "local page = file:read(4)\nTide { level = 1 }\nlocal hook = {\n  execute = function(event) return event.type end\n}\nhigh.select(1)\nlow -= 1\n"
+   ]
+  }
+ ]
+}
