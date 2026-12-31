@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+<info>
+<title>initials-of-an-empty-given-name</title>
+<id>initials-of-an-empty-given-name</id>
+<updated>2020-01-01T00:00:00+00:00</updated>
+</info>
+<citation et-al-min="2" et-al-use-first="1"  disambiguate-add-year-suffix="true" disambiguate-add-givenname="true" givenname-disambiguation-rule="all-names-with-initials">
+<layout delimiter="; ">
+<names variable="author">
+<name form="short" delimiter=", "/>
+</names>
+<text variable="year-suffix" prefix=" "/>
+</layout>
+</citation>
+<bibliography>
+<layout>
+<names variable="author">
+<name form="short" delimiter=", "/>
+</names>
+</layout>
+</bibliography>
+</style>

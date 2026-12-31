@@ -33,6 +33,9 @@ pub(super) struct Identity {
     pub(super) short: usize,
     /// The same for all names that only differ in the given name.
     pub(super) without_given: usize,
+    /// The same for all names that only differ in the given name and share
+    /// its initials.
+    pub(super) with_initials: usize,
     pub(super) given: Option<String>,
     pub(super) initials: String,
     /// Bytes in all parts of the name.
@@ -45,6 +48,7 @@ pub(super) struct Identities {
     known: HashMap<String, Rc<Identity>>,
     short: HashMap<String, usize>,
     without_given: HashMap<String, usize>,
+    with_initials: HashMap<String, usize>,
 }
 
 impl Identities {
@@ -71,12 +75,16 @@ impl Identities {
         let mut without_given = name.clone();
         without_given.given = None;
         let without_given = name_key(&without_given);
+        let initials = initials(text(&name.given), ".", hyphen, true);
+        let with_initials = format!("{without_given}\u{1}{initials}");
+        let similar = self.with_initials.len();
         let identity = Rc::new(Identity {
             id: self.known.len(),
             short: *self.short.entry(short_key(name)).or_insert(count),
             without_given: *self.without_given.entry(without_given).or_insert(others),
+            with_initials: *self.with_initials.entry(with_initials).or_insert(similar),
             given: name.given.clone(),
-            initials: initials(text(&name.given), ".", hyphen, true),
+            initials,
             text: key.len(),
         });
         self.known.insert(key, Rc::clone(&identity));
@@ -483,18 +491,28 @@ impl Evaluator<'_> {
                 .filter(|_| covered)
                 .copied()
         };
+        // An empty given name that disambiguation adds to a short name shows
+        // nothing, but it tells the name apart from one without an addition.
+        let adds_nothing = |index: usize| {
+            self.comparing == Some(Compared::Text)
+                && options.form == Some(NameForm::Short)
+                && list[index].given.as_deref() == Some("")
+                && level(index).is_some()
+        };
         let rendered = list[..shown]
             .iter()
             .enumerate()
             .map(|(index, name)| {
-                (
-                    self.styled(
-                        self.name(names, options, name, inverted(index), level(index)),
-                        format,
-                    )
-                    .tagged(Tag::Name),
-                    index,
-                )
+                let is_literal = name.literal.as_ref().is_some_and(|name| !name.is_empty());
+                let mut node = if self.comparing == Some(Compared::Names) && !is_literal {
+                    self.who(name, level(index), index == 0)
+                } else {
+                    self.name(names, options, name, inverted(index), level(index))
+                };
+                if adds_nothing(index) {
+                    node = Node::Join(String::new(), vec![node, Node::Blank]);
+                }
+                (self.styled(node, format).tagged(Tag::Name), index)
             })
             .filter(|(name, _)| !name.is_empty())
             .collect::<Vec<_>>();
@@ -597,6 +615,36 @@ impl Evaluator<'_> {
         Node::Join(String::new(), parts)
     }
 
+    /// Who a name is about. Parts that do not show tell people apart as well.
+    fn who(&self, name: &Name, level: Option<GivenLevel>, is_first: bool) -> Node {
+        // Given names do so only where the style adds them, which it decides
+        // for each citation or has decided before.
+        let options = &self.style.citation_options;
+        let rule = options.given_name_rule;
+        let covered = is_first || rule != GivenNameRule::PrimaryNameWithInitials;
+        let given = text(&name.given);
+        let given = if !options.add_given_name {
+            String::new()
+        } else if rule == GivenNameRule::ByCite || level.is_some() {
+            given.to_owned()
+        } else if rule.is_with_initials() && covered {
+            // Initials that several people share do not show, but they still
+            // count when they differ from those of another name.
+            initials(given, ".", self.style.initialize_with_hyphen, true)
+        } else {
+            String::new()
+        };
+        let parts = [
+            text(&name.non_dropping_particle),
+            text(&name.family),
+            text(&name.dropping_particle),
+            text(&name.suffix),
+            &given,
+        ];
+        let parts = parts.map(|part| self.literal(part));
+        Node::Join("\u{2}".into(), parts.into())
+    }
+
     fn name(
         &self,
         names: &Names,
@@ -630,27 +678,6 @@ impl Evaluator<'_> {
             .filter(|literal| !literal.is_empty())
         {
             return affixed(family_node(literal), &family_format);
-        }
-        if self.comparing == Some(Compared::Names) {
-            // Parts that do not show tell people apart as well. Given names do
-            // so only where the style adds them, which it decides for each
-            // citation or has decided before.
-            let options = &self.style.citation_options;
-            let by_cite = options.given_name_rule == GivenNameRule::ByCite;
-            let given = if options.add_given_name && (by_cite || level.is_some()) {
-                text(&name.given)
-            } else {
-                ""
-            };
-            let parts = [
-                text(&name.non_dropping_particle),
-                text(&name.family),
-                text(&name.dropping_particle),
-                text(&name.suffix),
-                given,
-            ];
-            let parts = parts.map(|part| self.literal(part));
-            return Node::Join("\u{2}".into(), parts.into());
         }
         let short = options.form == Some(NameForm::Short) && level.is_none();
         if !self.sorts_variable && text(&name.family).is_empty() {

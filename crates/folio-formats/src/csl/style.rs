@@ -348,6 +348,16 @@ pub(super) enum GivenNameRule {
     ByCite,
 }
 
+impl GivenNameRule {
+    /// Whether short names never show more of a given name than its initials.
+    pub(super) fn is_with_initials(self) -> bool {
+        matches!(
+            self,
+            Self::AllNamesWithInitials | Self::PrimaryNameWithInitials
+        )
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) enum SortTarget {
     Variable(String),

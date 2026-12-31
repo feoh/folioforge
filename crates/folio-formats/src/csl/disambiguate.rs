@@ -346,16 +346,20 @@ impl Disambiguator<'_, '_> {
     fn count_distinct_names(&mut self, group: &[Use]) -> Result<(), String> {
         let options = &self.processor.style.citation_options;
         let by_cite = options.add_given_name && options.given_name_rule == GivenNameRule::ByCite;
+        let by_initials = options.add_given_name && options.given_name_rule.is_with_initials();
         let mut lists = Vec::with_capacity(group.len());
         for used in group {
             let rendering = self.rendering(*used)?;
             let state = self.state(used.0);
+            // Each kind of number counts from zero, so it says which kind it is.
             let people = rendering.people.iter().enumerate().map(|(index, person)| {
                 let covered = !state.only_first || rendering.lists.binary_search(&index).is_ok();
                 if by_cite || (covered && state.given.contains_key(&person.id)) {
-                    person.id
+                    (0, person.id)
+                } else if by_initials && covered {
+                    (1, person.with_initials)
                 } else {
-                    person.without_given
+                    (2, person.without_given)
                 }
             });
             let people = people.collect::<Vec<_>>();
@@ -369,7 +373,7 @@ impl Disambiguator<'_, '_> {
             if !budget.spend_each(class.len(), NAME_UNITS) {
                 budget.check()?;
             }
-            let mut split: BTreeMap<usize, Vec<_>> = BTreeMap::new();
+            let mut split: BTreeMap<(u8, usize), Vec<_>> = BTreeMap::new();
             let count = class.len();
             for (entry, people) in class {
                 if let Some(next) = people.get(shown).copied() {
