@@ -199,6 +199,16 @@ pub(crate) fn parse(source: &str, limits: ValidationLimits) -> Result<Vec<Conten
     parse_with(source, limits, false)
 }
 
+/// Like [`parse`], but refuse an element with more than `max_attributes`
+/// attributes and namespace declarations before the rest of them is read.
+pub(crate) fn parse_with_attribute_limit(
+    source: &str,
+    limits: ValidationLimits,
+    max_attributes: usize,
+) -> Result<Vec<Content>, String> {
+    parse_elements(source, limits, false, max_attributes, None)
+}
+
 /// Like [`parse`], for input that may use the HTML entity names undeclared.
 pub(crate) fn parse_with_html_entities(
     source: &str,
@@ -216,7 +226,13 @@ pub(crate) fn parse_streaming(
     path: &[&str],
     visit: &mut dyn FnMut(Element) -> Result<(), String>,
 ) -> Result<Vec<Content>, String> {
-    parse_elements(source, limits, false, Some(Stream { path, visit }))
+    parse_elements(
+        source,
+        limits,
+        false,
+        usize::MAX,
+        Some(Stream { path, visit }),
+    )
 }
 
 fn parse_with(
@@ -224,19 +240,21 @@ fn parse_with(
     limits: ValidationLimits,
     html_entities: bool,
 ) -> Result<Vec<Content>, String> {
-    parse_elements(source, limits, html_entities, None)
+    parse_elements(source, limits, html_entities, usize::MAX, None)
 }
 
 fn parse_elements(
     source: &str,
     limits: ValidationLimits,
     html_entities: bool,
+    max_attributes: usize,
     stream: Option<Stream<'_>>,
 ) -> Result<Vec<Content>, String> {
     let mut parser = Parser {
         stream,
         limits,
         html_entities,
+        max_attributes,
         nodes: 0,
         expanded: 0,
         entities: HashMap::new(),
@@ -306,6 +324,7 @@ struct Parser<'a> {
     stream: Option<Stream<'a>>,
     limits: ValidationLimits,
     html_entities: bool,
+    max_attributes: usize,
     nodes: usize,
     /// Bytes that came from entity values.
     expanded: usize,
@@ -323,6 +342,13 @@ impl Parser<'_> {
         loop {
             let position = reader.buffer_position();
             let failure = |message: String| format!("invalid XML at byte {position}: {message}");
+            if self.max_attributes < usize::MAX {
+                let rest = usize::try_from(position)
+                    .ok()
+                    .and_then(|at| source.get(at..));
+                self.check_attribute_count(rest.unwrap_or_default())
+                    .map_err(failure)?;
+            }
             match reader.read_event().map_err(|e| failure(e.to_string()))? {
                 Event::Start(event) => {
                     let element = self.element(&event).map_err(failure)?;
@@ -386,6 +412,40 @@ impl Parser<'_> {
         } else {
             Err("missing end tag".into())
         }
+    }
+
+    /// The reader looks for the end of a tag before it gives any part of it, so
+    /// count the values of a tag that begins here first. Each stands in quotes.
+    fn check_attribute_count(&self, source: &str) -> Result<(), String> {
+        let Some(mut rest) = source.strip_prefix('<') else {
+            return Ok(());
+        };
+        if rest.starts_with(['!', '?', '/']) {
+            return Ok(());
+        }
+        let mut count = 0;
+        while let Some(at) = rest.find(['"', '\'', '>']) {
+            let quote = if rest[at..].starts_with('"') {
+                '"'
+            } else {
+                '\''
+            };
+            if rest[at..].starts_with('>') {
+                break;
+            }
+            count += 1;
+            if count > self.max_attributes {
+                return Err(format!(
+                    "an element has more than {} attributes",
+                    self.max_attributes
+                ));
+            }
+            let Some((_, after)) = rest[at + 1..].split_once(quote) else {
+                break;
+            };
+            rest = after;
+        }
+        Ok(())
     }
 
     /// Text for a character reference or an entity that needs no declaration.

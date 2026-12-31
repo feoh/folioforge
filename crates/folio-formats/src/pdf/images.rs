@@ -118,7 +118,15 @@ pub(super) fn declared_pixels(bytes: &[u8], extension: &str) -> Option<u64> {
     }
 }
 
-/// The image as the engine gets it.
+/// Whether the image is taken for SVG. What it holds does not matter, so that
+/// a compressed image is one under either name.
+fn is_drawing(url: &str, media_type: Option<&str>) -> bool {
+    is_svg(url)
+        || url.to_ascii_lowercase().ends_with(".svgz")
+        || media_type == Some("image/svg+xml")
+}
+
+/// The image as the engine gets it. A compressed SVG image must be unpacked.
 fn staged_image(
     usage: ImageUse,
     route: EngineRoute,
@@ -133,7 +141,6 @@ fn staged_image(
         bytes: Arc::clone(bytes),
         to_convert: None,
     };
-    let is_svg = is_svg(url) || media_type == Some("image/svg+xml");
     if usage == ImageUse::Description {
         // groff would open these: its macros for PDF run other programs with a
         // shell, and PostScript is a program itself. The name decides, so what
@@ -155,7 +162,7 @@ fn staged_image(
         }
         return Ok(unchanged(format!("image-{index:x}")));
     }
-    if is_svg {
+    if is_drawing(url, media_type) {
         return staged_drawing(usage, route, index, url, bytes, context);
     }
     let extension = raster_extension(bytes)
@@ -271,6 +278,7 @@ pub(super) fn stage(
     let usage = ImageUse::of(route.intermediate);
     context.check_time().map_err(resource_error)?;
     let quotas = context.resource_quotas();
+    let max_total = quotas.max_total_bytes.min(MAX_ENGINE_OUTPUT);
     let carried: HashMap<&str, _> = source
         .media_references
         .iter()
@@ -350,20 +358,38 @@ pub(super) fn stage(
                         ));
                     }
                     total = total.saturating_add(size);
-                    if total > quotas.max_total_bytes.min(MAX_ENGINE_OUTPUT) {
+                    if total > max_total {
                         return Err(FormatError::new(
                             "pdf",
                             "PDF image staging byte limit exceeded",
                         ));
                     }
                     let index = staged.len();
+                    let media_type = asset.media_type.as_deref();
+                    let mut bytes = Arc::clone(&asset.bytes);
+                    if usage != ImageUse::Description
+                        && is_drawing(&target.url, media_type)
+                        && svg::is_compressed(&bytes)
+                    {
+                        // What it unpacks to counts like another image.
+                        let limit = quotas.max_resource_bytes.min(max_total - total);
+                        let unpacked = svg::unpacked(&bytes, limit).map_err(|problem| {
+                            drawing_error(
+                                route,
+                                &target.url,
+                                &format!("this SVG image is not supported in PDF: {problem}"),
+                            )
+                        })?;
+                        total += unpacked.len() as u64;
+                        bytes = unpacked.into();
+                    }
                     let image = staged_image(
                         usage,
                         route,
                         index,
                         &target.url,
-                        asset.media_type.as_deref(),
-                        &asset.bytes,
+                        media_type,
+                        &bytes,
                         context,
                     )?;
                     by_digest.insert(asset.digest, index);

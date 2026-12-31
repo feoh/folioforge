@@ -9,8 +9,10 @@ use super::images::{MAX_PIXELS, declared_pixels, raster_extension};
 use crate::xml_tree::{self, Content, Element};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use flate2::bufread::GzDecoder;
 use folio_core::model::ValidationLimits;
 use std::collections::{HashMap, HashSet};
+use std::io::Read as _;
 use std::rc::Rc;
 
 const NAMESPACE: &str = "http://www.w3.org/2000/svg";
@@ -129,8 +131,13 @@ const FUNCTIONS: &[&str] = &[
     "var",
 ];
 
+/// Most gzip members of one file. Each needs a new decoder, however short it is.
+const MAX_GZIP_MEMBERS: usize = 1_000;
+
 /// Most attributes of one element that are written. None needs this many.
 const MAX_ATTRIBUTES: usize = 128;
+/// Most attributes of one element that are read. An image with more is refused.
+const MAX_READ_ATTRIBUTES: usize = 1_000;
 
 /// An SVG image that is safe to draw.
 #[derive(Debug)]
@@ -142,6 +149,44 @@ pub(super) struct Drawing {
     pub(super) left_out_fonts: usize,
 }
 
+pub(super) fn is_compressed(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x1f\x8b")
+}
+
+/// Unpack a compressed image to at most `limit` bytes. Several gzip members
+/// are one text, as gzip has it, and every byte of the file belongs to one of
+/// them. `rewritten` refuses what is compressed again.
+pub(super) fn unpacked(mut bytes: &[u8], limit: u64) -> Result<Vec<u8>, String> {
+    let mut output = Vec::new();
+    let mut members = 0;
+    while !bytes.is_empty() {
+        if !is_compressed(bytes) {
+            return Err("other data follows its compressed data".to_owned());
+        }
+        members += 1;
+        if members > MAX_GZIP_MEMBERS {
+            return Err(format!(
+                "it has more than {MAX_GZIP_MEMBERS} compressed parts"
+            ));
+        }
+        let mut decoder = GzDecoder::new(bytes);
+        // One byte more than allowed shows that there is too much.
+        let rest = limit.saturating_sub(output.len() as u64).saturating_add(1);
+        decoder
+            .by_ref()
+            .take(rest)
+            .read_to_end(&mut output)
+            .map_err(|error| format!("its compressed data is damaged: {error}"))?;
+        if output.len() as u64 > limit {
+            return Err(format!(
+                "it unpacks to more than the {limit} bytes left for it"
+            ));
+        }
+        bytes = decoder.into_inner();
+    }
+    Ok(output)
+}
+
 /// Write the image anew, or say what in it is not supported.
 pub(super) fn rewritten(bytes: &[u8]) -> Result<Drawing, String> {
     counted(bytes).map(|(drawing, _)| drawing)
@@ -149,12 +194,12 @@ pub(super) fn rewritten(bytes: &[u8]) -> Result<Drawing, String> {
 
 /// Write the image anew. Says also how many elements it draws at most.
 fn counted(bytes: &[u8]) -> Result<(Drawing, u64), String> {
-    if bytes.starts_with(b"\x1f\x8b") {
-        return Err("it is compressed; use an SVG image that is not".to_owned());
+    if is_compressed(bytes) {
+        return Err("it is compressed more than once".to_owned());
     }
     let source = std::str::from_utf8(bytes).map_err(|_| "it is not UTF-8 text".to_owned())?;
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let content = xml_tree::parse(source, LIMITS)?;
+    let content = xml_tree::parse_with_attribute_limit(source, LIMITS, MAX_READ_ATTRIBUTES)?;
     let mut elements = content.iter().filter_map(|part| match part {
         Content::Element(element) => Some(element),
         Content::Text(_) => None,
@@ -1290,6 +1335,8 @@ fn next_rule(source: &str) -> (&str, Option<&str>, &str) {
 mod tests {
     use super::*;
     use crate::linear_time::assert_linear;
+    use flate2::{Compression, write::GzEncoder};
+    use std::io::Write as _;
     use std::time::Duration;
 
     fn drawing(content: &str) -> Drawing {
@@ -1467,7 +1514,7 @@ mod tests {
         assert!(
             rewritten(b"\x1f\x8b\x08")
                 .unwrap_err()
-                .contains("compressed")
+                .contains("compressed more than once")
         );
         assert!(rewritten(b"<svg>\xff</svg>").unwrap_err().contains("UTF-8"));
         let deep = format!("<svg>{}{}</svg>", "<g>".repeat(500), "</g>".repeat(500));
@@ -1480,6 +1527,114 @@ mod tests {
         );
         assert!(rewritten(format!("<svg>{image}</svg>").as_bytes()).is_ok());
         assert!(problem(&format!("<svg>{image}{image}</svg>")).contains("pixels"));
+    }
+
+    fn gzip(bytes: &[u8]) -> Vec<u8> {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(bytes).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn compressed_images_are_unpacked_whole_or_refused() {
+        let source = b"<svg><rect width='1' height='1'/></svg>";
+        let packed = gzip(source);
+        assert_eq!(unpacked(&packed, source.len() as u64).unwrap(), source);
+        let error = unpacked(&packed, source.len() as u64 - 1).unwrap_err();
+        assert!(error.contains("unpacks to more"), "{error}");
+        // Cut anywhere, it is never taken for the whole.
+        for end in 1..packed.len() {
+            assert!(unpacked(&packed[..end], 1 << 20).is_err(), "{end}");
+        }
+        // The checksum and the size stand at the end.
+        for at in packed.len() - 8..packed.len() {
+            let mut damaged = packed.clone();
+            damaged[at] ^= 1;
+            let error = unpacked(&damaged, 1 << 20).unwrap_err();
+            assert!(error.contains("damaged"), "{error}");
+        }
+        for trailing in [&b"<svg/>"[..], b"\0", b"\n", b"\x1f"] {
+            let error = unpacked(&[&packed, trailing].concat(), 1 << 20).unwrap_err();
+            assert!(error.contains("other data"), "{error}");
+        }
+        assert!(unpacked(&[&packed[..], b"\x1f\x8b"].concat(), 1 << 20).is_err());
+        // What is compressed twice is unpacked once and then refused.
+        let nested = unpacked(&gzip(&packed), 1 << 20).unwrap();
+        let error = rewritten(&nested).unwrap_err();
+        assert!(error.contains("more than once"), "{error}");
+    }
+
+    #[test]
+    fn all_members_of_a_compressed_image_are_checked_together() {
+        let (start, end) = (gzip(b"<svg><script>1</script>"), gzip(b"<rect/></svg>"));
+        let both = [&start[..], &end[..]].concat();
+        let source = unpacked(&both, 36).unwrap();
+        assert_eq!(source, b"<svg><script>1</script><rect/></svg>");
+        assert!(!rewritten(&source).unwrap().markup.contains("script"));
+        // The limit is for all of them.
+        assert!(unpacked(&both, 35).unwrap_err().contains("unpacks to more"));
+        // A second image after the first one is not passed over.
+        let image = gzip(b"<svg/>");
+        let two = unpacked(&image.repeat(2), 1 << 20).unwrap();
+        assert!(rewritten(&two).unwrap_err().contains("not one element"));
+        let empty = gzip(b"");
+        assert!(unpacked(&empty.repeat(MAX_GZIP_MEMBERS), 0).is_ok());
+        let error = unpacked(&empty.repeat(MAX_GZIP_MEMBERS + 1), 0).unwrap_err();
+        assert!(error.contains("compressed parts"), "{error}");
+    }
+
+    #[test]
+    fn a_small_file_does_not_unpack_beyond_the_limit() {
+        let mut packed = gzip(&vec![b' '; 64 << 20]);
+        assert!(packed.len() < 1 << 17);
+        // Who reads to the end finds the wrong checksum instead.
+        let checksum = packed.len() - 8;
+        packed[checksum] ^= 1;
+        assert!(unpacked(&packed, 1 << 27).unwrap_err().contains("damaged"));
+        let error = unpacked(&packed, 1 << 20).unwrap_err();
+        assert!(error.contains("1048576 bytes"), "{error}");
+    }
+
+    #[test]
+    fn an_element_with_far_too_many_attributes_is_refused() {
+        for attribute in [" a=''", " xmlns:a='u'"] {
+            let source = |count: usize| format!("<svg><g{}/></svg>", attribute.repeat(count));
+            assert!(rewritten(source(MAX_READ_ATTRIBUTES).as_bytes()).is_ok());
+            assert!(problem(&source(MAX_READ_ATTRIBUTES + 1)).contains("attributes"));
+            // What follows the limit is not read, so nobody sees that the tag
+            // has no end. Text before it does not hide it.
+            let open = source(MAX_READ_ATTRIBUTES + 1).replace("<g", "x<g");
+            let open = open.trim_end_matches("/></svg>");
+            assert!(problem(open).contains("more than 1000 attributes"));
+        }
+        // Quotes elsewhere are no attributes.
+        let quotes = "''".repeat(MAX_READ_ATTRIBUTES + 1);
+        for part in [
+            format!("<g a=\"{quotes}\"/>"),
+            format!("<g/>{quotes}"),
+            format!("<!--<g {quotes}-->"),
+            format!("<style><![CDATA[<g {quotes}]]></style>"),
+        ] {
+            let result = rewritten(format!("<svg>{part}</svg>").as_bytes());
+            assert!(result.is_ok(), "{part:.40}: {result:?}");
+        }
+    }
+
+    #[test]
+    fn unpacking_takes_linear_time() {
+        assert_linear("gzip", 1 << 22, Duration::from_secs(2), |size| {
+            for bytes in [
+                gzip(&vec![b' '; size]),
+                gzip(b"").repeat(size / 20),
+                b"\x1f\x8b\x08\x08\0\0\0\0\0\0"
+                    .iter()
+                    .copied()
+                    .chain(std::iter::repeat_n(b'a', size))
+                    .collect(),
+            ] {
+                let _ = unpacked(&bytes, size as u64);
+            }
+        });
     }
 
     /// Ten uses of ten uses and so on would take for ever to draw.
@@ -2428,11 +2583,10 @@ mod tests {
             });
         }
         assert_linear("namespaces", 1 << 20, Duration::from_secs(4), |size| {
-            let names: String = (0..size / 24)
-                .map(|at| format!(" xmlns:n{at}='u'"))
-                .collect();
-            let uses = " z:x=''".repeat(size / 14);
-            let _ = rewritten(format!("<svg{names} xmlns:z='v'{uses}/>").as_bytes());
+            let names: String = (0..500).map(|at| format!(" xmlns:n{at}='u'")).collect();
+            let element = format!("<g{names} xmlns:z='v'{}/>", " z:x=''".repeat(499));
+            let elements = element.repeat(size / element.len());
+            assert!(rewritten(format!("<svg>{elements}</svg>").as_bytes()).is_ok());
         });
         // One long name, and many elements that a rule or the name is for.
         assert_linear("long names", 1 << 20, Duration::from_secs(2), |size| {
@@ -2451,8 +2605,12 @@ mod tests {
             let _ = rewritten(format!("<svg><g fill='{references}'/></svg>").as_bytes());
         });
         assert_linear("attributes", 1 << 18, Duration::from_secs(10), |size| {
-            let attributes: String = (0..size / 12).map(|at| format!(" a{at}='1'")).collect();
-            let _ = rewritten(format!("<svg><g{attributes}/></svg>").as_bytes());
+            let attributes: String = (0..MAX_READ_ATTRIBUTES)
+                .map(|at| format!(" a{at}='1'"))
+                .collect();
+            let element = format!("<g{attributes}/>");
+            let elements = element.repeat(size / element.len());
+            assert!(rewritten(format!("<svg>{elements}</svg>").as_bytes()).is_ok());
         });
     }
 

@@ -1100,6 +1100,75 @@ fn groff_opens_no_image() {
     }
 }
 
+fn gzip(bytes: &[u8]) -> Vec<u8> {
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    std::io::Write::write_all(&mut encoder, bytes).unwrap();
+    encoder.finish().unwrap()
+}
+
+/// Neither the name nor the compression of an SVG image leads past the filter.
+#[test]
+fn compressed_svg_images_reach_no_engine_as_they_are() {
+    let hostile = include_bytes!("hostile.svg");
+    let packed = gzip(hostile);
+    let (start, end) = hostile.split_at(hostile.len() / 2);
+    let members = [gzip(start), gzip(end)].concat();
+    let images = Scratch::new();
+    fs::write(images.0.join("plain.svg"), hostile).unwrap();
+    for (name, bytes, problem) in [
+        ("packed.svgz", packed.clone(), None),
+        ("PACKED.SVGZ", packed.clone(), None),
+        ("packed.svg", packed.clone(), None),
+        ("plain.svgz", hostile.to_vec(), None),
+        ("members.svgz", members, None),
+        ("nested.svgz", gzip(&packed), Some("more than once")),
+        ("nested.svg", gzip(&packed), Some("more than once")),
+        (
+            "cut.svgz",
+            packed[..packed.len() - 9].to_vec(),
+            Some("damaged"),
+        ),
+        (
+            "more.svgz",
+            [&packed[..], hostile].concat(),
+            Some("other data"),
+        ),
+        // The name says that it is no SVG image.
+        ("packed.png", packed.clone(), Some("only PNG and JPEG")),
+    ] {
+        fs::write(images.0.join(name), bytes).unwrap();
+        for (engine, _, extension, _) in routes() {
+            // groff opens no image.
+            if extension == "ms" {
+                continue;
+            }
+            let route = super::resolve_route(Some(engine), None).unwrap();
+            let stage = |name: &str| {
+                let document = image_document(&[name]);
+                let mut staged = document.clone();
+                let mut context = image_context(&images, ResourceQuotas::default());
+                let files = super::images::stage(&mut staged, &document, route, &mut context)?;
+                let files: Vec<_> = files.into_iter().map(|file| file.bytes).collect();
+                Ok::<_, crate::registry::FormatError>((staged, files))
+            };
+            match (stage(name), problem) {
+                // The engine gets just what it gets for the plain image, whose
+                // content another test checks.
+                (Ok(staged), None) => {
+                    assert!(staged == stage("plain.svg").unwrap(), "{engine} {name}");
+                }
+                (Err(error), Some(problem)) => {
+                    assert!(error.to_string().contains(problem), "{name}: {error}");
+                    if extension == "tex" && engine != "context" && name != "packed.png" {
+                        assert_eq!(error.engine_status, Some(43), "{engine} {name}");
+                    }
+                }
+                (result, _) => panic!("{engine} {name}: {:?}", result.err()),
+            }
+        }
+    }
+}
+
 /// An SVG image can name files and hosts and hold scripts. What an engine gets
 /// is written anew without them.
 #[test]
@@ -1371,6 +1440,40 @@ fn pdf_image_reference_budget_counts_repeats_and_aliases_before_resolution() {
     );
     assert_eq!(context.total_bytes(), 0);
     assert!(!scratch.0.join("cwd.log").exists());
+}
+
+#[test]
+fn an_unpacked_svg_image_counts_towards_the_limits() {
+    let source = |fill: &str| format!("<svg><rect fill='{fill}'/>{}</svg>", " ".repeat(50_000));
+    let sources = [source("red"), source("tan")];
+    let size = sources[0].len() as u64;
+    let scratch = Scratch::new();
+    let mut packed = 0;
+    for (name, source) in ["a.svgz", "b.svgz"].iter().zip(&sources) {
+        let bytes = gzip(source.as_bytes());
+        packed += bytes.len() as u64;
+        fs::write(scratch.0.join(name), bytes).unwrap();
+    }
+    // The third use needs nothing more.
+    let document = image_document(&["a.svgz", "b.svgz", "a.svgz"]);
+    let stage = |max_resource_bytes, max_total_bytes| {
+        let quotas = ResourceQuotas {
+            max_resource_bytes,
+            max_total_bytes,
+            ..ResourceQuotas::default()
+        };
+        let route = super::resolve_route(Some("pdflatex"), None).unwrap();
+        let mut context = image_context(&scratch, quotas);
+        super::images::stage(&mut document.clone(), &document, route, &mut context)
+            .map(|staged| staged.len())
+            .map_err(|error| error.to_string())
+    };
+    let total = 2 * size + packed;
+    assert_eq!(stage(size, total), Ok(2));
+    let error = stage(size - 1, total).unwrap_err();
+    assert!(error.contains("a.svgz") && error.contains("unpacks to more"));
+    let error = stage(size, total - 1).unwrap_err();
+    assert!(error.contains("b.svgz") && error.contains("unpacks to more"));
 }
 
 #[test]
