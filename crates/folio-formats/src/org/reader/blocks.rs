@@ -65,13 +65,20 @@ pub(super) fn read_document(
         continued: HashSet::new(),
         apart: HashSet::new(),
         run_ons: RunOns::default(),
+        headings_below: HashMap::new(),
         lost_indentation: HashMap::new(),
         unclosed: HashSet::new(),
         results: None,
     };
     let body = state.read_notes(lines, false);
     state.starts_part = true;
-    let blocks = body.and_then(|body| state.sections(&body));
+    let blocks = body.and_then(|body| {
+        let pairs = body.windows(2).filter(|pair| heading(pair[1]).is_some());
+        state.headings_below = pairs
+            .map(|pair| (end_address(pair[0]), pair[1].to_owned()))
+            .collect();
+        state.sections(&body)
+    });
     state.files.report_warnings();
     let mut blocks = blocks?;
     let mut metadata = state.joined_metadata();
@@ -121,6 +128,11 @@ pub(super) fn read_document(
 /// Where a line is in the text, which tells it from others that are alike.
 pub(super) fn address(line: Option<&&str>) -> usize {
     line.map_or(0, |line| line.as_ptr() as usize)
+}
+
+/// Where a line ends in the text.
+fn end_address(line: &str) -> usize {
+    line.as_bytes().as_ptr_range().end as usize
 }
 
 /// Keywords that describe the element after them.
@@ -185,6 +197,8 @@ pub(super) struct State<'c> {
     apart: HashSet<usize>,
     /// Texts that go on over what would be other elements.
     pub(super) run_ons: RunOns,
+    /// The headings right below other lines, by where those end.
+    headings_below: HashMap<usize, String>,
     /// By the address of a line, see [`State::lost_indentation`].
     pub(super) lost_indentation: HashMap<usize, usize>,
     /// Closing lines that are missing, with the last line looked at.
@@ -1497,7 +1511,23 @@ impl State<'_> {
             }
             source.push('\n');
         }
-        let contents = self.inlines(&source, opening);
+        let below = below.copied();
+        // The text of a section is read without the heading of the next one. An
+        // item is a text of its own, which nothing outside of it goes on.
+        let line_below = below.or_else(|| {
+            let last = lines
+                .last()
+                .filter(|_| self.items == 0 && self.lists == 0)?;
+            let heading = self.headings_below.get(&end_address(last))?;
+            Some(heading.as_str())
+        });
+        let contents = inlines::parse_above(
+            &source,
+            line_below,
+            opening,
+            self.extensions,
+            &self.context(),
+        );
         if let [Inline::Image(..)] = contents.as_slice() {
             let affiliated = std::mem::take(&mut self.affiliated);
             let attributes = affiliated.attributes;
