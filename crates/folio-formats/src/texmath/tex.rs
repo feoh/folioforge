@@ -69,6 +69,8 @@ struct Parser {
     in_range_unit: bool,
     /// Whether a formula in the text of a formula is being read.
     in_text: bool,
+    /// The groups that are open in the texts around the cursor.
+    text_groups: usize,
     /// Whether the innermost formula in a text ends with a command, as in
     /// `\(a\)`.
     ends_with_command: bool,
@@ -657,9 +659,7 @@ impl Parser {
     }
 
     fn scripts(&mut self, nucleus: Nucleus, in_later_cell: bool) -> Parsed<Expr> {
-        let mut limits = nucleus
-            .limits
-            .or_else(|| usual_limits(&nucleus.expression));
+        let mut limits = nucleus.limits.or_else(|| usual_limits(&nucleus.expression));
         loop {
             self.skip_space();
             if self.eat_command("limits") {
@@ -838,22 +838,7 @@ impl Parser {
     fn braced_until(&mut self, end: End) -> Parsed<Vec<Expr>> {
         let mut sequence = self.sequence(end)?;
         if self.eat('}') {
-            // A lone operator in braces still joins its neighbors.
-            if let [Expr::Symbol(class @ Class::Ordinary, text)] = sequence.as_mut_slice()
-                && CHARACTERS
-                    .iter()
-                    .map(|(_, symbol, meaning)| (symbol, meaning))
-                    .chain(
-                        COMMANDS
-                            .iter()
-                            .map(|(_, symbol, meaning)| (symbol, meaning)),
-                    )
-                    .any(|(symbol, meaning)| {
-                        symbol == text && *meaning == Meaning::Symbol(Class::Binary)
-                    })
-            {
-                *class = Class::Binary;
-            }
+            keep_lone_operator(&mut sequence);
             Ok(sequence)
         } else {
             Err(self.unexpected_in(end, self.before_end))
@@ -1352,10 +1337,7 @@ impl Parser {
         };
         Ok(match operator_name(&argument) {
             Some(text) => Expr::Function(text),
-            None => match argument {
-                Expr::Group(content) => Expr::Styled(Style::Normal, content),
-                single => Expr::Styled(Style::Normal, vec![single]),
-            },
+            None => Expr::Styled(Style::Normal, vec![argument]),
         })
     }
 
@@ -1629,10 +1611,7 @@ impl Parser {
             self.opening = Before::LaterCell;
         }
         let mut content = self.sequence(End::Right).map_err(Mistake::settled)?;
-        // Braces around all of the content group nothing more than the fence.
-        while let [Expr::Group(inner)] = content.as_mut_slice() {
-            content = std::mem::take(inner);
-        }
+        ungroup(&mut content);
         // Without `\right` the group is closed by nothing.
         let close = if self.eat_command("right") {
             self.command = ("right".to_owned(), self.position);
@@ -1655,9 +1634,10 @@ impl Parser {
             return None;
         }
         let command = self.command.clone();
-        if let Ok(content) = self.sequence(End::Norm)
+        if let Ok(mut content) = self.sequence(End::Norm)
             && self.eat_command("rVert")
         {
+            ungroup(&mut content);
             return Some(Expr::Delimited("‖".into(), content, "‖".into()));
         }
         // The macros after the bar are read again, so take their bodies out.
@@ -1849,6 +1829,30 @@ impl Parser {
     }
 }
 
+/// A lone operator in braces still joins its neighbors.
+fn keep_lone_operator(sequence: &mut [Expr]) {
+    let symbols = CHARACTERS
+        .iter()
+        .map(|(_, symbol, meaning)| (*symbol, *meaning));
+    let commands = COMMANDS
+        .iter()
+        .map(|(_, symbol, meaning)| (*symbol, *meaning));
+    if let [Expr::Symbol(class @ Class::Ordinary, text)] = sequence
+        && symbols
+            .chain(commands)
+            .any(|(symbol, meaning)| symbol == text && meaning == Meaning::Symbol(Class::Binary))
+    {
+        *class = Class::Binary;
+    }
+}
+
+/// Braces around all of the content group nothing more than the fence.
+fn ungroup(content: &mut Vec<Expr>) {
+    while let [Expr::Group(inner)] = content.as_mut_slice() {
+        *content = std::mem::take(inner);
+    }
+}
+
 /// The place after any space at `index`.
 fn after_space(source: &[char], index: usize) -> usize {
     let spaces = source[index..]
@@ -1865,11 +1869,19 @@ fn repeated(rows: &[Vec<Vec<Expr>>], pattern: &[ColumnAlignment]) -> Vec<ColumnA
 }
 
 /// Columns that are pairs of right and left stand close to each other.
-fn array(rows: Vec<Vec<Vec<Expr>>>, columns: Vec<ColumnAlignment>) -> Expr {
+fn array(rows: Vec<Vec<Vec<Expr>>>, mut columns: Vec<ColumnAlignment>) -> Expr {
+    // `*{9999}{c}` is short, so do not keep what no row uses.
+    const SOME_COLUMNS: usize = 100;
     let is_pair =
         |pair: &[ColumnAlignment]| matches!(pair, [ColumnAlignment::Right, ColumnAlignment::Left]);
+    let aligned = !columns.is_empty() && columns.chunks(2).all(is_pair);
+    if columns.len() > SOME_COLUMNS {
+        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+        columns.truncate(width.max(SOME_COLUMNS));
+        columns.shrink_to_fit();
+    }
     Expr::Array(Array {
-        aligned: !columns.is_empty() && columns.chunks(2).all(is_pair),
+        aligned,
         columns,
         rows,
     })

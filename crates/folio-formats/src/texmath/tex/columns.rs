@@ -4,7 +4,7 @@ use super::{ColumnAlignment, MAX_DEPTH, Parsed, Parser, after_space};
 
 const COLUMNS: &str = r#"letter, "|", "@", "!", ">", "<", "*""#;
 /// More columns than this are centered.
-const MAX_COLUMNS: usize = 10_000;
+const MAX_COLUMNS: usize = 1_000;
 
 impl Parser {
     /// The columns up to the brace that ends them, after the one before them.

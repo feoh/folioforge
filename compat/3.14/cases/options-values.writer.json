@@ -530,7 +530,30 @@
       "Could not convert TeX math \\color{red}\\frac12, rendering as TeX:\n  \\color{red}\\frac12\n                  ^\n  unexpected \"1\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
       "Could not convert TeX math \\begin{matrix}\\displaystyle\\\\ b\\end{matrix}, rendering as TeX:\n  ix}\\displaystyle\\\\ b\\end{matrix}\n                     ^\n  unexpected control sequence \\\\\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
     ],
-    "known_gap": "deliberate: Pandoc refuses these three formulas and shows their TeX source with a warning; Folioforge converts them, as LaTeX does with the last two. Pandoc takes no command with arguments of its own as an argument without braces (`\\frac\\mathbf a b`), also not after `\\color{red}`, and wants something after `\\displaystyle` in a cell. To follow it would only replace a readable formula by its source. The same reason holds for the other formulas that Folioforge alone converts, among them a definition that does not stand at the start, `\\%` in the body of a macro, space at the start of a formula in `\\text`, a line break in a `siunitx` number and unknown columns of an `array`."
+    "known_gap": "deliberate: Pandoc refuses these three formulas and shows their TeX source with a warning; Folioforge converts them, as LaTeX does with the last two. Pandoc takes no command with arguments of its own as an argument without braces (`\\frac\\mathbf a b`), also not after `\\color{red}`, and wants something after `\\displaystyle` in a cell. To follow it would only replace a readable formula by its source. options-html-more-formulas-only-folioforge-reads has more of them."
+  },
+  {
+    "id": "options-html-more-formulas-only-folioforge-reads",
+    "reader": "markdown",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/options/more-formulas-only-folioforge-reads.md",
+    "json_document": "crates/folio-formats/tests/compat/options/more-formulas-only-folioforge-reads.md",
+    "writer_options": [],
+    "compare_as": "text",
+    "feature_ids": [
+      "warnings",
+      "math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [
+      "Could not convert TeX math x\\newcommand{\\a}{y}\\a, rendering as TeX:\n  x\\newcommand{\\a}{y}\\a\n              ^\n  unexpected control sequence \\newcommand\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
+      "Could not convert TeX math \\newcommand{\\a}{5\\%}\\a, rendering as TeX:\n  \\newcommand{\\a}{5\\%}\\a\n             ^\n  unexpected control sequence \\newcommand\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
+      "Could not convert TeX math \\text{$ a$}, rendering as TeX:\n  \\text{$ a$}\n         ^\n  unexpected \" \"\n  expecting \"\\\\\", \"{\", \"\\\\operatorname\", letter, digit, \".\", \"!\", \"'\", \"''\", \"'''\", \"''''\", \"*\", \"+\", \",\", \"-\", \".\", \"/\", \":\", \":=\", \";\", \"<\", \"=\", \">\", \"?\", \"@\", \"~\", \"_\", \"^\", \"'\", \"\\\\left\", \"\\\\lVert\", \"\\\\hyperref\", \"``\", \"''\", \"`\", \"~\", \"\\\\ \", \"\\\\\\\"\", \"\\\\#\", \"\\\\$\", \"\\\\%\", \"\\\\&\", \"\\\\'\", \"\\\\.\", \"\\\\=\", \"\\\\AA\", \"\\\\AE\", \"\\\\L\", \"\\\\O\", \"\\\\OE\", \"\\\\^\", \"\\\\_\", \"\\\\`\", \"\\\\aa\", \"\\\\ae\", \"\\\\c\", \"\\\\char\", \"\\\\l\", \"\\\\ldots\", \"\\\\o\", \"\\\\oe\", \"\\\\quad\", \"\\\\ss\", \"\\\\textasciicircum\", \"\\\\textasciitilde\", \"\\\\textbackslash\", \"\\\\u\", \"\\\\v\", \"\\\\{\", \"\\\\}\", \"\\\\~\" or \"$\"",
+      "Could not convert TeX math \\num{1\n  2}, rendering as TeX:\n  2}\n  ^\n  unexpected \"2\"\n  expecting space or \"}\"",
+      "Could not convert TeX math \\begin{array}{c:c}a&b\\end{array}, rendering as TeX:\n  \\begin{array}{c:c}a&b\\end{array}\n                 ^\n  unexpected \":\"\n  expecting letter, \"|\", \"@\", \"!\", \">\", \"<\", \"*\", white space or \"}\""
+    ],
+    "known_gap": "deliberate: Pandoc refuses these five formulas and shows their TeX source with a warning; LaTeX reads them, some with a package, and Folioforge converts them. They are a definition that does not stand at the start, `\\%` in the body of a macro, space at the start of a formula in `\\text`, a line break in a `siunitx` number and a dashed line between the columns of an `array`. To follow Pandoc would only replace a readable formula by its source."
   },
   {
     "id": "options-html-formulas-with-definitions",

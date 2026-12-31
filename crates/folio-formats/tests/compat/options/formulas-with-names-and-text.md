@@ -13,3 +13,5 @@ $$\text\ss\text\'e\text\,\text\% a$$
 $$\text{a \[b^2\] c\(d\)}$$
 
 $$\begin{array}{*{2}{lr}p{3cm}X}a&b&c&d&e&f\end{array}$$
+
+$$\newcommand{\n}[1]{\lVert #1\rVert}\n{(x)}\text{a $+$ b}\mathbf{\mathop{x}}$$

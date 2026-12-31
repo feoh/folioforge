@@ -7,7 +7,10 @@
 use super::{MAX_SOURCE_BYTES, after_space};
 use std::collections::HashMap;
 
-/// The characters that all replacements together may read and write.
+/// The characters that all replacements together may read and write: so many for
+/// each of the formula and some more, since a document can have many formulas.
+const WORK_PER_CHARACTER: usize = 64;
+const LEAST_WORK: usize = 8 * 1024;
 const MAX_WORK: usize = 4 * MAX_SOURCE_BYTES;
 /// A name with other characters than letters is no longer than this.
 const MAX_NAME: usize = 40;
@@ -52,6 +55,7 @@ pub(super) fn replaced(source: &[char]) -> Option<Vec<char>> {
         output: Vec::new(),
         open: Vec::new(),
         work: 0,
+        max_work: (WORK_PER_CHARACTER * source.len() + LEAST_WORK).min(MAX_WORK),
     };
     // A macro without an end stays as it is.
     Some(replacement.run().unwrap_or_else(|| rest.to_vec()))
@@ -246,6 +250,7 @@ struct Replacement<'a> {
     /// The environments that are open, with their arguments.
     open: Vec<(String, Vec<Vec<char>>)>,
     work: usize,
+    max_work: usize,
 }
 
 impl Replacement<'_> {
@@ -278,7 +283,7 @@ impl Replacement<'_> {
     /// Count characters that were read or written. There is an end to them.
     fn count(&mut self, characters: usize) -> Option<()> {
         self.work += characters;
-        (self.work <= MAX_WORK).then_some(())
+        (self.work <= self.max_work).then_some(())
     }
 
     /// The character `offset` places further on.
@@ -563,6 +568,29 @@ mod tests {
         for source in ["x", r"b\newcommand{\a}{x}\a", r"\newcommand{\a}{5\%}\a"] {
             assert_eq!(expand(source), None, "{source}");
         }
+    }
+
+    /// A document can have many short formulas, so that each of them must not
+    /// take the time of a long one.
+    #[test]
+    fn a_short_formula_takes_little_work() {
+        for source in [
+            r"\newcommand{\a}{\a\a}\a",
+            r"\newcommand{\a}[1]{\a{#1#1}}\a x",
+            r"\newenvironment{e}{\begin{e}}{x}\begin{e}",
+        ] {
+            let start = std::time::Instant::now();
+            for _ in 0..1_000 {
+                assert!(expand(source).is_some());
+            }
+            assert!(start.elapsed() < Duration::from_secs(20), "{source}");
+        }
+        let doubled = format!(
+            r"\newcommand{{\a}}[1]{{#1#1}}{}x{}",
+            r"\a{".repeat(40),
+            "}".repeat(40)
+        );
+        assert!(expand(&doubled).unwrap().len() < 100_000);
     }
 
     #[test]

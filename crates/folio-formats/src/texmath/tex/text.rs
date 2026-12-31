@@ -1,13 +1,19 @@
 //! The argument of `\text` and its kind.
 use super::super::text_commands;
 use super::mistake::Mistake;
-use super::{End, Expr, MAX_DEPTH, Parsed, Parser, Style, after_space};
+use super::{End, Expr, Parsed, Parser, Style, after_space, keep_lone_operator};
+
+/// The groups around a place in a text and in the texts around it. They come on
+/// top of the nesting limit of formulas. Deeper braces are left out.
+const MAX_TEXT_GROUPS: usize = 64;
 
 /// Text as it is read, with the groups around the cursor.
 struct Text {
     style: Style,
     /// The parts of each open group, the outermost first.
     groups: Vec<Vec<Expr>>,
+    /// Open braces that are too deep for a group of their own.
+    flat_braces: usize,
     /// The words since the last part.
     words: String,
     /// Where the name of a command that starts the words ends, where the space
@@ -20,6 +26,7 @@ impl Text {
         Self {
             style,
             groups: vec![Vec::new()],
+            flat_braces: 0,
             words: String::new(),
             first_command: None,
         }
@@ -90,17 +97,20 @@ impl Parser {
             match character {
                 '$' => {
                     text.end_words();
-                    text.push(self.formula_in_text(End::Dollar)?);
+                    let formula = self.formula_in_text(End::Dollar, &text)?;
+                    text.push(formula);
                 }
                 '\\' => match self.peek() {
                     Some(mark @ ('(' | '[')) => {
                         self.position += 1;
                         text.end_words();
-                        text.push(self.formula_in_text(if mark == '(' {
+                        let end = if mark == '(' {
                             End::Parenthesis
                         } else {
                             End::SquareBracket
-                        })?);
+                        };
+                        let formula = self.formula_in_text(end, &text)?;
+                        text.push(formula);
                     }
                     _ => self.text_command(&mut text, true)?,
                 },
@@ -112,12 +122,14 @@ impl Parser {
                 '`' if self.eat('`') => text.words.push('“'),
                 '\'' if self.eat('\'') => text.words.push('”'),
                 '{' => {
-                    if self.depth + text.groups.len() >= MAX_DEPTH {
-                        return Err("TeX text exceeds the nesting limit".into());
+                    if self.text_groups + text.groups.len() >= MAX_TEXT_GROUPS {
+                        text.flat_braces += 1;
+                        continue;
                     }
                     text.end_words();
                     text.groups.push(Vec::new());
                 }
+                '}' if text.flat_braces > 0 => text.flat_braces -= 1,
                 '}' => {
                     if let Some(text) = text.close() {
                         return Ok(text);
@@ -134,7 +146,7 @@ impl Parser {
     }
 
     /// The formula after a `$` or the like in a text, with what ends it.
-    fn formula_in_text(&mut self, end: End) -> Parsed<Expr> {
+    fn formula_in_text(&mut self, end: End, text: &Text) -> Parsed<Expr> {
         let is_space = |next: char| next.is_whitespace() || next == '%';
         if self.is_strict && self.peek().is_some_and(is_space) {
             return Err(self.unexpected_in(end, Default::default()));
@@ -143,11 +155,15 @@ impl Parser {
         let was_in_text = std::mem::replace(&mut self.in_text, true);
         let ended_with_command =
             std::mem::replace(&mut self.ends_with_command, end.command().is_some());
+        let outer_groups = self.text_groups;
+        self.text_groups += text.groups.len() - 1;
         self.depth += 1;
         let sequence = self.sequence(end);
+        self.text_groups = outer_groups;
         self.in_text = was_in_text;
         self.ends_with_command = ended_with_command;
-        let sequence = sequence?;
+        let mut sequence = sequence?;
+        keep_lone_operator(&mut sequence);
         self.depth -= 1;
         self.command = command;
         let is_closed = match end {
@@ -226,13 +242,10 @@ impl Parser {
             self.skip_empty_group();
         } else if text_commands::is_accent(&name) {
             let braced = (self.peek() == Some('{')).then(|| {
-                let base = after_space(&self.input, self.position + 1);
-                let is_empty = self.input.get(base) == Some(&'}');
-                let close = after_space(&self.input, base + usize::from(!is_empty));
-                (
-                    (!is_empty).then(|| self.input.get(base).copied()).flatten(),
-                    close,
-                )
+                let index = after_space(&self.input, self.position + 1);
+                let base = self.input.get(index).copied().filter(|next| *next != '}');
+                let close = base.map_or(index, |_| after_space(&self.input, index + 1));
+                (base, close)
             });
             match braced {
                 Some((base, close)) if self.input.get(close) == Some(&'}') => {
@@ -265,5 +278,65 @@ fn text_character(character: char) -> char {
         '\'' => '’',
         '~' => '\u{a0}',
         _ => character,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::{tex_to_formula_object, tex_to_mathml, tex_to_omml};
+    use crate::linear_time::assert_linear;
+    use folio_core::model::MathType::InlineMath;
+    use std::time::Duration;
+
+    #[test]
+    fn an_accent_before_an_open_brace_is_read_to_the_end() {
+        for source in [
+            r"\text{\'{",
+            r"\text{\'{ ",
+            r"\text{\'{a",
+            r"\text{\c{ a ",
+            r"\text{\char`",
+            r"\text{\ss {",
+        ] {
+            assert!(tex_to_mathml(source, InlineMath).is_err(), "{source}");
+        }
+        // Pandoc takes the brace for the letter.
+        for source in [r"\text\'{", r"\text\'{ "] {
+            let output = tex_to_mathml(source, InlineMath).unwrap();
+            assert!(output.contains(">{</mtext>"), "{output}");
+        }
+    }
+
+    /// Texts with formulas in them, each in as many groups as `groups` tells.
+    fn nested(levels: usize, groups: impl Fn(usize) -> usize) -> String {
+        (1..=levels).rev().fold("x".to_owned(), |inner, level| {
+            let groups = groups(level);
+            let open = "x{".repeat(groups);
+            format!(r"\text{{{open}$x{inner}${}}}", "}".repeat(groups))
+        })
+    }
+
+    #[test]
+    fn groups_in_nested_texts_do_not_exhaust_the_stack() {
+        for source in [
+            nested(63, |level| 127 - 2 * level),
+            nested(20, |_| 80),
+            nested(5, |_| 100),
+            nested(1, |_| 5_000),
+            nested(62, |_| 62),
+        ] {
+            assert!(tex_to_mathml(&source, InlineMath).is_ok());
+            assert!(tex_to_omml(&source, InlineMath).is_ok());
+            assert!(tex_to_formula_object(&source, InlineMath).is_ok());
+        }
+        assert!(tex_to_mathml(&nested(200, |_| 1), InlineMath).is_err());
+    }
+
+    #[test]
+    fn groups_in_a_text_take_linear_time() {
+        assert_linear("groups", 100_000, Duration::from_secs(5), |size| {
+            let source = format!(r"\text{{{}{}}}", "x{".repeat(size), "}".repeat(size));
+            assert!(tex_to_mathml(&source, InlineMath).is_ok());
+        });
     }
 }
