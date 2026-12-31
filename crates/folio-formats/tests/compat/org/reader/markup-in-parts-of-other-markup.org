@@ -1,0 +1,13 @@
+x *a_{***} b*
+
+x *a_{/b/*} c*
+
+x *a_{=b=*} c*
+
+x *a [[http://a.b][***]] c*
+
+x *a [cite:/b/* @k] c*
+
+x *a [cite:@k *** b] c*
+
+x */a_{***}/ c*

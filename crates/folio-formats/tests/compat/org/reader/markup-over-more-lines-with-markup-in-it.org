@@ -1,0 +1,27 @@
+x *b
+*a*
+c*
+
+x *b
+c /a/ d
+e*
+
+x *b
+c /d
+e/ f*
+
+x *b /c
+d/
+e*
+
+x *b
+///
+d*
+
+x *b
+=a=
+c*
+
+x *b
+c
+d*
