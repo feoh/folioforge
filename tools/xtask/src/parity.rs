@@ -31,6 +31,7 @@ const TASK_OVERLAPPING_CITATIONS: &str =
     "tk-match-the-given-names-pandoc-leaves-out-when-gro-ab6cc9";
 
 const TASK_INITIALS: &str = "tk-match-when-pandoc-adds-hidden-names-for-look-ali-dac144";
+const TASK_SECTION_ELEMENTS: &str = "tk-write-the-section-elements-of-html-pages-as-pand-9cf2f4";
 const TASK_FORMULA_WARNINGS: &str = "tk-word-formula-warnings-as-pandoc-s-tex-formula-pa-f67db7";
 const TASK_ORG_CODE_BELOW: &str = "tk-read-org-code-that-would-close-in-a-list-below-a-cd8f5d";
 const TASK_CHUNKED_ROLES: &str = "tk-warn-of-repeated-heading-roles-in-chunked-html-a-59b1f4";
@@ -58,6 +59,7 @@ const OWNERS: &[&str] = &[
     TASK_LEFT_OUT_DEFINITIONS,
     TASK_OVERLAPPING_CITATIONS,
     TASK_INITIALS,
+    TASK_SECTION_ELEMENTS,
     TASK_FORMULA_WARNINGS,
     TASK_ORG_CODE_BELOW,
     TASK_CHUNKED_ROLES,

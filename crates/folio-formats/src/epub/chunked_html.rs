@@ -123,8 +123,6 @@ impl Writer for ChunkedHtmlWriter {
             let contents = site.contents(&entries, &index, &in_titles);
             contents.into_doc(options.wrap)
         });
-        // Pandoc makes the contents of each page as well, but no page has them.
-        let warns_of_page_contents = options.table_of_contents && in_titles.has_any();
         let (mut renderer, variables) = site.begin(&title, &on_index)?;
         let mut body = Markup::default();
         renderer.append_footnotes(&mut body);
@@ -152,7 +150,7 @@ impl Writer for ChunkedHtmlWriter {
         add_images(document, &images, context, &mut members)?;
 
         let page_body = |position: usize, chunk: Vec<Flow<'_>>| {
-            let page_entries = warns_of_page_contents.then(|| contents::outline(&chunk));
+            let page_entries = options.table_of_contents.then(|| contents::outline(&chunk));
             let chunk = if options.section_divs {
                 chunk
             } else {
@@ -166,17 +164,22 @@ impl Writer for ChunkedHtmlWriter {
             };
             let repeated = &on_pages[position];
             let (mut renderer, variables) = site.begin(heading, repeated)?;
-            if let Some(entries) = page_entries {
-                site.contents(&entries, &index, repeated);
-            }
             renderer.book = Some(Book {
                 files: &index.files,
                 notes: BookNotes::Web,
                 hides_section_numbers: !options.number_sections,
             });
             let mut out = Markup::default();
-            renderer.flows(&chunk, &mut out);
-            renderer.append_footnotes(&mut out);
+            let ((), in_body) = repeated.during(|| {
+                renderer.flows(&chunk, &mut out);
+                renderer.append_footnotes(&mut out);
+            });
+            // Pandoc makes the contents of each page before its text, but no
+            // page has them. They repeat only what a heading in the text does.
+            if let Some(entries) = page_entries.filter(|_| !in_body.is_empty()) {
+                site.contents(&entries, &index, repeated);
+                repeated.move_to_end(in_body);
+            }
             Ok::<_, FormatError>((renderer, variables, out))
         };
         let home = (INDEX, title.as_slice());
@@ -218,8 +221,12 @@ impl Writer for ChunkedHtmlWriter {
             }
         }
         // Every page was made by now, so if none repeats an attribute or left
-        // out a role, the whole text has nothing to warn of either.
-        if on_index.has_any() || on_pages.iter().any(RepeatedAttributes::has_any) {
+        // out a role, the whole text has nothing to warn of either. Only the
+        // field pagetitle is not on the pages, which have titles of their own.
+        if document.metadata.contains_key("pagetitle")
+            || on_index.has_any()
+            || on_pages.iter().any(RepeatedAttributes::has_any)
+        {
             repeated_in_whole_text(document, options, shallowest, shift)?.warn(context);
         }
         on_index.warn(context);

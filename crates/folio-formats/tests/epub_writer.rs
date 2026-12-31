@@ -236,6 +236,39 @@ fn chunked_html_names_repeated_attributes_in_pandocs_order() {
     );
 }
 
+/// The contents of a page can have a heading that those of the site leave out,
+/// and no page shows the field `pagetitle`. Pandoc 3.14 warns of both.
+#[test]
+fn chunked_html_names_repeated_attributes_that_the_site_does_not_show() {
+    let span = |name: &str| {
+        format!(
+            r#"{{"t":"Span","c":[["",[],[["{name}","1"],["{name}","2"]]],[{{"t":"Str","c":"x"}}]]}}"#
+        )
+    };
+    let plain = r#"{"t":"Str","c":"P"}"#;
+    let json = |meta: &str, blocks: &str| {
+        format!(r#"{{"pandoc-api-version":[1,23,1],"meta":{{{meta}}},"blocks":[{blocks}]}}"#)
+    };
+    let heading = |level: u8, class: &str, title: &str| {
+        format!(r#"{{"t":"Header","c":[{level},["",[{class}],[]],[{title}]]}}"#)
+    };
+    let mut options = FormatOptions {
+        table_of_contents: true,
+        toc_depth: 3,
+        ..FormatOptions::default()
+    };
+    options.book.split_level = Some(2);
+    let unlisted = [
+        heading(1, r#""unlisted""#, plain),
+        heading(2, "", &span("h")),
+    ];
+    let unlisted = json("", &unlisted.join(","));
+    assert_eq!(repeated_attributes(&unlisted, &options), "h h h h h");
+    let field = format!(r#""pagetitle":{{"t":"MetaInlines","c":[{}]}}"#, span("m"));
+    let field = json(&field, &heading(1, "", plain));
+    assert_eq!(repeated_attributes(&field, &options), "m");
+}
+
 /// A page can have the file name of a later page or of the site map, which then
 /// takes its place. Pandoc 3.14 warns of what it repeats all the same.
 #[test]
