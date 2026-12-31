@@ -677,6 +677,8 @@ impl Icml<'_> {
                     Err(error) => unavailable(error.message),
                 },
             };
+            self.pdf_budget
+                .warn_if_doubtful(size.is_ok(), url, self.context);
             self.image_sizes.insert(url.to_owned(), size);
         }
         match &self.image_sizes[url] {

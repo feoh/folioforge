@@ -116,6 +116,27 @@ fn docx_and_pptx_warn_when_the_work_runs_out() {
 }
 
 #[test]
+fn a_size_found_after_the_work_ran_out_is_doubtful() {
+    let (hostile, _) = costly();
+    let later = [&hostile[..], b"/MediaBox [0 0 440 110]\n"].concat();
+    let sound = pdf(PAGE);
+    let warning = "could not determine image size for data: too much work to unpack the PDF";
+    for (format, media_type) in [
+        ("docx", "application/pdf"),
+        ("pptx", "application/pdf"),
+        ("odt", "application/pdf"),
+        ("icml", "application/pdf"),
+        ("rtf", "image/png"),
+    ] {
+        let (_, warnings) = write(format, media_type, &[&later, &sound, &later]);
+        assert_eq!(warnings, [warning], "{format}");
+        // An unknown size gives one warning, and none for the next image.
+        let (_, warnings) = write(format, media_type, &[&hostile, &sound]);
+        assert_eq!(warnings.len(), 1, "{format}: {warnings:?}");
+    }
+}
+
+#[test]
 fn an_image_is_measured_once_however_often_it_is_used() {
     let (hostile, much) = costly();
     let sound = pdf(PAGE);

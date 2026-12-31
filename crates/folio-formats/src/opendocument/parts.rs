@@ -205,6 +205,8 @@ impl Objects for PackagedObjects<'_> {
                 let size = ImageSize::read_at(&asset.bytes, self.dpi).or_else(|| {
                     crate::rtf::writer::mislabelled_size(&asset.bytes, &mut self.pdf_budget)
                 });
+                self.pdf_budget
+                    .warn_if_doubtful(size.is_some(), &target.url, self.context);
                 self.natural_sizes.insert(target.url.clone(), size);
                 size
             }

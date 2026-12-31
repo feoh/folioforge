@@ -476,6 +476,8 @@ impl Renderer<'_> {
                     None => {
                         let size = ImageSize::read(&bytes)
                             .or_else(|| mislabelled_size(&bytes, &mut self.pdf_budget));
+                        self.pdf_budget
+                            .warn_if_doubtful(size.is_some(), &target.url, self.context);
                         self.natural_sizes.insert(target.url.clone(), size);
                         size
                     }

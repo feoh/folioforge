@@ -56,8 +56,22 @@ impl Budget {
         }
     }
 
-    /// Whether an image measured since the last call has no size because the
-    /// work for it was too much.
+    /// The same for the formats that tell of each unknown size themselves: a
+    /// box that was found may not be the first one.
+    pub(crate) fn warn_if_doubtful(
+        &mut self,
+        has_size: bool,
+        source: &str,
+        context: &mut ConversionContext,
+    ) {
+        if has_size {
+            self.warn_if_run_out(source, context);
+        }
+        self.has_run_out = false;
+    }
+
+    /// Whether the work for an image measured since the last call was too much
+    /// to look at all of it.
     fn take_has_run_out(&mut self) -> bool {
         std::mem::take(&mut self.has_run_out)
     }
@@ -105,11 +119,14 @@ pub(crate) fn page_size(bytes: &[u8], budget: &mut Budget) -> Option<(f64, f64)>
     let mut work = Work::new(limit);
     let corners = first_media_box(bytes, &mut work, 0);
     budget.shared -= (limit - work.left).saturating_sub(own);
-    budget.has_run_out |= corners.is_none() && work.has_run_out;
+    budget.has_run_out |= work.has_run_out;
     let [left, bottom, right, top] = corners?;
     let (width, height) = ((right - left).abs(), (top - bottom).abs());
     let (short, long) = (width.min(height), width.max(height));
-    let is_page = short > 0.0 && long < TOO_LARGE && long / short <= MOST_ASPECT_RATIO;
+    // Each side by itself, because `min` and `max` pass over a side that is no
+    // number: the difference of two corners that are both too large.
+    let is_side = |side: f64| side > 0.0 && side < TOO_LARGE;
+    let is_page = is_side(width) && is_side(height) && long / short <= MOST_ASPECT_RATIO;
     is_page.then_some((width, height))
 }
 
@@ -371,6 +388,10 @@ mod tests {
         assert_eq!(size(&[b"/MediaBox [0 0 1500 10000000]"]), None);
         let endless = format!("/MediaBox [0 0 1{} 15]", "0".repeat(400));
         assert_eq!(size(&[endless.as_bytes()]), None);
+        let far = format!("1{}", "0".repeat(400));
+        for corners in [format!("{far} 0 {far} 15"), format!("0 {far} 15 {far}")] {
+            assert_eq!(size(&[format!("/MediaBox [{corners}]").as_bytes()]), None);
+        }
     }
 
     #[test]
@@ -423,7 +444,7 @@ mod tests {
         let bomb = object_stream(&pack(&bomb));
         assert!(bomb.len() < 100_000);
         assert_eq!(size(&[&bomb]), None);
-        // The rest of the file is still searched.
+        // The rest of the file is still searched, but another box may come first.
         assert_eq!(size(&[&bomb, BOX]), Some((30.0, 15.0)));
     }
 
