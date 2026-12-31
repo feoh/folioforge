@@ -377,7 +377,7 @@ impl Parser {
     fn peek_unit_command(&mut self) -> Option<String> {
         self.skip_space();
         self.peek_command()
-            .filter(|name| self.macros.iter().all(|entry| entry.name != *name))
+            .filter(|name| self.macro_place(name).is_none())
     }
 
     /// The powers named before a unit.

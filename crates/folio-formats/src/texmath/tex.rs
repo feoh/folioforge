@@ -13,7 +13,7 @@ use super::{
 };
 use crate::tiki::identifiers::is_letter;
 use mistake::{Argument, Before, Mistake};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 type Parsed<T> = Result<T, Mistake>;
 
@@ -60,6 +60,8 @@ struct Parser {
     depth: usize,
     expansions: usize,
     macros: Vec<Macro>,
+    /// The places of each name in `macros`. The last one counts.
+    macro_places: HashMap<String, Vec<usize>>,
     /// Where each expansion was put into the input, and its length.
     insertions: Vec<(usize, usize)>,
     /// How much input follows each `\lVert` that is known to have no `\rVert`.
@@ -993,7 +995,7 @@ impl Parser {
         self.after_character = false;
         self.after_reserved = false;
         self.compound_end = None;
-        if let Some(index) = self.macros.iter().rposition(|entry| entry.name == name) {
+        if let Some(index) = self.macro_place(&name) {
             self.expand(index)?;
             return Ok(None);
         }
@@ -1290,7 +1292,7 @@ impl Parser {
     fn accented_letter(&mut self, name: &str) -> Parsed<Expr> {
         self.position = after_space(&self.input, self.position);
         while let Some(command) = self.peek_command()
-            && let Some(index) = self.macros.iter().rposition(|entry| entry.name == command)
+            && let Some(index) = self.macro_place(&command)
         {
             self.eat_command(&command);
             self.expand(index)?;
@@ -1431,12 +1433,18 @@ impl Parser {
             Some(_) => return Err("invalid TeX macro parameter count".into()),
         };
         let body = self.raw_argument()?;
+        let places = self.macro_places.entry(name.clone()).or_default();
+        places.push(self.macros.len());
         self.macros.push(Macro {
             name,
             parameters,
             body,
         });
         Ok(())
+    }
+
+    fn macro_place(&self, name: &str) -> Option<usize> {
+        self.macro_places.get(name)?.last().copied()
     }
 
     /// Replace a macro call with its body, in place.
@@ -1680,7 +1688,11 @@ impl Parser {
         for (position, length) in self.insertions.drain(insertions..).rev() {
             self.input.drain(position..position + length);
         }
-        self.macros.truncate(macros);
+        for entry in self.macros.drain(macros..) {
+            if let Some(places) = self.macro_places.get_mut(&entry.name) {
+                places.pop();
+            }
+        }
         self.position = start;
         self.depth = depth;
         // It can have ended in a body that is gone.
@@ -1953,6 +1965,43 @@ fn array(rows: Vec<Vec<Vec<Expr>>>, mut columns: Vec<ColumnAlignment>) -> Expr {
 #[cfg(test)]
 mod tests {
     use super::fill;
+    use crate::linear_time::assert_linear;
+
+    /// `count` different names of commands that TeX does not have.
+    fn names(count: usize) -> impl Iterator<Item = String> {
+        (0..count).map(|index| {
+            let digits = format!("{index:06}");
+            let letters = digits.bytes().map(|digit| char::from(digit - b'0' + b'g'));
+            format!("zz{}", letters.collect::<String>())
+        })
+    }
+
+    #[test]
+    fn many_definitions_and_commands_take_linear_time() {
+        // Text before the definitions leaves them to the lenient reading.
+        for before in ["", "y"] {
+            for command in ["\\alpha ", "\\\"\\alpha "] {
+                let name = format!("{before:?} and {command:?}");
+                let limit = std::time::Duration::from_secs(4);
+                assert_linear(&name, 24_000, limit, |size| {
+                    let definitions =
+                        names(size).map(|name| format!("\\newcommand{{\\{name}}}{{x}}"));
+                    let source = definitions.collect::<String>() + &command.repeat(size);
+                    super::parse(&format!("{before}{source}")).ok();
+                });
+            }
+        }
+    }
+
+    #[test]
+    fn the_last_definition_of_a_name_counts() {
+        let read = |source: &str| format!("{:?}", super::parse(source).unwrap());
+        let twice = r"y\newcommand{\zz}{a}\newcommand{\zz}{b}\zz";
+        assert_eq!(read(twice), read("yb"));
+        // What follows a bar without its partner is read again.
+        let again = r"y\newcommand{\zz}{a}\lVert\newcommand{\zz}{b}\zz";
+        assert_eq!(read(again), read(r"y\lVert b"));
+    }
 
     /// The sizes are such that a text that is built in full fits into memory.
     #[test]
