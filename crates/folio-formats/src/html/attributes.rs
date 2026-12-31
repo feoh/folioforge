@@ -3,7 +3,7 @@
 use super::markup::Attributes;
 use folio_core::model::Attr;
 use folio_core::resource::ConversionContext;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
 /// Attribute names that HTML 5 output keeps as they are, sorted. Any other
@@ -68,30 +68,44 @@ const EPUB2_ATTRIBUTES: &[&str] = &[
 /// Attributes that are left out because their element already has one of that
 /// name, in the order in which Pandoc warns of them.
 #[derive(Default)]
-pub(crate) struct RepeatedAttributes(RefCell<Vec<String>>);
+pub(crate) struct RepeatedAttributes {
+    attributes: RefCell<Vec<String>>,
+    /// Whether a section left out a role of its heading, of which the part of a
+    /// book says nothing.
+    left_out_role: Cell<bool>,
+}
 
 impl RepeatedAttributes {
     fn record(&self, name: &str, value: &str) {
         let attribute = format!("{name}={}", crate::native::quoted(value));
-        self.0.borrow_mut().push(attribute);
+        self.attributes.borrow_mut().push(attribute);
+    }
+
+    pub(super) fn leave_out_role(&self) {
+        self.left_out_role.set(true);
+    }
+
+    /// Whether any element repeats an attribute, also one that is not named.
+    pub fn has_any(&self) -> bool {
+        self.left_out_role.get() || !self.attributes.borrow().is_empty()
     }
 
     /// Make the attributes of an element, and tell where those that it repeats
     /// are recorded.
     pub fn during<T>(&self, make: impl FnOnce() -> T) -> (T, Range<usize>) {
-        let start = self.0.borrow().len();
+        let start = self.attributes.borrow().len();
         let made = make();
-        (made, start..self.0.borrow().len())
+        (made, start..self.attributes.borrow().len())
     }
 
     /// Put what an element repeats behind what was recorded since. Pandoc looks
     /// at the content of an element before its attributes.
     pub fn move_to_end(&self, own: Range<usize>) {
-        self.0.borrow_mut()[own.start..].rotate_left(own.len());
+        self.attributes.borrow_mut()[own.start..].rotate_left(own.len());
     }
 
     pub fn warn(&self, context: &mut ConversionContext) {
-        for attribute in self.0.take() {
+        for attribute in self.attributes.take() {
             context.warn_of_mistake(format!("Ignoring duplicate attribute {attribute}."));
         }
     }

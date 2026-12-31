@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     html::{
-        RepeatedAttributes,
+        HtmlWriter, RepeatedAttributes,
         book::{Book, BookNotes},
         contents::{self, Entry},
         flow::{Flow, FlowBuilder, Source, flatten},
@@ -85,9 +85,7 @@ impl Writer for ChunkedHtmlWriter {
         crate::html::warn_about_math(&document, true, options, context);
         let images = image_urls(&document);
         let has_math = has_math(&document.blocks);
-        let mut blocks = std::mem::take(&mut document.blocks);
-        let document = &document;
-        chapters::identify_inner_sections_first(&mut blocks);
+        chapters::identify_inner_sections_first(&mut document.blocks);
         let title = document
             .metadata
             .get("title")
@@ -96,14 +94,12 @@ impl Writer for ChunkedHtmlWriter {
             .unwrap_or_default();
 
         // The pages start at level 1, whatever the document starts with.
-        let shallowest = shallowest_heading(&blocks).map(|shallowest| {
-            shift_headings(&mut blocks, 1_i64.saturating_sub(shallowest));
-            1
-        });
-        let flows = FlowBuilder::new(i64::MAX)
-            .number_from(&[], shallowest)
-            .build(blocks.iter().map(Source::Block))
-            .map_err(fail)?;
+        let shallowest = shallowest_heading(&document.blocks);
+        let shift = shallowest.map_or(0, |shallowest| 1_i64.saturating_sub(shallowest));
+        shift_headings(&mut document.blocks, shift);
+        let document = &document;
+        let shallowest = shallowest.map(|_| 1);
+        let flows = sections(document, shallowest)?;
         let entries = contents::outline(&flows);
         let split_level = options.book.split_level.unwrap_or(1);
         let mut chunks = chapters::split(flows, split_level);
@@ -113,13 +109,23 @@ impl Writer for ChunkedHtmlWriter {
             index.add_chapter(chunk, &page.file);
         }
 
-        let repeated = RepeatedAttributes::default();
-        let site = Site::new(document, has_math, options, context, &repeated)?;
+        // The archive does not take the pages in their order.
+        let on_index = RepeatedAttributes::default();
+        let on_pages: Vec<RepeatedAttributes> = pages
+            .iter()
+            .map(|_| RepeatedAttributes::default())
+            .collect();
+        let site = Site::new(document, has_math, options, context)?;
         // Every page can show the contents, but only the index does by itself.
         let is_custom = options.template.template.is_some();
-        let contents = (options.table_of_contents || is_custom)
-            .then(|| site.contents(&entries, &index).into_doc(options.wrap));
-        let (mut renderer, variables) = site.begin(&title)?;
+        let in_titles = RepeatedAttributes::default();
+        let contents = (options.table_of_contents || is_custom).then(|| {
+            let contents = site.contents(&entries, &index, &in_titles);
+            contents.into_doc(options.wrap)
+        });
+        // Pandoc makes the contents of each page as well, but no page has them.
+        let warns_of_page_contents = options.table_of_contents && in_titles.has_any();
+        let (mut renderer, variables) = site.begin(&title, &on_index)?;
         let mut body = Markup::default();
         renderer.append_footnotes(&mut body);
         let index_page = PageParts {
@@ -145,6 +151,34 @@ impl Writer for ChunkedHtmlWriter {
         members.insert("sitemap.json".into(), Member::Bytes(map));
         add_images(document, &images, context, &mut members)?;
 
+        let page_body = |position: usize, chunk: Vec<Flow<'_>>| {
+            let page_entries = warns_of_page_contents.then(|| contents::outline(&chunk));
+            let chunk = if options.section_divs {
+                chunk
+            } else {
+                flatten(chunk)
+            };
+            let page = &pages[position];
+            let heading = if page.has_heading {
+                &page.title
+            } else {
+                &title
+            };
+            let repeated = &on_pages[position];
+            let (mut renderer, variables) = site.begin(heading, repeated)?;
+            if let Some(entries) = page_entries {
+                site.contents(&entries, &index, repeated);
+            }
+            renderer.book = Some(Book {
+                files: &index.files,
+                notes: BookNotes::Web,
+                hides_section_numbers: !options.number_sections,
+            });
+            let mut out = Markup::default();
+            renderer.flows(&chunk, &mut out);
+            renderer.append_footnotes(&mut out);
+            Ok::<_, FormatError>((renderer, variables, out))
+        };
         let home = (INDEX, title.as_slice());
         // There can be a page for every heading, so each is only made when the
         // archive takes it.
@@ -155,25 +189,7 @@ impl Writer for ChunkedHtmlWriter {
             };
             let page = &pages[position];
             let chunk = std::mem::take(&mut chunks[position]);
-            let chunk = if options.section_divs {
-                chunk
-            } else {
-                flatten(chunk)
-            };
-            let heading = if page.has_heading {
-                &page.title
-            } else {
-                &title
-            };
-            let (mut renderer, variables) = site.begin(heading)?;
-            renderer.book = Some(Book {
-                files: &index.files,
-                notes: BookNotes::Web,
-                hides_section_numbers: !options.number_sections,
-            });
-            let mut out = Markup::default();
-            renderer.flows(&chunk, &mut out);
-            renderer.append_footnotes(&mut out);
+            let (renderer, variables, out) = page_body(position, chunk)?;
             let previous = position.checked_sub(1).map(|before| &pages[before]);
             let html = site.page(
                 &renderer,
@@ -190,13 +206,78 @@ impl Writer for ChunkedHtmlWriter {
             )?;
             Ok(Cow::Owned(html.into_bytes()))
         })?;
-        repeated.warn(context);
+        // A page whose file another one replaced is not in the archive, but
+        // Pandoc warns of what it repeats all the same.
+        for (position, page) in pages.iter().enumerate() {
+            let is_kept = matches!(
+                members.get(&page.file),
+                Some(Member::Page(kept)) if *kept == position
+            );
+            if !is_kept {
+                page_body(position, std::mem::take(&mut chunks[position]))?;
+            }
+        }
+        // Every page was made by now, so if none repeats an attribute or left
+        // out a role, the whole text has nothing to warn of either.
+        if on_index.has_any() || on_pages.iter().any(RepeatedAttributes::has_any) {
+            repeated_in_whole_text(document, options, shallowest, shift)?.warn(context);
+        }
+        on_index.warn(context);
+        for repeated in on_pages {
+            repeated.warn(context);
+        }
         sink.write_main(&archive).map_err(fail)
     }
 
     fn output_kind(&self) -> OutputKind {
         OutputKind::Binary
     }
+}
+
+/// The numbered sections of the document.
+fn sections(document: &Document, shallowest: Option<i64>) -> Result<Vec<Flow<'_>>, FormatError> {
+    FlowBuilder::new(i64::MAX)
+        .number_from(&[], shallowest)
+        .build(document.blocks.iter().map(Source::Block))
+        .map_err(fail)
+}
+
+/// What the document repeats as one page of HTML. Pandoc makes that page and
+/// its contents before the others, only to warn of it once more. The levels of
+/// the headings were changed by `shift`.
+fn repeated_in_whole_text(
+    document: &Document,
+    options: &FormatOptions,
+    shallowest: Option<i64>,
+    shift: i64,
+) -> Result<RepeatedAttributes, FormatError> {
+    const PAGE: &str = "html5";
+    let repeated = RepeatedAttributes::default();
+    let mut renderer = Renderer::new(PAGE, true, None, options, &repeated);
+    let entries = contents::outline(&sections(document, shallowest)?);
+    contents::render(&mut renderer, &entries);
+    template::metadata_context(document, options, &mut renderer)?;
+    if options.table_of_contents {
+        // These go as deep as the levels that the headings had before, and
+        // only the option numbers the headings.
+        let depth = i64::try_from(options.toc_depth).unwrap_or(i64::MAX);
+        let options = FormatOptions {
+            toc_depth: usize::try_from(depth.saturating_add(shift)).unwrap_or(0),
+            ..options.clone()
+        };
+        let mut renderer = Renderer::new(PAGE, true, None, &options, &repeated);
+        if options.number_sections {
+            contents::render(&mut renderer, &entries);
+        } else {
+            let flows = FlowBuilder::new(i64::MAX)
+                .build(document.blocks.iter().map(Source::Block))
+                .map_err(fail)?;
+            contents::render(&mut renderer, &contents::outline(&flows));
+        }
+    }
+    contents::render(&mut renderer, &entries);
+    HtmlWriter::new(PAGE).body(document, options, &mut renderer, false)?;
+    Ok(repeated)
 }
 
 /// Name the pages. A page without a heading takes the name of the document.
@@ -533,7 +614,6 @@ struct Site<'a> {
     template: Template,
     has_math: bool,
     source_name: String,
-    repeated: &'a RepeatedAttributes,
 }
 
 impl<'a> Site<'a> {
@@ -542,7 +622,6 @@ impl<'a> Site<'a> {
         has_math: bool,
         options: &'a FormatOptions,
         context: &ConversionContext,
-        repeated: &'a RepeatedAttributes,
     ) -> Result<Self, FormatError> {
         Ok(Self {
             document,
@@ -550,18 +629,20 @@ impl<'a> Site<'a> {
             template: options.template.load(FORMAT).map_err(fail)?,
             has_math,
             source_name: super::writer::source_name(context),
-            repeated,
         })
-    }
-
-    fn renderer(&self) -> Renderer<'a> {
-        Renderer::new(FORMAT, true, None, self.options, self.repeated)
     }
 
     /// Start a page with the metadata, whose notes come first. The name of the
     /// page is part of it.
-    fn begin(&self, title: &[Inline]) -> Result<(Renderer<'a>, TemplateContext), FormatError> {
-        let mut renderer = self.renderer();
+    fn begin<'r>(
+        &self,
+        title: &[Inline],
+        repeated: &'r RepeatedAttributes,
+    ) -> Result<(Renderer<'r>, TemplateContext), FormatError>
+    where
+        'a: 'r,
+    {
+        let mut renderer = Renderer::new(FORMAT, true, None, self.options, repeated);
         let title = text_of(title);
         let mut page = Document::empty();
         page.metadata.clone_from(&self.document.metadata);
@@ -596,8 +677,13 @@ impl<'a> Site<'a> {
         }
     }
 
-    fn contents(&self, outline: &[Entry], index: &FileIndex) -> Markup {
-        let mut renderer = self.renderer();
+    fn contents(
+        &self,
+        outline: &[Entry],
+        index: &FileIndex,
+        repeated: &RepeatedAttributes,
+    ) -> Markup {
+        let mut renderer = Renderer::new(FORMAT, true, None, self.options, repeated);
         renderer.book = Some(Book {
             files: &index.sections,
             notes: BookNotes::Web,
