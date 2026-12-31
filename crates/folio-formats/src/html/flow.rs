@@ -90,6 +90,8 @@ pub(crate) enum Flow<'a> {
     Empty,
     /// Ends the section of a flat heading that came out of a Div.
     SectionEnd,
+    /// The place for the notes of a section that an item of this level ends.
+    SectionNotes(i64),
 }
 
 impl Flow<'_> {
@@ -97,6 +99,7 @@ impl Flow<'_> {
     pub fn leading_level(&self) -> Option<i64> {
         match self {
             Self::Block(_) | Self::Empty | Self::SectionEnd => None,
+            Self::SectionNotes(level) => Some(*level),
             Self::Heading(heading) => Some(heading.level),
             Self::Section(section) => Some(section.heading.level),
             Self::Div(_, children) => children.first().and_then(Self::leading_level),
@@ -111,7 +114,17 @@ impl Flow<'_> {
                 attr.classes.first().is_some_and(|class| class == "section")
                     || children.iter().any(Self::has_section)
             }
-            Self::Block(_) | Self::Empty | Self::SectionEnd => false,
+            Self::Block(_) | Self::Empty | Self::SectionEnd | Self::SectionNotes(_) => false,
+        }
+    }
+
+    /// Whether this item is a section with an element, or claims to be one.
+    pub fn is_section(&self) -> bool {
+        match self {
+            Self::Section(_) => true,
+            Self::Div(attr, _) => super::render::has_section_class(attr),
+            Self::Block(block) => super::render::is_section(block),
+            _ => false,
         }
     }
 }

@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{"title":{"t":"MetaInlines","c":[{"t":"Str","c":"Title"},{"t":"Note","c":[{"t":"Para","c":[{"t":"Str","c":"titlenote"}]}]}]}},"blocks":[{"t":"Div","c":[["",["notes"],[]],[{"t":"Para","c":[{"t":"Str","c":"spoken"}]},{"t":"Header","c":[2,["heading",[],[]],[{"t":"Str","c":"Heading"}]]},{"t":"Para","c":[{"t":"Str","c":"more"}]}]]}]}

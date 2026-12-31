@@ -146,7 +146,11 @@ impl Writer for ChunkedHtmlWriter {
         drop(entries);
         let mut members = BTreeMap::from([(INDEX.to_owned(), Member::Bytes(index_page.into()))]);
         for (position, page) in pages.iter().enumerate() {
-            members.insert(page.file.clone(), Member::Page(position));
+            // Of pages with one name, Pandoc keeps the first. It also keeps the
+            // top page before one named like it, which has more to lose.
+            if !matches!(members.get(&page.file), Some(Member::Page(_))) {
+                members.insert(page.file.clone(), Member::Page(position));
+            }
         }
         let map = map.to_string().into_bytes();
         members.insert("sitemap.json".into(), Member::Bytes(map));
@@ -213,7 +217,7 @@ impl Writer for ChunkedHtmlWriter {
             )?;
             Ok(Cow::Owned(html.into_bytes()))
         })?;
-        // A page whose file another one replaced is not in the archive, but
+        // A page whose file another one took is not in the archive, but
         // Pandoc warns of what it repeats all the same.
         for (position, page) in pages.iter().enumerate() {
             let is_kept = matches!(

@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Div","c":[["",["columns"],[]],[{"t":"Header","c":[2,["column",[],[]],[{"t":"Str","c":"Column"}]]},{"t":"Para","c":[{"t":"Str","c":"text"}]}]]}]}
