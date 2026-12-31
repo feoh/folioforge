@@ -1,6 +1,7 @@
 //! Document blocks arranged into the sections their headings open.
 
 use folio_core::model::{Attr, Block, Inline};
+use std::collections::HashSet;
 
 /// Deepest nesting of section elements; documents may name any heading level.
 const MAX_SECTION_DEPTH: usize = 512;
@@ -24,10 +25,11 @@ impl Heading<'_> {
         self.attr.key_values.iter().any(|(name, _)| is_role(name))
     }
 
-    /// Whether the heading shows an attribute, its number included.
-    pub fn has_attribute(&self, name: &str) -> bool {
-        name == "number" && self.number.is_some()
-            || super::render::attribute(self.attr, name).is_some()
+    /// The names of the attributes that the heading shows, its number included.
+    pub fn attribute_names(&self) -> HashSet<&str> {
+        let number = self.number.as_ref().map(|_| "number");
+        let own = self.attr.key_values.iter().map(|(name, _)| name.as_str());
+        own.chain(number).collect()
     }
 }
 
@@ -363,12 +365,82 @@ fn needs_element(div: Option<&Attr>, heading: &Heading<'_>) -> bool {
 /// Whether a Div says nothing that its heading does not say already, except
 /// for an identifier the heading can take over.
 fn adds_only_an_identifier(div: &Attr, heading: &Heading<'_>) -> bool {
+    let classes = heading.attr.classes.iter().collect::<HashSet<_>>();
+    // The values of the heading win.
+    let names = heading.attribute_names();
     (div.identifier.is_empty()
         || heading.identifier.is_empty()
         || div.identifier == heading.identifier)
-        && (div.classes.iter())
-            .all(|class| class == "section" || heading.attr.classes.contains(class))
-        // The values of the heading win.
-        && (div.key_values.iter())
-            .all(|(name, _)| heading.has_attribute(name))
+        && (div.classes.iter()).all(|class| class == "section" || classes.contains(class))
+        && (div.key_values.iter()).all(|(name, _)| names.contains(name.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Flow, FlowBuilder, Source, flatten};
+    use folio_core::model::{Attr, Block, Inline};
+
+    fn heading(classes: &[&str], names: &[&str]) -> Block {
+        let title = vec![Inline::Str("Tide".into())];
+        Block::Header(1, attr(classes, names), title)
+    }
+
+    fn attr(classes: &[&str], names: &[&str]) -> Attr {
+        let mut attr = Attr::empty();
+        attr.classes = classes.iter().map(|class| (*class).into()).collect();
+        attr.key_values = (names.iter())
+            .map(|name| ((*name).into(), "1".into()))
+            .collect();
+        attr
+    }
+
+    fn has_element(block: &Block, level: i64, is_page: bool) -> bool {
+        let flows = FlowBuilder::new(level)
+            .number_from(&[], Some(1))
+            .build([Source::Block(block)])
+            .unwrap();
+        let flows = if is_page { flatten(flows) } else { flows };
+        matches!(flows[0], Flow::Section(_))
+    }
+
+    #[test]
+    fn roles_open_section_elements_at_every_level() {
+        for name in ["role", "epub:type"] {
+            assert!(has_element(&heading(&[], &[name]), i64::MIN, false));
+        }
+        assert!(!has_element(&heading(&[], &["title"]), i64::MIN, false));
+    }
+
+    #[test]
+    fn class_section_opens_an_element_on_pages_and_in_divisions() {
+        let section = heading(&["section"], &[]);
+        assert!(!has_element(&section, i64::MIN, false));
+        assert!(has_element(&section, i64::MAX, true));
+        let division = Block::Div(Attr::empty(), vec![section]);
+        assert!(has_element(&division, i64::MIN, false));
+    }
+
+    #[test]
+    fn number_of_a_heading_stands_for_that_of_its_division() {
+        let number = attr(&[], &["number"]);
+        let division = Block::Div(number.clone(), vec![heading(&[], &[])]);
+        assert!(!has_element(&division, i64::MIN, false));
+        let unnumbered = heading(&["unnumbered"], &[]);
+        assert!(has_element(
+            &Block::Div(number, vec![unnumbered]),
+            i64::MIN,
+            false
+        ));
+    }
+
+    #[test]
+    fn many_attributes_of_a_division_and_its_heading_take_linear_time() {
+        let limit = std::time::Duration::from_secs(1);
+        crate::linear_time::assert_linear("attributes", 50_000, limit, |size| {
+            let names = (0..size).map(|i| format!("x{i}")).collect::<Vec<_>>();
+            let names = names.iter().map(String::as_str).collect::<Vec<_>>();
+            let division = Block::Div(attr(&names, &names), vec![heading(&names, &names)]);
+            assert!(!has_element(&division, i64::MIN, false));
+        });
+    }
 }

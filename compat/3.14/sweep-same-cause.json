@@ -68,6 +68,9 @@
     "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json": [
       "html-writer-highlighted-perl-here-documents-in-calls"
     ],
+    "crates/folio-formats/tests/compat/html/writer/slide-level-after-division.json": [
+      "slidy-writer-slide-level-after-division"
+    ],
     "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json": [
       "latex-writer-sweep-22a3a9e6"
     ],
@@ -123,6 +126,16 @@
     ],
     "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json": [
       "html-writer-highlighted-perl-here-documents-in-calls"
+    ]
+  },
+  "docbook4": {
+    "crates/folio-formats/tests/compat/html/writer/quoted-headings-with-number-and-role.json": [
+      "docbook-writer-role-of-quoted-section-heading"
+    ]
+  },
+  "docbook5": {
+    "crates/folio-formats/tests/compat/html/writer/quoted-headings-with-number-and-role.json": [
+      "docbook-writer-role-of-quoted-section-heading"
     ]
   },
   "docx": {
@@ -187,6 +200,9 @@
     ],
     "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json": [
       "html-writer-highlighted-perl-here-documents-in-calls"
+    ],
+    "crates/folio-formats/tests/compat/html/writer/slide-level-after-division.json": [
+      "slidy-writer-slide-level-after-division"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "dzslides-writer-attribute-name-with-space"
@@ -591,6 +607,9 @@
     "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json": [
       "html-writer-highlighted-perl-here-documents-in-calls"
     ],
+    "crates/folio-formats/tests/compat/html/writer/slide-level-after-division.json": [
+      "slidy-writer-slide-level-after-division"
+    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "revealjs-writer-attribute-name-with-space"
     ]
@@ -645,6 +664,9 @@
     "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json": [
       "html-writer-highlighted-perl-here-documents-in-calls"
     ],
+    "crates/folio-formats/tests/compat/html/writer/slide-level-after-division.json": [
+      "slidy-writer-slide-level-after-division"
+    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "s5-writer-attribute-name-with-space"
     ]
@@ -664,6 +686,9 @@
     ],
     "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json": [
       "html-writer-highlighted-perl-here-documents-in-calls"
+    ],
+    "crates/folio-formats/tests/compat/html/writer/slide-level-after-division.json": [
+      "slidy-writer-slide-level-after-division"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "slideous-writer-attribute-name-with-space"

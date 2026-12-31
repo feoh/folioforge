@@ -647,10 +647,11 @@ impl<'a> Renderer<'a> {
         push_classes(&mut attributes, classes);
         // Of the attributes of a Div that became one with its heading, the last
         // one with a name counts.
+        let of_heading = section.heading.attribute_names();
         let mut names = std::collections::HashSet::new();
         let mut own = borrow_pairs(div)
             .rev()
-            .filter(|(name, _)| section.keeps_heading || !section.heading.has_attribute(name))
+            .filter(|(name, _)| section.keeps_heading || !of_heading.contains(name))
             .filter(|(name, _)| section.keeps_heading || names.insert(*name))
             .collect::<Vec<_>>();
         own.reverse();
