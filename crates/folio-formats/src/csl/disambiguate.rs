@@ -132,7 +132,7 @@ impl Disambiguator<'_, '_> {
         if options.add_names || by_cite {
             for mut group in self.ambiguous(&seen)? {
                 // Every group starts anew. Where groups overlap, the last one
-                // counts.
+                // counts, and what only an earlier one found is added to it.
                 let before = self.states(&group);
                 for (entry, _) in &before {
                     let state = self.change(*entry);
@@ -159,13 +159,6 @@ impl Disambiguator<'_, '_> {
                     self.compared = Compared::Names;
                     self.add_names(group.clone())?;
                     self.compared = Compared::Text;
-                    // The names that are shown may be enough, so given names
-                    // come after all of them.
-                    if by_cite {
-                        for class in self.ambiguous(&group)? {
-                            self.add_given_names(class)?;
-                        }
-                    }
                 }
                 for (entry, before) in before {
                     let state = self.change(entry);
@@ -173,6 +166,13 @@ impl Disambiguator<'_, '_> {
                     for (person, level) in before.given {
                         state.given.entry(person).or_insert(level);
                     }
+                }
+            }
+            // The names that are shown may be enough, so given names come once
+            // more after those of all groups have settled.
+            if options.add_names && by_cite {
+                for class in self.ambiguous(&seen)? {
+                    self.add_given_names(class)?;
                 }
             }
         }

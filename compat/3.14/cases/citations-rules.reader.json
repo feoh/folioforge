@@ -2320,6 +2320,44 @@
     "expected_warnings": []
   },
   {
+    "id": "citations-given-names-until-every-reference-has-one",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-until-every-reference-has-one.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-until-every-reference-has-one.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-until-every-reference-has-one.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-until-every-reference-has-one"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-given-names-after-all-groups-have-settled",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-after-all-groups-have-settled.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-after-all-groups-have-settled.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-after-all-groups-have-settled.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-after-all-groups-have-settled"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "citations-given-names-of-several-pairs-after-a-short-list",
     "reader": "markdown",
     "writer": "json",
