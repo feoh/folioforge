@@ -74,7 +74,8 @@ struct Progress {
 struct Expansion {
     position: usize,
     levels: Vec<Added>,
-    /// Whether every reference has a name there that needs a given name.
+    /// Whether every reference has a name that needs a given name, there or at
+    /// a position before.
     covers_all: bool,
 }
 
@@ -131,7 +132,7 @@ impl Disambiguator<'_, '_> {
         if options.add_names || by_cite {
             for mut group in self.ambiguous(&seen)? {
                 // Every group starts anew. Where groups overlap, the last one
-                // counts.
+                // counts, and what only an earlier one found is added to it.
                 let before = self.states(&group);
                 for (entry, _) in &before {
                     let state = self.change(*entry);
@@ -158,13 +159,6 @@ impl Disambiguator<'_, '_> {
                     self.compared = Compared::Names;
                     self.add_names(group.clone())?;
                     self.compared = Compared::Text;
-                    // The names that are shown may be enough, so given names
-                    // come after all of them.
-                    if by_cite {
-                        for class in self.ambiguous(&group)? {
-                            self.add_given_names(class)?;
-                        }
-                    }
                 }
                 for (entry, before) in before {
                     let state = self.change(entry);
@@ -172,6 +166,13 @@ impl Disambiguator<'_, '_> {
                     for (person, level) in before.given {
                         state.given.entry(person).or_insert(level);
                     }
+                }
+            }
+            // The names that are shown may be enough, so given names come once
+            // more after those of all groups have settled.
+            if options.add_names && by_cite {
+                for class in self.ambiguous(&seen)? {
+                    self.add_given_names(class)?;
                 }
             }
         }
@@ -436,8 +437,8 @@ impl Disambiguator<'_, '_> {
         let Some(last) = expansions.len().checked_sub(1) else {
             return Ok(class);
         };
-        // Names behind "et al." end the search as well, once all of them at
-        // one position get a given name.
+        // Names behind "et al." end the search as well, once every reference
+        // has got a given name.
         let mut visible = 0;
         for used in &class {
             visible = visible.max(self.rendering(*used)?.people.len());
@@ -498,6 +499,7 @@ impl Disambiguator<'_, '_> {
         let most = shown.iter().map(|(_, rendering)| rendering.people.len());
         let most = most.max().unwrap_or(0);
         let mut expansions = Vec::new();
+        let mut covered = HashSet::new();
         for position in 0..most {
             if !budget.spend_each(shown.len(), NAME_UNITS) {
                 budget.check()?;
@@ -514,7 +516,6 @@ impl Disambiguator<'_, '_> {
             for person in &people {
                 namesakes.add(person);
             }
-            let mut covers_all = people.len() == shown.len();
             let mut levels = Vec::new();
             // Pandoc leaves out the lists that end before this position, but
             // hands the names of the others to the references in their order.
@@ -527,9 +528,9 @@ impl Disambiguator<'_, '_> {
                     .filter(|own| own.id == person.id)
                     .map(|_| rendering.place(position));
                 let Some(level) = namesakes.level(person, true) else {
-                    covers_all = false;
                     continue;
                 };
+                covered.insert(entry);
                 budget.spend(LEVEL_UNITS);
                 budget.check()?;
                 let state = self.state(entry);
@@ -550,7 +551,7 @@ impl Disambiguator<'_, '_> {
                 expansions.push(Expansion {
                     position,
                     levels,
-                    covers_all,
+                    covers_all: covered.len() == shown.len(),
                 });
             }
         }
