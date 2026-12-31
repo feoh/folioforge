@@ -40,7 +40,11 @@ Local PNG and JPEG images are accepted with every engine, on Unix only. An engin
 
 With the other engines, an SVG image is refused, because it can name other files. With a LaTeX engine the exit status is 43, as in Pandoc where `rsvg-convert` is not installed; where it is, Pandoc converts the image and Folioforge does not. Remote images are refused. So is a PNG or JPEG image of more than 268,435,456 pixels (16,384 by 16,384, for example), or one whose header gives no size: a small file can declare more pixels than an engine has memory for. `groff` and `pdfroff` open no image and have no such limit.
 
-What was compared with Pandoc on real engines: `pdflatex`, `pdflatex-dev`, `xelatex` and `groff` with the default template, `lualatex` and `lualatex-dev` with a template that does not load `fontspec` (`pdf-writer-lualatex-images`). For `context`, `typst`, `latexmk`, `tectonic` and `pdfroff`, which were not installed, only the source for the engine was compared; the cases `pdf-writer-local-raster-images` and `pdf-writer-images-in-text` name all of these but `pdfroff`, which `pdf-writer-images-as-descriptions` names. They run where the engines are installed. The HTML engines could not be run either.
+What was compared with Pandoc on real engines: `pdflatex`, `pdflatex-dev`, `xelatex` and `groff` with the default template, `lualatex` and `lualatex-dev` with a template that does not load `fontspec` (`pdf-writer-lualatex-images`). ConTeXt and `wkhtmltopdf` were compared in CI on Ubuntu 24.04, `wkhtmltopdf` only with `pdf-writer-local-raster-images`.
+
+With Typst, Pandoc makes no PDF of a document with a local image: it names its copy by an absolute path, which Typst looks up below the directory of the document, and exits 43. Folioforge makes the PDF (`pdf-writer-images-with-typst`). With `--pdf-engine-opt=--root=/` for Pandoc, the two PDFs had the same text, images and page picture with Typst 0.15.1; that comparison was made by hand.
+
+For `latexmk`, `tectonic` and `pdfroff` only the source for the engine was compared, and `weasyprint`, `prince` and `pagedjs-cli` were not run.
 
 ## Untrusted documents
 
