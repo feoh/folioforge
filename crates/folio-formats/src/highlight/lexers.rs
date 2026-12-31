@@ -1,8 +1,11 @@
 //! Hand-written lexers for languages whose token classes the generic grammars
 //! get wrong. They cover everyday code and always keep every source byte.
 
+use super::tokenizer::CommentMarks;
 use super::{Token, TokenKind};
+use std::cell::RefCell;
 use std::ops::Range;
+use std::rc::Rc;
 
 mod ada;
 mod bash;
@@ -58,14 +61,19 @@ pub(super) fn is_known(language: &str) -> bool {
 
 /// Tokens for a language by its reference name, if it has a lexer here.
 pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
-    lex(language, source).map(|(tokens, _)| tokens)
+    let comments = Rc::new(RefCell::new(CommentMarks::new(source.len())));
+    lex(language, source, comments).map(|(tokens, _)| tokens)
 }
 
 /// The same, with the strings, comments and other parts in which only rules of
 /// their own count, in order. Only lexers that stand for a definition which is not
 /// bundled tell of all of them.
-pub(super) fn lex(language: &str, source: &str) -> Option<(Vec<Token>, Vec<Range<usize>>)> {
-    let mut lexer = Lexer::new(source);
+pub(super) fn lex(
+    language: &str,
+    source: &str,
+    comments: Rc<RefCell<CommentMarks>>,
+) -> Option<(Vec<Token>, Vec<Range<usize>>)> {
+    let mut lexer = Lexer::new(source, comments);
     match language {
         "bash" => bash::run(&mut lexer),
         "c" => c::run(&mut lexer, false),
@@ -201,10 +209,11 @@ struct Lexer<'s> {
     line_end: std::cell::Cell<Option<usize>>,
     /// The last position asked about in `at_line_start`, and the answer.
     line_start: std::cell::Cell<(usize, bool)>,
+    comments: Rc<RefCell<CommentMarks>>,
 }
 
 impl<'s> Lexer<'s> {
-    fn new(source: &'s str) -> Self {
+    fn new(source: &'s str, comments: Rc<RefCell<CommentMarks>>) -> Self {
         Self {
             source,
             position: 0,
@@ -212,7 +221,13 @@ impl<'s> Lexer<'s> {
             enclosed: Vec::new(),
             line_end: std::cell::Cell::new(None),
             line_start: std::cell::Cell::new((0, true)),
+            comments,
         }
+    }
+
+    /// A lexer for a part of the same code.
+    fn inner<'t>(&self, source: &'t str) -> Lexer<'t> {
+        Lexer::new(source, self.comments.clone())
     }
 
     fn rest(&self) -> &'s str {
@@ -404,11 +419,10 @@ impl<'s> Lexer<'s> {
     }
 
     /// Take text of a comment as the bundled definition of `language` marks it.
-    fn take_marked(&mut self, language: &str, kind: TokenKind, text: &str) {
+    fn take_marked(&mut self, language: &'static str, kind: TokenKind, text: &str) {
         let end = self.position + text.len();
-        let tokens =
-            super::tokenizer::tokenize_bundled(language, text, super::tokenizer::MAX_STEPS);
-        for token in tokens.and_then(Result::ok).unwrap_or_default() {
+        let tokens = self.comments.borrow_mut().tokens(language, text);
+        for token in tokens {
             let kind = match token.kind {
                 TokenKind::Comment => kind,
                 marked => marked,
@@ -416,7 +430,7 @@ impl<'s> Lexer<'s> {
             super::push_token(&mut self.tokens, kind, &token.text);
             self.position += token.text.len();
         }
-        // The definition failed, but the text has to stay.
+        // The definition may have stopped early, but the text has to stay.
         self.take(kind, end - self.position);
     }
 }
@@ -442,8 +456,12 @@ fn contains(words: &[&str], word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::tokenize;
+    use super::super::MAX_LINE_BYTES;
+    use super::super::tokenizer::CommentMarks;
+    use super::{lex, tokenize};
     use crate::linear_time::assert_linear;
+    use std::cell::RefCell;
+    use std::rc::Rc;
     use std::time::Duration;
 
     const LANGUAGES: &[&str] = &[
@@ -1076,6 +1094,60 @@ mod tests {
         long_lines_take_linear_time_7: 7,
     }
 
+    /// Comments of Lua whose words never end, or that have many rules to try.
+    const LONG_LUA_COMMENTS: &[(&str, &str)] = &[
+        ("--- @param ", "-"),
+        ("--- @param ", "a"),
+        ("--- @param ", "é"),
+        ("--- @param ", ".-"),
+        ("--- ", "@param -"),
+        ("--- ", "@see <"),
+        ("--- ", "<a"),
+        ("--- ", "&a"),
+        ("--! @defgroup ", "+"),
+        ("--- @return ", "<!"),
+    ];
+
+    #[test]
+    fn many_documentation_comments_take_linear_time_and_keep_their_text() {
+        const LENGTH: usize = 3_000;
+        const { assert!(LENGTH < MAX_LINE_BYTES) };
+        for (open, unit) in LONG_LUA_COMMENTS {
+            let line = format!("{open}{}\n", unit.repeat(LENGTH / unit.len()));
+            for (language, before, after) in [
+                ("lua", "", ""),
+                ("markdown", "```lua\n", "```\n"),
+                ("latex", "\\begin{luacode}\n", "\\end{luacode}\n"),
+                ("context", "\\startluacode\n", "\\stopluacode\n"),
+            ] {
+                let name = format!("{language}: {open:?} and {unit:?}");
+                assert_linear(&name, 64, Duration::from_secs(2), |size| {
+                    let source = format!("{before}{}{after}", line.repeat(size));
+                    let tokens = super::super::tokenize(language, &source).unwrap().unwrap();
+                    let text: String = tokens.into_iter().map(|token| token.text).collect();
+                    assert!(text == source, "{name}");
+                });
+            }
+        }
+    }
+
+    #[test]
+    fn comments_share_their_steps_and_stay_whole_without_them() {
+        let line = "--- @param tide b\n";
+        let marks = Rc::new(RefCell::new(CommentMarks::new(0)));
+        let mut last = Vec::new();
+        for _ in 0..200 {
+            let source = line.repeat(100);
+            let (tokens, _) = lex("lua", &source, marks.clone()).unwrap();
+            let text: String = tokens.iter().map(|token| token.text.as_str()).collect();
+            assert_eq!(text, source);
+            last = tokens;
+        }
+        let is_plain =
+            |token: &super::Token| token.kind == super::TokenKind::Comment || token.text == "\n";
+        assert!(last.iter().all(is_plain));
+    }
+
     #[test]
     fn long_documentation_takes_linear_time() {
         for language in ["c", "dart", "java", "javascript", "lua", "php"] {
@@ -1094,8 +1166,17 @@ mod tests {
             ] {
                 for open in ["/** ", "/// ", "--- "] {
                     let name = format!("{language}: {open}{unit:?}");
-                    assert_linear(&name, 20_000, LIMIT, |size| {
-                        classes(language, &format!("{open}{}", unit.repeat(size)));
+                    // A longer line would be refused before any rule is tried.
+                    let line = |length: usize| {
+                        let units = length.min(MAX_LINE_BYTES / 2) / unit.len();
+                        format!("{open}{}\n", unit.repeat(units))
+                    };
+                    assert!(line(usize::MAX).len() < MAX_LINE_BYTES);
+                    assert_linear(&name, MAX_LINE_BYTES / 2, LIMIT, |size| {
+                        classes(language, &line(size));
+                    });
+                    assert_linear(&format!("{name}, many lines"), 40, LIMIT, |size| {
+                        classes(language, &line(2_000).repeat(size));
                     });
                     classes(language, &format!("{open}{unit}*/ {unit}"));
                 }

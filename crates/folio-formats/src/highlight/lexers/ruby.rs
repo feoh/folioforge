@@ -480,7 +480,7 @@ fn here_document(lexer: &mut Lexer<'_>, name: &str) {
                 .flatten();
             if let Some(close) = substitution {
                 lexer.take(TokenKind::SpecialChar, 2);
-                let mut inner = Lexer::new(&rest[2..close]);
+                let mut inner = lexer.inner(&rest[2..close]);
                 run_simple(&mut inner);
                 for token in inner.tokens {
                     lexer.take(token.kind, token.text.len());

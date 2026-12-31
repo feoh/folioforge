@@ -533,7 +533,7 @@ fn follow(
 }
 
 fn embedded(lexer: &mut Lexer<'_>, length: usize, run: fn(&mut Lexer<'_>)) {
-    let mut inner = Lexer::new(&lexer.rest()[..length]);
+    let mut inner = lexer.inner(&lexer.rest()[..length]);
     run(&mut inner);
     for token in inner.tokens {
         super::super::push_token(&mut lexer.tokens, token.kind, &token.text);

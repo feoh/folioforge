@@ -35,6 +35,8 @@ pub(super) struct Pattern {
     groups: usize,
     first: FirstCharacters,
     needs: Option<Need>,
+    /// See `searches_line`.
+    searches_line: bool,
 }
 
 /// What must hold where a pattern is tried.
@@ -294,6 +296,11 @@ impl Set {
         } else {
             self.finds(character)
         }
+    }
+
+    /// Whether it is that of `.`.
+    fn has_all(&self) -> bool {
+        !self.negative && matches!(self.members[..], [Member::Range('\0', char::MAX)])
     }
 
     fn first(&self) -> FirstCharacters {
@@ -783,6 +790,40 @@ impl Node {
         }
     }
 
+    /// Whether it means the same wherever in a line the match has begun.
+    fn ignores_start(&self) -> bool {
+        match self {
+            Self::Empty
+            | Self::Character(..)
+            | Self::Set(_)
+            | Self::LineEnd
+            | Self::Reference(..) => true,
+            Self::LineStart
+            | Self::SearchStart
+            | Self::WordBoundary(_)
+            | Self::Captured(..)
+            | Self::Call(_) => false,
+            Self::Group(_, inner) | Self::Atomic(inner) | Self::Repeat(inner, ..) => {
+                inner.ignores_start()
+            }
+            Self::Sequence(nodes) | Self::Choice(nodes) => nodes.iter().all(Self::ignores_start),
+            Self::Look { behind, inner, .. } => !behind && inner.ignores_start(),
+        }
+    }
+
+    /// Whether it begins with `.*` or the like and so looks for the rest of the
+    /// pattern in the whole line.
+    fn searches_line(&self) -> bool {
+        let Self::Sequence(nodes) = self else {
+            return false;
+        };
+        let is_search = matches!(
+            nodes.first(),
+            Some(Self::Repeat(inner, _, None, _)) if matches!(&**inner, Self::Set(set) if set.has_all())
+        );
+        is_search && nodes.iter().all(Self::ignores_start)
+    }
+
     /// The least and most bytes that a match has, if there is a most.
     fn width(&self) -> (usize, Option<usize>) {
         match self {
@@ -1150,6 +1191,7 @@ impl Pattern {
             slots: compiler.slots,
             groups,
             first: node.first().0,
+            searches_line: node.searches_line(),
             needs: if pattern.starts_with('^') {
                 Some(Need::LineStart)
             } else {
@@ -1162,8 +1204,14 @@ impl Pattern {
         self.first
     }
 
-    /// Match at the start of `text`, which `previous` precedes in its line.
-    /// An empty match counts as none. The steps that it took are added to
+    /// Whether a pattern that matches nothing at one position of a line, not even
+    /// an empty text, matches nothing at any later one.
+    pub(super) fn searches_line(&self) -> bool {
+        self.searches_line
+    }
+
+    /// Match at the start of `text`, which `previous` precedes in its line. The
+    /// caller has to take an empty match for none. The steps that it took are added to
     /// `steps`, which `most_steps` limits.
     pub(super) fn match_start(
         &self,
@@ -1201,7 +1249,7 @@ impl Pattern {
         };
         let end = machine.run(start, None);
         *steps = machine.steps;
-        let Some(length) = end?.filter(|end| *end > 0) else {
+        let Some(length) = end? else {
             return Ok(None);
         };
         let groups = (0..self.groups)
@@ -1614,7 +1662,8 @@ mod tests {
         let pattern = Pattern::new(pattern, false, false, false).expect(pattern);
         let found = pattern
             .match_start(text, previous, &[], &mut 0, 1_000_000)
-            .unwrap()?;
+            .unwrap()
+            .filter(|found| found.length > 0)?;
         Some(text[..found.length].to_owned())
     }
 
@@ -1754,6 +1803,36 @@ mod tests {
             };
             let whole = texts.iter().map(is_whole).collect::<String>();
             assert_eq!(whole, found, "{pattern}");
+        }
+    }
+
+    #[test]
+    fn a_pattern_that_searches_the_line_fails_from_there_on() {
+        for (pattern, searches) in [
+            (".*?(?=x|\\.$)", true),
+            (".*x", true),
+            (".+?(a)\\1(?!b)", true),
+            ("(?:.*x)", true),
+            (".*x|y", false),
+            (".{0,3}x", false),
+            ("[^b]*x", false),
+            (".*\\bx", false),
+            (".*(?<=a)x", false),
+            (".*?(?:^|b)x", false),
+            (".*?(?R)?x", false),
+        ] {
+            let compiled = Pattern::new(pattern, false, false, false).unwrap();
+            assert_eq!(compiled.searches_line(), searches, "{pattern}");
+            let texts = ["aab.", "aaxb", "xaab", "bxaa", "aabb", "", "x."];
+            for text in texts.iter().filter(|_| searches) {
+                let mut has_failed = false;
+                for start in 0..=text.len() {
+                    let found = compiled.match_start(&text[start..], None, &[], &mut 0, 10_000);
+                    let is_found = found.unwrap().is_some();
+                    assert!(!(has_failed && is_found), "{pattern} {text} {start}");
+                    has_failed = !is_found;
+                }
+            }
         }
     }
 

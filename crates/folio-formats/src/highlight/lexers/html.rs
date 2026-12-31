@@ -102,7 +102,7 @@ fn tag(lexer: &mut Lexer<'_>) {
                 .is_some_and(|name| name.eq_ignore_ascii_case(&element))
         })
         .unwrap_or(lexer.rest().len());
-    let mut inner = Lexer::new(&lexer.rest()[..end]);
+    let mut inner = lexer.inner(&lexer.rest()[..end]);
     if element == "style" {
         css::run(&mut inner);
     } else {

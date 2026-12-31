@@ -3,6 +3,7 @@ use super::super::pattern::is_word;
 use super::{Lexer, TokenKind, Words, word_kind};
 
 /// Words that have a meaning of their own, except next to a dot.
+/// Found by the colors Pandoc 3.14 gave to each name in the Lua files of one machine and to standard names tried by hand.
 const WORDS: Words = &[
     (
         TokenKind::ControlFlow,
