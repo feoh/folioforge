@@ -1372,5 +1372,35 @@
     "expected_errors": [],
     "expected_warnings": [],
     "known_gap": "A heading inside a division of class notes: Pandoc makes a frame of it, or a block below a frame's heading, inside of \\note; Folioforge writes a sectioning command there. No text of the document is lost. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
+  },
+  {
+    "id": "beamer-writer-rule-after-heading-in-division",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/rule-after-heading-in-division.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/rule-after-heading-in-division.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-rule-after-heading-in-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A division holds a heading above the slide level and then a rule: Pandoc writes a frame with the title of the heading and draws the rule in it, Folioforge an empty frame without title or rule. Without the division both write the same. No word of the document is lost. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
+  },
+  {
+    "id": "beamer-writer-heading-at-end-of-division",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/beamer/writer/heading-at-end-of-division.json",
+    "json_document": "crates/folio-formats/tests/compat/beamer/writer/heading-at-end-of-division.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-heading-at-end-of-division"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A division ends in a heading of the slide level without text below it: Pandoc writes an empty frame inside of the frame, Folioforge a sectioning command. With text below the heading both write the same. Probably the cause of beamer-writer-heading-alone-in-columns too. No text of the document is lost. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
   }
 ]
