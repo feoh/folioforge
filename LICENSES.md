@@ -8,9 +8,11 @@ Pandoc 3.14 may be downloaded by test tooling from its official release for orac
 
 ## Code based on Pandoc and related projects
 
-Parts of Folioforge's source are based on the source code of Pandoc and of libraries that Pandoc uses. The session logs of the AI agents that worked on Folioforge show that, for many formats, they worked from what they remembered of that source code and then compared the results with the Pandoc 3.14 program. Some comments in the code call it a port. A keyword search of the logs found no command that opened the source of Pandoc's readers or writers, but the logs do not show how close the code is to the original. Folioforge therefore names these projects as sources and follows their licenses.
+Parts of Folioforge's source are based on the source code of Pandoc and of libraries that Pandoc uses. The session logs of the AI agents that worked on Folioforge show that, for many formats, they worked from what they remembered of that source code and then compared the results with the Pandoc 3.14 program. Some comments in the code call it a port. In other places the logs state the intent to write independent code. The logs do not show how close any part is to the original.
 
-The search found such remarks for these readers: BibTeX, CommonMark, Creole, CSL JSON, Djot, DokuWiki, Haddock, ipynb, Jira, man, mdoc, MediaWiki, Muse, native, Org, reStructuredText, RTF, Textile, TikiWiki, TWiki, txt2tags and Vimwiki. It also found some for shared code, citations, templates, formulas and a few writers. **This list may be incomplete**: other parts may have the same origin.
+This notice therefore covers all of Folioforge's format code: every reader and writer, and the code that they share, such as citations, templates, formulas and text layout. Any of it may be based on the projects below. The logs have such remarks about most of the readers, among them those for Markdown and CommonMark, the wiki formats, Org, reStructuredText, man, mdoc, BibTeX and CSL JSON.
+
+A keyword search of the logs found no command that opened source files of Pandoc's readers or writers. For DokuWiki, an agent did list names and strings from the compiled interface file of that reader in Pandoc 3.11, and other logs mention such files. The search can have missed something.
 
 **Pandoc**, <https://github.com/jgm/pandoc>. Copyright (C) 2006-2024 John MacFarlane. GNU General Public License, version 2 or any later version; Folioforge uses it under version 3 (`LICENSE`), without any warranty. Pandoc's `COPYRIGHT` names these holders for single modules, all under the same license:
 
@@ -30,18 +32,22 @@ The search found such remarks for these readers: BibTeX, CommonMark, Creole, CSL
 | Jira reader and writer | 2019-2024 Albert Krewinkel |
 | FB2 reader | 2018-2019 Alexander Krotov |
 
-**Libraries** that the logs or the code name:
+**Libraries** that Folioforge's code may be based on (for `skylighting` see "Embedded syntax definitions" and "Embedded stylesheet rules"):
 
 | Library | Used for | Copyright | License |
 | --- | --- | --- | --- |
+| `asciidoc` | AsciiDoc | 2025 John MacFarlane | BSD 3-clause |
 | `citeproc` | citations, BibTeX and CSL JSON | 2020 John MacFarlane | BSD 2-clause, below |
 | `commonmark`, `commonmark-extensions` | CommonMark | 2018-2021 John MacFarlane | BSD 3-clause |
 | `djot` | Djot | 2023-2024 John MacFarlane | MIT |
+| `doclayout` | text layout | 2016-2024 John MacFarlane | BSD 3-clause |
 | `doctemplates` | templates | 2009-2019 John MacFarlane | BSD 3-clause |
 | `haddock-library` | Haddock | 2002-2010 Simon Marlow | BSD 2-clause, below |
 | `jira-wiki-markup` | Jira | 2019-2023 Albert Krewinkel | MIT |
 | `pandoc-types` | the document model | 2006-2023 John MacFarlane | BSD 3-clause |
+| `tagsoup` | scanning of HTML tags | 2006-2019 Neil Mitchell | BSD 3-clause |
 | `texmath` | formulas | 2009-2012 John MacFarlane, 2014 Jesse Rosenthal, 2014 Matthew Pickering | GPL, see below |
+| `typst` | Typst | 2023 John MacFarlane | BSD 3-clause |
 
 The text of the BSD 3-clause license stands under "Embedded stylesheet rules", and that of the MIT License under "Embedded syntax definitions". They apply here with the copyright lines of this table.
 
@@ -537,7 +543,7 @@ A test (`tools/xtask/src/provenance.rs`) fails when a file below `crates/`, othe
 
 ## Macros in `ms` output
 
-- `crates/folio-formats/src/roff/writer.rs`: bibliographies in `ms` output define the macros `CSLENTRY` and `CSLP`, as Pandoc's output does. They were written from the output of the Pandoc 3.14 binary, not from its source, and are kept to the few requests that matching output needs.
+- `crates/folio-formats/src/roff/writer.rs`: bibliographies in `ms` output define the macros `CSLENTRY` and `CSLP`, as Pandoc's output does. They correspond to macros in Pandoc's `ms` writer, so the notice for Pandoc above covers them. The logs say that they were written from the output of the Pandoc 3.14 program.
 
 ## Translated headings
 

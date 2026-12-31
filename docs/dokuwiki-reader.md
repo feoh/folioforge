@@ -24,8 +24,9 @@ and quote context, so unmatched openers are not rescanned.
 
 `entities.rs` (2,125 HTML named character references) and the 268 URI schemes
 in `uri.rs` were recovered by black-box probing of the pinned reference with
-every candidate name taken from public HTML/URI-scheme vocabularies; no
-reference source code was copied.
+every candidate name taken from public HTML/URI-scheme vocabularies. For
+the origin of the reader itself see "Code based on Pandoc and related projects"
+in `LICENSES.md`.
 
 ## Extensions
 
