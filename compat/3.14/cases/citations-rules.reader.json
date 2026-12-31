@@ -3470,7 +3470,6 @@
       "citeproc",
       "citations-initials-that-differ-in-a-hyphen"
     ],
-    "known_gap": "Pandoc takes \"J.-P.\" and \"J.P.\" for the same initials, so it leaves both authors as \"Lee\". Folioforge tells them apart and shows the given names. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3509,7 +3508,6 @@
       "citeproc",
       "citations-mark-after-a-whole-one-letter-name"
     ],
-    "known_gap": "With initialize=\"false\" and initialize-with=\".\", Pandoc writes the mark after a given name of one Chinese character, \"李. Lee\". Folioforge writes \"李 Lee\". No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3567,7 +3565,6 @@
       "citeproc",
       "citations-hyphen-in-initials-under-by-cite"
     ],
-    "known_gap": "With initialize-with, Pandoc takes \"J.-P.\" and \"J.P.\" for the same initials and spells the given names out. Folioforge writes the initials. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3628,7 +3625,6 @@
       "citeproc",
       "citations-empty-given-name-in-long-names"
     ],
-    "known_gap": "In citations with long names, Pandoc tells an author without a given name from one with an empty given name, so neither gets a year suffix. Folioforge writes 2001a and 2001b: it counts the empty given name only where disambiguation adds it to a short name. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3649,7 +3645,6 @@
       "citeproc",
       "citations-empty-given-name-of-a-repeated-author"
     ],
-    "known_gap": "With subsequent-author-substitute, Pandoc does not take an author with an empty given name for the author without one in the entry before, and writes \"Lee\" twice. Folioforge writes the substitute \"---\" for the second. The name is in the entry before. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3670,7 +3665,6 @@
       "citeproc",
       "citations-given-names-without-family-name"
     ],
-    "known_gap": "Pandoc does not add given names to two short names without a family name, which stay empty: \"( 2001a)\" and \"( 2001b)\". Folioforge writes \"(Ann 2001)\" and \"(Bo 2001)\", under every givenname-disambiguation-rule but by-cite, where Pandoc writes that too. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3691,7 +3685,6 @@
       "citeproc",
       "citations-empty-suffix-beside-none"
     ],
-    "known_gap": "Pandoc tells an author with an empty suffix or particle from the same author without one, so it adds the given name to both and writes no year suffix. Folioforge takes them for the same person and writes 2001a and 2001b. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3712,7 +3705,6 @@
       "citeproc",
       "citations-added-names-of-two-lists"
     ],
-    "known_gap": "In a citation that names authors and editors, Pandoc shows all three authors of the first reference. Folioforge shows two and \"et al.\", which already tells the citations apart. The third author shows in the bibliography. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3732,7 +3724,271 @@
       "citeproc",
       "citations-full-name-behind-a-repeated-first-author"
     ],
-    "known_gap": "Pandoc writes the second author of the first reference in full, \"Ben van Lee Sr.\", where Folioforge writes \"Lee\". The bibliography has the full name in both, so no text of the document is lost. 0.1.1 did the same. One of 3,000 random documents with suffixes, particles, literal and empty names differs for this reason. Not tried yet. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-names-of-two-lists-count-as-one",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/names-of-two-lists-count-as-one.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/names-of-two-lists-count-as-one.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=names-of-two-lists-count-as-one.csl",
+      "--bibliography=names-of-two-lists-count-as-one.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-names-of-two-lists-count-as-one"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-marks-after-names-of-one-character",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/marks-after-names-of-one-character.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/marks-after-names-of-one-character.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=marks-after-names-of-one-character.csl",
+      "--bibliography=marks-after-names-of-one-character.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-marks-after-names-of-one-character"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-name-parts-in-repeated-authors",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-name-parts-in-repeated-authors.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-name-parts-in-repeated-authors.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-name-parts-in-repeated-authors.csl",
+      "--bibliography=empty-name-parts-in-repeated-authors.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-name-parts-in-repeated-authors"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-literal-name-keeps-given-names-coming",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/literal-name-keeps-given-names-coming.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/literal-name-keeps-given-names-coming.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=literal-name-keeps-given-names-coming.csl",
+      "--bibliography=literal-name-keeps-given-names-coming.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-literal-name-keeps-given-names-coming"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-space-after-an-elided-particle-behind-another",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/space-after-an-elided-particle-behind-another.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/space-after-an-elided-particle-behind-another.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=space-after-an-elided-particle-behind-another.csl",
+      "--bibliography=space-after-an-elided-particle-behind-another.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-space-after-an-elided-particle-behind-another"
+    ],
+    "known_gap": "Behind a dropping particle, Pandoc writes a space after an elided one, \"Ann van d’ Lee\". Folioforge writes \"Ann van d’Lee\", as both do without the first particle. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-delimiter-behind-a-name-that-shows-nothing",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/delimiter-behind-a-name-that-shows-nothing.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/delimiter-behind-a-name-that-shows-nothing.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=delimiter-behind-a-name-that-shows-nothing.csl",
+      "--bibliography=delimiter-behind-a-name-that-shows-nothing.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-delimiter-behind-a-name-that-shows-nothing"
+    ],
+    "known_gap": "Pandoc writes the delimiter behind a name whose only part is an empty suffix, \", Ann Lee\". Folioforge leaves out the name with its delimiter. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-initials-beside-an-empty-family-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/initials-beside-an-empty-family-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/initials-beside-an-empty-family-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=initials-beside-an-empty-family-name.csl",
+      "--bibliography=initials-beside-an-empty-family-name.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-initials-beside-an-empty-family-name"
+    ],
+    "known_gap": "With initialize-with, Pandoc abbreviates the given name of an author with an empty family name, \"A.\", but not of one without a family name, \"Ann\". Folioforge writes \"Ann\" for both. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-hyphen-at-the-end-of-a-given-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/hyphen-at-the-end-of-a-given-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/hyphen-at-the-end-of-a-given-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=hyphen-at-the-end-of-a-given-name.csl",
+      "--bibliography=hyphen-at-the-end-of-a-given-name.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-hyphen-at-the-end-of-a-given-name"
+    ],
+    "known_gap": "Pandoc abbreviates the given name \"P-\" to \"P.-.\" and writes no space between \"P-\" and the family name. Folioforge writes \"P. Lee\" and \"P- Lee\". No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-literal-name-beside-a-family-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-literal-name-beside-a-family-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-literal-name-beside-a-family-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-literal-name-beside-a-family-name.csl",
+      "--bibliography=empty-literal-name-beside-a-family-name.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-literal-name-beside-a-family-name"
+    ],
+    "known_gap": "deliberate: Pandoc takes an empty literal name for the whole name and drops the family and given name beside it, so the author \"Ann Lee\" shows nowhere, \"( 2001)\" and \". T0\". Folioforge writes \"(Ann Lee 2001)\" and \"Ann Lee. T0\".",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-same-initials-with-and-without-periods",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/same-initials-with-and-without-periods.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/same-initials-with-and-without-periods.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=same-initials-with-and-without-periods.csl",
+      "--bibliography=same-initials-with-and-without-periods.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-same-initials-with-and-without-periods"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-particle-beside-another-given-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-particle-beside-another-given-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-particle-beside-another-given-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-particle-beside-another-given-name.csl",
+      "--bibliography=empty-particle-beside-another-given-name.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-particle-beside-another-given-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-full-name-beside-a-second-literal-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/full-name-beside-a-second-literal-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/full-name-beside-a-second-literal-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=full-name-beside-a-second-literal-name.csl",
+      "--bibliography=full-name-beside-a-second-literal-name.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-full-name-beside-a-second-literal-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-full-name-beside-literal-names-only",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/full-name-beside-literal-names-only.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/full-name-beside-literal-names-only.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=full-name-beside-literal-names-only.csl",
+      "--bibliography=full-name-beside-literal-names-only.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-full-name-beside-literal-names-only"
+    ],
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

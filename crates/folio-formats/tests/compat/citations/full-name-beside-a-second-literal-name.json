@@ -1,0 +1,92 @@
+[
+  {
+    "id": "r0",
+    "type": "book",
+    "title": "T0",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Kim",
+        "given": "Ben"
+      },
+      {
+        "family": "Lee",
+        "given": "Ben",
+        "suffix": "Sr.",
+        "dropping-particle": "van"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "type": "book",
+    "title": "T1",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Kim",
+        "given": "Ben"
+      },
+      {
+        "family": "Kim",
+        "given": "Amy"
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "type": "book",
+    "title": "T2",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Kim",
+        "given": "Amy"
+      },
+      {
+        "family": "Poe",
+        "given": "",
+        "dropping-particle": "de"
+      }
+    ]
+  },
+  {
+    "id": "r3",
+    "type": "book",
+    "title": "T3",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Kim",
+        "given": "Ben"
+      },
+      {
+        "literal": "Lee"
+      }
+    ]
+  }
+]

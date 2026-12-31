@@ -142,6 +142,9 @@ pub(super) struct Evaluator<'a> {
     pub(super) inherited_names: Option<Rc<Names>>,
     /// Everyone named so far.
     pub(super) people: Vec<Rc<Identity>>,
+    /// The values of names in a bibliography that have an empty part, after
+    /// their places in `people`.
+    pub(super) empty_parts: Vec<(usize, String)>,
     /// Where in `people` each list of names starts.
     pub(super) lists: Vec<usize>,
     /// The different settings that names were shown with.
@@ -229,6 +232,7 @@ impl<'a> Evaluator<'a> {
             substituting: false,
             inherited_names: None,
             people: Vec::new(),
+            empty_parts: Vec::new(),
             lists: Vec::new(),
             name_settings: Vec::new(),
             listed: Vec::new(),

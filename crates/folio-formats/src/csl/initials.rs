@@ -88,7 +88,8 @@ impl Initials<'_> {
     fn whole(&mut self, word: &str) {
         let mut characters = word.chars();
         match (characters.next(), characters.next()) {
-            (Some(first), None) if first.is_uppercase() => self.marked(word),
+            // Whatever the one character is, it looks like an initial.
+            (Some(_), None) => self.marked(word),
             (Some(first), _) if first.is_lowercase() => self.word(word),
             _ => {
                 self.unmarked(word);
@@ -140,9 +141,28 @@ pub(super) fn initials(given: &str, mark: &str, hyphen: bool, abbreviate: bool) 
     initials.output.trim_end().to_owned()
 }
 
+/// Initials that tell given names apart, whatever mark and hyphens the style
+/// shows. A hyphen counts only between initials that have periods already.
+pub(super) fn compared_initials(given: &str) -> String {
+    initials(given, "", false, true)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::initials;
+    use super::{compared_initials, initials};
+
+    #[test]
+    fn hyphens_do_not_tell_whole_names_apart() {
+        for (given, expected) in [
+            ("Jean-Paul", "JP"),
+            ("Jean Paul", "JP"),
+            ("Jim P.", "JP"),
+            ("J.P.", "JP"),
+            ("J.-P.", "J-P"),
+        ] {
+            assert_eq!(compared_initials(given), expected, "{given}");
+        }
+    }
 
     #[test]
     fn initials_follow_the_reference() {
@@ -201,6 +221,11 @@ mod tests {
             ("Q. Jean", ".", "Q.Jean"),
             ("J.-P", ".", "J.-P"),
             ("jean-paul Q", "", "jean-paul Q"),
+            ("李", ".", "李."),
+            ("李 明", ".", "李.明."),
+            ("李明 a", ". ", "李明 a."),
+            ("Q 3", ".", "Q.3."),
+            ("33", ".", "33"),
         ] {
             assert_eq!(initials(given, mark, true, false), expected, "{given}");
         }

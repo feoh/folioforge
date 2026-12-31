@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" >
+<info><title>empty-name-parts-in-repeated-authors</title><id>empty-name-parts-in-repeated-authors</id><updated>2020-01-01T00:00:00+00:00</updated></info>
+<citation collapse="year" disambiguate-add-year-suffix="true"><layout prefix="(" suffix=")" delimiter="; "><names variable="author" delimiter="/"><name form="short"/></names><date variable="issued" prefix=" "><date-part name="year"/></date></layout></citation>
+<bibliography subsequent-author-substitute="---"><layout><names variable="author"><name/></names><text variable="title" prefix=". "/></layout></bibliography>
+</style>

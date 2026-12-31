@@ -1,0 +1,39 @@
+[
+  {
+    "id": "r0",
+    "type": "book",
+    "title": "T0",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann",
+        "non-dropping-particle": ""
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "type": "book",
+    "title": "T1",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Bo"
+      }
+    ]
+  }
+]

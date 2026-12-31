@@ -349,6 +349,11 @@ pub(super) enum GivenNameRule {
 }
 
 impl GivenNameRule {
+    /// Whether only the first name of a list gets a given name.
+    pub(super) fn is_primary(self) -> bool {
+        matches!(self, Self::PrimaryName | Self::PrimaryNameWithInitials)
+    }
+
     /// Whether short names never show more of a given name than its initials.
     pub(super) fn is_with_initials(self) -> bool {
         matches!(

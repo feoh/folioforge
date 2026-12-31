@@ -349,7 +349,12 @@ impl Disambiguator<'_, '_> {
         let by_initials = options.add_given_name && options.given_name_rule.is_with_initials();
         let mut lists = Vec::with_capacity(group.len());
         for used in group {
-            let rendering = self.rendering(*used)?;
+            let mut rendering = self.rendering(*used)?;
+            if rendering.lists.len() > 1 {
+                // Several lists count as one, with the names that "et al."
+                // stands for.
+                rendering = self.whole_rendering(*used)?;
+            }
             let state = self.state(used.0);
             // Each kind of number counts from zero, so it says which kind it is.
             let people = rendering.people.iter().enumerate().map(|(index, person)| {
@@ -375,9 +380,17 @@ impl Disambiguator<'_, '_> {
             }
             let mut split: BTreeMap<(u8, usize), Vec<_>> = BTreeMap::new();
             let count = class.len();
+            let mut ended = Vec::new();
             for (entry, people) in class {
                 if let Some(next) = people.get(shown).copied() {
                     split.entry(next).or_default().push((entry, people));
+                } else {
+                    ended.push(entry);
+                }
+            }
+            if !split.is_empty() {
+                for entry in ended {
+                    self.change(entry).shown_names = Some(shown + 1);
                 }
             }
             let differs = split
@@ -396,6 +409,14 @@ impl Disambiguator<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    /// A use with all names of its lists.
+    fn whole_rendering(&mut self, used: Use) -> Result<Rc<Rendering>, String> {
+        let shown = self.change(used.0).shown_names.replace(usize::MAX);
+        let rendering = self.rendering(used);
+        self.change(used.0).shown_names = shown;
+        rendering
     }
 
     /// What showing this many names would do for a group, or nothing when it
@@ -456,9 +477,17 @@ impl Disambiguator<'_, '_> {
             disambiguator.expand(&expansions[..=count]);
             Ok::<_, String>(disambiguator.classes(&class)?.len() != 1)
         };
+        let mut end = 0;
         if !splits(0, self)? {
-            let end = earliest(1, last, |end| splits(end, self))?.unwrap_or(last);
+            end = earliest(1, last, |end| splits(end, self))?.unwrap_or(last);
             splits(end, self)?;
+        }
+        // A reference that has got no given name yet, such as one with a
+        // literal name, keeps the search going although some can be told apart.
+        let covered = expansions[..=last].iter().position(|step| step.covers_all);
+        let covered = covered.unwrap_or(last);
+        if self.whole_lists && covered > end {
+            splits(covered, self)?;
         }
         Ok(self.ambiguous(&class)?.concat())
     }
@@ -574,12 +603,12 @@ impl Disambiguator<'_, '_> {
         let mut cited = Vec::new();
         for used in uses {
             // Names that "et al." stands for count as well.
-            let hidden = self.change(used.0).shown_names.replace(usize::MAX);
-            let rendering = self.rendering(*used)?;
-            self.change(used.0).shown_names = hidden;
+            let rendering = self.whole_rendering(*used)?;
             let people = rendering.people.iter().enumerate();
             let people = people
                 .filter(|(index, _)| !primary || rendering.lists.binary_search(index).is_ok())
+                // Without a family name there is no short name to add to.
+                .filter(|(_, person)| person.has_family)
                 .map(|(_, person)| person);
             cited.extend(people.filter(|person| known.insert(person.id)).cloned());
         }
