@@ -33,3 +33,7 @@ $$\not\sin$$
 $$\frac\mathbf{a}\foo$$
 
 $$\color{red}\displaystyle\foo$$
+
+$$\operatorname\rVert$$
+
+$$\operatorname a\label{b}$$

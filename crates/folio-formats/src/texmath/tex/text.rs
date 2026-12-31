@@ -81,6 +81,7 @@ impl Parser {
             }
             // Neither does one command of text.
             Some('\\') => {
+                self.only_strict()?;
                 self.position = start;
                 if matches!(self.peek(), None | Some('(' | '[')) {
                     return Err(self.unknown_in_text(start, false));
@@ -102,6 +103,7 @@ impl Parser {
                 }
                 '\\' => match self.peek() {
                     Some(mark @ ('(' | '[')) => {
+                        self.only_strict()?;
                         self.position += 1;
                         text.end_words();
                         let end = if mark == '(' {

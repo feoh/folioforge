@@ -384,6 +384,27 @@ mod tests {
         }
     }
 
+    /// Pandoc refuses these, and they were not read before Folioforge took the
+    /// forms in them over from Pandoc.
+    #[test]
+    fn new_forms_are_read_only_where_pandoc_reads_them() {
+        for source in [
+            r"\operatorname\rVert",
+            r"\operatorname\lVert x",
+            r#"\operatorname\"["#,
+            "\\operatorname[%c\nx",
+            r"\operatorname a\label{x}y",
+            "\\operatornameé",
+            "\\not[\\noté",
+            r"\mathop\operatorname{x}",
+            r"\text{\( a\)}",
+        ] {
+            assert!(tex_to_inlines(source).is_err(), "{source}");
+        }
+        // A letter after a command that is known ends it, as in LaTeX.
+        assert_eq!(text(&tex_to_inlines("\\alphaé").unwrap()), "*α**é*");
+    }
+
     #[test]
     fn nested_optional_arguments_stop_at_the_nesting_limit() {
         let nested = |depth| r"\sqrt[".repeat(depth) + &"]{x}".repeat(depth);

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 /// The characters that all replacements together may read and write: so many for
 /// each of the formula and some more, since a document can have many formulas.
 const WORK_PER_CHARACTER: usize = 64;
-const LEAST_WORK: usize = 8 * 1024;
+const LEAST_WORK: usize = 4 * 1024;
 const MAX_WORK: usize = 4 * MAX_SOURCE_BYTES;
 /// A name with other characters than letters is no longer than this.
 const MAX_NAME: usize = 40;
@@ -364,6 +364,7 @@ impl Replacement<'_> {
     fn environment(&mut self, is_start: bool, length: usize) -> Option<bool> {
         let definitions = self.definitions;
         let start = self.after_comments(length);
+        self.count(start)?;
         if self.peek(start) != Some('{') {
             return Some(false);
         }
@@ -407,6 +408,8 @@ impl Replacement<'_> {
         let mut end = start;
         if let Some(default) = &definition.default {
             let open = self.after_comments(end);
+            // The space stays there and is looked at again.
+            self.count(open)?;
             let mut close = open;
             if self.peek(open) == Some('[') {
                 while self.peek(close).is_some_and(|character| character != ']') {
@@ -418,6 +421,7 @@ impl Replacement<'_> {
                 arguments.push(self.text(open + 1, close).collect());
                 end = close + 1;
             } else {
+                self.count(default.len())?;
                 arguments.push(default.clone());
             }
         }
@@ -596,7 +600,7 @@ mod tests {
     #[test]
     fn replacing_macros_takes_linear_time() {
         type Shape = (&'static str, fn(usize) -> String);
-        let shapes: [Shape; 9] = [
+        let shapes: [Shape; 13] = [
             ("definitions", |size| {
                 r"\newcommand{\a}{x}".repeat(size) + &r"\a ".repeat(size)
             }),
@@ -620,6 +624,22 @@ mod tests {
             }),
             ("long names", |size| {
                 r"\newcommand{\a1}{x}".to_owned() + &r"\a".repeat(size)
+            }),
+            ("a long default", |size| {
+                r"\newenvironment{e}[1][".to_owned()
+                    + &"z".repeat(size)
+                    + r"]{\begin{e}}{}\begin{e}"
+            }),
+            ("a long default of a command", |size| {
+                r"\newcommand{\a}[1][".to_owned() + &"z".repeat(size) + r"]{\a}\a"
+            }),
+            ("space for an argument", |size| {
+                r"\newenvironment{e}[1][z]{\begin{e}}{}\begin{e}".to_owned()
+                    + &" ".repeat(size)
+                    + "x"
+            }),
+            ("space for a name", |size| {
+                r"\newenvironment{e}{\begin{e}}{}\begin{e}\begin".to_owned() + &" ".repeat(size)
             }),
             ("comments", |size| {
                 r"\newcommand{\a}[1]{x}".to_owned() + &"\\a%\n".repeat(size) + &"%".repeat(size)

@@ -438,9 +438,11 @@ impl Parser {
             return None;
         }
         let rest = &self.input[self.position + 1..];
+        // Any letter goes on with a name in Pandoc, but not in LaTeX.
+        let is_strict = self.is_strict;
         let letters: String = rest
             .iter()
-            .take_while(|character| character.is_ascii_alphabetic())
+            .take_while(|next| next.is_ascii_alphabetic() || is_strict && next.is_alphabetic())
             .collect();
         if letters.is_empty() {
             rest.first().map(char::to_string)
@@ -737,7 +739,8 @@ impl Parser {
             && let Some(name) = self.peek_command()
         {
             let end = self.position + 1 + name.chars().count();
-            if is_token && is_refused_argument(&name) {
+            let is_name = kind == Argument::Classed && name == "operatorname";
+            if is_name || is_token && is_refused_argument(&name) {
                 return Err(self.after_command(end));
             }
             if is_token && name == "not" {
@@ -780,7 +783,10 @@ impl Parser {
             }
             '\'' => Expr::Identifier(self.primes().into()),
             // A command takes any character.
-            _ if is_reserved(next) || is_token && next != '\\' && Self::is_plain_argument(next) => {
+            _ if is_reserved(next)
+                || is_token && matches!(next, '^' | '_')
+                || is_token && self.is_strict && next != '\\' && Self::is_plain_argument(next) =>
+            {
                 self.position += 1;
                 Expr::Identifier(next.to_string())
             }
@@ -1042,6 +1048,7 @@ impl Parser {
             "^" => Expr::Symbol(Class::Ordinary, "^".into()),
             _ if text_commands::is_accent(&name) => self.accented_letter(&name)?,
             "char" => {
+                self.only_strict()?;
                 let character = self.named_character(self.position)?;
                 Expr::Text(Style::Normal, character.into())
             }
@@ -1142,6 +1149,9 @@ impl Parser {
             }
             "mathop" => {
                 self.skip_space();
+                if self.peek() != Some('{') {
+                    self.only_strict()?;
+                }
                 match self.peek() {
                     None | Some('}') => return Err(self.missing_operator_name()),
                     Some('\'') => Expr::Symbol(Class::Operator, self.primes().into()),
@@ -1154,7 +1164,13 @@ impl Parser {
                             Expr::Symbol(Class::Operator, mathml::restyle(style, &text))
                         }
                         // Pandoc loses what is no text.
-                        other => operator_name(&other).map_or(other, Expr::Function),
+                        other => match operator_name(&other) {
+                            Some(name) => Expr::Function(name),
+                            None => {
+                                self.only_strict()?;
+                                other
+                            }
+                        },
                     },
                 }
             }
@@ -1300,6 +1316,16 @@ impl Parser {
         Ok(Expr::Text(Style::Normal, text))
     }
 
+    /// Refuse a form unless this is the strict reading. What Pandoc refuses is
+    /// converted only if it consists of the older forms, such as `\frac`.
+    fn only_strict(&self) -> Parsed<()> {
+        if self.is_strict {
+            Ok(())
+        } else {
+            Err("a form that is read only as Pandoc reads it".into())
+        }
+    }
+
     /// What `\operatorname` stands for.
     fn operator(&mut self) -> Parsed<Expr> {
         self.skip_space();
@@ -1322,8 +1348,18 @@ impl Parser {
                 self.position = start + 1;
                 Expr::from_sequence(self.braced_until(End::Operator)?)
             }
-            Some('\\') => self.argument()?,
+            Some('\\') => {
+                self.only_strict()?;
+                let argument = self.argument()?;
+                if self.after_character
+                    && let Some(mistake) = self.ignored_after_name()
+                {
+                    return Err(mistake);
+                }
+                argument
+            }
             Some(next) => {
+                self.only_strict()?;
                 self.position += 1;
                 let mut text = String::from(if next == '~' { '\u{a0}' } else { next });
                 while next == '\'' && text.len() < 4 && self.eat('\'') {
@@ -1332,12 +1368,20 @@ impl Parser {
                 if next == ':' && self.eat('=') {
                     text.push('=');
                 }
+                if Self::is_plain_argument(next)
+                    && let Some(mistake) = self.ignored_after_name()
+                {
+                    return Err(mistake);
+                }
                 return Ok(Expr::Function(text));
             }
         };
         Ok(match operator_name(&argument) {
             Some(text) => Expr::Function(text),
-            None => Expr::Styled(Style::Normal, vec![argument]),
+            None => {
+                self.only_strict()?;
+                Expr::Styled(Style::Normal, vec![argument])
+            }
         })
     }
 
@@ -1490,10 +1534,12 @@ impl Parser {
         }
         match self.peek() {
             Some('{') => {
+                self.only_strict()?;
                 return self.boxed_argument().map(struck);
             }
             Some(next)
-                if !next.is_ascii_digit()
+                if self.is_strict
+                    && !next.is_ascii_digit()
                     && !matches!(next, '\\' | '}')
                     && Self::is_plain_argument(next) =>
             {

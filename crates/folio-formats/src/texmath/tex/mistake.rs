@@ -536,6 +536,28 @@ impl Parser {
         broken_ignored(&self.input, at).unwrap_or_else(|| Mistake::next(at, ignored()))
     }
 
+    /// A comment or a label right after `\operatorname` and one character, where
+    /// Pandoc takes nothing of the kind.
+    pub(super) fn ignored_after_name(&self) -> Option<Mistake> {
+        let spaces = self.input[self.position..]
+            .iter()
+            .take_while(|character| character.is_whitespace());
+        let at = self.position + spaces.count();
+        if self.input.get(at) == Some(&'%') {
+            let expected = expected_in(End::Input, Before::Items);
+            return Some(Mistake::new(at, Found::NextOutside, expected));
+        }
+        let word: String = self
+            .input
+            .get(at..)?
+            .strip_prefix(&['\\'])?
+            .iter()
+            .take_while(|character| character.is_ascii_alphabetic())
+            .collect();
+        matches!(word.as_str(), "label" | "tag" | "nonumber" | "allowbreak")
+            .then(|| self.command_mistake(&word, at + 1 + word.len(), ignored()))
+    }
+
     /// A command at `start` that cannot be read, in a formula that ends with a
     /// command. Pandoc misses that one then.
     pub(super) fn instead_of_end(

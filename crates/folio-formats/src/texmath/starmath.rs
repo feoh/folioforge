@@ -912,11 +912,23 @@ impl StarMath<'_> {
         match expression {
             Expr::Number(text) => Piece::token(text),
             Expr::Identifier(text) => named_symbol(text).unwrap_or_else(|| Piece::token(text)),
+            // A letter or a name after `\mathop` or the like.
+            Expr::Symbol(_, text) if text.contains(|next: char| next.is_ascii_alphabetic()) => {
+                self.piece(&Expr::Text(Style::Normal, text.clone()))
+            }
+            Expr::Symbol(Class::Operator, text)
+                if text.chars().all(|next| matches!(next, 'Α'..='ω')) =>
+            {
+                Piece::token(text)
+            }
             Expr::Symbol(class, text) => symbol(*class, text),
             Expr::Function(text) if BUILT_IN_FUNCTIONS.contains(&text.as_str()) => {
                 Piece::command(text)
             }
-            Expr::Function(text) if text.chars().all(char::is_alphanumeric) => {
+            Expr::Function(text)
+                if text.chars().all(char::is_alphanumeric)
+                    && !text.chars().all(char::is_numeric) =>
+            {
                 Piece::command(format!("func {text}"))
             }
             Expr::Function(text) => Piece::command(format!("func \"{text}\"")),
