@@ -1,0 +1,11 @@
+x *b
+a_{*c*}
+d*
+
+x *b
+[[http://a.b][*c*]]
+d*
+
+x *b
+[cite:*c* @k]
+d*

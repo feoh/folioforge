@@ -498,6 +498,9 @@ mod tests {
             "- a=b\n  # c\n",
             "a_{b}*c",
             "[[a][b]]/c",
+            "*a\n/b/\n",
+            "*a\n/b _c_\n",
+            "/*_=a b/\n- 7=_*\n",
         ] {
             assert_linear(unit, 8_000, Duration::from_secs(10), |size| {
                 // What is refused has to be refused in time too.
