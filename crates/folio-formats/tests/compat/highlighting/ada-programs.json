@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ada"
+     ],
+     []
+    ],
+    "-- SPDX-License-Identifier: MIT\nwith Ada.Text_IO;            use Ada.Text_IO;\nwith Ada.Containers.Vectors;\nwith Ada.Strings.Unbounded;  use Ada.Strings.Unbounded;\n\npackage body Tide_Tables is\n\n   package Level_Vectors is new Ada.Containers.Vectors\n     (Index_Type => Positive, Element_Type => Float);\n\n   Gauge_Mask : constant := 16#FF#;\n   Max_Depth  : constant Float := 1_250.75;\n   Tolerance  : constant Float := 1.5E-3;\n\n   protected type Gauge (Id : Natural) is\n      procedure Record_Level (Level : in Float);\n      entry Wait_For_High (Level : out Float);\n   private\n      Current : Float := 0.0;\n      Is_High : Boolean := False;\n   end Gauge;\n   pragma Volatile (Gauge_Mask);\n\n   --  TODO: smooth the levels before they are compared\n   function Mean (Levels : Level_Vectors.Vector) return Float is\n      Sum : Float := 0.0;\n   begin\n      if Levels.Is_Empty then\n         raise Constraint_Error with \"no \"\"levels\"\" given\";\n      end if;\n      for Level of Levels loop\n         Sum := Sum + Level;\n      end loop;\n      return Sum / Float (Levels.Length);\n   end Mean;\n\n   task body Reader is\n      Line : String (1 .. 80);\n      Last : Natural range 0 .. 80;\n   begin\n      loop\n         select\n            accept Start;\n            Get_Line (Line, Last);\n            Put (Line (Line'First .. Last) & ' ');\n         or\n            delay until Next_Tide;\n            exit when Last mod 2 = 0 or else Last <= 1;\n         end select;\n      end loop;\n   exception\n      when E : others =>\n         Put_Line (\"Reader: \" & Integer'Image (Last) & ';');\n   end Reader;\n\nend Tide_Tables;"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "ada"
+     ],
+     []
+    ],
+    "generic\n   type Item is private;\n   with function \"<\" (Left, Right : Item) return Boolean is <>;\nprocedure Sort (Items : in out Item_Array);\n\ntype Color is (Red, Green, Blue);\nfor Color use (Red => 1, Green => 2, Blue => 4);\ntype Node;\ntype Node_Access is access all Node;\ntype Shape is abstract tagged limited record\n   Next   : Node_Access := null;\n   Mask   : Unsigned_8  := 2#1010_0001#;\n   Letter : Wide_Character := 'x';\nend record;"
+   ]
+  }
+ ]
+}

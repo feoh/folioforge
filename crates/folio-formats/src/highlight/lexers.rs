@@ -3,6 +3,7 @@
 
 use super::{Token, TokenKind};
 
+mod ada;
 mod bash;
 mod basic;
 mod build;
@@ -17,6 +18,7 @@ mod functional;
 mod go;
 mod haskell;
 mod html;
+mod idl;
 mod java;
 mod javascript;
 mod json;
@@ -26,8 +28,10 @@ mod make;
 mod ml;
 mod numeric;
 mod objects;
+mod opencl;
 mod perl;
 mod php;
+mod postscript;
 mod python;
 mod r;
 mod ruby;
@@ -104,6 +108,13 @@ pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
         "sed" => sed::run(&mut lexer),
         "terraform" => table::run(&mut lexer, &config::TERRAFORM),
         "zig" => table::run(&mut lexer, &zig::ZIG),
+        ".desktop" => table::run(&mut lexer, &config::DESKTOP),
+        "ada" => table::run(&mut lexer, &ada::ADA),
+        "debiancontrol" => table::run(&mut lexer, &config::DEBIAN_CONTROL),
+        "idl" => table::run(&mut lexer, &idl::IDL),
+        "opencl" => table::run(&mut lexer, &opencl::OPENCL),
+        "postscript" => table::run(&mut lexer, &postscript::POSTSCRIPT),
+        "scilab" => table::run(&mut lexer, &numeric::SCILAB),
         _ => return None,
     }
     Some(lexer.tokens)
@@ -131,6 +142,14 @@ const ALERTS: &[&str] = &[
     "###",
 ];
 
+/// Tags of SPDX, which stand out in comments.
+const LICENSE_TAGS: &[&str] = &[
+    "SPDX-FileContributor:",
+    "SPDX-FileCopyrightText:",
+    "SPDX-License-Identifier:",
+    "SPDX-LicenseInfoInFile:",
+];
+
 /// The words of a language by the kind of token they are, each list sorted.
 type Words = &'static [(TokenKind, &'static [&'static str])];
 
@@ -140,6 +159,11 @@ fn word_kind(words: Words, word: &str) -> Option<TokenKind> {
         .iter()
         .find(|(_, list)| list.binary_search(&word).is_ok())
         .map(|(kind, _)| *kind)
+}
+
+/// Whether a tag may follow this character in a comment.
+fn starts_mark(previous: Option<char>) -> bool {
+    previous.is_none_or(|previous| previous.is_whitespace() || "/*(".contains(previous))
 }
 
 fn is_word_character(character: char) -> bool {
@@ -265,28 +289,97 @@ impl<'s> Lexer<'s> {
         cut(self.rest())
     }
 
-    /// Take a comment of `length` bytes, one line at a time.
+    /// Take a comment of `length` bytes.
     fn comment(&mut self, length: usize) {
         let end = self.position + length;
         while self.position < end {
-            let rest = &self.source[self.position..end];
-            if let Some(alert) = ALERTS.iter().find(|alert| {
-                let is_word =
-                    |character: char| character.is_alphanumeric() || matches!(character, '_' | '#');
-                rest.starts_with(**alert)
-                    && !self.previous().is_some_and(is_word)
-                    && !rest[alert.len()..].starts_with(is_word)
-            }) {
-                self.take(TokenKind::Alert, alert.len());
-                continue;
+            self.comment_piece(TokenKind::Comment, end);
+        }
+    }
+
+    /// Take a word of a comment, a mark in it or one other character, but
+    /// nothing after `end`.
+    fn comment_piece(&mut self, kind: TokenKind, end: usize) {
+        let is_word =
+            |character: char| !character.is_whitespace() && !table::SEPARATORS.contains(character);
+        let rest = &self.source[self.position..end];
+        let word = &rest[..rest.find(|next| !is_word(next)).unwrap_or(rest.len())];
+        let previous = self.previous();
+        match word {
+            "" if rest.starts_with("{{{") || rest.starts_with("}}}") => {
+                self.take(TokenKind::RegionMarker, 3);
             }
-            let length = rest.find(char::is_whitespace).map_or(rest.len(), |index| {
-                index
-                    + rest[index..]
-                        .find(|character: char| !character.is_whitespace())
-                        .unwrap_or(rest.len() - index)
-            });
-            self.take(TokenKind::Comment, length);
+            "" => self.take_char(kind),
+            _ if previous.is_some_and(is_word) => self.take(kind, word.len()),
+            "BEGIN" | "END" => self.take(TokenKind::RegionMarker, word.len()),
+            "SPDX" if starts_mark(previous) => self.license_tag(kind, rest),
+            "kate" if starts_mark(previous) && previous != Some('*') => {
+                self.editor_settings(kind, rest)
+            }
+            _ if ALERTS.contains(&word) => self.take(TokenKind::Alert, word.len()),
+            _ => self.take(kind, word.len()),
+        }
+    }
+
+    /// Take the tag of SPDX that `rest` may start with, and a license after it.
+    fn license_tag(&mut self, kind: TokenKind, rest: &str) {
+        let tag = LICENSE_TAGS.iter().find(|tag| {
+            (rest.strip_prefix(**tag))
+                .is_some_and(|after| after.is_empty() || after.starts_with(char::is_whitespace))
+        });
+        let Some(tag) = tag else {
+            return self.take(kind, "SPDX".len());
+        };
+        let mut length = tag.len();
+        if *tag == "SPDX-License-Identifier:" {
+            // A word that starts with a hyphen may end the comment.
+            let mut may_start = true;
+            for character in cut(&rest[length..]).chars() {
+                let is_part = match character {
+                    ' ' | '\t' | '(' | ')' => {
+                        may_start = true;
+                        true
+                    }
+                    '-' | '.' | '+' => !may_start,
+                    _ => {
+                        may_start = false;
+                        character.is_ascii_alphanumeric()
+                    }
+                };
+                if !is_part {
+                    break;
+                }
+                length += character.len_utf8();
+            }
+        }
+        self.take_marked(kind, &rest[..length]);
+    }
+
+    /// Take the settings for the editor Kate that `rest` may start with.
+    fn editor_settings(&mut self, kind: TokenKind, rest: &str) {
+        let line = cut(rest).split('\n').next().unwrap_or_default();
+        let line = ["*/", "-->", "*)"]
+            .iter()
+            .filter_map(|close| line.find(close))
+            .min()
+            .map_or(line, |end| &line[..end]);
+        if !line.starts_with("kate:") {
+            return self.take(kind, "kate".len());
+        }
+        let length = line.rfind(';').map_or("kate:".len(), |end| end + 1);
+        self.take_marked(kind, &line[..length]);
+    }
+
+    /// Take text of a comment as the definition for comments marks it.
+    fn take_marked(&mut self, kind: TokenKind, text: &str) {
+        let tokens = super::tokenizer::tokenize_bundled("comments", text);
+        for token in tokens.and_then(Result::ok).unwrap_or_default() {
+            let kind = match token.kind {
+                TokenKind::Comment => kind,
+                marked => marked,
+            };
+            super::push_token(&mut self.tokens, kind, &token.text);
+            self.position += token.text.len();
         }
     }
 }
@@ -310,6 +403,8 @@ mod tests {
     use crate::linear_time::assert_linear;
 
     const LANGUAGES: &[&str] = &[
+        ".desktop",
+        "ada",
         "awk",
         "bash",
         "c",
@@ -320,6 +415,7 @@ mod tests {
         "common lisp",
         "css",
         "dart",
+        "debiancontrol",
         "diff",
         "dockerfile",
         "elixir",
@@ -330,6 +426,7 @@ mod tests {
         "groovy",
         "haskell",
         "html",
+        "idl",
         "ini files",
         "java",
         "javascript",
@@ -345,8 +442,10 @@ mod tests {
         "objective caml",
         "objective-c",
         "octave",
+        "opencl",
         "perl",
         "php",
+        "postscript",
         "powershell",
         "protobuf",
         "python",
@@ -355,6 +454,7 @@ mod tests {
         "rust",
         "scala",
         "scheme",
+        "scilab",
         "sed",
         "sql",
         "swift",
@@ -511,6 +611,41 @@ mod tests {
                 "yaml",
                 r#"- a: [1, b] # c"#,
                 r#"<kw - ><fu a><kw :><at  ><kw [><dv 1><kw ,><at  b><kw ]><at  ><co # c>"#,
+            ),
+            (
+                ".desktop",
+                r##"Name[de]=Tide # x"##,
+                r##"<dt Name><dv [de]>=Tide # x"##,
+            ),
+            (
+                "ada",
+                r##"pragma Pack (T); X := 16#F.8#E2 + 1.5; end if; -- (TODO) SPDX-License-Identifier: MIT"##,
+                r##"<kw pragma> <ex Pack> <op (>T<op )>; X <op :=> <bn 16#><fl F.8><bn #><dv E2> <op +> <fl 1.5>; <kw end if>; <co -- (><al TODO><co ) ><an SPDX-License-Identifier: MIT>"##,
+            ),
+            (
+                "debiancontrol",
+                r##"Depends: a (>= 1) | b [arm64], ${x:Y}"##,
+                r##"<kw Depends:><dt  a ><kw (>=><dv  1><kw )><dt  ><kw |><dt  b ><kw [><dv arm64><kw ],><dt  ><kw ${><va x:Y><kw }>"##,
+            ),
+            (
+                "idl",
+                r##"oneway void f(in any x, out octet y); // BEGIN"##,
+                r##"<kw oneway> <dt void> f<op (><kw in> <kw any> x<op ,> <kw out> <dt octet> y<op )>; <co // ><re BEGIN>"##,
+            ),
+            (
+                "opencl",
+                r##"kernel int2 f(__global half *a) { return 1.5f + 0x1F; }"##,
+                r##"<kw kernel> <dt int2> f<op (><kw __global> <dt half> <op *>a<op )> <op {> <kw return> <fl 1.5f> <op +> <bn 0x1F><op ;> <op }>"##,
+            ),
+            (
+                "postscript",
+                r##"/a { 72 mul (b) show } def % c"##,
+                r##"<dt /a> { <dv 72> <kw mul> <st (b)> <kw show> } <kw def> <co % c>"##,
+            ),
+            (
+                "scilab",
+                r##"y = sin(1.5e2) // c"##,
+                r##"y = <fu sin>(<fl 1.5e2>) <co // c>"##,
             ),
         ] {
             assert_eq!(classes(language, source), expected);

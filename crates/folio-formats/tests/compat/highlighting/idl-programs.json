@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "idl"
+     ],
+     []
+    ],
+    "// The interfaces of the harbour service.\n#ifndef HARBOUR_IDL\n#define HARBOUR_IDL\n\n#include <orb.idl>\n\n#pragma prefix \"example.org\"\n\n/**\n * Measures the level of the water.\n * @param port the name of the port\n */\nmodule Harbour\n{\n  const unsigned long MAX_GAUGES = 0x20;\n  const string GREETING = \"tide\\ttable\\n\";\n  const char SEPARATOR = ';';\n\n  typedef sequence<float, 24> Levels;\n  enum State { RISING, FALLING, SLACK };\n\n  exception NoSuchPort { string name; long code; };\n\n  struct Reading {\n    double level;\n    unsigned short minute;\n    boolean is_valid;\n    octet flags[4];\n  };\n\n  union Value switch (State) {\n    case RISING: float rate;\n    default: any other;\n  };\n\n  interface Gauge {\n    readonly attribute string port;\n    attribute State current;\n    Levels read(in string port, inout long count, out Reading last)\n      raises (NoSuchPort);\n    oneway void reset(); // TODO: ask first\n  };\n\n  interface TideGauge : Gauge {\n    Object find(in wstring name) context (\"LANG\");\n  };\n};\n\n#endif"
+   ]
+  }
+ ]
+}

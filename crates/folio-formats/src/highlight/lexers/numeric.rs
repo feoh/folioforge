@@ -1,9 +1,12 @@
-//! Languages for numbers: Julia, MATLAB and Octave.
+//! Languages for numbers: Julia, MATLAB, Octave and Scilab.
 use super::TokenKind::{
     BaseN, BuiltIn, Character, Comment, Constant, ControlFlow, Error, Float, Function, Import,
-    Keyword, Normal, Operator, Preprocessor, SpecialChar, SpecialString, String, Type, Variable,
+    Keyword, Normal, Number, Operator, Preprocessor, SpecialChar, SpecialString, String, Type,
+    Variable,
 };
-use super::table::{Go, Grammar, block_comment, context, include, line_comment, rule, words};
+use super::table::{
+    Go, Grammar, block_comment, context, include, line_comment, rule, separate, words,
+};
 
 pub(super) static JULIA: Grammar = Grammar::new(&[
     context(
@@ -319,3 +322,19 @@ pub(super) static OCTAVE: Grammar = Grammar::new(&[
         .line_end(Go::Leave(1)),
     line_comment("line comment"),
 ]);
+
+pub(super) static SCILAB: Grammar = Grammar::new(&[
+    context(
+        "code",
+        Normal,
+        &[
+            rule("//", Comment).enter("line comment"),
+            rule("\"[^\"]*\"", String),
+            words(Function, include_str!("words/scilab.txt")),
+            separate(r"(?:\d+\.\d*|\.\d+)(?:[eE][-+]?\d+)?", Float),
+            separate(r"\d+", Number),
+        ],
+    ),
+    line_comment("line comment"),
+])
+.separators("!&()*+,-./:;<=>?[\\]^{|}~");

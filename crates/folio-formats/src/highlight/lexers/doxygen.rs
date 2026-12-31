@@ -150,7 +150,9 @@ const DELIMITERS: &[char] = &['[', ']', ',', '?', ';', '(', ')'];
 
 /// The length of the documentation comment at the start of the text.
 pub(super) fn block_length(text: &str) -> usize {
-    if !text.starts_with("/**") || text.starts_with("/**/") || text.starts_with("/***") {
+    let is_starred =
+        text.starts_with("/**") && !text.starts_with("/**/") && !text.starts_with("/***");
+    if !is_starred && !text.starts_with("/*!") {
         return 0;
     }
     text[3..]

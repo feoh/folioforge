@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "postscript"
+     ],
+     []
+    ],
+    "%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 200 100\n%%Title: (Tide curve)\n%%EndComments\n\n% Draw the curve of one day. TODO: label the axes\n/inch { 72 mul } def\n/Levels [ 1.2 3.4 -0.5 2.75 ] def\n/box { % width height\n  /h exch def /w exch def\n  newpath 0 0 moveto w 0 rlineto 0 h rlineto w neg 0 rlineto closepath\n} bind def\n\ngsave\n  0.5 setlinewidth\n  0.1 0.2 0.8 setrgbcolor\n  180 80 box stroke\n  /Helvetica-Bold findfont 12 scalefont setfont\n  10 10 moveto (High water) show\n  0 1 Levels length 1 sub {\n    dup 30 mul 20 add exch Levels exch get 10 mul 40 add\n    2 copy 3 0 360 arc fill\n    lineto\n  } for\n  currentpoint 2 copy gt { pop } { exch pop } ifelse\ngrestore\n\n/SomeDict 5 dict dup begin\n  /FontType 3 def\nend readonly def\n<48656C6C6F> pop\nshowpage\n%%EOF"
+   ]
+  }
+ ]
+}

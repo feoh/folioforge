@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "opencl"
+     ],
+     []
+    ],
+    "#pragma OPENCL EXTENSION cl_khr_fp64 : enable\n#include \"tides.h\"\n\n#define WIDTH 64\n#define CLAMP(x) \\\n  ((x) < 0 ? 0 : (x))\n\n#ifdef USE_IMAGES\nconstant sampler_t smp = CLK_NORMALIZED_COORDS_FALSE | CLK_FILTER_NEAREST;\n#endif /* USE_IMAGES */\n\n/**\n * Smooth the levels of a row.\n * \\param levels the measured levels\n * @return nothing\n */\n__kernel __attribute__((reqd_work_group_size(WIDTH, 1, 1)))\nvoid smooth(__global const float4 *restrict levels,\n            __global float4 *result,\n            __local float *scratch,\n            const uint count)\n{\n    const size_t id = get_global_id(0);\n    float4 sum = (float4)(0.0f, 0.0f, 0.0f, 1.0f);\n\n    // TODO: handle the borders\n    for (int i = -2; i <= 2; ++i) {\n        int j = clamp((int)id + i, 0, (int)count - 1);\n        sum += levels[j] * 0.2f;\n    }\n    if (id % 2 == 0 && count != 0x1Fu) {\n        barrier(CLK_LOCAL_MEM_FENCE);\n        sum.xyz = native_sqrt(sum.xyz) / 1.5e-3f;\n    } else {\n        printf(\"level %f\\n\", sum.x);\n    }\n    result[id] = sum;\n}"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "opencl"
+     ],
+     []
+    ],
+    "#if 0\n// An older version of the kernel.\nkernel void old(global int *a) { a[0] = 1; }\n#else\nkernel void fill(write_only image2d_t img, private int value) {\n    int2 at = (int2)(get_global_id(0), get_global_id(1));\n    write_imagei(img, at, value ? 'a' : '\\0');\n}\n#endif\n\ntypedef struct { half depth; uchar flags; ulong2 span; } gauge_t;\nstatic inline double weigh(double x) { return x * 010 - 3UL; }"
+   ]
+  }
+ ]
+}
