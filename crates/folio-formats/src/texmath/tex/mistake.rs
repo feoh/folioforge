@@ -121,15 +121,6 @@ impl Mistake {
         }
     }
 
-    /// The place in the formula around a part that starts at `start`.
-    pub fn inside(mut self, start: usize) -> Self {
-        if let Self::At(place) = &mut self {
-            place.at += start;
-            place.caret = place.caret.map(|caret| caret + start);
-        }
-        self
-    }
-
     pub fn settled(mut self) -> Self {
         if let Self::At(place) = &mut self {
             place.settled = true;
@@ -866,6 +857,27 @@ mod tests {
         for (name, shape) in shapes {
             assert_linear(name, 100_000, Duration::from_secs(5), |size| {
                 assert!(parse(&shape(size)).is_err(), "{name}");
+            });
+        }
+    }
+
+    #[test]
+    fn a_style_before_many_spaces_and_groups_takes_linear_time() {
+        type Shape = (&'static str, fn(usize) -> String);
+        let shapes: [Shape; 2] = [
+            ("groups", |size| {
+                r"\displaystyle".to_owned() + &" ".repeat(size) + &"{}".repeat(size)
+            }),
+            ("rows", |size| {
+                r"\begin{matrix}\displaystyle".to_owned()
+                    + &" ".repeat(size)
+                    + &r"a\\".repeat(size)
+                    + r"\end{matrix}"
+            }),
+        ];
+        for (name, shape) in shapes {
+            assert_linear(name, 50_000, Duration::from_secs(5), |size| {
+                assert!(parse(&shape(size)).is_ok(), "{name}");
             });
         }
     }

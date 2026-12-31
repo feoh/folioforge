@@ -266,5 +266,25 @@
  {
   "formula": "111111111111111111111111111111}222222222222222222222222222222",
   "message": "1111111111111111111}22222222222222222222\n                   ^\nunexpected '}'\nexpecting \"\\\\\", \"{\", \"\\\\operatorname\", letter, digit, \".\", \"!\", \"'\", \"''\", \"'''\", \"''''\", \"*\", \"+\", \",\", \"-\", \".\", \"/\", \":\", \":=\", \";\", \"<\", \"=\", \">\", \"?\", \"@\", \"~\", \"_\", \"^\", \"'\", \"\\\\left\", \"\\\\lVert\", \"\\\\hyperref\", \"``\", \"''\", \"`\", \"~\", \"\\\\ \", \"\\\\\\\"\", \"\\\\#\", \"\\\\$\", \"\\\\%\", \"\\\\&\", \"\\\\'\", \"\\\\.\", \"\\\\=\", \"\\\\AA\", \"\\\\AE\", \"\\\\L\", \"\\\\O\", \"\\\\OE\", \"\\\\^\", \"\\\\_\", \"\\\\`\", \"\\\\aa\", \"\\\\ae\", \"\\\\c\", \"\\\\char\", \"\\\\l\", \"\\\\ldots\", \"\\\\o\", \"\\\\oe\", \"\\\\quad\", \"\\\\ss\", \"\\\\textasciicircum\", \"\\\\textasciitilde\", \"\\\\textbackslash\", \"\\\\u\", \"\\\\v\", \"\\\\{\", \"\\\\}\", \"\\\\~\" or end of input"
+ },
+ {
+  "formula": "\\text{$\\newcommand{\\a}{xyz}\\a$ tail}",
+  "message": "\\text{$\\newcommand{\\a}{xyz}\\a$ tail}\n                  ^\nunexpected control sequence \\newcommand\nexpecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
+ },
+ {
+  "formula": "\\text{$\\newcommand{\\a}{xyz}\\a$ mid $b$ tail}",
+  "message": "\\text{$\\newcommand{\\a}{xyz}\\a$ mid $b$ t\n                  ^\nunexpected control sequence \\newcommand\nexpecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
+ },
+ {
+  "formula": "\\text{$\\newcommand{\\a}{xyz}\\a$ and $\\a$ end}",
+  "message": "\\text{$\\newcommand{\\a}{xyz}\\a$ and $\\a$ \n                  ^\nunexpected control sequence \\newcommand\nexpecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
+ },
+ {
+  "formula": "\\text{a ${\\newcommand{\\a}{x} \\a}$ c}",
+  "message": "ext{a ${\\newcommand{\\a}{x} \\a}$ c}\n                   ^\nunexpected control sequence \\newcommand\nexpecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
+ },
+ {
+  "formula": "\\text{$a%$ b} c",
+  "message": "\\text{$a%$ b} c\n               ^\nunexpected eof\nexpecting \"\\\\\", \"{\", \"\\\\operatorname\", letter, digit, \".\", \"!\", \"'\", \"''\", \"'''\", \"''''\", \"*\", \"+\", \",\", \"-\", \".\", \"/\", \":\", \":=\", \";\", \"<\", \"=\", \">\", \"?\", \"@\", \"~\", \"_\", \"^\", \"'\", \"\\\\left\", \"\\\\lVert\", \"\\\\hyperref\", \"``\", \"''\", \"`\", \"~\", \"\\\\ \", \"\\\\\\\"\", \"\\\\#\", \"\\\\$\", \"\\\\%\", \"\\\\&\", \"\\\\'\", \"\\\\.\", \"\\\\=\", \"\\\\AA\", \"\\\\AE\", \"\\\\L\", \"\\\\O\", \"\\\\OE\", \"\\\\^\", \"\\\\_\", \"\\\\`\", \"\\\\aa\", \"\\\\ae\", \"\\\\c\", \"\\\\char\", \"\\\\l\", \"\\\\ldots\", \"\\\\o\", \"\\\\oe\", \"\\\\quad\", \"\\\\ss\", \"\\\\textasciicircum\", \"\\\\textasciitilde\", \"\\\\textbackslash\", \"\\\\u\", \"\\\\v\", \"\\\\{\", \"\\\\}\", \"\\\\~\" or \"$\""
  }
 ]

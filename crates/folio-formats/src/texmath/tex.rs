@@ -43,11 +43,15 @@ struct Parser {
     depth: usize,
     expansions: usize,
     macros: Vec<Macro>,
+    /// Where each expansion was put into the input, and its length.
+    insertions: Vec<(usize, usize)>,
     /// How much input follows each `\lVert` that is known to have no `\rVert`.
     /// Expanding a macro moves positions, but not these distances.
     open_norms: BTreeSet<usize>,
     /// Whether the unit of a range is being read.
     in_range_unit: bool,
+    /// Whether a formula in the text of a formula is being read.
+    in_text: bool,
     /// The command whose arguments are read and the place after its name.
     command: (String, usize),
     /// Whether the last argument was one character that is no symbol.
@@ -481,9 +485,13 @@ impl Parser {
         );
         match (opening, infix) {
             (Before::LaterCell, _) => opening,
-            _ if is_style && after_space(&self.input, *end) == self.position => Before::Style {
-                has_space: *end < self.position,
-            },
+            // A command before the start was looked at by the sequence around
+            // this one. To look again takes quadratic time.
+            _ if is_style && *end >= start && after_space(&self.input, *end) == self.position => {
+                Before::Style {
+                    has_space: *end < self.position,
+                }
+            }
             (_, Some(_)) if has_items => Before::Denominator,
             (_, Some((_, _, end))) => Before::Infix {
                 has_space: *end < self.position,
@@ -927,7 +935,7 @@ impl Parser {
         let expression = match name.as_str() {
             // Not an accent here: what follows is an expression of its own.
             "^" => Expr::Symbol(Class::Ordinary, "^".into()),
-            _ if text_commands::is_accent(&name) => self.accented_letter(&name),
+            _ if text_commands::is_accent(&name) => self.accented_letter(&name)?,
             "textasciicircum" | "textasciitilde" | "textbackslash" => {
                 let letter = text_commands::letter(&name).unwrap_or_default();
                 Expr::Text(Style::Normal, letter.into())
@@ -1139,7 +1147,8 @@ impl Parser {
             }
             "newcommand" | "renewcommand" | "providecommand" => {
                 let command = self.command.clone();
-                if self.define().is_err() {
+                // Pandoc takes no definition in the formulas of a text.
+                if self.in_text || self.define().is_err() {
                     self.command = command;
                     return Err(self.unknown_command());
                 }
@@ -1153,8 +1162,15 @@ impl Parser {
 
     /// The character after a text accent, alone or in braces. Without one the
     /// name of the accent stands for itself.
-    fn accented_letter(&mut self, name: &str) -> Expr {
+    fn accented_letter(&mut self, name: &str) -> Parsed<Expr> {
         self.position = after_space(&self.input, self.position);
+        while let Some(command) = self.peek_command()
+            && let Some(index) = self.macros.iter().rposition(|entry| entry.name == command)
+        {
+            self.eat_command(&command);
+            self.expand(index)?;
+            self.position = after_space(&self.input, self.position);
+        }
         let braced = (self.peek() == Some('{')).then(|| {
             let start = after_space(&self.input, self.position + 1);
             let base = self.input.get(start).filter(|base| **base != '}');
@@ -1172,7 +1188,7 @@ impl Parser {
             || name.to_owned(),
             |base| text_commands::accented(name, base),
         );
-        Expr::Text(Style::Normal, text)
+        Ok(Expr::Text(Style::Normal, text))
     }
 
     fn define(&mut self) -> Parsed<()> {
@@ -1244,6 +1260,7 @@ impl Parser {
         if self.input.len() + expansion.len() > MAX_SOURCE_BYTES {
             return Err("TeX source exceeds the math conversion size limit".into());
         }
+        self.insertions.push((self.position, expansion.len()));
         self.input.splice(self.position..self.position, expansion);
         Ok(())
     }
@@ -1421,6 +1438,7 @@ impl Parser {
     /// symbol of its own and nothing is consumed.
     fn norm(&mut self) -> Option<Expr> {
         let (start, depth) = (self.position, self.depth);
+        let (macros, insertions) = (self.macros.len(), self.insertions.len());
         let distance = self.input.len() - start;
         if self.open_norms.contains(&distance) {
             return None;
@@ -1430,6 +1448,11 @@ impl Parser {
         {
             return Some(Expr::Delimited("‖".into(), content, "‖".into()));
         }
+        // The macros after the bar are read again, so take their bodies out.
+        for (position, length) in self.insertions.drain(insertions..).rev() {
+            self.input.drain(position..position + length);
+        }
+        self.macros.truncate(macros);
         self.position = start;
         self.depth = depth;
         self.open_norms.insert(distance);
@@ -1606,68 +1629,46 @@ impl Parser {
         }
     }
 
+    /// The argument of `\text`. It is read in place, with the formulas in it, so
+    /// that a macro in one of them moves what follows along.
     fn text(&mut self, style: Style) -> Parsed<Expr> {
         self.skip_space();
         let start = self.position + 1;
-        let mut is_closed = true;
-        let source = match self.peek() {
+        match self.peek() {
+            Some('{') => self.position = start,
             // A single character needs no braces.
             Some(character)
                 if character.is_alphanumeric()
                     || character.is_ascii_punctuation()
-                        && !matches!(character, '$' | '%' | '\\' | '{' | '}') =>
+                        && !matches!(character, '$' | '%' | '\\' | '}') =>
             {
-                self.position += 1;
-                vec![character]
+                self.position = start;
+                return Ok(Expr::Text(style, text_character(character).to_string()));
             }
-            Some('{') => match self.raw_argument() {
-                Ok(source) => source,
-                Err(_) => {
-                    is_closed = false;
-                    self.input[start..].to_vec()
-                }
-            },
             // Text can be one command, but none that is known only to formulas.
             Some('\\') if self.input.get(start).is_some_and(char::is_ascii_alphabetic) => {
                 return Err(self.unknown_in_text(start));
             }
             _ => return Err(self.missing_brace()),
-        };
+        }
         let mut parts = Vec::new();
         let mut text = String::new();
-        let mut index = 0;
-        let mut formulas = None;
-        while let Some(character) = source.get(index).copied() {
-            index += 1;
-            let follows =
-                |marks: &str| source[index..].starts_with(&marks.chars().collect::<Vec<_>>());
+        let mut open_braces = 1usize;
+        loop {
+            let Some(character) = self.next() else {
+                return Err(self.unclosed_text(&self.input[start..]));
+            };
             match character {
                 '$' => {
                     if !text.is_empty() {
                         parts.push(Expr::Text(style, std::mem::take(&mut text)));
                     }
-                    let inner = formulas.get_or_insert_with(|| Parser {
-                        input: source.clone(),
-                        depth: self.depth + 1,
-                        expansions: self.expansions,
-                        in_range_unit: self.in_range_unit,
-                        ..Parser::default()
-                    });
-                    inner.position = index;
-                    let sequence = inner
-                        .sequence(End::Dollar)
-                        .and_then(|sequence| match inner.peek() {
-                            Some(_) => Ok(sequence),
-                            None => Err(inner.unexpected_in(End::Dollar, inner.before_end)),
-                        })
-                        .map_err(|mistake| mistake.inside(start))?;
-                    parts.push(Expr::from_sequence(sequence));
-                    index = inner.position + 1;
+                    parts.push(self.formula_in_text()?);
                 }
-                '\\' => match source.get(index) {
+                '\\' => match self.peek() {
                     Some(escaped @ ('_' | '&' | '%' | '$' | '#' | '{' | '}' | ' ')) => {
-                        text.push(*escaped);
-                        index = after_space(&source, index + 1);
+                        text.push(escaped);
+                        self.position = after_space(&self.input, self.position + 1);
                     }
                     Some(mark @ (',' | ';' | ':' | '>' | '!')) => {
                         if !text.is_empty() {
@@ -1679,70 +1680,90 @@ impl Parser {
                             '!' => -167,
                             _ => 222,
                         }));
-                        index += 1;
+                        self.position += 1;
                     }
-                    _ => {
-                        let letters = source[index..]
-                            .iter()
-                            .take_while(|character| character.is_ascii_alphabetic())
-                            .count();
-                        let end = index + letters.max(1);
-                        let name: String = source[index..end.min(source.len())].iter().collect();
-                        let after_backslash = start + index;
-                        index = after_space(&source, end.min(source.len()));
-                        if let Some(letter) = text_commands::letter(&name) {
-                            text.push_str(letter);
-                        } else if text_commands::is_accent(&name) {
-                            let (base, length) = match &source[index..] {
-                                ['{', base, '}', ..] => (*base, 3),
-                                [base, ..] if !matches!(base, '{' | '\\') => (*base, 1),
-                                [] if !is_closed => {
-                                    return Err(self.unclosed_accent(&name));
-                                }
-                                _ => return Err("unsupported accent in TeX text".into()),
-                            };
-                            text.push_str(&text_commands::accented(&name, base));
-                            index += length;
-                        } else {
-                            return Err(self.unknown_in_text(after_backslash));
-                        }
-                    }
+                    _ => self.command_in_text(&mut text)?,
                 },
-                '-' if follows("--") => {
+                '-' if self.input[self.position..].starts_with(&['-', '-']) => {
                     text.push('—');
-                    index += 2;
+                    self.position += 2;
                 }
-                '-' if follows("-") => {
-                    text.push('–');
-                    index += 1;
+                '-' if self.eat('-') => text.push('–'),
+                '`' if self.eat('`') => text.push('“'),
+                '\'' if self.eat('\'') => text.push('”'),
+                '{' => open_braces += 1,
+                '}' => {
+                    open_braces -= 1;
+                    if open_braces == 0 {
+                        break;
+                    }
                 }
-                '`' if follows("`") => {
-                    text.push('“');
-                    index += 1;
-                }
-                '\'' if follows("'") => {
-                    text.push('”');
-                    index += 1;
-                }
-                '`' => text.push('‘'),
-                '\'' => text.push('’'),
-                '~' => text.push('\u{a0}'),
-                '{' | '}' => {}
                 character if character.is_whitespace() => {
                     if !text.ends_with(' ') {
                         text.push(' ');
                     }
                 }
-                character => text.push(character),
+                character => text.push(text_character(character)),
             }
-        }
-        if !is_closed {
-            return Err(self.unclosed_text(&source));
         }
         if !text.is_empty() || parts.is_empty() {
             parts.push(Expr::Text(style, text));
         }
         Ok(Expr::from_sequence(parts))
+    }
+
+    /// The formula after a `$` in a text, with the `$` that ends it.
+    fn formula_in_text(&mut self) -> Parsed<Expr> {
+        let command = std::mem::take(&mut self.command);
+        let was_in_text = std::mem::replace(&mut self.in_text, true);
+        self.depth += 1;
+        let sequence = self.sequence(End::Dollar);
+        self.in_text = was_in_text;
+        let sequence = sequence?;
+        self.depth -= 1;
+        self.command = command;
+        if !self.eat('$') {
+            return Err(self.unexpected_in(End::Dollar, self.before_end));
+        }
+        Ok(Expr::from_sequence(sequence))
+    }
+
+    /// The letter that a command in a text stands for, after its backslash.
+    fn command_in_text(&mut self, text: &mut String) -> Parsed<()> {
+        let start = self.position;
+        let name: String = match self.peek() {
+            Some(mark) if !mark.is_ascii_alphabetic() => mark.to_string(),
+            _ => self.input[start..]
+                .iter()
+                .take_while(|character| character.is_ascii_alphabetic())
+                .collect(),
+        };
+        self.position = after_space(&self.input, start + name.chars().count());
+        if let Some(letter) = text_commands::letter(&name) {
+            text.push_str(letter);
+        } else if text_commands::is_accent(&name) {
+            let (base, length) = match &self.input[self.position..] {
+                ['{', base, '}', ..] => (*base, 3),
+                [base, ..] if !matches!(base, '{' | '}' | '\\') => (*base, 1),
+                [] => return Err(self.unclosed_accent(&name)),
+                _ => return Err("unsupported accent in TeX text".into()),
+            };
+            text.push_str(&text_commands::accented(&name, base));
+            self.position += length;
+        } else {
+            return Err(self.unknown_in_text(start));
+        }
+        Ok(())
+    }
+}
+
+/// What a character of a text stands for.
+fn text_character(character: char) -> char {
+    match character {
+        '`' => '‘',
+        '\'' => '’',
+        '~' => '\u{a0}',
+        _ => character,
     }
 }
 

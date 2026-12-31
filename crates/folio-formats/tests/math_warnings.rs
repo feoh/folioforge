@@ -107,3 +107,34 @@ fn a_mistake_in_a_formula_is_shown_as_pandoc_shows_it() {
         assert_eq!(message, mistake["message"].as_str(), "{formula}");
     }
 }
+
+/// Pandoc takes no definition in the formulas of a text and keeps the source.
+#[test]
+fn a_formula_with_a_macro_defined_in_its_text_keeps_every_word() {
+    let registry = FormatRegistry::builtins();
+    for formula in [
+        r"\text{$\newcommand{\a}{xyz}\a$ tail}",
+        r"\text{$\newcommand{\a}{xyz}\a$ mid $b$ tail}",
+        r"\text{$\newcommand{\a}{xyz}\a$ and $\a$ end}",
+    ] {
+        let mut document = Document::empty();
+        document.blocks = vec![Block::Plain(vec![Inline::Math(
+            MathType::InlineMath,
+            formula.to_owned(),
+        )])];
+        let mut output = BufferedOutput::default();
+        registry
+            .writer("html")
+            .unwrap()
+            .write(
+                &document,
+                &FormatOptions::default(),
+                &mut context(),
+                &mut output,
+            )
+            .unwrap();
+        let html = String::from_utf8(output.main).unwrap();
+        let words: Vec<_> = html.split_whitespace().collect();
+        assert!(words.join(" ").contains(formula), "{html}");
+    }
+}
