@@ -135,8 +135,14 @@ impl Writer for EpubWriter {
         crate::html::warn_about_math(&document, true, options, context);
 
         let mut blocks = std::mem::take(&mut document.blocks);
+        // From here on the document has no metadata; `front` gets it below.
+        let mut fields = std::mem::take(&mut document.metadata);
         let document = &document;
-        let title = match document.metadata.get("title") {
+        let mut media = Media::new(document, context, self.format);
+        // This looks at attributes that HTML 4 does not have. The title becomes
+        // a heading later, so that its images are only looked for once.
+        media.collect(&mut fields, &mut blocks)?;
+        let title = match fields.get("title") {
             Some(MetaValue::Inlines(title)) => title.clone(),
             Some(value) => first_title(value),
             None => Vec::new(),
@@ -145,9 +151,6 @@ impl Writer for EpubWriter {
         let title_inlines = without_notes(&title);
         chapters::add_first_heading(&mut blocks, title);
         chapters::identify_sections(&mut blocks, options);
-        let mut media = Media::new(document, context, self.format);
-        // This looks at attributes that HTML 4 does not have.
-        media.collect(&mut blocks)?;
         let cover = match (&options.book.cover_image, &metadata.cover_image) {
             (Some((name, bytes)), _) => Some((name.clone(), media.add(name, bytes)?)),
             (None, Some(url)) => media.new_file(url)?.map(|index| (url.clone(), index)),
@@ -223,7 +226,7 @@ impl Writer for EpubWriter {
             .filter(|title| !matches!(title.as_str(), "" | "\n"))
             .unwrap_or_else(|| crate::xml_doc::escape(&source_name));
         let mut front = Document::empty();
-        front.metadata.clone_from(&document.metadata);
+        front.metadata = fields;
         if let Some((_, file)) = &cover {
             let mut page = style.page(&front, "../")?;
             let file = &files[*file];
@@ -260,7 +263,7 @@ impl Writer for EpubWriter {
             pages.push((name.clone(), page));
         }
 
-        let contents_title = document
+        let contents_title = front
             .metadata
             .get("toc-title")
             .map_or_else(|| title.to_owned(), super::metadata::plain_text);
@@ -293,7 +296,7 @@ impl Writer for EpubWriter {
             fonts: &options.book.fonts,
             contents_title: &contents_title,
             contents_in_spine: options.table_of_contents,
-            has_title: document.metadata.contains_key("title"),
+            has_title: front.metadata.contains_key("title"),
         };
         package.add("content.opf", package_document.node().document());
         package.add("toc.ncx", ncx.document());

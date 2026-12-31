@@ -7,10 +7,10 @@ use super::{
 use crate::registry::FormatError;
 use folio_core::{
     media_types,
-    model::{Block, DiagnosticCode, Document, Inline, MediaAsset},
+    model::{Block, DiagnosticCode, Document, Inline, MediaAsset, MetaValue},
     resource::{ConversionContext, ResolvedResource},
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub(super) struct MediaFile {
     /// Path below the directory of the package document.
@@ -56,10 +56,17 @@ impl<'a> Media<'a> {
         }
     }
 
-    /// Point every image in the chapters to its place in the package.
-    pub(super) fn collect(&mut self, blocks: &mut [Block]) -> Result<(), FormatError> {
+    /// Point every image in the metadata and the chapters to its place in the
+    /// package. Fields that no page shows count as well, as in Pandoc.
+    pub(super) fn collect(
+        &mut self,
+        fields: &mut BTreeMap<String, MetaValue>,
+        blocks: &mut [Block],
+    ) -> Result<(), FormatError> {
         // Pandoc numbers the media of all inline content before raw blocks.
+        walk::fields(fields.values_mut(), &mut InlineMedia(self));
         walk::blocks(blocks, &mut InlineMedia(self));
+        walk::fields(fields.values_mut(), &mut RawBlockMedia(self));
         walk::blocks(blocks, &mut RawBlockMedia(self));
         self.error.take().map_or(Ok(()), Err)
     }

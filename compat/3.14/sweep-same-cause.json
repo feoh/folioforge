@@ -109,6 +109,9 @@
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
+    "crates/folio-formats/tests/compat/html/writer/heading-of-class-section.json": [
+      "epub3-writer-heading-of-class-section"
+    ],
     "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],

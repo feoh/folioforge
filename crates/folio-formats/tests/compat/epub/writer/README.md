@@ -22,3 +22,7 @@ The cases in `compat/3.14/cases/{epub,epub2,epub3,chunkedhtml}.writer.json` comp
 
 `bibliography-styles.json` was written for Folioforge. It checks that a page with
 a bibliography gets the citation rules and its entry spacing.
+
+`images-in-metadata.json` was written for Folioforge. It has images in shown and
+unused metadata fields, which take part in the numbering of the media files. `swatch.jpg` is a copy of
+`pdf/writer/raster-swatch.jpg`.

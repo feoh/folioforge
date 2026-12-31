@@ -1,12 +1,31 @@
 //! In-place traversal of document content.
 
-use folio_core::model::{Attr, Block, Caption, Inline, Row};
+use folio_core::model::{Attr, Block, Caption, Inline, MetaValue, Row};
 
 /// Changes nodes after their children.
 pub(super) trait Rewrite {
     fn block(&mut self, _block: &mut Block) {}
     fn inline(&mut self, _inline: &mut Inline) {}
 }
+
+/// Goes through the values of metadata in their order.
+pub(super) fn fields<'a>(
+    values: impl Iterator<Item = &'a mut MetaValue>,
+    rewrite: &mut dyn Rewrite,
+) {
+    for value in values {
+        match value {
+            MetaValue::Map(values) => fields(Box::new(values.values_mut()) as Values<'_>, rewrite),
+            MetaValue::List(values) => fields(Box::new(values.iter_mut()) as Values<'_>, rewrite),
+            MetaValue::Inlines(content) => inlines(content, rewrite),
+            MetaValue::Blocks(content) => blocks(content, rewrite),
+            MetaValue::Bool(_) | MetaValue::String(_) => {}
+        }
+    }
+}
+
+/// One type for all levels, or each would make another function.
+type Values<'a> = Box<dyn Iterator<Item = &'a mut MetaValue> + 'a>;
 
 pub(super) fn blocks(blocks: &mut [Block], rewrite: &mut dyn Rewrite) {
     for block in blocks {
