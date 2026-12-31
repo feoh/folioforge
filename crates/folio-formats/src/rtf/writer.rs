@@ -4,7 +4,7 @@
 //! an item's first block takes the marker in place of its indentation, whatever
 //! kind of block that is.
 use super::FORMAT;
-use crate::image_size::{ImageSize, Length};
+use crate::image_size::{self, ImageSize, Length};
 use crate::layout::blocks::list_markers;
 use crate::layout::{Doc, text};
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
@@ -502,8 +502,9 @@ impl Renderer<'_> {
             self.context.warn(
                 DiagnosticCode::ResourceNotFound,
                 format!(
-                    "Could not determine image size for {}: could not determine image type",
-                    target.url
+                    "Could not determine image size for {}: {}",
+                    target.url,
+                    image_size::unknown_size_reason(&bytes)
                 ),
                 None,
             );
@@ -671,7 +672,7 @@ fn list_tables(lists: &[NumberedList]) -> String {
 pub(crate) fn mislabelled_size(bytes: &[u8]) -> Option<ImageSize> {
     let dpi = if bytes.starts_with(b"RIFF") {
         96.0
-    } else if bytes.starts_with(b"%PDF") || bytes.starts_with(b"%!PS") {
+    } else if image_size::pdf::is_pdf(bytes) || bytes.starts_with(b"%!PS") {
         72.0
     } else {
         return None;

@@ -459,7 +459,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             ..area
         };
         let (box_width, box_height) = (available.width as f64, available.height as f64);
-        let ratio = aspect_ratio(&media.bytes);
+        let ratio = media.aspect_ratio;
         let (width, height) = if ratio > box_width / box_height {
             (box_width, box_width / ratio)
         } else {

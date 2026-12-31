@@ -1,0 +1,386 @@
+//! The size of a PDF image. Pandoc does not follow the structure of the file:
+//! the first `/MediaBox` with four plain numbers counts, also in a comment, in
+//! an object that no page uses and in an object stream, which it unpacks where
+//! it stands. Other boxes, `/Rotate`, `/UserUnit` and references to an array
+//! or a number do not count.
+use flate2::read::ZlibDecoder;
+use std::{io::Read, ops::Range};
+
+/// How deep object streams may stand in each other. In sound files they do not.
+const MAX_DEPTH: usize = 8;
+/// The most bytes to read and write while unpacking the streams of a file:
+/// `MIN_WORK` and `WORK_PER_BYTE` for each byte of the file, up to `MAX_WORK`.
+const MIN_WORK: usize = 1 << 20;
+const WORK_PER_BYTE: usize = 32;
+const MAX_WORK: usize = 256 << 20;
+
+pub(crate) fn is_pdf(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"%PDF")
+}
+
+/// Width and height of the first media box, in points. The corners can stand
+/// in any order; Pandoc writes negative sizes for some of them.
+pub(crate) fn page_size(bytes: &[u8]) -> Option<(f64, f64)> {
+    let mut work = bytes
+        .len()
+        .saturating_mul(WORK_PER_BYTE)
+        .saturating_add(MIN_WORK)
+        .min(MAX_WORK);
+    let [left, bottom, right, top] = first_media_box(bytes, &mut work, 0)?;
+    let (width, height) = ((right - left).abs(), (top - bottom).abs());
+    let is_size = |side: f64| side.is_finite() && side > 0.0;
+    (is_size(width) && is_size(height)).then_some((width, height))
+}
+
+/// After an object stream without a box the search goes on behind it. Only if
+/// there is no box there, the bytes that were passed over count, from the last
+/// such stream to the first.
+fn first_media_box(bytes: &[u8], work: &mut usize, depth: usize) -> Option<[f64; 4]> {
+    let mut streams = None;
+    let mut passed_over = Vec::new();
+    let mut at = 0;
+    while let Some(slash) = find(bytes, at, bytes.len(), b'/') {
+        at = slash + 1;
+        match token(bytes, slash) {
+            Some(Token::MediaBox(corners)) => return Some(corners),
+            Some(Token::ObjectStream(end)) if depth < MAX_DEPTH => {
+                let streams = streams.get_or_insert_with(|| Streams::of(bytes));
+                if let Some(stream) = streams.first_after(end) {
+                    let corners = box_in_stream(&bytes[stream.clone()], work, depth);
+                    if corners.is_some() {
+                        return corners;
+                    }
+                    passed_over.push(at..stream.end);
+                    at = stream.end;
+                }
+            }
+            _ => {}
+        }
+    }
+    // Nothing behind these ranges has a box, so there is no need to leave them.
+    for range in passed_over.into_iter().rev() {
+        at = range.start;
+        while let Some(slash) = find(bytes, at, range.end, b'/') {
+            at = slash + 1;
+            let corners = match token(bytes, slash) {
+                Some(Token::MediaBox(corners)) => Some(corners),
+                Some(Token::ObjectStream(end)) => streams
+                    .as_mut()
+                    .and_then(|streams| streams.first_after(end))
+                    .and_then(|stream| box_in_stream(&bytes[stream], work, depth)),
+                None => None,
+            };
+            if corners.is_some() {
+                return corners;
+            }
+        }
+    }
+    None
+}
+
+fn box_in_stream(stream: &[u8], work: &mut usize, depth: usize) -> Option<[f64; 4]> {
+    first_media_box(&unpack(stream, work)?, work, depth + 1)
+}
+
+fn find(bytes: &[u8], from: usize, to: usize, wanted: u8) -> Option<usize> {
+    let found = bytes[from..to].iter().position(|byte| *byte == wanted)?;
+    Some(from + found)
+}
+
+enum Token {
+    MediaBox([f64; 4]),
+    /// The dictionary of an object stream says so, up to this place.
+    ObjectStream(usize),
+}
+
+fn token(bytes: &[u8], at: usize) -> Option<Token> {
+    let rest = &bytes[at..];
+    if let Some(rest) = rest.strip_prefix(b"/MediaBox") {
+        return corners(rest).map(Token::MediaBox);
+    }
+    let rest = skip_space(rest.strip_prefix(b"/Type")?).strip_prefix(b"/ObjStm")?;
+    Some(Token::ObjectStream(bytes.len() - rest.len()))
+}
+
+/// The data of all streams that have an end, the last one first.
+struct Streams(Vec<Range<usize>>);
+
+impl Streams {
+    fn of(bytes: &[u8]) -> Self {
+        const KEYWORD: &[u8] = b"stream";
+        let is_line_end = |at: usize| matches!(bytes.get(at), Some(b'\r' | b'\n'));
+        let mut streams = Vec::new();
+        let mut end = None;
+        for at in (0..bytes.len()).rev() {
+            if bytes[at..].starts_with(b"endstream") {
+                end = Some(at);
+            }
+            let start = at + KEYWORD.len();
+            if let Some(end) = end
+                && bytes[at..].starts_with(KEYWORD)
+                && at > 0
+                && is_line_end(at - 1)
+                && is_line_end(start)
+            {
+                streams.push(start..end);
+            }
+        }
+        Self(streams)
+    }
+
+    /// The first stream after this place. Each is given only once, so that many
+    /// object streams without data of their own do not unpack the same data.
+    fn first_after(&mut self, place: usize) -> Option<Range<usize>> {
+        let count = self.0.partition_point(|stream| stream.start > place);
+        let stream = self.0[..count].last_mut()?;
+        let given = std::mem::replace(&mut stream.end, stream.start);
+        (stream.start < given).then_some(stream.start..given)
+    }
+}
+
+/// The unpacked data, if all of it is sound. Bytes after its end do not matter.
+fn unpack(stream: &[u8], work: &mut usize) -> Option<Vec<u8>> {
+    let line_ends = stream
+        .iter()
+        .take_while(|byte| matches!(byte, b'\r' | b'\n'));
+    let stream = &stream[line_ends.count()..];
+    let mut decoder = ZlibDecoder::new(&stream[..stream.len().min(*work)]);
+    let mut objects = Vec::new();
+    let result = decoder
+        .by_ref()
+        .take(*work as u64)
+        .read_to_end(&mut objects);
+    let is_complete = objects.len() < *work;
+    let done = objects.len().saturating_add(decoder.total_in() as usize);
+    *work = work.saturating_sub(done);
+    (result.is_ok() && is_complete).then_some(objects)
+}
+
+fn is_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t'..=b'\r')
+}
+
+fn skip_space(bytes: &[u8]) -> &[u8] {
+    let space = bytes.iter().take_while(|byte| is_space(**byte)).count();
+    &bytes[space..]
+}
+
+/// An array of four numbers without signs. Pandoc drops their fractions.
+fn corners(bytes: &[u8]) -> Option<[f64; 4]> {
+    let mut rest = skip_space(skip_space(bytes).strip_prefix(b"[")?);
+    let mut corners = [0.0; 4];
+    for (index, corner) in corners.iter_mut().enumerate() {
+        if index > 0 {
+            let next = skip_space(rest);
+            if next.len() == rest.len() {
+                return None;
+            }
+            rest = next;
+        }
+        (*corner, rest) = number(rest)?;
+    }
+    skip_space(rest).starts_with(b"]").then_some(corners)
+}
+
+fn number(bytes: &[u8]) -> Option<(f64, &[u8])> {
+    let digits = |bytes: &[u8]| {
+        bytes
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count()
+    };
+    let mut length = digits(bytes);
+    if length == 0 {
+        return None;
+    }
+    if bytes.get(length) == Some(&b'.') {
+        let fraction = digits(&bytes[length + 1..]);
+        if fraction == 0 {
+            return None;
+        }
+        length += 1 + fraction;
+    }
+    let number: f64 = std::str::from_utf8(&bytes[..length]).ok()?.parse().ok()?;
+    Some((number.trunc(), &bytes[length..]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::linear_time::assert_linear;
+    use flate2::{Compression, write::ZlibEncoder};
+    use std::{io::Write, time::Duration};
+
+    const BOX: &[u8] = b"/MediaBox [0 0 30 15]";
+
+    fn pack(data: &[u8]) -> Vec<u8> {
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::best());
+        encoder.write_all(data).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    fn object_stream(data: &[u8]) -> Vec<u8> {
+        [
+            b"1 0 obj\n<< /Type /ObjStm >>\nstream\n",
+            data,
+            b"\nendstream\nendobj\n",
+        ]
+        .concat()
+    }
+
+    fn size(parts: &[&[u8]]) -> Option<(f64, f64)> {
+        page_size(&[b"%PDF-1.5\n", &parts.concat()[..]].concat())
+    }
+
+    #[test]
+    fn the_first_media_box_with_plain_numbers_counts() {
+        for (text, expected) in [
+            ("/MediaBox[10 20 40 35]", Some((30.0, 15.0))),
+            ("/MediaBox\r\n[ 0\t0\n30.9 15.2 ]", Some((30.0, 15.0))),
+            ("/MediaBox [1.9 1.9 3.9 3.9]", Some((2.0, 2.0))),
+            ("/MediaBox [0 0 1 2] /MediaBox [0 0 3 4]", Some((1.0, 2.0))),
+            ("/MediaBox [-1 0 1 2] /MediaBox [0 0 3 4]", Some((3.0, 4.0))),
+            ("/MediaBox 4 0 R /MediaBox [0 0 3 4]", Some((3.0, 4.0))),
+            ("% /MediaBox [0 0 3 4]", Some((3.0, 4.0))),
+            (
+                "/CropBox [0 0 1 2] /Rotate 90 /UserUnit 2 /MediaBox [0 0 3 4]",
+                Some((3.0, 4.0)),
+            ),
+            ("/MediaBox [30 15 0 0]", Some((30.0, 15.0))),
+            ("/MediaBox [0 0 0 15]", None),
+            ("/MediaBox [0 0 30]", None),
+            ("/MediaBox [0 0 30 15 7]", None),
+            ("/MediaBox [0 0 30 15", None),
+            ("/MediaBox [0 0 30. 15]", None),
+            ("/MediaBox [0 0 .5 15]", None),
+            ("/MediaBox [0 0 30.5.6 15]", None),
+            ("/MediaBox [0 0 % 30 15]", None),
+            ("/MediaBoxes [0 0 30 15]", None),
+            ("/CropBox [0 0 30 15]", None),
+            ("", None),
+        ] {
+            assert_eq!(size(&[text.as_bytes()]), expected, "{text}");
+        }
+        let endless = format!("/MediaBox [0 0 1{} 15]", "0".repeat(400));
+        assert_eq!(size(&[endless.as_bytes()]), None);
+    }
+
+    #[test]
+    fn object_streams_are_unpacked_where_they_stand() {
+        let packed = object_stream(&pack(BOX));
+        let other = b"/MediaBox [0 0 7 8]\n";
+        assert_eq!(size(&[&packed, other]), Some((30.0, 15.0)));
+        assert_eq!(size(&[other, &packed]), Some((7.0, 8.0)));
+        let empty = object_stream(&pack(b"<< >>"));
+        assert_eq!(size(&[&empty, &packed]), Some((30.0, 15.0)));
+        // The search goes on behind a stream without a box, and only then in it.
+        let passed = [&b"/Type /ObjStm "[..], other, &empty[..]].concat();
+        assert_eq!(size(&[&passed, BOX]), Some((30.0, 15.0)));
+        assert_eq!(size(&[&passed, &passed]), Some((7.0, 8.0)));
+        assert_eq!(size(&[&passed]), Some((7.0, 8.0)));
+        let trailing = object_stream(&[&pack(BOX)[..], b"rest"].concat());
+        assert_eq!(size(&[&trailing]), Some((30.0, 15.0)));
+        let nested = object_stream(&pack(&packed));
+        assert_eq!(size(&[&nested]), Some((30.0, 15.0)));
+        // Only object streams are looked into.
+        let form = b"<< /Type /XObject >>\nstream\n";
+        assert_eq!(size(&[form, &pack(BOX), b"\nendstream"]), None);
+    }
+
+    #[test]
+    fn a_damaged_object_stream_gives_nothing() {
+        let packed = pack(BOX);
+        for length in 0..packed.len() {
+            assert_eq!(size(&[&object_stream(&packed[..length])]), None);
+        }
+        let mut wrong_sum = packed.clone();
+        *wrong_sum.last_mut().unwrap() ^= 1;
+        assert_eq!(size(&[&object_stream(&wrong_sum)]), None);
+        let without_end = [b"/Type /ObjStm\nstream\n", &packed[..]].concat();
+        assert_eq!(size(&[&without_end]), None);
+    }
+
+    #[test]
+    fn unpacking_is_limited() {
+        let mut data = BOX.to_vec();
+        for depth in 0..=MAX_DEPTH {
+            // Spaces keep the encoder from storing the data as they are.
+            data.extend([b' '; 1000]);
+            data = object_stream(&pack(&data));
+            let expected = (depth < MAX_DEPTH).then_some((30.0, 15.0));
+            assert_eq!(size(&[&data]), expected, "{depth}");
+        }
+        let mut bomb = vec![b' '; 64 << 20];
+        bomb.extend(BOX);
+        let bomb = object_stream(&pack(&bomb));
+        assert!(bomb.len() < 100_000);
+        assert_eq!(size(&[&bomb]), None);
+        // The rest of the file is still searched.
+        assert_eq!(size(&[&bomb, BOX]), Some((30.0, 15.0)));
+    }
+
+    #[test]
+    fn changed_and_cut_files_do_not_panic() {
+        let file = [
+            b"%PDF-1.5\n",
+            &object_stream(&pack(b"<< >>"))[..],
+            &object_stream(&pack(&object_stream(&pack(BOX)))),
+            b"/MediaBox [1 2 3.5 4]\n",
+        ]
+        .concat();
+        let mut state = 1u64;
+        let mut random = |limit: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state as usize % limit
+        };
+        for _ in 0..20_000 {
+            let mut changed = file.clone();
+            for _ in 0..=random(4) {
+                let (at, from) = (random(changed.len()), random(file.len()));
+                match random(4) {
+                    0 => changed[at] = random(256) as u8,
+                    1 => changed.truncate(at + 1),
+                    2 => drop(changed.remove(at.min(changed.len() - 2) + 1)),
+                    _ => changed.extend_from_slice(&file[from..]),
+                }
+                if changed.len() < 2 {
+                    changed.extend(b"%PDF");
+                }
+            }
+            page_size(&changed);
+        }
+        for length in 0..file.len() {
+            page_size(&file[..length]);
+        }
+    }
+
+    #[test]
+    fn time_grows_with_the_file() {
+        let bomb = object_stream(&pack(&vec![b' '; 1 << 20]));
+        let stored = b"/Type /ObjStm\nstream\n\x78\x01\x00\xff\xff\x00\x00";
+        for (name, part) in [
+            ("types", &b"/Type /ObjStm "[..]),
+            ("types and streams", b"/Type /ObjStm\nstream\n"),
+            ("empty streams", b"/Type /ObjStm\nstream\nendstream\n"),
+            ("streams", b"\nstream\n"),
+            ("spaces", b"/Type                      "),
+            ("boxes", b"/MediaBox [0 0 1 1 "),
+            ("slashes", b"/"),
+            ("digits", b"1"),
+            ("line ends", b"\n"),
+            ("stored blocks", stored),
+            ("bombs", &bomb),
+        ] {
+            for start in [&b""[..], b"/MediaBox [", b"/Type /ObjStm\nstream\n"] {
+                for end in [&b""[..], b"\nendstream\n"] {
+                    assert_linear(name, 1 << 20, Duration::from_secs(3), |size_limit| {
+                        let repeated = part.repeat(size_limit / part.len());
+                        assert_eq!(size(&[start, &repeated, end]), None);
+                    });
+                }
+            }
+        }
+    }
+}

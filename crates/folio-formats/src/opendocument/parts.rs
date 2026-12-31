@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     highlight::looks::Palette,
-    image_size::{ImageSize, Length, round_number, show_number},
+    image_size::{ImageSize, Length, round_number, show_number, unknown_size_reason},
     package::{Package, PackageLimits, ReferenceError},
     registry::{FormatError, FormatOptions, SyntaxHighlighting},
     texmath,
@@ -19,7 +19,7 @@ use folio_core::{
 };
 use quick_xml::{Reader as XmlReader, XmlVersion, events::BytesStart, events::Event};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fmt::Write as _,
     io::Cursor,
 };
@@ -63,6 +63,8 @@ struct PackagedObjects<'a> {
     dpi: u32,
     /// Width between the page margins, in inches.
     text_width: f64,
+    /// The sizes of the images that were measured, by address.
+    natural_sizes: HashMap<String, Option<ImageSize>>,
     entries: Vec<Entry>,
     formulas: Vec<String>,
     warnings: Vec<(DiagnosticCode, String, Option<String>)>,
@@ -196,22 +198,27 @@ impl Objects for PackagedObjects<'_> {
                 return Ok(Picture::Description);
             }
         };
-        let (attributes, sized) = frame_size(
-            attr,
-            ImageSize::read_at(&asset.bytes, self.dpi)
-                .or_else(|| crate::rtf::writer::mislabelled_size(&asset.bytes)),
-            self.text_width,
-        );
+        let natural = match self.natural_sizes.get(&target.url) {
+            Some(size) => *size,
+            None => {
+                let size = ImageSize::read_at(&asset.bytes, self.dpi)
+                    .or_else(|| crate::rtf::writer::mislabelled_size(&asset.bytes));
+                self.natural_sizes.insert(target.url.clone(), size);
+                size
+            }
+        };
+        let (attributes, sized) = frame_size(attr, natural, self.text_width);
         if !sized {
             self.warn(
                 DiagnosticCode::ResourceNotFound,
                 format!(
-                    "could not determine image size for {}: could not determine image type",
+                    "could not determine image size for {}: {}",
                     if target.url.len() > 200 {
                         "data"
                     } else {
                         &target.url
-                    }
+                    },
+                    unknown_size_reason(&asset.bytes)
                 ),
                 None,
             );
@@ -535,6 +542,7 @@ pub(crate) fn build(
         link: options.markup.link_images,
         dpi: options.markup.dpi,
         text_width: styles.text_width().unwrap_or(DEFAULT_TEXT_WIDTH),
+        natural_sizes: HashMap::new(),
         entries: Vec::new(),
         formulas: Vec::new(),
         warnings: Vec::new(),

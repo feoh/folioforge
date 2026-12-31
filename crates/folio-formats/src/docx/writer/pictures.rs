@@ -20,6 +20,8 @@ pub(super) struct Picture {
     pub(super) file: String,
     pub(super) media_type: String,
     pub(super) bytes: std::sync::Arc<[u8]>,
+    /// Width and height in points, as the file has them.
+    natural_size: (f64, f64),
 }
 
 pub(crate) fn media_type(asset: &MediaAsset, source: &str) -> String {
@@ -222,7 +224,7 @@ fn svg_size(bytes: &[u8]) -> Option<(f64, f64)> {
     ))
 }
 
-/// Four numbers after a marker, as in a PDF media box.
+/// Four numbers after a marker, as in a PostScript bounding box.
 fn numbers_after(bytes: &[u8], marker: &[u8]) -> Option<[f64; 4]> {
     let start = bytes
         .windows(marker.len())
@@ -293,8 +295,8 @@ pub(crate) fn natural_size(bytes: &[u8], dpi: u32) -> Option<(f64, f64)> {
         points(width.into(), height.into(), (PRINT_DPI, PRINT_DPI))
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         webp_size(bytes)
-    } else if bytes.starts_with(b"%PDF") {
-        boxed_size(numbers_after(bytes, b"/MediaBox")?)
+    } else if image_size::pdf::is_pdf(bytes) {
+        image_size::pdf::page_size(bytes)
     } else if bytes.starts_with(b"%!PS") {
         boxed_size(numbers_after(bytes, b"%%BoundingBox:")?)
     } else {
@@ -394,6 +396,8 @@ impl DocumentWriter<'_> {
             id,
             file: format!("rId{id}{}", file_extension(&media_type)),
             media_type,
+            natural_size: natural_size(&asset.bytes, self.options.markup.dpi)
+                .unwrap_or(UNKNOWN_SIZE),
             bytes: asset.bytes,
         });
         Some(self.pictures.len() - 1)
@@ -422,7 +426,7 @@ impl DocumentWriter<'_> {
             return;
         };
         let picture = &self.pictures[index];
-        let natural = natural_size(&picture.bytes, self.options.markup.dpi).unwrap_or(UNKNOWN_SIZE);
+        let natural = picture.natural_size;
         let is_vector = picture.media_type == "image/svg+xml";
         let picture_id = picture.id;
         let pixel_ratio = pixel_aspect_ratio(&picture.bytes).unwrap_or(natural.0 / natural.1);

@@ -95,6 +95,8 @@ struct Media {
     file: String,
     media_type: String,
     bytes: Arc<[u8]>,
+    /// Width over height in pixels.
+    aspect_ratio: f64,
 }
 
 struct Output<'a> {
@@ -275,6 +277,7 @@ impl Output<'_> {
             source: source.to_owned(),
             file: format!("image{number}{extension}"),
             media_type,
+            aspect_ratio: shapes::aspect_ratio(&asset.bytes),
             bytes: asset.bytes,
         });
         Ok(Some(self.media.len() - 1))
@@ -354,7 +357,7 @@ impl Output<'_> {
     /// How far a background image reaches beyond the slide, in thousandths of
     /// a percent, so that it covers the slide without being distorted.
     fn background_inset(&self, index: usize) -> String {
-        let image = shapes::aspect_ratio(&self.media[index].bytes);
+        let image = self.media[index].aspect_ratio;
         let (slide_width, slide_height) = self.reference.slide_size;
         let slide = slide_width / slide_height;
         if image > slide {

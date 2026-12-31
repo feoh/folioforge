@@ -1,6 +1,7 @@
 //! InDesign ICML writer.
 use crate::common::media::stored;
 use crate::docx::writer::pictures::{natural_size, pixel_aspect_ratio};
+use crate::image_size::unknown_size_reason;
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext};
@@ -650,13 +651,16 @@ impl Icml<'_> {
     fn image_size(&mut self, url: &str) -> (f64, f64, f64) {
         if !self.image_sizes.contains_key(url) {
             let name = if url.len() > 200 { "data" } else { url };
-            let unknown = || {
-                format!("Could not determine image size for {name}: could not determine image type")
+            let unknown = |bytes: &[u8]| {
+                format!(
+                    "Could not determine image size for {name}: {}",
+                    unknown_size_reason(bytes)
+                )
             };
             let measured = |bytes: &[u8]| {
                 image_metrics(bytes, self.dpi)
                     .filter(|(width, height, ratio)| *width > 0.0 && *height > 0.0 && *ratio > 0.0)
-                    .ok_or_else(unknown)
+                    .ok_or_else(|| unknown(bytes))
             };
             let unavailable =
                 |reason: String| Err(format!("Could not fetch resource {url}: {reason}"));
@@ -667,7 +671,7 @@ impl Icml<'_> {
                     Ok(ResolvedResource::Remote(_)) => {
                         unavailable("remote resources are not fetched".to_owned())
                     }
-                    Err(_) if url.starts_with("data:") => Err(unknown()),
+                    Err(_) if url.starts_with("data:") => Err(unknown(&[])),
                     Err(error) => unavailable(error.message),
                 },
             };
