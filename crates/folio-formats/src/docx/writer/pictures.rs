@@ -10,6 +10,8 @@ use folio_core::{
 const EMU_PER_POINT: f64 = 12_700.0;
 /// Size assumed for an image whose own size cannot be read.
 pub(crate) const UNKNOWN_SIZE: (f64, f64) = (300.0, 200.0);
+/// The largest size that the schema of DrawingML allows.
+const MAX_EMU: i64 = 27_273_042_316_900;
 const SCREEN_DPI: f64 = 96.0;
 const PRINT_DPI: f64 = 72.0;
 
@@ -20,6 +22,8 @@ pub(super) struct Picture {
     pub(super) file: String,
     pub(super) media_type: String,
     pub(super) bytes: std::sync::Arc<[u8]>,
+    /// Width and height in points, as the file has them.
+    natural_size: (f64, f64),
 }
 
 pub(crate) fn media_type(asset: &MediaAsset, source: &str) -> String {
@@ -222,7 +226,7 @@ fn svg_size(bytes: &[u8]) -> Option<(f64, f64)> {
     ))
 }
 
-/// Four numbers after a marker, as in a PDF media box.
+/// Four numbers after a marker, as in a PostScript bounding box.
 fn numbers_after(bytes: &[u8], marker: &[u8]) -> Option<[f64; 4]> {
     let start = bytes
         .windows(marker.len())
@@ -283,7 +287,11 @@ fn jpeg_pixel_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// Natural size in points when vector images have `dpi` pixels to an inch.
-pub(crate) fn natural_size(bytes: &[u8], dpi: u32) -> Option<(f64, f64)> {
+pub(crate) fn natural_size(
+    bytes: &[u8],
+    dpi: u32,
+    budget: &mut image_size::pdf::Budget,
+) -> Option<(f64, f64)> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         png_size(bytes)
     } else if image_size::is_jpeg(bytes) {
@@ -293,8 +301,8 @@ pub(crate) fn natural_size(bytes: &[u8], dpi: u32) -> Option<(f64, f64)> {
         points(width.into(), height.into(), (PRINT_DPI, PRINT_DPI))
     } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
         webp_size(bytes)
-    } else if bytes.starts_with(b"%PDF") {
-        boxed_size(numbers_after(bytes, b"/MediaBox")?)
+    } else if image_size::pdf::is_pdf(bytes) {
+        image_size::pdf::page_size(bytes, budget)
     } else if bytes.starts_with(b"%!PS") {
         boxed_size(numbers_after(bytes, b"%%BoundingBox:")?)
     } else {
@@ -336,11 +344,12 @@ fn placed_size(attr: &Attr, natural: (f64, f64), pixel_ratio: f64, text_width: f
     };
     let (x, y) = (x * EMU_PER_POINT, y * EMU_PER_POINT);
     let limit = text_width * EMU_PER_POINT;
-    if x > limit {
-        (limit as i64, (limit / x * y) as i64)
+    let (x, y) = if x > limit {
+        (limit, limit / x * y)
     } else {
-        (x as i64, y as i64)
-    }
+        (x, y)
+    };
+    ((x as i64).min(MAX_EMU), (y as i64).min(MAX_EMU))
 }
 
 /// Media the reader registered under this path, or a local file. The error is
@@ -387,6 +396,9 @@ impl DocumentWriter<'_> {
         {
             return None;
         }
+        let natural_size =
+            natural_size(&asset.bytes, self.options.markup.dpi, &mut self.pdf_budget);
+        self.pdf_budget.warn_if_run_out(source, self.context);
         let id = self.unique_id();
         let media_type = media_type(&asset, source);
         self.pictures.push(Picture {
@@ -394,6 +406,7 @@ impl DocumentWriter<'_> {
             id,
             file: format!("rId{id}{}", file_extension(&media_type)),
             media_type,
+            natural_size: natural_size.unwrap_or(UNKNOWN_SIZE),
             bytes: asset.bytes,
         });
         Some(self.pictures.len() - 1)
@@ -422,7 +435,7 @@ impl DocumentWriter<'_> {
             return;
         };
         let picture = &self.pictures[index];
-        let natural = natural_size(&picture.bytes, self.options.markup.dpi).unwrap_or(UNKNOWN_SIZE);
+        let natural = picture.natural_size;
         let is_vector = picture.media_type == "image/svg+xml";
         let picture_id = picture.id;
         let pixel_ratio = pixel_aspect_ratio(&picture.bytes).unwrap_or(natural.0 / natural.1);
@@ -462,5 +475,26 @@ impl DocumentWriter<'_> {
             blip = blip,
         );
         self.bookmarked(&attr.identifier, &drawing, output);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placed_sizes_stay_in_the_range_of_the_schema() {
+        let attr = |name: &str, value: &str| Attr {
+            key_values: vec![(name.to_owned(), value.to_owned())],
+            ..Attr::empty()
+        };
+        // The largest and the narrowest page that a PDF image can have.
+        let natural = (1.0, 9_999_999.0);
+        let ratio = natural.0 / natural.1;
+        let placed = |attr: &Attr| placed_size(attr, natural, ratio, 400.0);
+        assert_eq!(placed(&Attr::empty()), (12_700, 126_999_987_300));
+        assert_eq!(placed(&attr("width", "5in")), (4_572_000, MAX_EMU));
+        let (width, height) = placed(&attr("height", &"9".repeat(400)));
+        assert!((0..=MAX_EMU).contains(&width) && (0..=MAX_EMU).contains(&height));
     }
 }

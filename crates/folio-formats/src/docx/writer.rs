@@ -250,6 +250,7 @@ struct DocumentWriter<'a> {
     /// Link targets and the relationship that carries each.
     links: BTreeMap<String, u64>,
     pictures: Vec<Picture>,
+    pdf_budget: crate::image_size::pdf::Budget,
     /// Footnotes by number; one inside another has the higher number.
     notes: BTreeMap<u64, String>,
     comments: Vec<String>,
@@ -1129,6 +1130,7 @@ fn encode(
         lists: NumberedLists::default(),
         links: BTreeMap::new(),
         pictures: Vec::new(),
+        pdf_budget: Default::default(),
         notes: BTreeMap::new(),
         comments: Vec::new(),
         in_note: false,

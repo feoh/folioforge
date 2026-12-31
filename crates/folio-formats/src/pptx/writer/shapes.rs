@@ -7,7 +7,10 @@ use super::{
     reference::{EMU, Frame, SlideLayout},
     timing::AnimatedShape,
 };
-use crate::docx::{writer::pictures, xml::escape};
+use crate::{
+    docx::{writer::pictures, xml::escape},
+    image_size::pdf::Budget,
+};
 use folio_core::model::{
     Alignment, ListAttributes, ListNumberDelimiter, ListNumberStyle, MathType,
 };
@@ -23,9 +26,9 @@ const TEXT: &[&str] = &["body"];
 
 /// Width over height in pixels. An image is as large as its place on the slide
 /// allows, so its density does not count.
-pub(super) fn aspect_ratio(bytes: &[u8]) -> f64 {
+pub(super) fn aspect_ratio(bytes: &[u8], budget: &mut Budget) -> f64 {
     pictures::pixel_aspect_ratio(bytes).unwrap_or_else(|| {
-        let (width, height) = pictures::natural_size(bytes, 96)
+        let (width, height) = pictures::natural_size(bytes, 96, budget)
             .filter(|(width, height)| *width > 0.0 && *height > 0.0)
             .unwrap_or(pictures::UNKNOWN_SIZE);
         width / height
@@ -459,7 +462,7 @@ impl<'a, 'b> SlideShapes<'a, 'b> {
             ..area
         };
         let (box_width, box_height) = (available.width as f64, available.height as f64);
-        let ratio = aspect_ratio(&media.bytes);
+        let ratio = media.aspect_ratio;
         let (width, height) = if ratio > box_width / box_height {
             (box_width, box_width / ratio)
         } else {

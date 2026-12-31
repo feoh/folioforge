@@ -311,8 +311,11 @@
       "fodt-writer-formula-joined-words",
       "fodt-writer-formula-lost-braces"
     ],
-    "crates/folio-formats/tests/compat/pdf/writer/pdf-image.json": [
-      "odt-writer-size-of-a-pdf-image"
+    "crates/folio-formats/tests/compat/pdf/writer/pdf-image-huge.json": [
+      "odt-writer-pdf-image-huge"
+    ],
+    "crates/folio-formats/tests/compat/pdf/writer/pdf-image-swapped-corners.json": [
+      "odt-writer-pdf-image-with-swapped-corners"
     ],
     "crates/folio-formats/tests/compat/typst/reader/math.expected.json": [
       "fodt-writer-formula-joined-words"

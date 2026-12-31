@@ -1,6 +1,7 @@
 //! InDesign ICML writer.
 use crate::common::media::stored;
 use crate::docx::writer::pictures::{natural_size, pixel_aspect_ratio};
+use crate::image_size::{pdf::Budget, unknown_size_reason};
 use crate::layout::Doc;
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template::{self, FragmentWriter, TemplateContext};
@@ -36,6 +37,7 @@ impl Writer for IcmlWriter {
             character_styles: BTreeSet::new(),
             document,
             image_sizes: HashMap::new(),
+            pdf_budget: Budget::default(),
             soft_break: if options.wrap == WrapMode::Preserve {
                 "\n"
             } else {
@@ -85,8 +87,8 @@ struct Hyperlink {
     url: String,
 }
 
-fn image_metrics(bytes: &[u8], dpi: u32) -> Option<(f64, f64, f64)> {
-    let (width, height) = natural_size(bytes, dpi)?;
+fn image_metrics(bytes: &[u8], dpi: u32, budget: &mut Budget) -> Option<(f64, f64, f64)> {
+    let (width, height) = natural_size(bytes, dpi, budget)?;
     Some((
         width,
         height,
@@ -105,6 +107,7 @@ struct Icml<'a> {
     document: &'a Document,
     /// Natural sizes, or why they are unknown.
     image_sizes: HashMap<String, Result<(f64, f64, f64), String>>,
+    pdf_budget: Budget,
     /// What a line break in the source text becomes.
     soft_break: &'static str,
 }
@@ -650,13 +653,16 @@ impl Icml<'_> {
     fn image_size(&mut self, url: &str) -> (f64, f64, f64) {
         if !self.image_sizes.contains_key(url) {
             let name = if url.len() > 200 { "data" } else { url };
-            let unknown = || {
-                format!("Could not determine image size for {name}: could not determine image type")
+            let unknown = |bytes: &[u8]| {
+                format!(
+                    "Could not determine image size for {name}: {}",
+                    unknown_size_reason(bytes)
+                )
             };
-            let measured = |bytes: &[u8]| {
-                image_metrics(bytes, self.dpi)
+            let mut measured = |bytes: &[u8]| {
+                image_metrics(bytes, self.dpi, &mut self.pdf_budget)
                     .filter(|(width, height, ratio)| *width > 0.0 && *height > 0.0 && *ratio > 0.0)
-                    .ok_or_else(unknown)
+                    .ok_or_else(|| unknown(bytes))
             };
             let unavailable =
                 |reason: String| Err(format!("Could not fetch resource {url}: {reason}"));
@@ -667,10 +673,12 @@ impl Icml<'_> {
                     Ok(ResolvedResource::Remote(_)) => {
                         unavailable("remote resources are not fetched".to_owned())
                     }
-                    Err(_) if url.starts_with("data:") => Err(unknown()),
+                    Err(_) if url.starts_with("data:") => Err(unknown(&[])),
                     Err(error) => unavailable(error.message),
                 },
             };
+            self.pdf_budget
+                .warn_if_doubtful(size.is_ok(), url, self.context);
             self.image_sizes.insert(url.to_owned(), size);
         }
         match &self.image_sizes[url] {

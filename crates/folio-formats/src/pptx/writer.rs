@@ -95,6 +95,8 @@ struct Media {
     file: String,
     media_type: String,
     bytes: Arc<[u8]>,
+    /// Width over height in pixels.
+    aspect_ratio: f64,
 }
 
 struct Output<'a> {
@@ -102,6 +104,7 @@ struct Output<'a> {
     context: &'a mut ConversionContext,
     reference: Reference,
     media: Vec<Media>,
+    pdf_budget: crate::image_size::pdf::Budget,
     /// Numbers of the slides in the output.
     numbers: HashMap<SlideId, usize>,
     parts: BTreeMap<String, Vec<u8>>,
@@ -138,6 +141,7 @@ fn encode(
             .collect(),
         reference,
         media: Vec::new(),
+        pdf_budget: Default::default(),
         parts: BTreeMap::new(),
         slide_images: Vec::new(),
         package_images: Vec::new(),
@@ -271,10 +275,13 @@ impl Output<'_> {
             return Ok(None);
         }
         let media_type = media_type(&asset, source);
+        let aspect_ratio = shapes::aspect_ratio(&asset.bytes, &mut self.pdf_budget);
+        self.pdf_budget.warn_if_run_out(source, self.context);
         self.media.push(Media {
             source: source.to_owned(),
             file: format!("image{number}{extension}"),
             media_type,
+            aspect_ratio,
             bytes: asset.bytes,
         });
         Ok(Some(self.media.len() - 1))
@@ -354,7 +361,7 @@ impl Output<'_> {
     /// How far a background image reaches beyond the slide, in thousandths of
     /// a percent, so that it covers the slide without being distorted.
     fn background_inset(&self, index: usize) -> String {
-        let image = shapes::aspect_ratio(&self.media[index].bytes);
+        let image = self.media[index].aspect_ratio;
         let (slide_width, slide_height) = self.reference.slide_size;
         let slide = slide_width / slide_height;
         if image > slide {

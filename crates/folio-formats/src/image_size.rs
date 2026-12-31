@@ -1,6 +1,8 @@
 //! Natural image dimensions and the display size a document asks for.
 use folio_core::model::Attr;
 
+pub(crate) mod pdf;
+
 const SVG_DPI: f64 = 96.0;
 
 /// Pixel dimensions with the resolution the file declares, or 72 per inch.
@@ -40,6 +42,15 @@ impl ImageSize {
             self.width * 72.0 / self.horizontal_dpi,
             self.height * 72.0 / self.vertical_dpi,
         )
+    }
+}
+
+/// Why Pandoc has no size for this image.
+pub(crate) fn unknown_size_reason(bytes: &[u8]) -> &'static str {
+    if pdf::is_pdf(bytes) {
+        "could not determine PDF size"
+    } else {
+        "could not determine image type"
     }
 }
 
