@@ -1,0 +1,92 @@
+[
+  {
+    "id": "r0",
+    "type": "book",
+    "title": "T0",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "李 J"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "type": "book",
+    "title": "T1",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "A 3"
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "type": "book",
+    "title": "T2",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "a 李"
+      }
+    ]
+  },
+  {
+    "id": "r3",
+    "type": "book",
+    "title": "T3",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "李明 é"
+      }
+    ]
+  },
+  {
+    "id": "r4",
+    "type": "book",
+    "title": "T4",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "A-B 33"
+      }
+    ]
+  }
+]

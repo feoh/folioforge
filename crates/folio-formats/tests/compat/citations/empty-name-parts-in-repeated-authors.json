@@ -1,0 +1,132 @@
+[
+  {
+    "id": "r0",
+    "type": "book",
+    "title": "T0",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "type": "book",
+    "title": "T1",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann",
+        "suffix": ""
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "type": "book",
+    "title": "T2",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann",
+        "suffix": ""
+      }
+    ]
+  },
+  {
+    "id": "r3",
+    "type": "book",
+    "title": "T3",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann",
+        "suffix": "",
+        "dropping-particle": ""
+      }
+    ]
+  },
+  {
+    "id": "r4",
+    "type": "book",
+    "title": "T4",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann",
+        "non-dropping-particle": ""
+      }
+    ]
+  },
+  {
+    "id": "r5",
+    "type": "book",
+    "title": "T5",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "literal": "Team"
+      }
+    ]
+  },
+  {
+    "id": "r6",
+    "type": "book",
+    "title": "T6",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "literal": "Team",
+        "given": ""
+      }
+    ]
+  }
+]
