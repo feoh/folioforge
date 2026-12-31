@@ -347,6 +347,66 @@ mod tests {
         }
     }
 
+    /// The text is that of Pandoc 3.14, apart from what it loses or refuses.
+    #[test]
+    fn formulas_that_only_pandoc_read_are_converted() {
+        for (source, expected) in [
+            (r"\operatorname x_1", "x_{1}"),
+            (r"\operatorname\log\sin", "logsin"),
+            (r"\operatorname\sqrt x", "√x"),
+            (r"\operatorname{\mathbf{ab}\alpha}", "𝐚𝐛α"),
+            (r"\mathop+", "+"),
+            (r"\mathop{\text{ab}}", "ab"),
+            (r"\text{a \(b\) c\[d\]}", "a b cd"),
+            (r"\text\ss\text\'e\text\%", "ßé%"),
+            (r"\not(", "(\u{338}"),
+            (r"\newcommand{\a}{xyz}\text{\a tail}", "xyztail"),
+            ("\\newcommand{\\a}{x % }\ny}\\a", "xy"),
+            (r"\newcommand{\a}[2][z]{x#1#2}\a b\a[q]{c}", "xzbxqc"),
+            (r"\DeclareMathOperator{\a}{xy}\a", "xy"),
+            (r"\newenvironment{e}{(}{)}\begin{e}x\end{e}", "(x)"),
+            // Two macros form no pair, as Pandoc puts each in braces.
+            (
+                r"\newcommand{\a}{\lVert}\newcommand{\b}{\rVert}\a x\b",
+                "∥x∥",
+            ),
+            // Pandoc converts this to nothing.
+            (r"\mathop{x^2}", "x^{2}"),
+            // Pandoc refuses these.
+            (r"\mathbf\text{a}", "a"),
+            (r"\color{red}\mathrm{a}", "a"),
+            (r"\newcommand{\a}{5\%}\a", "5%"),
+            (r"x\newcommand{\a}{y}\a", "xy"),
+        ] {
+            let inlines =
+                tex_to_inlines(source).unwrap_or_else(|error| panic!("{source}: {error}"));
+            let output = text(&inlines).replace(['*', '\u{2006}'], "");
+            assert_eq!(output, expected, "{source}");
+        }
+    }
+
+    /// Pandoc refuses these, and they were not read before Folioforge took the
+    /// forms in them over from Pandoc.
+    #[test]
+    fn new_forms_are_read_only_where_pandoc_reads_them() {
+        for source in [
+            r"\operatorname\rVert",
+            r"\operatorname\sqrt$",
+            r"\operatorname\lVert x",
+            r#"\operatorname\"["#,
+            "\\operatorname[%c\nx",
+            r"\operatorname a\label{x}y",
+            "\\operatornameé",
+            "\\not[\\noté",
+            r"\mathop\operatorname{x}",
+            r"\text{\( a\)}",
+        ] {
+            assert!(tex_to_inlines(source).is_err(), "{source}");
+        }
+        // A letter after a command that is known ends it, as in LaTeX.
+        assert_eq!(text(&tex_to_inlines("\\alphaé").unwrap()), "*α**é*");
+    }
+
     #[test]
     fn nested_optional_arguments_stop_at_the_nesting_limit() {
         let nested = |depth| r"\sqrt[".repeat(depth) + &"]{x}".repeat(depth);

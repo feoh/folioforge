@@ -52,6 +52,7 @@ fn is_wrapped(content: &str) -> bool {
 fn render(expression: &Expr, display: bool) -> String {
     match expression {
         Expr::Number(text) => text.clone(),
+        Expr::Identifier(text) if text.ends_with('\u{338}') => characters(text),
         Expr::Identifier(text) => text.chars().map(symbol).collect(),
         Expr::Function(name) => {
             const KNOWN: &[&str] = &[
@@ -64,7 +65,10 @@ fn render(expression: &Expr, display: bool) -> String {
                 quoted(name)
             }
         }
-        Expr::Symbol(_, text) if text == ":=" => "roman{\" := \"}".into(),
+        Expr::Symbol(class, text) if text.chars().count() > 1 => {
+            let space = if class.is_spaced() { " " } else { "" };
+            format!("roman{{\"{space}{} \"}}", characters(text))
+        }
         Expr::Symbol(_, text) => match text.as_str() {
             "′" => "prime".into(),
             _ => text.chars().map(symbol).collect(),
@@ -222,6 +226,24 @@ fn array(content: &Array, display: bool) -> String {
 fn quoted(text: &str) -> String {
     let text = text.replace('\\', "\\[rs]").replace('"', "\\\"");
     format!("\"{text}\"")
+}
+
+/// The characters of a symbol that has more than one. A slash over a character
+/// makes one glyph of both.
+fn characters(text: &str) -> String {
+    let code = |ch: char| format!("u{:04X}", u32::from(ch));
+    if text.ends_with('\u{338}') {
+        let codes: Vec<_> = text.chars().map(code).collect();
+        return format!("\\[{}]", codes.join(" "));
+    }
+    text.chars()
+        .map(|ch| match ch {
+            '\\' => "\\[rs]".into(),
+            '"' => "\\\"".into(),
+            _ if ch.is_ascii() => ch.to_string(),
+            _ => format!("\\[{}]", code(ch)),
+        })
+        .collect()
 }
 
 fn symbol(ch: char) -> String {

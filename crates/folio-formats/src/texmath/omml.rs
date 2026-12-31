@@ -8,6 +8,11 @@ use folio_core::model::MathType;
 /// Stands in for an argument that is missing or empty.
 const EMPTY: &str = "\u{200b}";
 
+/// Whether a symbol is more than one character or a letter, as after `\mathop`.
+fn is_name(symbol: &str) -> bool {
+    symbol.chars().count() > 1 || symbol.contains(char::is_alphabetic)
+}
+
 pub(super) fn document(expression: &Expr, kind: MathType) -> String {
     let writer = Writer {
         display: kind == MathType::DisplayMath,
@@ -207,10 +212,16 @@ impl Writer {
             }
             rest = after;
         } else if operators > 0 {
-            run("", EMPTY, output);
+            self.empty(style, output);
         }
         output.push_str(&"</m:e></m:nary>".repeat(operators));
         rest
+    }
+
+    /// Nothing, in the style of what is around it.
+    fn empty(&self, style: Option<Style>, output: &mut String) {
+        let properties = style.map_or_else(String::new, |style| style_properties(style, false));
+        run(&properties, EMPTY, output);
     }
 
     /// One argument of a structure; Word marks an empty one as missing.
@@ -220,7 +231,7 @@ impl Writer {
             Some(content) if !is_empty(Some(content)) => {
                 self.sequence(content.sequence(), style, output);
             }
-            _ => run("", EMPTY, output),
+            _ => self.empty(style, output),
         }
         output.push_str(&format!("</m:{name}>"));
     }
@@ -307,7 +318,13 @@ impl Writer {
             Expr::Identifier(text) if is_upright_capital(text) => run(&upright(), text, output),
             Expr::Identifier(text) => run(&properties(true), text, output),
             Expr::Function(text) | Expr::Symbol(_, text)
-                if matches!(text.as_str(), ":=" | TIMES) =>
+                if text == ":="
+                    || text == TIMES
+                    || is_name(text)
+                        && matches!(
+                            expression,
+                            Expr::Symbol(Class::Operator | Class::Binary | Class::Relation, _)
+                        ) =>
             {
                 output.push_str(&format!(
                     "<m:box><m:boxPr>{}</m:boxPr><m:e>",

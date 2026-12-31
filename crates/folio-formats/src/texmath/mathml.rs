@@ -256,10 +256,11 @@ impl Writer {
             _ if percent.is_some() => " stretchy=\"true\"".to_owned(),
             _ => String::new(),
         };
+        let text = style.map_or_else(|| text.to_owned(), |style| restyle(style, text));
         let style = style
             .map(|style| format!(" mathvariant=\"{}\"", variant(style)))
             .unwrap_or_default();
-        out.push_str(&format!("<mo{size}{form}{style}>{}</mo>", escape(text)));
+        out.push_str(&format!("<mo{size}{form}{style}>{}</mo>", escape(&text)));
     }
 
     fn single(&self, expression: &Expr, style: Option<Style>, out: &mut String) {
@@ -357,7 +358,7 @@ impl Writer {
                 // math space.
                 const WORD_SPACE: &str = "<mspace width=\"0.333em\"></mspace>";
                 let leading = text.starts_with(' ');
-                let trailing = text.len() > 1 && text.ends_with(' ');
+                let trailing = text.ends_with(' ');
                 if leading || trailing {
                     out.push_str("<mrow>");
                 }
