@@ -132,9 +132,21 @@ jobs:
           --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
           --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
           --pdf-engine /usr/bin/lualatex --pdf-tools-dir /usr/bin
+      - name: Differential formulas with lualatex
+        run: >-
+          target/debug/xtask compat pair markdown pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/lualatex --pdf-tools-dir /usr/bin
       - name: Differential PDF route with latexmk
         run: >-
           target/debug/xtask compat writer pdf
+          --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
+          --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
+          --pdf-engine /usr/bin/latexmk --pdf-tools-dir /usr/bin
+      - name: Differential formulas with latexmk
+        run: >-
+          target/debug/xtask compat pair markdown pdf
           --pandoc "$RUNNER_TEMP/pandoc/bin/pandoc"
           --archive "$RUNNER_TEMP/pandoc-3.14-linux-amd64.tar.gz"
           --pdf-engine /usr/bin/latexmk --pdf-tools-dir /usr/bin

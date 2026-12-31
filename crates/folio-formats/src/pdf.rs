@@ -944,7 +944,7 @@ fn run_bounded(
                 "PDF engine {engine:?} exceeded the output size limit"
             ));
         }
-        if memory_limit.is_some_and(|limit| resident_memory(&child) > limit) {
+        if memory_limit.is_some_and(|limit| resident_memory(child.id()) > limit) {
             break Err(format!("PDF engine {engine:?} exceeded the memory limit"));
         }
         match child.try_wait() {
@@ -989,21 +989,41 @@ fn run_bounded(
     Ok(())
 }
 
-/// The memory that a running program holds. Only Linux tells it without
-/// another program; elsewhere the limits on what it gets have to do.
-fn resident_memory(child: &Child) -> u64 {
+/// The memory that a program holds together with those it started: some
+/// engines draw in a browser of their own. Only Linux tells it without another
+/// program; elsewhere the limits on what an engine gets have to do.
+fn resident_memory(program: u32) -> u64 {
     if !cfg!(target_os = "linux") {
         return 0;
     }
-    fs::read_to_string(format!("/proc/{}/status", child.id()))
-        .ok()
-        .and_then(|status| {
-            let line = status
-                .lines()
-                .find_map(|line| line.strip_prefix("VmRSS:"))?;
-            line.trim().strip_suffix("kB")?.trim().parse::<u64>().ok()
-        })
-        .map_or(0, |kilobytes| kilobytes * 1024)
+    let mut total = 0u64;
+    let mut open = vec![program];
+    // No engine starts this many, so that the search ends in any case.
+    for _ in 0..1000 {
+        let Some(process) = open.pop() else { break };
+        let directory = PathBuf::from(format!("/proc/{process}"));
+        // A process can end at any time, and then holds nothing.
+        let status = fs::read_to_string(directory.join("status")).unwrap_or_default();
+        let kilobytes = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmRSS:"))
+            .and_then(|size| size.trim().strip_suffix("kB")?.trim().parse::<u64>().ok());
+        total = total.saturating_add(kilobytes.unwrap_or(0).saturating_mul(1024));
+        // Each thread lists the processes that it started.
+        for thread in fs::read_dir(directory.join("task"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let children = fs::read_to_string(thread.path().join("children")).unwrap_or_default();
+            open.extend(
+                children
+                    .split_whitespace()
+                    .filter_map(|id| id.parse::<u32>().ok()),
+            );
+        }
+    }
+    total
 }
 
 /// Turn an SVG image into the PDF image that the engine reads, with the
@@ -1112,19 +1132,25 @@ fn output_directory(cwd: &Path) -> io::Result<OsString> {
     Ok(argument)
 }
 
+/// The size of all files below a directory. An engine may remove its temporary
+/// files at any time, so one that is gone counts for nothing.
 fn directory_size(path: &Path) -> io::Result<u64> {
     let mut total = 0u64;
     for entry in fs::read_dir(path)? {
-        let entry = entry?;
-        let file_type = entry.file_type()?;
-        if file_type.is_dir() {
-            total = total
-                .checked_add(directory_size(&entry.path())?)
-                .ok_or_else(|| io::Error::other("engine output size overflow"))?;
-        } else if file_type.is_file() {
-            total = total
-                .checked_add(entry.metadata()?.len())
-                .ok_or_else(|| io::Error::other("engine output size overflow"))?;
+        let size = entry.and_then(|entry| {
+            let file_type = entry.file_type()?;
+            if file_type.is_dir() {
+                directory_size(&entry.path())
+            } else if file_type.is_file() {
+                Ok(entry.metadata()?.len())
+            } else {
+                Ok(0)
+            }
+        });
+        match size {
+            Ok(size) => total = total.saturating_add(size),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
         }
     }
     Ok(total)

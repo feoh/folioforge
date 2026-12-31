@@ -181,11 +181,16 @@ fn staged_image(
     }))
 }
 
+/// An address can hold the whole image, which is too long for a message.
+fn shortened(address: &str) -> &str {
+    let end = address.char_indices().nth(200);
+    &address[..end.map_or(address.len(), |(at, _)| at)]
+}
+
 /// The error for an SVG image that the engine cannot get. In Pandoc such an
 /// image makes TeX fail.
 pub(super) fn drawing_error(route: EngineRoute, image: &str, problem: &str) -> FormatError {
-    // An address can hold the whole image.
-    let image: String = image.chars().take(200).collect();
+    let image = shortened(image);
     FormatError {
         engine_status: route.intermediate.is_latex().then_some(43),
         ..FormatError::new("pdf", format!("could not convert image {image}: {problem}"))
@@ -214,12 +219,14 @@ fn staged_drawing(
             &format!("this SVG image is not supported in PDF: {problem}"),
         )
     })?;
-    if drawing.left_out > 0 {
+    let is_html = route.intermediate == Intermediate::Html;
+    let left_out = drawing.left_out + if is_html { drawing.left_out_fonts } else { 0 };
+    if left_out > 0 {
         context.warn(
             DiagnosticCode::ResourceDenied,
             format!(
-                "left out {} part(s) of the image {url} that name something outside of it or are no plain SVG",
-                drawing.left_out
+                "left out {left_out} part(s) of the image {} that name something outside of it or are no plain SVG",
+                shortened(url)
             ),
             None,
         );

@@ -1163,6 +1163,91 @@ fn svg_images_reach_engines_only_when_written_anew() {
     }
 }
 
+/// An engine that draws in processes of its own cannot hide their memory.
+#[cfg(target_os = "linux")]
+#[test]
+fn memory_is_that_of_a_program_and_all_it_started() {
+    use std::os::unix::process::CommandExt as _;
+    let mut child = std::process::Command::new("/bin/sh")
+        .args(["-c", "sh -c 'sleep 100; :' & sleep 100"])
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let alone = |id: u32| {
+        let status = fs::read_to_string(format!("/proc/{id}/status")).unwrap();
+        let line = status
+            .lines()
+            .find(|line| line.starts_with("VmRSS:"))
+            .unwrap();
+        line.split_whitespace()
+            .nth(1)
+            .unwrap()
+            .parse::<u64>()
+            .unwrap()
+            * 1024
+    };
+    let started = Instant::now();
+    // Three more processes, of which one is not started by the first.
+    let mut is_counted = false;
+    while !is_counted && started.elapsed() < Duration::from_secs(60) {
+        is_counted = super::resident_memory(child.id()) > alone(child.id()) * 2;
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    super::stop_engine(&mut child);
+    assert!(is_counted);
+    assert_eq!(super::resident_memory(child.id()), 0);
+}
+
+/// pdfroff makes and removes files all the time, also while they are counted.
+#[test]
+fn files_that_vanish_do_not_count_as_too_large() {
+    let scratch = Scratch::new();
+    fs::write(scratch.0.join("kept"), b"12345").unwrap();
+    let is_done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !is_done.load(Ordering::Relaxed) {
+                let directory = scratch.0.join("temporary");
+                fs::create_dir(&directory).unwrap();
+                for name in ["a", "b", "c"] {
+                    fs::write(directory.join(name), b"").unwrap();
+                    fs::write(scratch.0.join(name), b"").unwrap();
+                }
+                fs::remove_dir_all(&directory).unwrap();
+                for name in ["a", "b", "c"] {
+                    fs::remove_file(scratch.0.join(name)).unwrap();
+                }
+            }
+        });
+        let sizes: Vec<_> = (0..5_000)
+            .map(|_| super::directory_size(&scratch.0).map_err(|error| error.to_string()))
+            .collect();
+        is_done.store(true, Ordering::Relaxed);
+        assert!(sizes.iter().all(|size| *size == Ok(5)), "{sizes:?}");
+    });
+    assert!(super::directory_size(&scratch.0.join("missing")).is_err());
+}
+
+/// A message does not repeat an image that is in the document itself, and an
+/// embedded font counts only where it would be used.
+#[test]
+fn a_warning_about_an_svg_image_is_short() {
+    let svg = format!(
+        "<svg><style>@font-face{{font-family:a;src:url(a)}}</style><text>{}</text></svg>",
+        "a ".repeat(50_000)
+    );
+    let data = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, svg);
+    let document = image_document(&[&format!("data:image/svg+xml;base64,{data}")]);
+    for (engine, count) in [("xelatex", 0), ("typst", 0), ("weasyprint", 1)] {
+        let route = super::resolve_route(Some(engine), None).unwrap();
+        let mut context = empty_conversion_context();
+        super::images::stage(&mut document.clone(), &document, route, &mut context).unwrap();
+        let warnings = context.take_warnings();
+        assert_eq!(warnings.len(), count, "{engine}");
+        assert!(warnings.iter().all(|warning| warning.message.len() < 1000));
+    }
+}
+
 /// The converter gets generated names, no shell, and no more time than is left.
 #[test]
 fn svg_images_are_converted_within_limits() {
