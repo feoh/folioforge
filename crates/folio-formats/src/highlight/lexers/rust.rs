@@ -302,10 +302,9 @@ fn escape(lexer: &mut Lexer<'_>) {
                 .take_while(u8::is_ascii_hexdigit)
                 .count()
         }
-        Some(b'u') if rest[2..].starts_with('{') => rest
-            .find('}')
-            .filter(|index| *index < 12)
-            .map_or(1, |index| index + 1),
+        Some(b'u') if rest[2..].starts_with('{') => {
+            super::find_within(rest, b'}', 12).map_or(1, |index| index + 1)
+        }
         Some(b'\n') | None => return lexer.take(TokenKind::SpecialChar, 1),
         Some(_) => 0,
     };

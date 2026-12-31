@@ -276,10 +276,7 @@ fn string(lexer: &mut Lexer<'_>, quote: char) {
                     Some('0'..='9') => 1 + digits(1, 3, 10),
                     Some('x') => 2 + digits(2, 2, 16),
                     Some('a' | 'b' | 'f' | 'n' | 'r' | 't' | 'v' | 'z' | '\\' | '"' | '\'') => 2,
-                    Some('u') => rest
-                        .find('}')
-                        .filter(|index| *index < 12)
-                        .map_or(1, |index| index + 1),
+                    Some('u') => super::find_within(rest, b'}', 12).map_or(1, |index| index + 1),
                     _ => 0,
                 };
                 if length == 0 {

@@ -498,6 +498,22 @@
     "known_gap": "The text is the same, some colors differ. The lexer for Bash does not know subscripts of the elements of an array, the name and braces after `coproc`, strings such as `$\"a\"`, `${a@Q}`, patterns such as `@(a|b)`, `>&-` and `;&` as Pandoc marks them. Task: tk-match-the-last-highlighting-differences-from-pan-4f7a8e."
   },
   {
+    "id": "html-writer-highlighted-perl-here-documents-in-calls",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The text is the same, some colors differ. The lexer for Perl does not take `<<` for the start of a here-document after the name of a function that is not built in, nor when the name in quotes holds a space. Task: tk-match-the-last-highlighting-differences-from-pan-4f7a8e."
+  },
+  {
     "id": "html-writer-highlighted-borrowed-rules-in-markdown",
     "reader": "json",
     "writer": "html",

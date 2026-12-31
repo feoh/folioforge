@@ -525,10 +525,7 @@ fn text_part(lexer: &mut Lexer<'_>, character: char) {
             let length = match lexer.peek_at(1) {
                 Some('0'..='7') => 1 + digits(1, 3, 8),
                 Some('x') => 2 + digits(2, 2, 16),
-                Some('u') => rest
-                    .find('}')
-                    .filter(|index| *index < 12)
-                    .map_or(0, |index| index + 1),
+                Some('u') => super::find_within(rest, b'}', 12).map_or(0, |index| index + 1),
                 Some('n' | 't' | 'r' | 'v' | 'e' | 'f' | '\\' | '$' | '"' | '`') => 2,
                 _ => 0,
             };

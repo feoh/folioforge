@@ -241,7 +241,13 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
                         !bare.starts_with('\''),
                     ));
                     lexer.take(TokenKind::Other, 2 + tilde);
-                    lexer.take(TokenKind::Keyword, name + 2 * quotes);
+                    let quote = &bare[..quotes];
+                    if bare[quotes + name..].starts_with(quote) {
+                        lexer.take(TokenKind::Keyword, name + 2 * quotes);
+                    } else {
+                        lexer.take(TokenKind::Normal, quotes);
+                        lexer.take(TokenKind::Keyword, name);
+                    }
                 }
             }
             '<' if operand && {
@@ -627,10 +633,10 @@ fn string_variable(lexer: &mut Lexer<'_>) -> bool {
     }
     if rest.starts_with('{')
         && lexer.starts_with("$")
-        && let Some(end) = rest
-            .find('}')
-            .filter(|end| rest[1..*end].chars().all(is_word_character))
+        && let Some(end) = rest[1..].find(|character| !is_word_character(character))
+        && rest[1 + end..].starts_with('}')
     {
+        let end = 1 + end;
         lexer.take(TokenKind::Type, end + 2);
         return true;
     }

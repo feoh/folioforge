@@ -216,8 +216,12 @@ fn arguments(lexer: &mut Lexer<'_>, command: &str) {
                 }
             }
             _ => {
-                let argument = &rest[..argument_length(rest)];
-                if starts_argument(lexer) && !argument.is_empty() {
+                let argument = if starts_argument(lexer) {
+                    &rest[..argument_length(rest)]
+                } else {
+                    ""
+                };
+                if !argument.is_empty() {
                     let named = targets;
                     if targets == Targets::Next {
                         targets = Targets::No;

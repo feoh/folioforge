@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "perl"
+     ],
+     []
+    ],
+    "level <<\"HIGH\";\ntide\nHIGH\nprint <<'LOW TIDE';\nshore\nLOW TIDE\n"
+   ]
+  }
+ ]
+}

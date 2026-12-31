@@ -532,7 +532,7 @@ fn string(lexer: &mut Lexer<'_>, prefix: usize, nesting: usize, may_document: bo
         } else if character == '\\' {
             escape(lexer, kind, is_format);
         } else if !is_format && !is_documentation && matches!(character, '%' | '{' | '}') {
-            let length = placeholder_length(lexer.rest());
+            let length = placeholder_length(lexer.nearby());
             if length > 0 {
                 lexer.take(TokenKind::SpecialChar, length);
             } else {
@@ -560,7 +560,9 @@ fn escape(lexer: &mut Lexer<'_>, kind: TokenKind, is_format: bool) {
         Some('x') if hexadecimal(2) => 3,
         Some('u') if hexadecimal(4) => 5,
         Some('U') if hexadecimal(8) => 9,
-        Some('N') if body[1..].starts_with('{') => body.find('}').map_or(0, |end| end + 1),
+        Some('N') if body[1..].starts_with('{') => {
+            super::cut(body).find('}').map_or(0, |end| end + 1)
+        }
         Some('0'..='7') => body
             .bytes()
             .take(3)
@@ -622,7 +624,7 @@ fn placeholder_length(source: &str) -> usize {
 
 /// One element of a raw string, read as a regular expression.
 fn pattern_character(lexer: &mut Lexer<'_>, kind: TokenKind, end: &str) {
-    let rest = lexer.rest();
+    let rest = lexer.nearby();
     let Some(character) = lexer.peek() else {
         return;
     };

@@ -424,6 +424,12 @@ fn cut(text: &str) -> &str {
     &text[..end]
 }
 
+/// Where `mark`, an ASCII character, comes first in `text`, if that is within
+/// `limit` bytes. What comes later is not searched.
+fn find_within(text: &str, mark: u8, limit: usize) -> Option<usize> {
+    text.bytes().take(limit).position(|byte| byte == mark)
+}
+
 fn contains(words: &[&str], word: &str) -> bool {
     words.contains(&word)
 }
@@ -751,6 +757,12 @@ mod tests {
                 "`",
                 "<<",
                 "<<E",
+                "<<\"A",
+                "<<'A",
+                "<<\"A€",
+                "x = <<~'A\nb\nA\n",
+                ":nth-child(*) a{}",
+                ":nth-child(:b(é",
                 "{-",
                 "\\",
                 "é\u{0}\"é",
@@ -940,6 +952,36 @@ mod tests {
             let name = format!("{language}: {unit:?}");
             assert_linear(&name, 100_000, Duration::from_secs(1), |size| {
                 classes(language, &unit.repeat(size));
+            });
+        }
+    }
+
+    /// Marks after an opening one, whose ends are looked for in vain.
+    const MARKS_WITHIN: &[(&str, &str, &str)] = &[
+        ("c++", "", "R\""),
+        ("cmake", "set(", "a-"),
+        ("css", "", ":a("),
+        ("css", "", "a:nth-child(:b("),
+        ("java", "/** ", "&a"),
+        ("java", "/** ", "{@code "),
+        ("javascript", "/** ", "@a"),
+        ("latex", "", "\\begin{"),
+        ("lua", "\"", "\\u"),
+        ("makefile", "", "else "),
+        ("perl", "\"", "${"),
+        ("php", "<?php \"", "\\u"),
+        ("python", "\"", "%("),
+        ("python", "\"", "\\N{"),
+        ("ruby", "<<A\n", "#{"),
+        ("rust", "\"", "\\u{"),
+    ];
+
+    #[test]
+    fn marks_within_others_take_linear_time_and_no_deep_stack() {
+        for (language, open, unit) in MARKS_WITHIN {
+            let name = format!("{language}: {open:?} and {unit:?}");
+            assert_linear(&name, 100_000, Duration::from_secs(1), |size| {
+                classes(language, &format!("{open}{}", unit.repeat(size)));
             });
         }
     }

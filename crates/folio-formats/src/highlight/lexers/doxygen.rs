@@ -292,12 +292,9 @@ impl<'s> Documentation<'_, 's> {
             self.take(TokenKind::RegionMarker, 2);
             return false;
         }
-        let length = 1 + rest[1..]
-            .find(char::is_whitespace)
-            .unwrap_or(rest.len() - 1);
-        let word = rest[1..length]
+        let word = rest[1..]
             .find(|character| !is_word_character(character))
-            .unwrap_or(length - 1);
+            .unwrap_or(rest.len() - 1);
         let directed = ["param[in,out]", "param[in]", "param[out]"]
             .into_iter()
             .find(|name| rest[1..].starts_with(name));
@@ -324,7 +321,12 @@ impl<'s> Documentation<'_, 's> {
             _ if is_stray_end => TokenKind::Error,
             _ => TokenKind::Annotation,
         };
-        self.take(kind, if is_known { 1 + name.len() } else { length });
+        let length = if is_known {
+            1 + name.len()
+        } else {
+            rest.find(char::is_whitespace).unwrap_or(rest.len())
+        };
+        self.take(kind, length);
         if !is_known || follows_tab || self.rest().starts_with(['@', '\\']) {
             return false;
         }

@@ -87,6 +87,8 @@ These known gaps record where the colors differ from Pandoc's:
   does not mark reStructuredText in comments that start with `#[[.rst:`.
 - `html-writer-highlighted-bash-rare-forms`: elements of a Bash array with
   subscripts, and some rarer forms.
+- `html-writer-highlighted-perl-here-documents-in-calls`: a here-document of Perl
+  after the name of a function that is not built in, or with a space in its name.
 
 ### Definitions that are not bundled
 
