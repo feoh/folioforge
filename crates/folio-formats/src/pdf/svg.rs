@@ -143,6 +143,11 @@ pub(super) struct Drawing {
 
 /// Write the image anew, or say what in it is not supported.
 pub(super) fn rewritten(bytes: &[u8]) -> Result<Drawing, String> {
+    counted(bytes).map(|(drawing, _)| drawing)
+}
+
+/// Write the image anew. Says also how many elements it draws at most.
+fn counted(bytes: &[u8]) -> Result<(Drawing, u64), String> {
     if bytes.starts_with(b"\x1f\x8b") {
         return Err("it is compressed; use an SVG image that is not".to_owned());
     }
@@ -170,17 +175,30 @@ pub(super) fn rewritten(bytes: &[u8]) -> Result<Drawing, String> {
         parts: HashMap::new(),
         rules: HashMap::new(),
         any_element: Uses::new(),
+        styled: HashSet::new(),
+        has_pattern: has_element(root, "pattern"),
+        has_rules_for_identifiers: false,
+        left_out_identifiers: 0,
         has_font_units,
         nodes: Vec::new(),
         followed: 0,
     };
     writer.element(root, true, 0)?;
-    writer.check_repetition()?;
-    Ok(Drawing {
+    let drawn = writer.check_repetition()?;
+    if writer.has_rules_for_identifiers {
+        writer.left_out += writer.left_out_identifiers;
+    }
+    let drawing = Drawing {
         markup: writer.output,
         left_out: writer.left_out,
         left_out_fonts: writer.left_out_fonts,
-    })
+    };
+    Ok((drawing, drawn))
+}
+
+/// Whether an element of this name is somewhere in the image.
+fn has_element(element: &Element, name: &str) -> bool {
+    element.name == name || element.elements().any(|child| has_element(child, name))
 }
 
 /// Refuse a canvas that takes much memory, however small the image is. Says
@@ -190,14 +208,30 @@ fn check_canvas(root: &Element) -> Result<bool, String> {
         let value = root.attributes.iter().find(|(key, _)| key == name)?;
         Some(value.1.trim())
     };
+    let view_box: Vec<f64> = attribute("viewBox")
+        .unwrap_or_default()
+        .split(|ch: char| ch == ',' || ch.is_ascii_whitespace())
+        .filter(|number| !number.is_empty())
+        .map(|number| number.parse().map_or(f64::NAN, f64::abs))
+        .collect();
+    let (box_width, box_height) = match view_box[..] {
+        [_, _, width, height] if width != 0.0 && height != 0.0 => (width, height),
+        _ => (1024.0, 1024.0),
+    };
     let mut has_font_units = false;
+    // The size, and the share of what it would be if it were not given.
+    // Something that is no plain size counts as endless.
     let mut plain = |name: &str| {
-        let value = attribute(name)?;
-        let digits = value.trim_end_matches(|ch: char| ch.is_ascii_alphabetic());
+        let value = attribute(name).filter(|value| !matches!(*value, "" | "auto"));
+        let Some(value) = value else {
+            return (None, 1.0);
+        };
+        let digits = value.trim_end_matches(|ch: char| ch.is_ascii_alphabetic() || ch == '%');
         let unit = value[digits.len()..].to_ascii_lowercase();
         has_font_units |= matches!(unit.as_str(), "em" | "rem" | "ex" | "ch");
         let pixels = match unit.as_str() {
             "" | "px" => 1.0,
+            "%" => 0.01,
             "in" => 96.0,
             "cm" => 96.0 / 2.54,
             "mm" => 96.0 / 25.4,
@@ -205,21 +239,16 @@ fn check_canvas(root: &Element) -> Result<bool, String> {
             "pt" => 96.0 / 72.0,
             "pc" | "em" | "rem" => 16.0,
             "ex" | "ch" => 8.0,
-            _ => return None,
+            _ => f64::INFINITY,
         };
-        Some(digits.trim().parse::<f64>().ok()? * pixels)
+        let number = digits.trim().parse().map_or(f64::INFINITY, f64::abs) * pixels;
+        if unit == "%" {
+            (None, number)
+        } else {
+            (Some(number), 1.0)
+        }
     };
-    let (width, height) = (plain("width"), plain("height"));
-    let view_box: Vec<f64> = attribute("viewBox")
-        .unwrap_or_default()
-        .split(|ch: char| ch == ',' || ch.is_whitespace())
-        .filter(|number| !number.is_empty())
-        .map(|number| number.parse().unwrap_or(f64::NAN))
-        .collect();
-    let (box_width, box_height) = match view_box[..] {
-        [_, _, width, height] if width != 0.0 && height != 0.0 => (width, height),
-        _ => (1024.0, 1024.0),
-    };
+    let ((width, wide), (height, high)) = (plain("width"), plain("height"));
     // A side that is not given can follow from the other one.
     let side = |given: Option<f64>, other: Option<f64>, own: f64, others: f64| {
         given.unwrap_or_else(|| match other {
@@ -227,8 +256,10 @@ fn check_canvas(root: &Element) -> Result<bool, String> {
             _ => own,
         })
     };
-    let area =
-        side(width, height, box_width, box_height) * side(height, width, box_height, box_width);
+    let area = side(width, height, box_width, box_height)
+        * side(height, width, box_height, box_width)
+        * wide
+        * high;
     // This is false also for something that is no number.
     if area <= MAX_CANVAS {
         Ok(has_font_units)
@@ -246,10 +277,14 @@ struct Node {
     kind: Kind,
     children: Vec<usize>,
     uses: Uses,
-    /// Properties that it sets itself, so that it does not inherit them.
+    /// Properties that its attributes set to a color or nothing. It does not
+    /// inherit them unless a style of the image sets them, too.
     set: Vec<Use>,
-    /// Its name, identifier and classes, as selectors write them.
+    /// Its name, identifier and classes, as selectors write them, but all in
+    /// small letters.
     names: Vec<String>,
+    /// Letters that it holds itself. Each can be painted alone.
+    letters: u64,
     /// Most points of the line that it draws.
     points: u64,
     /// What it draws, once that is known.
@@ -272,11 +307,29 @@ enum Kind {
     Colors,
 }
 
+/// What a reference to an element can be for. Some drawings give a path and
+/// its gradient the same identifier.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Role {
+    Paint,
+    Marker,
+    Other,
+}
+
 impl Kind {
+    fn role(self) -> Role {
+        match self {
+            Self::Colors | Self::Pattern => Role::Paint,
+            Self::Marker => Role::Marker,
+            Self::Group | Self::Shape | Self::Repeat => Role::Other,
+        }
+    }
+
     fn of(name: &str) -> Self {
         match name {
-            "circle" | "ellipse" | "line" | "path" | "polygon" | "polyline" | "rect" | "text"
-            | "textPath" | "tspan" => Self::Shape,
+            // A link in a text holds letters.
+            "a" | "circle" | "ellipse" | "line" | "path" | "polygon" | "polyline" | "rect"
+            | "text" | "textPath" | "tspan" => Self::Shape,
             "use" => Self::Repeat,
             "pattern" => Self::Pattern,
             "marker" => Self::Marker,
@@ -310,26 +363,30 @@ enum Use {
 }
 
 impl Use {
-    fn of(property: &str) -> Self {
-        match property.to_ascii_lowercase().as_str() {
+    /// What a property that can refer to a part does with it. No other property
+    /// may have a reference.
+    fn of(property: &str) -> Option<Self> {
+        Some(match property {
             "fill" => Self::Fill,
             "stroke" => Self::Stroke,
             "marker-start" => Self::MarkerStart,
             "marker-end" => Self::MarkerEnd,
             "marker" => Self::Marker,
             "marker-mid" => Self::MarkerMid,
-            _ => Self::Once,
-        }
+            "mask" | "clip-path" | "filter" => Self::Once,
+            _ => return None,
+        })
     }
 
-    /// Whether it can draw such a part. Another element may have the same
-    /// identifier, as a path and its gradient do in some drawings.
-    fn draws(self, part: Kind) -> bool {
+    /// Whether an element can draw such a part for this.
+    fn draws(self, element: Kind, part: Kind) -> bool {
         match self {
-            Self::Link => true,
+            // Gradients and patterns take what they lack from others.
+            Self::Link if element.role() == Role::Paint => part.role() == Role::Paint,
+            Self::Link => part.role() != Role::Paint,
             Self::Once => part != Kind::Shape,
-            Self::Fill | Self::Stroke => matches!(part, Kind::Pattern | Kind::Colors),
-            _ => part == Kind::Marker,
+            Self::Fill | Self::Stroke => part.role() == Role::Paint,
+            _ => part.role() == Role::Marker,
         }
     }
 
@@ -353,12 +410,16 @@ struct Writer<'a> {
     left_out_fonts: usize,
     /// Pixels of all images inside.
     pixels: u64,
-    /// The elements with an identifier. Programs differ in which they take if
-    /// there are several.
+    /// The elements with an identifier, at most one of each `Role`.
     parts: HashMap<Rc<str>, Vec<usize>>,
     /// What the rules of stylesheets refer to, by the elements they are for.
     rules: HashMap<String, Uses>,
     any_element: Uses,
+    /// What styles and rules set anywhere, with any value.
+    styled: HashSet<Use>,
+    has_pattern: bool,
+    has_rules_for_identifiers: bool,
+    left_out_identifiers: usize,
     /// Whether the size of the canvas depends on that of a letter.
     has_font_units: bool,
     nodes: Vec<Node>,
@@ -452,7 +513,10 @@ impl Writer<'_> {
             self.output.push('>');
             for child in &element.children {
                 match child {
-                    Content::Text(text) => self.push_escaped(text),
+                    Content::Text(text) => {
+                        self.nodes[index].letters += text.chars().count() as u64;
+                        self.push_escaped(text);
+                    }
                     Content::Element(child) => {
                         if let Some(child) = self.element(child, false, index)? {
                             self.nodes[index].children.push(child);
@@ -509,26 +573,35 @@ impl Writer<'_> {
             written.push(name);
             match name {
                 "id" => {
-                    self.parts
-                        .entry(value.as_str().into())
-                        .or_default()
-                        .push(index);
-                    self.push_attribute(name, value);
+                    let role = self.nodes[index].kind.role();
+                    let parts = self.parts.entry(value.as_str().into()).or_default();
+                    // The first element with an identifier has it. Another one
+                    // would leave open which part is meant.
+                    if parts
+                        .iter()
+                        .any(|part| self.nodes[*part].kind.role() == role)
+                    {
+                        self.left_out_identifiers += 1;
+                    } else {
+                        parts.push(index);
+                        self.push_attribute(name, value);
+                    }
                 }
                 "class" => {
                     self.push_attribute(name, value);
                 }
                 "style" => {
-                    let declarations = self.declarations(value, uses, is_root, Some(index));
+                    let declarations = self.declarations(value, uses, is_root);
                     self.push_attribute(name, &declarations);
                 }
-                _ => match references(value).filter(|_| !inherits_a_part(name, value)) {
+                _ => match self.checked_references(name, value) {
                     Some(ids) => {
-                        let purpose = Use::of(name);
-                        if purpose.is_inherited() && !may_inherit(value) {
-                            self.nodes[index].set.push(purpose);
+                        if let Some(purpose) = Use::of(name) {
+                            if ids.is_empty() && is_color_or_none(value) {
+                                self.nodes[index].set.push(purpose);
+                            }
+                            uses.extend(ids.into_iter().map(|id| (purpose, id.into())));
                         }
-                        uses.extend(ids.into_iter().map(|id| (purpose, id.into())));
                         if matches!(name, "d" | "points") {
                             // A point takes at least two characters.
                             self.nodes[index].points = value.len() as u64 / 2 + 1;
@@ -544,9 +617,12 @@ impl Writer<'_> {
             let attribute = element.attributes.iter().find(|(key, _)| key == name);
             attribute.map_or("", |(_, value)| value)
         };
-        let mut names = vec![element.name.clone(), format!("#{}", attribute("id"))];
-        let classes = attribute("class").split_whitespace();
-        names.extend(classes.map(|class| format!(".{class}")));
+        let mut names = vec![
+            element.name.to_lowercase(),
+            format!("#{}", attribute("id").to_lowercase()),
+        ];
+        let classes = attribute("class").split_ascii_whitespace();
+        names.extend(classes.map(|class| format!(".{}", class.to_lowercase())));
         self.nodes[index].names = names;
     }
 
@@ -624,16 +700,35 @@ impl Writer<'_> {
         )))
     }
 
+    /// The parts of the image that a property refers to, or nothing if it must
+    /// not be passed on: because it could refer to anything else, or because it
+    /// could draw a part more often than `check_repetition` counts.
+    fn checked_references<'v>(&self, property: &str, value: &'v str) -> Option<Vec<&'v str>> {
+        let ids = references(value)?;
+        let purpose = Use::of(property);
+        // Text can keep to the inside of a shape, which is not drawn for that.
+        let is_drawn = !matches!(property, "shape-inside" | "shape-subtract");
+        if purpose.is_none() && !ids.is_empty() && is_drawn {
+            return None;
+        }
+        // Identifiers can hold these words, too.
+        let mut words = value.to_ascii_lowercase();
+        for id in &ids {
+            words = words.replacen(&format!("#{}", id.to_ascii_lowercase()), "", 1);
+        }
+        // An element takes a mask from the one around it only if it says so.
+        let inherits_a_part = words.contains("inherit")
+            && ["mask", "clip", "filter"]
+                .iter()
+                .any(|name| property.contains(name));
+        // The parts of a marker can be painted with the pattern of its line.
+        let is_from_line = self.has_pattern && words.contains("context-");
+        (!inherits_a_part && !is_from_line).then_some(ids)
+    }
+
     /// The declarations of a style that name nothing outside.
-    /// Those of the first element may not change the size of the canvas. `node`
-    /// is the element that has them, if they are not those of a rule.
-    fn declarations(
-        &mut self,
-        source: &str,
-        uses: &mut Uses,
-        is_root: bool,
-        node: Option<usize>,
-    ) -> String {
+    /// Those of the first element may not change the size of the canvas.
+    fn declarations(&mut self, source: &str, uses: &mut Uses, is_root: bool) -> String {
         let mut output = String::new();
         for declaration in split_outside(&without_comments(source), ';') {
             let Some((property, value)) = declaration.split_once(':') else {
@@ -645,27 +740,19 @@ impl Writer<'_> {
                 && property
                     .chars()
                     .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_');
-            let is_font = self.has_font_units
-                && ["font", "font-size"]
-                    .iter()
-                    .any(|name| property.eq_ignore_ascii_case(name));
-            if is_root && (is_size(property) || is_font) || inherits_a_part(property, value) {
+            let lower = property.to_ascii_lowercase();
+            let is_font = self.has_font_units && matches!(lower.as_str(), "font" | "font-size");
+            if is_root && (is_size(property) || is_font) || !is_name || lower == "all" {
                 self.left_out += 1;
                 continue;
             }
-            // A variable could bring a part to any property of any element.
-            let is_kept =
-                |ids: &Vec<&str>| is_name && (ids.is_empty() || !property.starts_with("--"));
-            match references(value).filter(is_kept) {
+            let purpose = Use::of(&lower);
+            match self.checked_references(&lower, value) {
                 Some(ids) => {
-                    let purpose = Use::of(property);
-                    if let Some(node) = node
-                        && purpose.is_inherited()
-                        && !may_inherit(value)
-                    {
-                        self.nodes[node].set.push(purpose);
+                    if let Some(purpose) = purpose {
+                        self.styled.insert(purpose);
+                        uses.extend(ids.into_iter().map(|id| (purpose, id.into())));
                     }
-                    uses.extend(ids.into_iter().map(|id| (purpose, id.into())));
                     output.push_str(property);
                     output.push(':');
                     output.push_str(value);
@@ -704,7 +791,7 @@ impl Writer<'_> {
                 && !prelude.to_ascii_lowercase().contains("url(")
                 && prelude.chars().all(|ch| {
                     ch.is_alphanumeric()
-                        || ch.is_whitespace()
+                        || ch.is_ascii_whitespace()
                         || "-_.#*,>+~:=[]\"'()^$|".contains(ch)
                 });
             if !is_selector || body.contains(['{', '}']) {
@@ -712,8 +799,9 @@ impl Writer<'_> {
                 continue;
             }
             let mut uses = Uses::new();
+            self.has_rules_for_identifiers |= prelude.contains('#');
             let is_for_root = may_select_root(prelude);
-            let declarations = self.declarations(body, &mut uses, is_for_root, None);
+            let declarations = self.declarations(body, &mut uses, is_for_root);
             if !uses.is_empty() {
                 self.note_rule(prelude, &uses)?;
             }
@@ -739,7 +827,7 @@ impl Writer<'_> {
         for part in selector.split(',') {
             self.follow(uses.len() + 1)?;
             let noted = match subject(part) {
-                Some(subject) => self.rules.entry(subject.to_owned()).or_default(),
+                Some(subject) => self.rules.entry(subject).or_default(),
                 None => &mut self.any_element,
             };
             noted.extend(uses.iter().cloned());
@@ -749,7 +837,12 @@ impl Writer<'_> {
 
     /// Refuse an image whose parts repeat each other so often that drawing it
     /// takes very long or much memory.
-    fn check_repetition(&mut self) -> Result<(), String> {
+    ///
+    /// This counts more than is drawn, but never less, whatever a program makes
+    /// of the styles: an element is taken to be painted with every reference
+    /// that it or anything around it has, or that a rule could give it, all at
+    /// once. Returns that count.
+    fn check_repetition(&mut self) -> Result<u64, String> {
         let mut painted: Vec<Rc<Uses>> = Vec::with_capacity(self.nodes.len());
         // Every element comes after the one that holds it.
         for index in 0..self.nodes.len() {
@@ -775,24 +868,25 @@ impl Writer<'_> {
                 painted.push(outer);
                 continue;
             }
-            let set = std::mem::take(&mut node.set);
+            let mut set = std::mem::take(&mut node.set);
+            set.retain(|purpose| !self.styled.contains(purpose));
             self.follow(outer.len() + own.len())?;
             let is_inherited = |(purpose, _): &&(Use, Rc<str>)| !set.contains(purpose);
             own.extend(outer.iter().filter(is_inherited).cloned());
             painted.push(Rc::new(own));
         }
-        self.count_drawn(0, 0, &painted).map(|_| ())
+        self.count_drawn(0, 0, &painted).map(|drawn| drawn.elements)
     }
 
     /// The parts that a reference can mean.
-    fn drawn_parts(&mut self, purpose: Use, id: &str) -> Result<Vec<usize>, String> {
+    fn drawn_parts(&mut self, element: Kind, purpose: Use, id: &str) -> Result<Vec<usize>, String> {
         let Some(parts) = self.parts.get(id) else {
             return Ok(Vec::new());
         };
         let drawn = parts
             .iter()
             .copied()
-            .filter(|part| purpose.draws(self.nodes[*part].kind))
+            .filter(|part| purpose.draws(element, self.nodes[*part].kind))
             .collect();
         self.follow(parts.len())?;
         Ok(drawn)
@@ -816,11 +910,12 @@ impl Writer<'_> {
             return Err("its parts refer to each other too deeply".to_owned());
         }
         node.is_being_counted = true;
-        let mut drawn = Drawn {
-            elements: 1,
+        let kind = node.kind;
+        let own = Drawn {
+            elements: 1 + node.letters,
             points: node.points,
         };
-        let kind = node.kind;
+        let mut drawn = own;
         let uses = std::mem::take(&mut node.uses);
         for child in std::mem::take(&mut node.children) {
             let child = self.count_drawn(child, reference_depth, painted)?;
@@ -832,7 +927,7 @@ impl Writer<'_> {
             if kind == Kind::Colors && purpose != Use::Link {
                 continue;
             }
-            for part in self.drawn_parts(purpose, &id)? {
+            for part in self.drawn_parts(kind, purpose, &id)? {
                 let part = self.count_drawn(part, reference_depth + 1, painted)?;
                 drawn.elements = drawn.elements.saturating_add(part.elements);
                 drawn.points = drawn.points.saturating_add(part.points);
@@ -841,20 +936,14 @@ impl Writer<'_> {
         if matches!(kind, Kind::Shape | Kind::Repeat) {
             self.follow(painted[index].len())?;
             // Text in text is a child with a count of its own.
-            let own = match kind {
-                Kind::Repeat => drawn,
-                _ => Drawn {
-                    elements: 1,
-                    points: self.nodes[index].points,
-                },
-            };
+            let own = if kind == Kind::Repeat { drawn } else { own };
             for (purpose, id) in painted[index].iter() {
                 let times = if purpose.is_on_every_point() {
                     own.points.max(own.elements)
                 } else {
                     own.elements
                 };
-                for part in self.drawn_parts(*purpose, id)? {
+                for part in self.drawn_parts(kind, *purpose, id)? {
                     let part = self.count_drawn(part, reference_depth + 1, painted)?;
                     drawn.elements = drawn
                         .elements
@@ -874,36 +963,52 @@ impl Writer<'_> {
     }
 }
 
-/// Whether a value can leave a property to the surrounding element.
-fn may_inherit(value: &str) -> bool {
-    let value = value.to_ascii_lowercase();
-    ["inherit", "unset", "revert", "var("]
-        .iter()
-        .any(|word| value.contains(word))
-}
-
-/// Whether an element takes a mask or the like from the one around it, which
-/// it does not do unless it says so. It would be drawn once more for each.
-fn inherits_a_part(property: &str, value: &str) -> bool {
-    let property = property.to_ascii_lowercase();
-    value.to_ascii_lowercase().contains("inherit")
-        && (property == "all"
-            || ["mask", "clip-path", "filter"]
-                .iter()
-                .any(|name| property.ends_with(name)))
+/// Whether every program takes this for a color, or for nothing to draw.
+fn is_color_or_none(value: &str) -> bool {
+    let is_hex = |digits: &str| {
+        matches!(digits.len(), 3 | 6) && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+    };
+    value.strip_prefix('#').is_some_and(is_hex)
+        || matches!(
+            value,
+            "none"
+                | "black"
+                | "blue"
+                | "brown"
+                | "cyan"
+                | "gold"
+                | "gray"
+                | "green"
+                | "grey"
+                | "lime"
+                | "magenta"
+                | "maroon"
+                | "navy"
+                | "olive"
+                | "orange"
+                | "pink"
+                | "purple"
+                | "red"
+                | "silver"
+                | "teal"
+                | "white"
+                | "yellow"
+        )
 }
 
 /// The class, identifier or name that every element has for which a selector
-/// is, or nothing if that is not plain. It stands in the last part, before any
-/// condition.
-fn subject(selector: &str) -> Option<&str> {
-    if selector.contains(['(', '[', '"', '\'', '|']) {
-        return None;
-    }
+/// is, in small letters, or nothing if that is not plain. It stands in the last
+/// part, before any condition.
+fn subject(selector: &str) -> Option<String> {
     let last = selector
         .trim()
-        .rsplit(|ch: char| ch.is_whitespace() || ">+~".contains(ch))
+        .rsplit(|ch: char| ch.is_ascii_whitespace() || ">+~".contains(ch))
         .next()?;
+    let is_plain = |ch: char| ch.is_alphanumeric() || "-_.#*:".contains(ch);
+    // Brackets and quotes can hold what looks like the end of a part.
+    if selector.contains(['(', '[', '"', '\'', '|']) || !last.chars().all(is_plain) {
+        return None;
+    }
     let last = last.split(':').next()?;
     let start = last.find('.').or_else(|| last.find('#')).unwrap_or(0);
     let end = last[start..]
@@ -911,7 +1016,8 @@ fn subject(selector: &str) -> Option<&str> {
         .skip(1)
         .find(|(_, ch)| ".#*".contains(*ch))
         .map_or(last.len(), |(at, _)| start + at);
-    Some(&last[start..end]).filter(|subject| !matches!(*subject, "" | "*" | "." | "#"))
+    Some(last[start..end].to_lowercase())
+        .filter(|subject| !matches!(subject.as_str(), "" | "*" | "." | "#"))
 }
 
 /// Whether a rule may be for the first element, whose size is the canvas.
@@ -922,7 +1028,7 @@ fn may_select_root(selector: &str) -> bool {
         || selector.split(',').any(|part| {
             let last = part
                 .trim()
-                .rsplit(|ch: char| ch.is_whitespace() || ">+~".contains(ch))
+                .rsplit(|ch: char| ch.is_ascii_whitespace() || ">+~".contains(ch))
                 .next()
                 .unwrap_or_default();
             let name = last
@@ -1288,6 +1394,19 @@ mod tests {
             ),
             (r#"<svg width="9000" height="9000"/>"#, "canvas"),
             (r#"<svg viewBox="0 0 1e9 1e9"/>"#, "canvas"),
+            (
+                r#"<svg width="calc(90000px)" height="1" viewBox="0 0 1 1"/>"#,
+                "canvas",
+            ),
+            (
+                r#"<svg width="90000vw" height="90000vh" viewBox="0 0 1 1"/>"#,
+                "canvas",
+            ),
+            (
+                r#"<svg width="9000000%" height="9000000%" viewBox="0 0 1 1"/>"#,
+                "canvas",
+            ),
+            (r#"<svg width="-9000" height="9000"/>"#, "canvas"),
             (r#"<svg width="60000000" viewBox="0 0 1 1"/>"#, "canvas"),
             (
                 r#"<svg height="90000" width="100%" viewBox="0 0 1 1"/>"#,
@@ -1395,6 +1514,404 @@ mod tests {
         assert!(problem(&marker).contains("too often"));
     }
 
+    /// A program can ignore a value or a rule, or bring inheritance back in
+    /// many ways. None of them may lower the count.
+    #[test]
+    fn what_looks_like_an_end_of_inheritance_does_not_lower_the_count() {
+        let rects = "<rect/>".repeat(2_000);
+        let pattern = format!("<pattern id='p' fill='none'>{rects}</pattern>");
+        let paths = |path: &str| path.repeat(2_000);
+        for (before, path) in [
+            ("", "<path fill='bogus'/>"),
+            ("", "<path fill='none' style='fill:inherit'/>"),
+            ("", "<path fill='none' style='FILL:unset'/>"),
+            ("<style>path{fill:inherit}</style>", "<path fill='none'/>"),
+            ("<style>x{fill:var(--a)}</style>", "<path fill='none'/>"),
+            ("", "<path FILL='none'/>"),
+            ("", "<path fill=' none'/>"),
+            ("", "<path fill='#12345'/>"),
+            ("", "<path style='fill:none'/>"),
+            ("", "<a/>"),
+        ] {
+            // The pattern would inherit itself if that is not switched off.
+            let source = format!(
+                "<svg>{before}{pattern}<g fill='url(#p)'>{}</g></svg>",
+                paths(path)
+            );
+            assert!(problem(&source).contains("too often"), "{before}{path}");
+        }
+        let plain = format!(
+            "<svg>{pattern}<g fill='url(#p)'>{}</g></svg>",
+            paths("<path fill='none'/>")
+        );
+        assert!(rewritten(plain.as_bytes()).is_ok());
+        for text in [
+            paths("<a>x</a>"),
+            "x".repeat(2_000),
+            paths("<tspan>x</tspan>"),
+        ] {
+            let source = format!("<svg>{pattern}<text fill='url(#p)'>{text}</text></svg>");
+            assert!(problem(&source).contains("too often"));
+        }
+        // CSS splits neither the selector nor the class at such a space.
+        let source = format!(
+            "<svg><style>.a&#xA0;b{{fill:url(#p)}}</style>{pattern}{}</svg>",
+            paths("<path class='a&#xA0;b'/>")
+        );
+        let ruled = rewritten(source.as_bytes()).unwrap();
+        assert!(!ruled.markup.contains("fill:") && ruled.left_out == 1);
+        for style in [
+            "all:unset",
+            "mask-image:inherit",
+            "background:url(#p)",
+            "fill:context-fill",
+            "stroke:Context-Stroke",
+        ] {
+            let source = format!("<svg>{pattern}<g style='{style}'/></svg>");
+            let drawing = rewritten(source.as_bytes()).unwrap();
+            assert!(
+                !drawing.markup.contains(style) && drawing.left_out == 1,
+                "{style}"
+            );
+        }
+        let marker = "<marker id='m'><path fill='context-stroke'/></marker>";
+        assert_eq!(drawing(marker).left_out, 0);
+        let text = r#"<text style="shape-inside:url(#r);">x</text>"#;
+        assert_eq!(inner(text), text);
+        let named = r#"<g mask="url(#inherited-shadow)"></g>"#;
+        assert_eq!(inner(named), named);
+    }
+
+    /// The first element with an identifier has it, except that a gradient and
+    /// a path may share one.
+    #[test]
+    fn an_identifier_names_one_part() {
+        let twice = "<symbol id='i'><path/></symbol><g id='i'><use href='#i'/></g>";
+        let markup = inner(twice);
+        assert_eq!(markup.matches("id=").count(), 1, "{markup}");
+        assert_eq!(drawing(twice).left_out, 0);
+        let styled = format!("<style>#i{{fill:red}}</style>{twice}");
+        assert_eq!(drawing(&styled).left_out, 1);
+        let shared = "<path id='i' fill='url(#i)'/><linearGradient id='i'/>";
+        assert_eq!(inner(shared).matches("id=").count(), 2);
+    }
+
+    /// An element of a random image, for a renderer that is written without
+    /// the code above.
+    #[derive(Default)]
+    struct Item {
+        name: &'static str,
+        id: String,
+        class: usize,
+        attributes: Vec<(usize, &'static str)>,
+        style: Vec<(usize, &'static str)>,
+        letters: usize,
+        points: usize,
+        target: &'static str,
+        parent: usize,
+        children: Vec<usize>,
+    }
+
+    const PROPERTIES: [&str; 4] = ["fill", "stroke", "marker-mid", "mask"];
+    /// The parts that each element draws for these, by the element's values.
+    type Values = [&'static str; 4];
+
+    struct Renderer {
+        items: Vec<Item>,
+        rules: Vec<(&'static str, usize, &'static str)>,
+        budget: u64,
+        depth: usize,
+    }
+
+    impl Renderer {
+        fn matches(&self, selector: &str, index: usize) -> bool {
+            let item = &self.items[index];
+            let has_class = |class: usize| item.class == class;
+            let mut above = index;
+            let mut is_in_group = false;
+            while above != 0 {
+                above = self.items[above].parent;
+                is_in_group |= self.items[above].name == "g";
+            }
+            match selector {
+                "*" => true,
+                ".c1" => has_class(1),
+                "g .c2" => is_in_group && has_class(2),
+                "rect" | "path" | "g" | "text" => item.name == selector,
+                "g>path" => item.name == "path" && self.items[item.parent].name == "g",
+                ":not(.c1)" => !has_class(1),
+                "path:not(.c2)" => item.name == "path" && !has_class(2),
+                "svg" => index == 0,
+                _ => unreachable!("{selector}"),
+            }
+        }
+
+        /// The values of an element. The last rule wins, and a style wins over
+        /// every rule.
+        fn values(&self, index: usize, outer: &Values) -> Values {
+            let item = &self.items[index];
+            let mut values = *outer;
+            for (property, value) in values.iter_mut().enumerate() {
+                let is_inherited = property != 3;
+                let outer = *value;
+                if !is_inherited {
+                    *value = "none";
+                }
+                let rules = self.rules.iter();
+                let rules = rules.filter(|(selector, ..)| self.matches(selector, index));
+                let given = (item.attributes.iter().copied())
+                    .chain(rules.map(|(_, property, value)| (*property, *value)))
+                    .chain(item.style.iter().copied())
+                    .filter(|(given, _)| *given == property);
+                for (_, given) in given {
+                    match given {
+                        "bogus" => {}
+                        // The filter leaves this out for a mask.
+                        "inherit" if !is_inherited => {}
+                        "inherit" => *value = outer,
+                        "unset" if is_inherited => *value = outer,
+                        "unset" => *value = "none",
+                        _ => *value = given,
+                    }
+                }
+            }
+            values
+        }
+
+        fn values_in_document(&self, index: usize) -> Values {
+            if index == 0 {
+                return self.values(0, &["none"; 4]);
+            }
+            let outer = self.values_in_document(self.items[index].parent);
+            self.values(index, &outer)
+        }
+
+        /// Draw a part that `url(#id)` or `#id` names. Nothing if there is no
+        /// end of it.
+        fn part(&mut self, reference: &str, outer: Option<&Values>) -> Option<u64> {
+            let Some((_, id)) = reference.split_once('#') else {
+                return Some(0);
+            };
+            let id = id.trim_end_matches(')');
+            let Some(index) = self.items.iter().position(|item| item.id == id) else {
+                return Some(0);
+            };
+            // A part can hold itself with other values, and that ends.
+            if self.depth > 40 {
+                return None;
+            }
+            self.depth += 1;
+            let own;
+            let outer = match outer {
+                Some(outer) => outer,
+                None => {
+                    own = self.values_in_document(self.items[index].parent);
+                    &own
+                }
+            };
+            let drawn = self.draw(index, outer);
+            self.depth -= 1;
+            drawn
+        }
+
+        /// How many elements are drawn for an element.
+        fn draw(&mut self, index: usize, outer: &Values) -> Option<u64> {
+            self.budget = self.budget.checked_sub(1)?;
+            let values = self.values(index, outer);
+            let mut drawn = 1 + self.part(values[3], None)?;
+            let item = &self.items[index];
+            let (name, target, points) = (item.name, item.target, item.points);
+            let paints = match name {
+                "rect" | "path" => 1,
+                "text" | "tspan" | "a" => item.letters,
+                _ => 0,
+            };
+            for _ in 0..paints {
+                drawn += self.part(values[0], None)? + self.part(values[1], None)?;
+            }
+            for _ in 0..points {
+                drawn += self.part(values[2], None)?;
+            }
+            for child in self.items[index].children.clone() {
+                let is_part = matches!(
+                    self.items[child].name,
+                    "pattern" | "marker" | "mask" | "symbol" | "style"
+                );
+                if !is_part {
+                    drawn += self.draw(child, &values)?;
+                }
+            }
+            if name == "use" {
+                drawn += self.part(target, Some(&values))?;
+            }
+            Some(drawn)
+        }
+    }
+
+    fn write_item(items: &[Item], index: usize, output: &mut String) {
+        let item = &items[index];
+        *output += &format!("<{} class='c{}'", item.name, item.class);
+        if !item.id.is_empty() {
+            *output += &format!(" id='{}'", item.id);
+        }
+        for (property, value) in &item.attributes {
+            *output += &format!(" {}='{value}'", PROPERTIES[*property]);
+        }
+        if !item.style.is_empty() {
+            *output += " style='";
+            for (property, value) in &item.style {
+                *output += &format!("{}:{value};", PROPERTIES[*property]);
+            }
+            *output += "'";
+        }
+        if item.points > 0 {
+            *output += &format!(" d='M0 0{}'", "h1".repeat(item.points - 1));
+        }
+        if !item.target.is_empty() {
+            *output += &format!(" href='{}'", item.target);
+        }
+        *output += &format!(">{}", "x".repeat(item.letters));
+        for child in &item.children {
+            write_item(items, *child, output);
+        }
+        *output += &format!("</{}>", item.name);
+    }
+
+    /// The count is never lower than what a renderer draws.
+    #[test]
+    fn no_image_draws_more_than_is_counted() {
+        const VALUES: [&[&str]; 4] = [
+            &[
+                "none", "red", "#123", "bogus", "inherit", "unset", "url(#p0)", "url(#p1)",
+                "url(#p2)",
+            ],
+            &["none", "red", "bogus", "inherit", "url(#p0)", "url(#p2)"],
+            &["none", "bogus", "inherit", "url(#m0)", "url(#m1)"],
+            &["none", "bogus", "inherit", "unset", "url(#k0)", "url(#k1)"],
+        ];
+        const SELECTORS: &[&str] = &[
+            "*",
+            ".c1",
+            "g .c2",
+            "rect",
+            "path",
+            "g",
+            "text",
+            "g>path",
+            ":not(.c1)",
+            "path:not(.c2)",
+            "svg",
+        ];
+        const PARTS: &[(&str, &str)] = &[
+            ("pattern", "p0"),
+            ("pattern", "p1"),
+            ("pattern", "p2"),
+            ("marker", "m0"),
+            ("marker", "m1"),
+            ("mask", "k0"),
+            ("mask", "k1"),
+            ("symbol", "s0"),
+            ("symbol", "s1"),
+        ];
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut below = |limit: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % limit as u64) as usize
+        };
+        let (mut accepted, mut repeated) = (0, 0);
+        for _ in 0..30_000 {
+            let mut items = vec![Item {
+                name: "svg",
+                ..Item::default()
+            }];
+            let count = 8 + below(24);
+            let mut parts = PARTS.iter().filter(|_| below(2) == 0).collect::<Vec<_>>();
+            // Few references, or nearly every image would have a circle.
+            let density = 2 + below(8);
+            for index in 1..=count {
+                let mut item = Item {
+                    class: below(3),
+                    ..Item::default()
+                };
+                if let Some((name, id)) = parts.pop() {
+                    (item.name, item.id) = (name, (*id).to_owned());
+                } else {
+                    item.name = ["rect", "path", "g", "text", "tspan", "a", "use"][below(7)];
+                }
+                match item.name {
+                    "path" => item.points = 1 + below(5),
+                    "text" | "tspan" | "a" => item.letters = below(4),
+                    "use" => item.target = ["#s0", "#s1"][below(2)],
+                    _ => {}
+                }
+                let mut given = |list: &mut Vec<_>| {
+                    for property in 0..4 {
+                        if below(density) == 0 {
+                            list.push((property, VALUES[property][below(VALUES[property].len())]));
+                        }
+                    }
+                };
+                given(&mut item.attributes);
+                if index % 3 == 0 {
+                    given(&mut item.style);
+                }
+                item.parent = below(index);
+                items[item.parent].children.push(index);
+                items.push(item);
+            }
+            let rules: Vec<_> = (0..below(4))
+                .map(|_| {
+                    let property = below(4);
+                    let values = VALUES[property];
+                    (
+                        SELECTORS[below(SELECTORS.len())],
+                        property,
+                        values[below(values.len())],
+                    )
+                })
+                .collect();
+            let mut sheet = String::new();
+            for (selector, property, value) in &rules {
+                sheet += &format!("{selector}{{{}:{value}}}", PROPERTIES[*property]);
+            }
+            let mut source = String::new();
+            write_item(&items, 0, &mut source);
+            let source = source.replacen('>', &format!("><style>{sheet}</style>"), 1);
+            let mut renderer = Renderer {
+                items,
+                rules,
+                budget: 20_000,
+                depth: 0,
+            };
+            let size = renderer.items.len() as u64;
+            let drawn = renderer.draw(0, &["none"; 4]);
+            let counted = counted(source.as_bytes()).map(|(_, count)| count);
+            match (drawn, &counted) {
+                (_, Err(problem)) => {
+                    assert!(
+                        problem.contains("circle") || problem.contains("too"),
+                        "{problem}"
+                    );
+                }
+                (Some(drawn), Ok(count)) => {
+                    assert!(
+                        drawn <= *count,
+                        "{drawn} are drawn, {count} counted: {source}"
+                    );
+                    accepted += 1;
+                    repeated += usize::from(drawn > size);
+                }
+                (None, Ok(count)) => assert!(
+                    renderer.budget == 0 && *count >= 20_000,
+                    "a circle that was not found, {count} counted: {source}"
+                ),
+            }
+        }
+        assert!(accepted > 5_000 && repeated > 300, "{accepted} {repeated}");
+    }
+
     #[test]
     fn a_rule_is_for_what_its_last_part_names() {
         for (selector, expected) in [
@@ -1413,8 +1930,10 @@ mod tests {
             (".a :not(.b)", None),
             ("[class='a .b']", None),
             ("s|rect", None),
+            (".A:Hover", Some(".a")),
+            ("rect$", None),
         ] {
-            assert_eq!(subject(selector), expected, "{selector:?}");
+            assert_eq!(subject(selector).as_deref(), expected, "{selector:?}");
         }
     }
 
@@ -1451,7 +1970,6 @@ mod tests {
             "<svg><g id='a'><use href='#a'/></g></svg>".to_owned(),
             "<svg><style>*{mask:url(#a)}</style><mask id='a'><g/></mask></svg>".to_owned(),
             "<svg fill='url(#a)'><pattern id='a'><rect/></pattern><rect/></svg>".to_owned(),
-            "<svg><g id='a'/><g id='a'><use href='#a'/></g></svg>".to_owned(),
         ] {
             assert!(problem(&source).contains("circle"), "{source:.90}");
         }
@@ -1464,6 +1982,7 @@ mod tests {
             "<svg fill='url(#a)'><linearGradient id='a'><stop/></linearGradient><rect/></svg>",
             "<svg><style>*{stroke:url(#a)}</style><radialGradient id='a'><stop/></radialGradient></svg>",
             "<svg fill='url(#a)'><pattern id='a'><rect fill='red'/></pattern><rect/></svg>",
+            "<svg><g id='a'/><g id='a'><use href='#a'/></g></svg>",
             "<svg><path id='a' fill='url(#a)'/><linearGradient id='a'><stop/></linearGradient></svg>",
         ] {
             assert!(rewritten(source.as_bytes()).is_ok(), "{source}");
@@ -1641,6 +2160,7 @@ mod tests {
             "<svg width='10em' height='1ex' style='font-size:90000px;color:red'/>",
             "<svg width='1em' height='1'><style>svg{font:90000px serif;color:red}</style></svg>",
             "<svg width='1rem' height='1' font-size='90000' style='color:red'/>",
+            "<svg width='1' height='1' style='color:red'><style>#a&#xA0;b{width:90000px}</style></svg>",
         ] {
             let drawing = rewritten(source.as_bytes()).unwrap();
             assert!(!drawing.markup.contains("90000"), "{}", drawing.markup);
