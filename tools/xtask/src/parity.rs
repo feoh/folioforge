@@ -31,7 +31,7 @@ const TASK_OVERLAPPING_CITATIONS: &str =
 
 const TASK_INITIALS: &str = "tk-match-four-rare-differences-from-pandoc-in-look--4eb430";
 const TASK_SECTION_ELEMENTS: &str = "tk-match-the-last-differences-of-slides-page-links--0d3237";
-const TASK_FORMULA_WARNINGS: &str = "tk-convert-the-tex-formulas-that-only-pandoc-reads--817b2d";
+const TASK_FORMULA_WARNINGS: &str = "tk-match-the-last-formula-differences-from-pandoc-n-7c93cd";
 const TASK_ORG_CODE_BELOW: &str = "tk-read-the-last-org-markup-differences-from-pandoc-6acac6";
 const TASK_CHUNKED_ROLES: &str = "tk-warn-of-repeated-heading-roles-in-chunked-html-a-59b1f4";
 
