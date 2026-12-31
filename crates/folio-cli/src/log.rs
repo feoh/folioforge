@@ -390,7 +390,15 @@ impl From<Diagnostic> for Warning {
             let (kind, fields) = placed_fields(&warning.message).unwrap_or_default();
             return Self::notice(kind, fields, &warning.message);
         }
-        let text = warning.to_string();
+        let mut text = warning.to_string();
+        if let Some(cause) = &warning.cause
+            && warning.code == DiagnosticCode::MathConversionFallback
+            && cause.contains('\n')
+            && let Some(start) = text.strip_suffix(&format!(" {cause}"))
+        {
+            // The lines that show a mistake stand below the warning.
+            text = format!("{start}\n  {}", cause.replace('\n', "\n  "));
+        }
         let mut plain = warning.message;
         if warning.code == DiagnosticCode::SourceMistake {
             plain = plain.replace("\n  ", "\n");
