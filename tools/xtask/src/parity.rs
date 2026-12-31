@@ -23,7 +23,7 @@ const TASK_CROSS_FORMAT_OPTIONS: &str =
 
 const TASK_PACKAGE_WRITERS: &str = "tk-close-the-open-gaps-of-the-docx-pptx-opendocumen-5e8793";
 const TASK_PDF: &str = "tk-close-the-pdf-route-gaps-that-a-run-with-pdflate-4167b6";
-const TASK_PDF_ENGINES: &str = "tk-accept-images-and-formulas-on-the-pdf-engines-ot-385567";
+const TASK_PDF_ENGINES: &str = "tk-embed-svg-images-in-pdfs-take-more-context-formu-dfe741";
 const TASK_LEFT_OUT_DEFINITIONS: &str =
     "tk-highlight-the-12-programming-languages-whose-pan-fd4be1";
 
