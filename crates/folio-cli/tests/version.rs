@@ -11,6 +11,6 @@ fn version_does_not_require_external_engines() {
     assert!(output.status.success());
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).trim(),
-        "folioforge 0.1.0"
+        "folioforge 0.1.1"
     );
 }
