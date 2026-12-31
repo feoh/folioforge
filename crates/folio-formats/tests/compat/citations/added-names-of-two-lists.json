@@ -1,0 +1,61 @@
+[
+  {
+    "id": "a",
+    "type": "book",
+    "title": "Ta",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Poe"
+      },
+      {
+        "family": "Poe"
+      },
+      {
+        "family": "Poe"
+      }
+    ],
+    "editor": [
+      {
+        "family": "Poe"
+      },
+      {
+        "literal": "Poe"
+      }
+    ]
+  },
+  {
+    "id": "b",
+    "type": "book",
+    "title": "Tb",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Poe"
+      },
+      {
+        "family": "Poe"
+      }
+    ],
+    "editor": [
+      {
+        "literal": "Poe"
+      },
+      {
+        "family": "Lee"
+      }
+    ]
+  }
+]

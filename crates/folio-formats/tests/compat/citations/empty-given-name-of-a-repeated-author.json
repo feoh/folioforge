@@ -1,0 +1,37 @@
+[
+  {
+    "id": "a",
+    "type": "book",
+    "title": "Ta",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee"
+      }
+    ]
+  },
+  {
+    "id": "b",
+    "type": "book",
+    "title": "Tb",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "",
+        "family": "Lee"
+      }
+    ]
+  }
+]
