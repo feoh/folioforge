@@ -5,7 +5,7 @@ use super::definition::{
     Target, find_custom_syntax,
 };
 use super::lexers::is_word_character;
-use super::pattern::{FirstCharacters, is_alphanumeric};
+use super::pattern::{FirstCharacters, Pattern, is_alphanumeric};
 use super::{MAX_CODE_TOKENS, MAX_LINE_BYTES, Token, TokenKind, prefix_length};
 use super::{bundled, lexers};
 use std::cell::{Cell, RefCell};
@@ -19,6 +19,8 @@ const MAX_CODE_BYTES: usize = 512 * 1024;
 /// positions. A longer block gets more of them for each byte.
 pub(super) const MAX_STEPS: usize = 50_000_000;
 const STEPS_PER_BYTE: usize = 100;
+/// The steps for the comments of even the shortest code.
+const MIN_COMMENT_STEPS: usize = 200_000;
 const MAX_CONTEXT_DEPTH: usize = 100_000;
 /// Contexts that the end of one line may enter.
 const MAX_LINE_END_DEPTH: usize = 256;
@@ -68,6 +70,54 @@ pub(super) fn tokenize_bundled(
     };
     let most_steps = most_steps.max(source.len().saturating_mul(STEPS_PER_BYTE));
     Some(Tokenizer::new(origin, &[], most_steps).run(source))
+}
+
+/// Marks the comments of one block of code for its lexers, by bundled definitions.
+/// All of them share a number of steps, however often a lexer starts anew.
+pub(super) struct CommentMarks {
+    /// The definitions that were used, by reference name.
+    tokenizers: Vec<(&'static str, Tokenizer<'static>)>,
+    steps: usize,
+    most_steps: usize,
+}
+
+impl CommentMarks {
+    /// For a block of code that has so many bytes.
+    pub(super) fn new(code_length: usize) -> Self {
+        Self {
+            tokenizers: Vec::new(),
+            steps: 0,
+            most_steps: (code_length.saturating_mul(STEPS_PER_BYTE))
+                .saturating_add(MIN_COMMENT_STEPS),
+        }
+    }
+
+    /// The tokens of a comment, which are only those of its first part if the
+    /// steps are spent or the definition fails.
+    pub(super) fn tokens(&mut self, reference: &'static str, text: &str) -> Vec<Token> {
+        if self.steps > self.most_steps {
+            return Vec::new();
+        }
+        let known = (self.tokenizers.iter()).position(|(name, _)| *name == reference);
+        let index = known.unwrap_or_else(|| {
+            let language = bundled::language_for_reference(reference)
+                .expect("the definitions for comments are bundled");
+            let origin = Origin {
+                language,
+                is_custom: false,
+            };
+            let tokenizer = Tokenizer::new(origin, &[], self.most_steps);
+            self.tokenizers.push((reference, tokenizer));
+            self.tokenizers.len() - 1
+        });
+        let tokenizer = &mut self.tokenizers[index].1;
+        tokenizer.steps.set(self.steps);
+        tokenizer.restart();
+        // What it has found before a failure is right.
+        let _ = tokenizer.read(text);
+        self.steps = tokenizer.steps.get();
+        std::mem::take(&mut tokenizer.tokens)
+    }
 }
 
 /// A language that the code uses.
@@ -132,6 +182,10 @@ struct Tokenizer<'a> {
     fault: RefCell<Option<String>>,
     stack: Vec<(Place, Captures)>,
     borrowed: Option<Borrowed>,
+    /// For the lexers that lend their rules.
+    comments: Rc<RefCell<CommentMarks>>,
+    /// The patterns that match nothing in the rest of the line.
+    exhausted: RefCell<HashSet<*const Pattern>>,
     tokens: Vec<Token>,
     steps: Cell<usize>,
     most_steps: usize,
@@ -155,6 +209,7 @@ struct Borrowed {
     position: usize,
     /// Whether the last piece was cut off at the end of a line.
     is_cut: bool,
+    comments: Rc<RefCell<CommentMarks>>,
 }
 
 /// What a lexer has next.
@@ -173,7 +228,13 @@ const FIRST_WINDOW: usize = 256;
 const LOOK_AHEAD: usize = 1024;
 
 impl Borrowed {
-    fn new(lexer: &'static str, place: Place, source: &str, start: usize) -> Self {
+    fn new(
+        lexer: &'static str,
+        place: Place,
+        source: &str,
+        start: usize,
+        comments: &Rc<RefCell<CommentMarks>>,
+    ) -> Self {
         let mut borrowed = Self {
             lexer,
             place,
@@ -185,6 +246,7 @@ impl Borrowed {
             taken: 0,
             position: start,
             is_cut: false,
+            comments: comments.clone(),
         };
         borrowed.widen(source, FIRST_WINDOW);
         borrowed
@@ -196,7 +258,8 @@ impl Borrowed {
             .find(|end| code.is_char_boundary(*end))
             .unwrap_or(code.len());
         (self.tokens, self.enclosed) =
-            lexers::lex(self.lexer, &code[..self.window]).unwrap_or_default();
+            lexers::lex(self.lexer, &code[..self.window], self.comments.clone())
+                .unwrap_or_default();
         self.current = 0;
         self.taken = 0;
         self.advance(self.position - self.start);
@@ -372,6 +435,8 @@ impl<'a> Tokenizer<'a> {
             fault: RefCell::default(),
             stack: vec![(start, Vec::new())],
             borrowed: None,
+            comments: Rc::new(RefCell::new(CommentMarks::new(0))),
+            exhausted: RefCell::default(),
             tokens: Vec::new(),
             steps: Cell::new(0),
             most_steps,
@@ -379,8 +444,23 @@ impl<'a> Tokenizer<'a> {
     }
 
     fn run(mut self, source: &str) -> Result<Vec<Token>, CustomSyntaxError> {
+        self.comments = Rc::new(RefCell::new(CommentMarks::new(source.len())));
+        self.read(source)?;
+        Ok(self.tokens)
+    }
+
+    /// Forget the code that was read, but neither the rules nor the steps.
+    fn restart(&mut self) {
+        self.stack.truncate(1);
+        self.stack[0].1.clear();
+        self.borrowed = None;
+        self.fault.take();
+        self.tokens.clear();
+    }
+
+    fn read(&mut self, source: &str) -> Result<(), CustomSyntaxError> {
         if source.is_empty() {
-            return Ok(self.tokens);
+            return Ok(());
         }
         let mut lines = source.split('\n').peekable();
         let mut line_start = 0;
@@ -404,7 +484,7 @@ impl<'a> Tokenizer<'a> {
                 return Err(CustomSyntaxError::Definition(fault));
             }
         }
-        Ok(self.tokens)
+        Ok(())
     }
 
     fn place(&self) -> Place {
@@ -535,6 +615,7 @@ impl<'a> Tokenizer<'a> {
             position: 0,
             first_non_space: line.len() - line.trim_start().len(),
         };
+        self.exhausted.get_mut().clear();
         let mut idle = 0;
         let mut continues = false;
         while cursor.position < line.len() {
@@ -672,7 +753,7 @@ impl<'a> Tokenizer<'a> {
             .and_then(|mut known| known.reaches(source, place, position).then_some(known));
         let mut borrowed = known.unwrap_or_else(|| {
             self.spend(FIRST_WINDOW);
-            Borrowed::new(lexer, place, source, position)
+            Borrowed::new(lexer, place, source, position, &self.comments)
         });
         let window = borrowed.window;
         borrowed.look_ahead(source);
@@ -977,12 +1058,23 @@ impl<'a> Tokenizer<'a> {
                     self.report(format!("Error compiling regex {}", expression.source));
                     return Ok(None);
                 };
+                if pattern.searches_line()
+                    && self
+                        .exhausted
+                        .borrow()
+                        .contains(&std::ptr::from_ref(pattern))
+                {
+                    return Ok(None);
+                }
                 let mut steps = self.steps.get();
                 let found =
                     pattern.match_start(rest, previous, captures, &mut steps, self.most_steps);
                 self.steps.set(steps);
                 let found = found.map_err(|_| TOO_LONG.to_owned())?;
-                return Ok(found.map(|found| Match {
+                if found.is_none() && pattern.searches_line() {
+                    self.exhausted.borrow_mut().insert(pattern);
+                }
+                return Ok(found.filter(|found| found.length > 0).map(|found| Match {
                     length: found.length,
                     groups: found.groups,
                 }));
@@ -1178,7 +1270,7 @@ fn escape_length(text: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::super::{Token, TokenKind, tokenize};
-    use super::{MAX_STEPS, tokenize_bundled};
+    use super::{CommentMarks, MAX_LINE_BYTES, MAX_STEPS, tokenize_bundled};
     use crate::linear_time::assert_linear;
     use std::time::Duration;
 
@@ -1191,6 +1283,29 @@ mod tests {
         assert_eq!(text(&tokens), source);
         let token = tokens.iter().find(|token| token.text.contains(part));
         token.unwrap_or_else(|| panic!("{part:?}: {tokens:?}")).kind
+    }
+
+    /// Counted in steps, because the time of a repeated search is hidden by the limit.
+    #[test]
+    fn a_long_comment_is_searched_once() {
+        for (open, unit) in [
+            ("--- @param ", "-"),
+            ("--- @param ", ".-"),
+            ("--- @param ", "\u{e9}"),
+            ("--- @defgroup ", "+"),
+            ("--- ", "@param -"),
+        ] {
+            let steps = |length: usize| {
+                let line = format!("{open}{}", unit.repeat(length / unit.len()));
+                assert!(line.len() < MAX_LINE_BYTES);
+                let mut marks = CommentMarks::new(line.len());
+                let tokens = marks.tokens("doxygenlua", &line);
+                assert_eq!(text(&tokens), line);
+                marks.steps
+            };
+            let (short, long) = (steps(3_000), steps(48_000));
+            assert!(long <= short * 17, "{open}{unit}: {short} and {long}");
+        }
     }
 
     // Expected kinds were observed with pinned Pandoc 3.14.

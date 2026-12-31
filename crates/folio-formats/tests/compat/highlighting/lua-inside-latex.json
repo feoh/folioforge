@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "latex"
+     ],
+     []
+    ],
+    "\\begin{luacode}\nif low then\n  tex.print(\"\\end{luacode}\")\n\\end{luacode}\nend\n\"open\n\\end{luacode}\n\\end{luacode}\n\\section{Tide}\n"
+   ]
+  }
+ ]
+}

@@ -664,7 +664,7 @@ fn text_part(lexer: &mut Lexer<'_>, character: char, quote: Option<char>) {
                 lexer.take(TokenKind::Normal, 1);
             }
             // The code has no brace, so it cannot hold such code again.
-            let mut inner = Lexer::new(&lexer.source[lexer.position..end]);
+            let mut inner = lexer.inner(&lexer.source[lexer.position..end]);
             run(&mut inner, Start::BorrowedCode);
             for token in inner.tokens {
                 super::super::push_token(&mut lexer.tokens, token.kind, &token.text);

@@ -85,7 +85,9 @@ block began and so miss its end. Folioforge does the same.
 
 These known gaps record where the colors differ from Pandoc's:
 
-- `html-writer-highlighted-lua-methods-and-calls`: methods and calls in Lua.
+- `html-writer-highlighted-borrowed-code-and-its-marks`: unfinished code between
+  marks of Jira, and the type of a script in HTML.
+- `html-writer-highlighted-lua-comments-with-odd-marks`: rare marks in comments of Lua.
 - `html-writer-highlighted-unfinished-and-odd-code`: unfinished or senseless code in
   PHP and reStructuredText.
 
