@@ -151,22 +151,14 @@ impl Writer for ChunkedHtmlWriter {
         members.insert("sitemap.json".into(), Member::Bytes(map));
         add_images(document, &images, context, &mut members)?;
 
-        let home = (INDEX, title.as_slice());
-        // There can be a page for every heading, so each is only made when the
-        // archive takes it.
-        let archive = write_deterministic_with(&members, fail, |member| {
-            let position = match member {
-                Member::Bytes(bytes) => return Ok(Cow::Borrowed(bytes.as_slice())),
-                Member::Page(position) => *position,
-            };
-            let page = &pages[position];
-            let chunk = std::mem::take(&mut chunks[position]);
+        let page_body = |position: usize, chunk: Vec<Flow<'_>>| {
             let page_entries = warns_of_page_contents.then(|| contents::outline(&chunk));
             let chunk = if options.section_divs {
                 chunk
             } else {
                 flatten(chunk)
             };
+            let page = &pages[position];
             let heading = if page.has_heading {
                 &page.title
             } else {
@@ -185,6 +177,19 @@ impl Writer for ChunkedHtmlWriter {
             let mut out = Markup::default();
             renderer.flows(&chunk, &mut out);
             renderer.append_footnotes(&mut out);
+            Ok::<_, FormatError>((renderer, variables, out))
+        };
+        let home = (INDEX, title.as_slice());
+        // There can be a page for every heading, so each is only made when the
+        // archive takes it.
+        let archive = write_deterministic_with(&members, fail, |member| {
+            let position = match member {
+                Member::Bytes(bytes) => return Ok(Cow::Borrowed(bytes.as_slice())),
+                Member::Page(position) => *position,
+            };
+            let page = &pages[position];
+            let chunk = std::mem::take(&mut chunks[position]);
+            let (renderer, variables, out) = page_body(position, chunk)?;
             let previous = position.checked_sub(1).map(|before| &pages[before]);
             let html = site.page(
                 &renderer,
@@ -201,7 +206,19 @@ impl Writer for ChunkedHtmlWriter {
             )?;
             Ok(Cow::Owned(html.into_bytes()))
         })?;
-        // Whatever the whole text repeats, a page has repeated or left out.
+        // A page whose file another one replaced is not in the archive, but
+        // Pandoc warns of what it repeats all the same.
+        for (position, page) in pages.iter().enumerate() {
+            let is_kept = matches!(
+                members.get(&page.file),
+                Some(Member::Page(kept)) if *kept == position
+            );
+            if !is_kept {
+                page_body(position, std::mem::take(&mut chunks[position]))?;
+            }
+        }
+        // Every page was made by now, so if none repeats an attribute or left
+        // out a role, the whole text has nothing to warn of either.
         if on_index.has_any() || on_pages.iter().any(RepeatedAttributes::has_any) {
             repeated_in_whole_text(document, options, shallowest, shift)?.warn(context);
         }

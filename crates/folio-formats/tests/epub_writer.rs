@@ -186,38 +186,43 @@ fn the_title_of_the_title_page_has_no_forbidden_characters() {
     assert!(title_page("T\u{1b}i\u{7}de \"↔\"").contains("<title>Tide &quot;↔&quot;</title>"));
 }
 
+/// The repeated attributes of which chunked HTML warns, without the value `2`.
+fn repeated_attributes(json: &str, options: &FormatOptions) -> String {
+    let document = folio_formats::json::decode(json.as_bytes()).unwrap();
+    let mut context = context();
+    FormatRegistry::builtins()
+        .writer("chunkedhtml")
+        .unwrap()
+        .write(
+            &document,
+            options,
+            &mut context,
+            &mut BufferedOutput::default(),
+        )
+        .unwrap();
+    let warnings = context.take_warnings();
+    let names = warnings.iter().map(|warning| {
+        let attribute = warning
+            .message
+            .strip_prefix("Ignoring duplicate attribute ")
+            .unwrap();
+        attribute.trim_end_matches("=\"2\".")
+    });
+    names.collect::<Vec<_>>().join(" ")
+}
+
 /// Pandoc 3.14 names what repeats in the contents, the title and the whole text
 /// before it does so for each page.
 #[test]
 fn chunked_html_names_repeated_attributes_in_pandocs_order() {
     let json = include_str!("compat/html/writer/repeated-attributes-on-pages.json");
-    let document = folio_formats::json::decode(json.as_bytes()).unwrap();
     let warnings = |table_of_contents| {
         let options = FormatOptions {
             table_of_contents,
             toc_depth: 3,
             ..FormatOptions::default()
         };
-        let mut context = context();
-        FormatRegistry::builtins()
-            .writer("chunkedhtml")
-            .unwrap()
-            .write(
-                &document,
-                &options,
-                &mut context,
-                &mut BufferedOutput::default(),
-            )
-            .unwrap();
-        let warnings = context.take_warnings();
-        let names = warnings.iter().map(|warning| {
-            let attribute = warning
-                .message
-                .strip_prefix("Ignoring duplicate attribute ")
-                .unwrap();
-            attribute.trim_end_matches("=\"2\".").to_owned()
-        });
-        names.collect::<Vec<_>>().join(" ")
+        repeated_attributes(json, &options)
     };
     assert_eq!(
         warnings(false),
@@ -229,4 +234,39 @@ fn chunked_html_names_repeated_attributes_in_pandocs_order() {
         "tb ta td title tb ta tb ta td tb tc role=\"b2\". ta pa td \
          title title tb tb tc title ta td ta pa td"
     );
+}
+
+/// A page can have the file name of a later page or of the site map, which then
+/// takes its place. Pandoc 3.14 warns of what it repeats all the same.
+#[test]
+fn chunked_html_names_repeated_attributes_of_replaced_pages() {
+    let span = |name: &str, text: &str| {
+        format!(
+            r#"{{"t":"Span","c":[["",[],[["{name}","1"],["{name}","2"]]],[{{"t":"Str","c":"{text}"}}]]}}"#
+        )
+    };
+    let heading = |title: &str| format!(r#"{{"t":"Header","c":[1,["",[],[]],[{title}]]}}"#);
+    let plain = |text: &str| heading(&format!(r#"{{"t":"Str","c":"{text}"}}"#));
+    let paragraph = format!(r#"{{"t":"Para","c":[{}]}}"#, span("p", "x"));
+    let warnings = |blocks: [&str; 3], template: &str, table_of_contents| {
+        let json = format!(
+            r#"{{"pandoc-api-version":[1,23,1],"meta":{{}},"blocks":[{}]}}"#,
+            blocks.join(",")
+        );
+        let mut options = FormatOptions {
+            table_of_contents,
+            toc_depth: 3,
+            ..FormatOptions::default()
+        };
+        options.book.chunk_template = Some(template.into());
+        repeated_attributes(&json, &options)
+    };
+    let in_title = [&*heading(&span("h", "A")), &plain("A"), &plain("B")];
+    assert_eq!(warnings(in_title, "%h.html", false), "h h h h");
+    assert_eq!(warnings(in_title, "%h.html", true), "h h h h h h");
+    let in_text = [&*plain("A"), &paragraph, &plain("A")];
+    assert_eq!(warnings(in_text, "%h.html", false), "p p");
+    assert_eq!(warnings(in_text, "%h.html", true), "p p");
+    let as_site_map = [&*plain("sitemap"), &paragraph, &plain("B")];
+    assert_eq!(warnings(as_site_map, "%h.json", false), "p p");
 }
