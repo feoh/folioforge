@@ -23,7 +23,7 @@ const TASK_CROSS_FORMAT_OPTIONS: &str =
 
 const TASK_PACKAGE_WRITERS: &str = "tk-close-the-open-gaps-of-the-docx-pptx-opendocumen-5e8793";
 const TASK_PDF: &str = "tk-close-the-pdf-route-gaps-that-a-run-with-pdflate-4167b6";
-const TASK_HIGHLIGHTING: &str = "tk-match-the-last-highlighting-differences-in-lua-m-723485";
+const TASK_HIGHLIGHTING: &str = "tk-match-rare-highlighting-differences-from-pandoc--ff889f";
 
 const TASK_OVERLAPPING_CITATIONS: &str =
     "tk-match-the-given-names-pandoc-leaves-out-when-gro-ab6cc9";
