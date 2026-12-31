@@ -309,7 +309,7 @@ fn pages(
                 file: chunk_file(
                     template,
                     position,
-                    section.shown_number().unwrap_or_default(),
+                    section.file_number().unwrap_or_default(),
                     &text_of(section.heading.title),
                     section.identifier(),
                 ),

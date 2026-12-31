@@ -86,10 +86,6 @@
     ]
   },
   "chunkedhtml": {
-    "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json": [
-      "chunkedhtml-writer-heading-of-class-section",
-      "html-writer-class-section-of-headings"
-    ],
     "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
       "html-writer-highlighted-bash-rare-forms"
     ],
@@ -177,9 +173,6 @@
     ]
   },
   "dzslides": {
-    "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json": [
-      "html-writer-class-section-of-headings"
-    ],
     "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
       "html-writer-highlighted-bash-rare-forms"
     ],
@@ -200,9 +193,6 @@
     ]
   },
   "epub": {
-    "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json": [
-      "html-writer-class-section-of-headings"
-    ],
     "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
@@ -223,9 +213,6 @@
     ],
     "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json": [
       "html-writer-highlighted-perl-here-documents-in-calls"
-    ],
-    "crates/folio-formats/tests/compat/html/writer/heading-of-class-section.json": [
-      "epub3-writer-heading-of-class-section"
     ],
     "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
       "epub-writer-sweep-0c2ac8da"
@@ -267,9 +254,6 @@
     ]
   },
   "epub3": {
-    "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json": [
-      "html-writer-class-section-of-headings"
-    ],
     "crates/folio-formats/tests/compat/fb2/reader/field-survey.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
@@ -363,9 +347,6 @@
     ]
   },
   "html4": {
-    "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json": [
-      "html-writer-class-section-of-headings"
-    ],
     "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
       "html-writer-highlighted-bash-rare-forms"
     ],
@@ -386,9 +367,6 @@
     ]
   },
   "html5": {
-    "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json": [
-      "html-writer-class-section-of-headings"
-    ],
     "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
       "html-writer-highlighted-bash-rare-forms"
     ],
@@ -403,9 +381,6 @@
     ],
     "crates/folio-formats/tests/compat/highlighting/perl-here-documents-in-calls.json": [
       "html-writer-highlighted-perl-here-documents-in-calls"
-    ],
-    "crates/folio-formats/tests/compat/html/writer/heading-with-epub-type.json": [
-      "html-writer-heading-with-epub-type"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "html5-writer-attribute-name-with-space"
@@ -601,9 +576,6 @@
     ]
   },
   "revealjs": {
-    "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json": [
-      "html-writer-class-section-of-headings"
-    ],
     "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
       "html-writer-highlighted-bash-rare-forms"
     ],

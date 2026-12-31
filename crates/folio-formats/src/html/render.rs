@@ -4,7 +4,7 @@ use super::attributes::{
     Dimension, Naming, RepeatedAttributes, attributes, borrow_pairs, dimension,
     identifier_and_classes, key_values, merge_style, push_classes, push_identifier,
 };
-use super::flow::{Flow, Heading, Section};
+use super::flow::{Flow, Heading, Section, is_role};
 use super::markup::{Attributes, Markup};
 use super::output_identifier;
 use crate::docx::writer::tables::stringify_blocks;
@@ -396,7 +396,7 @@ impl<'a> Renderer<'a> {
                     attr,
                     identifier: &attr.identifier,
                     title,
-                    number: None,
+                    number: self.given_number(attr),
                     merged: false,
                 };
                 let mut attributes = Attributes::new();
@@ -442,7 +442,7 @@ impl<'a> Renderer<'a> {
                                     attr: heading,
                                     identifier: &heading.identifier,
                                     title,
-                                    number: None,
+                                    number: self.given_number(heading),
                                     merged: true,
                                 },
                                 div: Some(attr),
@@ -499,6 +499,15 @@ impl<'a> Renderer<'a> {
         }
     }
 
+    /// The number that a heading inside another block shows. Such headings are
+    /// not counted, but can have a number as an attribute.
+    fn given_number(&self, attr: &Attr) -> Option<String> {
+        attribute(attr, "number")
+            .filter(|_| self.options.number_sections)
+            .filter(|_| !attr.classes.iter().any(|class| class == "unnumbered"))
+            .map(str::to_owned)
+    }
+
     /// Whether a section inside another block gets an element with its level.
     fn wraps_sections(&self) -> bool {
         self.options.section_divs || self.epub_notes().is_some()
@@ -519,7 +528,7 @@ impl<'a> Renderer<'a> {
             attr,
             identifier,
             title,
-            number: None,
+            number: self.given_number(attr),
             merged: true,
         };
         let mut attributes = Attributes::new();
@@ -574,7 +583,8 @@ impl<'a> Renderer<'a> {
     ) {
         out.open(tag, &attributes);
         let hides_number = self.book.is_some_and(|book| book.hides_section_numbers);
-        if let Some(number) = heading.number.as_ref().filter(|_| !hides_number) {
+        let number = (heading.number.as_ref()).filter(|number| !hides_number && !number.is_empty());
+        if let Some(number) = number {
             out.open("span", &[("class".into(), "header-section-number".into())]);
             out.text(number);
             out.close("span");
@@ -597,9 +607,12 @@ impl<'a> Renderer<'a> {
             push_identifier(&mut attributes, self.naming(), heading_id);
         }
         let repeated = self.repeated;
-        // The role belongs to the section.
-        let (others, own) = repeated
-            .during(|| self.heading_attributes_with(&section.heading, |name| !is_role(name)));
+        // The role belongs to the section, unless both have attributes of their own.
+        let (others, own) = repeated.during(|| {
+            self.heading_attributes_with(&section.heading, |name| {
+                section.keeps_heading || !is_role(name)
+            })
+        });
         attributes.extend(others);
         self.heading(&section.heading, tag, attributes, out);
         repeated.move_to_end(own);
@@ -624,23 +637,20 @@ impl<'a> Renderer<'a> {
                 &div.identifier
             },
         );
-        let classes = kinds
-            .iter()
-            .copied()
-            .chain(heading.classes.iter().map(String::as_str))
-            .chain(
-                div.classes
-                    .iter()
-                    .map(String::as_str)
-                    .filter(|class| *class != "section"),
-            );
+        let is_in_book = matches!(self.format, "epub2" | "epub3" | "chunkedhtml");
+        // The class of a Div that is a section itself stays with the heading.
+        let leaves_out_section = section.heading.merged || is_in_book;
+        let own_classes = (heading.classes.iter())
+            .filter(|class| !leaves_out_section || *class != "section")
+            .chain(div.classes.iter().filter(|class| *class != "section"));
+        let classes = (kinds.iter().copied()).chain(own_classes.map(String::as_str));
         push_classes(&mut attributes, classes);
         // Of the attributes of a Div that became one with its heading, the last
         // one with a name counts.
         let mut names = std::collections::HashSet::new();
         let mut own = borrow_pairs(div)
             .rev()
-            .filter(|(name, _)| attribute(heading, name).is_none())
+            .filter(|(name, _)| section.keeps_heading || !section.heading.has_attribute(name))
             .filter(|(name, _)| section.keeps_heading || names.insert(*name))
             .collect::<Vec<_>>();
         own.reverse();
@@ -649,7 +659,7 @@ impl<'a> Renderer<'a> {
             .collect::<Vec<_>>();
         // In the parts of a book the last role and the last epub:type of a
         // heading count, and come before its other attributes.
-        if matches!(self.format, "epub2" | "epub3" | "chunkedhtml") {
+        if is_in_book {
             let (mut roles, others) = pairs
                 .into_iter()
                 .partition::<Vec<_>, _>(|(name, _)| is_role(name));
@@ -677,16 +687,7 @@ impl<'a> Renderer<'a> {
 
     fn section(&mut self, section: &Section<'_>, out: &mut Markup) {
         let level = format!("level{}", section.heading.level);
-        let has_role = section
-            .heading
-            .attr
-            .key_values
-            .iter()
-            .any(|(name, _)| name == "role");
-        let kinds: &[&str] = match (
-            section.flat || has_role && self.slides.is_some(),
-            self.html5,
-        ) {
+        let kinds: &[&str] = match (section.flat, self.html5) {
             (true, _) => &[],
             (false, true) => &[&level],
             (false, false) => &["section", &level],
@@ -1547,10 +1548,6 @@ fn is_html4_heading_attribute(name: &str) -> bool {
             | "onkeydown"
             | "onkeyup"
     )
-}
-
-fn is_role(name: &str) -> bool {
-    matches!(name, "role" | "epub:type")
 }
 
 fn is_wrapper(attr: &Attr, children: usize) -> bool {

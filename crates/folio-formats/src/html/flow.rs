@@ -17,6 +17,25 @@ pub(crate) struct Heading<'a> {
     pub merged: bool,
 }
 
+impl Heading<'_> {
+    /// Whether an attribute belongs on a section element, which the heading
+    /// then opens at every level.
+    fn has_role(&self) -> bool {
+        self.attr.key_values.iter().any(|(name, _)| is_role(name))
+    }
+
+    /// Whether the heading shows an attribute, its number included.
+    pub fn has_attribute(&self, name: &str) -> bool {
+        name == "number" && self.number.is_some()
+            || super::render::attribute(self.attr, name).is_some()
+    }
+}
+
+/// Whether an attribute of a heading says what its section is.
+pub(super) fn is_role(name: &str) -> bool {
+    matches!(name, "role" | "epub:type")
+}
+
 #[derive(Debug)]
 pub(crate) struct Section<'a> {
     pub heading: Heading<'a>,
@@ -45,6 +64,16 @@ impl<'a> Section<'a> {
     pub fn shown_number(&self) -> Option<&str> {
         let given = || super::render::attribute(self.heading.attr, "number");
         self.heading.number.as_deref().or_else(given)
+    }
+
+    /// The number in the name of a file, which a Div can give as well.
+    pub fn file_number(&self) -> Option<&str> {
+        let given = || {
+            let mut pairs = self.div?.key_values.iter().rev();
+            let (_, number) = pairs.find(|(name, _)| name == "number")?;
+            Some(number.as_str())
+        };
+        self.shown_number().or_else(given)
     }
 }
 
@@ -148,11 +177,7 @@ impl FlowBuilder {
                 }
             };
             close_from(heading.level, &mut open, &mut root);
-            let role = heading
-                .attr
-                .key_values
-                .iter()
-                .any(|(name, _)| name == "role");
+            let role = heading.has_role();
             // A role on a heading belongs to its section wrapper at every level.
             if heading.level > self.section_level && !role {
                 current(&mut open, &mut root).push(Flow::Heading(heading));
@@ -246,15 +271,12 @@ fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>>
     if !one_section {
         return vec![Flow::Div(attr, children)];
     }
-    if attr.identifier.is_empty() && attr.classes.is_empty() && attr.key_values.is_empty() {
-        match children.first_mut() {
-            Some(Flow::Heading(heading)) => {
-                heading.merged = true;
-                children.push(Flow::SectionEnd);
-            }
-            Some(Flow::Section(section)) => section.heading.merged = true,
-            _ => {}
-        }
+    if attr.identifier.is_empty()
+        && attr.classes.is_empty()
+        && attr.key_values.is_empty()
+        && let Some(Flow::Section(section)) = children.first_mut()
+    {
+        section.heading.merged = true;
         return children;
     }
     match children.remove(0) {
@@ -266,7 +288,7 @@ fn arrange_div<'a>(attr: &'a Attr, mut children: Vec<Flow<'a>>) -> Vec<Flow<'a>>
             div: Some(attr),
             ..section
         })],
-        Flow::Heading(heading) if adds_only_an_identifier(attr, &heading) => {
+        Flow::Heading(heading) if !needs_element(Some(attr), &heading) => {
             let identifier = if attr.identifier.is_empty() {
                 heading.identifier
             } else {
@@ -304,14 +326,7 @@ pub(crate) fn flatten(flows: Vec<Flow<'_>>) -> Vec<Flow<'_>> {
     let mut output = Vec::new();
     for flow in flows {
         match flow {
-            Flow::Section(section)
-                if section
-                    .heading
-                    .attr
-                    .key_values
-                    .iter()
-                    .any(|(name, _)| name == "role") =>
-            {
+            Flow::Section(section) if needs_element(section.div, &section.heading) => {
                 output.push(Flow::Section(Section {
                     flat: true,
                     children: flatten(section.children),
@@ -319,34 +334,14 @@ pub(crate) fn flatten(flows: Vec<Flow<'_>>) -> Vec<Flow<'_>> {
                 }));
             }
             Flow::Section(section) => {
-                let mut children = flatten(section.children);
-                let heading = section.heading;
-                match section.div {
-                    Some(div) if !adds_only_an_identifier(div, &heading) => {
-                        output.push(Flow::Section(Section {
-                            heading,
-                            div: Some(div),
-                            flat: true,
-                            keeps_heading: false,
-                            is_untitled: section.is_untitled,
-                            children,
-                        }));
-                    }
-                    div => {
-                        let identifier = match div {
-                            Some(div) if !div.identifier.is_empty() => &div.identifier,
-                            _ => heading.identifier,
-                        };
-                        let merged = heading.merged;
-                        output.push(Flow::Heading(Heading {
-                            identifier,
-                            ..heading
-                        }));
-                        output.append(&mut children);
-                        if merged {
-                            output.push(Flow::SectionEnd);
-                        }
-                    }
+                let merged = section.heading.merged;
+                output.push(Flow::Heading(Heading {
+                    identifier: section.identifier(),
+                    ..section.heading
+                }));
+                output.append(&mut flatten(section.children));
+                if merged {
+                    output.push(Flow::SectionEnd);
                 }
             }
             Flow::Div(attr, children) => output.push(Flow::Div(attr, flatten(children))),
@@ -354,6 +349,15 @@ pub(crate) fn flatten(flows: Vec<Flow<'_>>) -> Vec<Flow<'_>> {
         }
     }
     output
+}
+
+/// Whether a section says something that its heading does not, or the other way
+/// round, so that the heading alone cannot stand for it. An element leaves the
+/// class `section` to the heading, and takes over its role.
+fn needs_element(div: Option<&Attr>, heading: &Heading<'_>) -> bool {
+    heading.has_role()
+        || heading.attr.classes.iter().any(|class| class == "section")
+        || div.is_some_and(|div| !adds_only_an_identifier(div, heading))
 }
 
 /// Whether a Div says nothing that its heading does not say already, except
@@ -366,5 +370,5 @@ fn adds_only_an_identifier(div: &Attr, heading: &Heading<'_>) -> bool {
             .all(|class| class == "section" || heading.attr.classes.contains(class))
         // The values of the heading win.
         && (div.key_values.iter())
-            .all(|(name, _)| heading.attr.key_values.iter().any(|(own, _)| own == name))
+            .all(|(name, _)| heading.has_attribute(name))
 }
