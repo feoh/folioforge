@@ -265,6 +265,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
     // What the open `<(` were in the place of.
     let mut before_substitutions: Vec<Expect> = Vec::new();
     let mut open_parentheses = 0_usize;
+    let mut open_braces = 0_usize;
     // Where a name such as the one after `function` ends. More of a word there is
     // a command.
     let mut command_start = None;
@@ -472,7 +473,7 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 continue;
             }
             // Without a `{` before it, the brace is no part of the word.
-            if character == '}' && !groups.contains(&'{') {
+            if character == '}' && open_braces == 0 {
                 lexer.take(TokenKind::Error, 1);
                 command_start = Some(lexer.position);
                 continue;
@@ -481,10 +482,12 @@ fn commands(lexer: &mut Lexer<'_>, end: End, nesting: usize) {
                 "{" => {
                     lexer.take(TokenKind::Keyword, 1);
                     groups.push('{');
+                    open_braces += 1;
                     continue;
                 }
                 "}" => {
                     let kind = if closes_group(&mut groups, '{') {
+                        open_braces -= 1;
                         TokenKind::Keyword
                     } else {
                         TokenKind::Error

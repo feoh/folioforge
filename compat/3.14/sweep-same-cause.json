@@ -1,7 +1,16 @@
 {
   "ansi": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json": [
       "plain-writer-control-character"
@@ -41,8 +50,17 @@
     ]
   },
   "beamer": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json": [
       "latex-writer-sweep-22a3a9e6"
@@ -62,8 +80,17 @@
     ]
   },
   "chunkedhtml": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "chunkedhtml-writer-attribute-name-with-space"
@@ -73,13 +100,31 @@
     "crates/folio-formats/tests/compat/epub/reader/links-and-identifiers.expected.json": [
       "context-writer-sweep-2150bac4"
     ],
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ]
   },
   "docx": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/latex/writer/notes-in-figure-caption.json": [
       "docx-writer-sweep-3278d75c"
@@ -113,8 +158,17 @@
     ]
   },
   "dzslides": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "dzslides-writer-attribute-name-with-space"
@@ -127,8 +181,17 @@
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
       "epub-writer-sweep-0c2ac8da"
@@ -147,8 +210,17 @@
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
       "epub-writer-sweep-0c2ac8da"
@@ -164,8 +236,17 @@
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/muse/reader/directives.expected.json": [
       "epub-writer-sweep-0c2ac8da"
@@ -195,8 +276,17 @@
     ]
   },
   "fodt": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json": [
       "fodt-writer-formula-joined-accents-in-table"
@@ -227,24 +317,51 @@
     ]
   },
   "html4": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "html4-writer-attribute-name-with-space"
     ]
   },
   "html5": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "html5-writer-attribute-name-with-space"
     ]
   },
   "latex": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json": [
       "latex-writer-sweep-22a3a9e6"
@@ -263,13 +380,31 @@
     ]
   },
   "man": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ]
   },
   "ms": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/html/writer/math-method-greek.json": [
       "ms-writer-math-omicron"
@@ -279,8 +414,17 @@
     ]
   },
   "odt": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/latex/writer/line-without-text-before-break.json": [
       "odt-writer-image-data-address-with-space"
@@ -315,8 +459,17 @@
     ]
   },
   "opendocument": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ]
   },
   "plain": {
@@ -340,8 +493,17 @@
     ]
   },
   "pptx": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json": [
       "pptx-writer-sweep-2ada62fc"
@@ -360,8 +522,17 @@
     ]
   },
   "revealjs": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "revealjs-writer-attribute-name-with-space"
@@ -402,24 +573,51 @@
     ]
   },
   "s5": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "s5-writer-attribute-name-with-space"
     ]
   },
   "slideous": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "slideous-writer-attribute-name-with-space"
     ]
   },
   "slidy": {
+    "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json": [
+      "html-writer-highlighted-bash-rare-forms"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json": [
       "html-writer-highlighted-borrowed-rules-in-markdown"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json": [
+      "html-writer-highlighted-cmake-documentation-comments"
+    ],
+    "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json": [
+      "html-writer-highlighted-latex-listings-in-lua"
     ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "slidy-writer-attribute-name-with-space"

@@ -419,6 +419,8 @@ fn add_patterns(steps: &mut Vec<Step>, patterns: &mut Vec<(&str, Move)>, place: 
 pub(super) fn run(lexer: &mut Lexer<'_>, grammar: &Grammar) {
     let compiled = grammar.compiled();
     let mut stack = vec![0usize];
+    // Where the string or comment begins that is open, and its place in the stack.
+    let mut open: Option<(usize, usize)> = None;
     while !lexer.rest().is_empty() {
         let line_start = lexer.position;
         let line_end = line_start + lexer.line_length();
@@ -438,6 +440,7 @@ pub(super) fn run(lexer: &mut Lexer<'_>, grammar: &Grammar) {
                     None => lexer.take(found.step.kind, found.length),
                 }
                 apply(&mut stack, found.step.go);
+                follow(lexer, grammar, &stack, &mut open, position);
                 if lexer.position > position {
                     joins_lines = found.step.joins_lines;
                     idle_moves = 0;
@@ -449,6 +452,7 @@ pub(super) fn run(lexer: &mut Lexer<'_>, grammar: &Grammar) {
                 }
             } else if let Some(go) = context.otherwise.filter(|_| idle_moves < MAX_IDLE_MOVES) {
                 apply(&mut stack, grammar.target(go));
+                follow(lexer, grammar, &stack, &mut open, lexer.position);
                 idle_moves += 1;
                 continue;
             }
@@ -469,12 +473,47 @@ pub(super) fn run(lexer: &mut Lexer<'_>, grammar: &Grammar) {
                 let current = stack.last().copied().unwrap_or(0);
                 let go = grammar.contexts[current].line_end;
                 apply(&mut stack, grammar.target(go));
+                follow(lexer, grammar, &stack, &mut open, lexer.position);
                 if !matches!(go, Go::Leave(_)) || stack.len() == 1 {
                     break;
                 }
             }
         }
         lexer.take(TokenKind::Normal, usize::from(!lexer.rest().is_empty()));
+    }
+    if let Some((start, _)) = open {
+        lexer.enclose(start);
+    }
+}
+
+/// Note where strings and comments begin and end after a move between contexts,
+/// which a token from `start` on may have led to.
+fn follow(
+    lexer: &mut Lexer<'_>,
+    grammar: &Grammar,
+    stack: &[usize],
+    open: &mut Option<(usize, usize)>,
+    start: usize,
+) {
+    let is_text = |context: &usize| {
+        let context = &grammar.contexts[*context];
+        context.is_comment
+            || matches!(
+                context.kind,
+                TokenKind::Comment
+                    | TokenKind::String
+                    | TokenKind::SpecialString
+                    | TokenKind::VerbatimString
+            )
+    };
+    if let Some((start, place)) = *open
+        && !stack.get(place).is_some_and(is_text)
+    {
+        lexer.enclose(start);
+        *open = None;
+    }
+    if open.is_none() && stack.len() > 1 && stack.last().is_some_and(is_text) {
+        *open = Some((start, stack.len() - 1));
     }
 }
 
@@ -484,7 +523,9 @@ fn embedded(lexer: &mut Lexer<'_>, length: usize, run: fn(&mut Lexer<'_>)) {
     for token in inner.tokens {
         super::super::push_token(&mut lexer.tokens, token.kind, &token.text);
     }
+    let start = lexer.position;
     lexer.position += length;
+    lexer.enclose(start);
 }
 
 fn apply(stack: &mut Vec<usize>, target: Target) {

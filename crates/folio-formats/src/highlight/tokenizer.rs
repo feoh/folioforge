@@ -9,6 +9,7 @@ use super::{MAX_CODE_TOKENS, MAX_LINE_BYTES, Token, TokenKind, prefix_length};
 use super::{bundled, lexers};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -142,12 +143,13 @@ struct Borrowed {
     /// How much of the code the lexer has seen.
     window: usize,
     tokens: Vec<Token>,
+    /// The strings, comments and the like, from `start` on. No other rule counts
+    /// inside them.
+    enclosed: Vec<Range<usize>>,
     /// The current token and how much of it is taken.
     current: usize,
     taken: usize,
     position: usize,
-    /// The quote that ends the string which is open here.
-    quote: Option<char>,
     /// Whether the last piece was cut off at the end of a line.
     is_cut: bool,
 }
@@ -156,8 +158,6 @@ struct Borrowed {
 struct Piece {
     kind: TokenKind,
     length: usize,
-    /// The quote that ends the string which is open after the piece.
-    quote: Option<char>,
     /// Nothing that the lexer has seen comes after it.
     is_last: bool,
 }
@@ -174,10 +174,10 @@ impl Borrowed {
             start,
             window: 0,
             tokens: Vec::new(),
+            enclosed: Vec::new(),
             current: 0,
             taken: 0,
             position: start,
-            quote: None,
             is_cut: false,
         };
         borrowed.widen(source, FIRST_WINDOW);
@@ -189,7 +189,8 @@ impl Borrowed {
         self.window = (window..code.len())
             .find(|end| code.is_char_boundary(*end))
             .unwrap_or(code.len());
-        self.tokens = lexers::tokenize(self.lexer, &code[..self.window]).unwrap_or_default();
+        (self.tokens, self.enclosed) =
+            lexers::lex(self.lexer, &code[..self.window]).unwrap_or_default();
         self.current = 0;
         self.taken = 0;
         self.advance(self.position - self.start);
@@ -213,48 +214,42 @@ impl Borrowed {
         if is_next && self.position < position {
             self.advance(position - self.position);
             self.position = position;
-            // A string that does not go on in the next line has ended.
-            let kind = self.tokens.get(self.current).map(|token| token.kind);
-            if !matches!(
-                kind,
-                Some(TokenKind::String | TokenKind::SpecialChar | TokenKind::Character)
-            ) {
-                self.quote = None;
+            // What the lexer has not seen may still belong to a string.
+            while self.start + self.window <= position && self.start + self.window < source.len() {
+                self.widen(source, self.window.saturating_mul(2));
             }
         }
         is_next
+    }
+
+    /// The first string or the like that does not end before the position.
+    fn next_enclosed(&self) -> Option<&Range<usize>> {
+        let position = self.position - self.start;
+        let next = (self.enclosed).partition_point(|part| part.end <= position);
+        self.enclosed.get(next)
     }
 
     /// Whether the position is inside a string or another token in which no
     /// other rule counts.
     fn is_inside_token(&self) -> bool {
         let token = self.tokens.get(self.current);
-        self.quote.is_some()
+        let position = self.position - self.start;
+        (self.next_enclosed()).is_some_and(|part| part.start < position)
             || self.is_cut && self.taken > 0 && token.is_some_and(|token| !is_divisible(token.kind))
     }
 
-    /// What comes next: a word of a token that can stand for several, a string
-    /// up to its end, or the rest of another token. Strings that follow each
-    /// other are one token.
+    /// What comes next: a word of a token that can stand for several, or the rest
+    /// of another token. Strings that follow each other are one token, of which
+    /// each is a piece.
     fn piece(&self) -> Option<Piece> {
         let token = self.tokens.get(self.current)?;
         let rest = &token.text[self.taken..];
-        let mut quote = self.quote;
-        let length = if is_divisible(token.kind) && quote.is_none() {
-            plain_length(rest)
-        } else if token.kind == TokenKind::String {
-            let opened = rest.chars().next().filter(|first| "\"'`".contains(*first));
-            let start = usize::from(quote.is_none() && opened.is_some());
-            quote = quote.or(opened);
-            match quote.and_then(|quote| closing_quote(&rest[start..], quote)) {
-                Some(end) => {
-                    quote = None;
-                    start + end
-                }
-                None => rest.len(),
-            }
-        } else {
-            rest.len()
+        let position = self.position - self.start;
+        let length = match self.next_enclosed() {
+            Some(part) if part.start <= position => rest.len().min(part.end - position),
+            _ if is_divisible(token.kind) => plain_length(rest),
+            Some(part) => rest.len().min(part.start - position),
+            None => rest.len(),
         };
         // The text of a desktop entry that no rule matches is a key.
         let kind = match token.kind {
@@ -264,7 +259,6 @@ impl Borrowed {
         Some(Piece {
             kind,
             length,
-            quote,
             is_last: self.current + 1 == self.tokens.len() && length == rest.len(),
         })
     }
@@ -280,11 +274,9 @@ impl Borrowed {
         let piece = self.piece().unwrap_or(Piece {
             kind: TokenKind::Normal,
             length: most,
-            quote: None,
             is_last: true,
         });
         let length = piece.length.min(most);
-        self.quote = piece.quote;
         self.is_cut = length < piece.length;
         self.advance(length);
         self.position += length;
@@ -292,20 +284,14 @@ impl Borrowed {
     }
 }
 
-/// Where the first quote on the line ends that no backslash comes before.
-fn closing_quote(text: &str, quote: char) -> Option<usize> {
-    let mut characters = text.char_indices();
-    while let Some((index, character)) = characters.next() {
-        match character {
-            '\n' => return None,
-            '\\' => {
-                characters.next();
-            }
-            _ if character == quote => return Some(index + quote.len_utf8()),
-            _ => {}
-        }
+/// Whether Pandoc finds such a token with a pattern that has groups of its own,
+/// so that those of the pattern which led to the context are lost. This makes
+/// Markdown miss the end of a fenced block after a number in PHP.
+fn forgets_groups(lexer: &str, kind: TokenKind) -> bool {
+    match lexer {
+        "php" => matches!(kind, TokenKind::Number | TokenKind::Float),
+        _ => false,
     }
-    None
 }
 
 /// Whether a token can stand for several that are next to each other.
@@ -572,6 +558,12 @@ impl<'a> Tokenizer<'a> {
             if let Some(lexer) = rules.lexer {
                 let (kind, length) =
                     self.borrow(lexer, source, line_start + position, line.len() - position);
+                if !is_inside_token
+                    && forgets_groups(lexer, kind)
+                    && let Some((_, captures)) = self.stack.last_mut()
+                {
+                    captures.clear();
+                }
                 let kind = match kind {
                     TokenKind::Normal => context.kind,
                     kind => kind,

@@ -134,6 +134,7 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
     let mut blocks: Vec<bool> = Vec::new();
     let mut in_declaration = false;
     while let Some(character) = lexer.peek() {
+        let start = lexer.position;
         if lexer.starts_with("--") {
             let length = match long_bracket(&lexer.rest()[2..]) {
                 Some(length) => length + 2,
@@ -146,8 +147,10 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
             }
         } else if let Some(length) = long_bracket(lexer.rest()) {
             lexer.take(TokenKind::VerbatimString, length);
+            lexer.enclose(start);
         } else if matches!(character, '"' | '\'') {
             string(lexer, character);
+            lexer.enclose(start);
         } else if character.is_ascii_digit()
             || (character == '.' && lexer.peek_at(1).is_some_and(|next| next.is_ascii_digit()))
         {

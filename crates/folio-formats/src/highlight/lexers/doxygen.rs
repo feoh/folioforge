@@ -197,7 +197,8 @@ pub(super) fn whole(lexer: &mut Lexer<'_>) {
 
 /// Take a documentation comment of `length` bytes.
 pub(super) fn documentation(lexer: &mut Lexer<'_>, length: usize) {
-    let end = lexer.position + length;
+    let start = lexer.position;
+    let end = start + length;
     let comment = &lexer.rest()[..length];
     let is_block = comment.starts_with("/*");
     let mark = if is_block && comment.len() > 4 && comment.ends_with("*/") {
@@ -217,6 +218,7 @@ pub(super) fn documentation(lexer: &mut Lexer<'_>, length: usize) {
         TokenKind::Comment
     };
     lexer.take(kind, mark);
+    lexer.enclose(start);
 }
 
 struct Documentation<'l, 's> {

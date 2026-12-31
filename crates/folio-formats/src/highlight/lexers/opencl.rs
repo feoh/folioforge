@@ -101,4 +101,5 @@ pub(super) static OPENCL: Grammar = Grammar::new(&[
     ),
     line_comment("line comment").rules(&[rule(r"\\$", Comment).joins_lines()]),
     block_comment("comment", &[rule(r"\*/", Comment).leave()]),
-]);
+])
+.separators("!%&'()*+,-./:;<=>?[\\]^{|}~");

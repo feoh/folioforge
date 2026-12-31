@@ -72,9 +72,21 @@ A definition can use rules of another language. If the file of that language is
 not bundled, its own lexer takes the text that no other rule matches, such as
 the R code of R Markdown and of R manual pages, C and PHP in Markdown and Org,
 and Lua in ConTeXt. The rules of the outer definition count between its tokens.
-Two rare cases in Markdown differ from Pandoc, which the known gap
-`html-writer-highlighted-borrowed-rules-in-markdown` records: Pandoc misses the
-end of some blocks `rst`, and it takes text after `?>` in a block `php` for HTML.
+Strings, comments and conditions of the inner language keep those rules out, as
+in Pandoc.
+
+These known gaps record where the colors differ from Pandoc's:
+
+- `html-writer-highlighted-borrowed-rules-in-markdown`: Pandoc misses the end of
+  some blocks `rst` in Markdown, and it does not know `<?php` in a block `php`,
+  nor `?>`, after which it takes text for HTML.
+- `html-writer-highlighted-latex-listings-in-lua`: LaTeX has its own lexer, which
+  takes a `lstlisting` with `language=Lua` for plain code. Pandoc reads it as Lua
+  and misses its end.
+- `html-writer-highlighted-cmake-documentation-comments`: the own lexer of CMake
+  does not mark reStructuredText in comments that start with `#[[.rst:`.
+- `html-writer-highlighted-bash-rare-forms`: elements of a Bash array with
+  subscripts, and some rarer forms.
 
 ### Definitions that are not bundled
 

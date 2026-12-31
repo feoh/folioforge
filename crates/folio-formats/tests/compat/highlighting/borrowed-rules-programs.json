@@ -96,6 +96,123 @@
     ],
     "\\examples{\ncat(\"high\\n}\", sep = \"\")\n}\nSome \\bold{text}.\n"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\necho \"Hello\n$name\";\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\necho \"Hello\n$name\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\n$a = <<<EOT\nit's \"Hello\n```\n$name\nEOT;\n$b = \"c\";\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\n$level = 1.5;\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```php\nif ($level > (2 + 1)) {\n    echo \"high\";\n}\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```c\n/* TODO: levels\n```\n*/\n#if 0\n```\n#endif\nint level;\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```cs\n/* levels\n```\n*/\nint level;\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "markdown"
+     ],
+     []
+    ],
+    "```r\nx <- `the\n```\nlevel` + 1\n```\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rmarkdown"
+     ],
+     []
+    ],
+    "It is `r mean(x) # TODO `high`, or *low*.\n"
+   ]
   }
  ]
 }

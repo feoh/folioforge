@@ -25,16 +25,25 @@ pub(super) fn run(lexer: &mut Lexer<'_>) {
     // Whether each open bracket is one in which `name =` names an argument.
     let mut brackets: Vec<bool> = Vec::new();
     while let Some(character) = lexer.peek() {
+        let start = lexer.position;
         match character {
             '#' => lexer.comment(lexer.line_length()),
-            '"' | '\'' => string(lexer, character),
+            '"' | '\'' => {
+                string(lexer, character);
+                lexer.enclose(start);
+            }
             '`' => {
                 lexer.take(TokenKind::String, 1);
-                lexer.take_span(TokenKind::Attribute, |character| {
-                    !matches!(character, '`' | '\n')
-                });
+                while let Some(next) = lexer.peek().filter(|next| *next != '`') {
+                    let kind = match next {
+                        '\n' => TokenKind::Normal,
+                        _ => TokenKind::Attribute,
+                    };
+                    lexer.take_char(kind);
+                }
                 let closes = lexer.starts_with("`");
                 lexer.take(TokenKind::String, usize::from(closes));
+                lexer.enclose(start);
             }
             '(' | '[' | '{' => {
                 brackets.push(character == '(');

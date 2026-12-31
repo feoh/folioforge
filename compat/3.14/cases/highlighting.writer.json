@@ -450,6 +450,54 @@
     "expected_warnings": []
   },
   {
+    "id": "html-writer-highlighted-latex-listings-in-lua",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/latex-listings-in-lua.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The text is the same, some colors differ. Pandoc reads `lstlisting` with `language=Lua` as Lua and misses its end, so the LaTeX after it is colored as Lua too. LaTeX has its own lexer here, which takes the listing for verbatim text and goes on with LaTeX after it. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+  },
+  {
+    "id": "html-writer-highlighted-cmake-documentation-comments",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/cmake-documentation-comments.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The text is the same, some colors differ. Pandoc marks reStructuredText in a comment of CMake that starts with `#[[.rst:`, and what ends it. CMake has its own lexer here, which takes all of it for a plain comment. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+  },
+  {
+    "id": "html-writer-highlighted-bash-rare-forms",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/bash-rare-forms.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The text is the same, some colors differ. The lexer for Bash does not know subscripts of the elements of an array, the name and braces after `coproc`, strings such as `$\"a\"`, `${a@Q}`, patterns such as `@(a|b)`, `>&-` and `;&` as Pandoc marks them. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+  },
+  {
     "id": "html-writer-highlighted-borrowed-rules-in-markdown",
     "reader": "json",
     "writer": "html",
@@ -463,7 +511,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "The text is the same, some colors differ. In a block `rst` of Markdown, Pandoc loses what it noted of the opening fence when a pattern of reStructuredText matches, so it takes the closing fence for interpreted text and the block does not end. In a block `php`, Pandoc does not know `?>` and takes the tag after it for HTML. The lexers that stand for the two definitions, which are not bundled, know neither. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "known_gap": "The text is the same, some colors differ. In a block `rst` of Markdown, Pandoc loses what it noted of the opening fence when a pattern of reStructuredText matches, so it takes the closing fence for interpreted text and the block does not end. In a block `php`, Pandoc does not know `<?php`, nor `?>`, after which it takes a tag for HTML. The lexers that stand for the two definitions, which are not bundled, know neither. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
   },
   {
     "id": "html-writer-highlighted-borrowed-rules",

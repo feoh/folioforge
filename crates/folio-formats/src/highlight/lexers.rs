@@ -2,6 +2,7 @@
 //! get wrong. They cover everyday code and always keep every source byte.
 
 use super::{Token, TokenKind};
+use std::ops::Range;
 
 mod ada;
 mod bash;
@@ -57,6 +58,13 @@ pub(super) fn is_known(language: &str) -> bool {
 
 /// Tokens for a language by its reference name, if it has a lexer here.
 pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
+    lex(language, source).map(|(tokens, _)| tokens)
+}
+
+/// The same, with the strings, comments and other parts in which only rules of
+/// their own count, in order. Only lexers that stand for a definition which is not
+/// bundled tell of all of them.
+pub(super) fn lex(language: &str, source: &str) -> Option<(Vec<Token>, Vec<Range<usize>>)> {
     let mut lexer = Lexer::new(source);
     match language {
         "bash" => bash::run(&mut lexer),
@@ -127,7 +135,7 @@ pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
         "sgml" => table::run(&mut lexer, &sgml::SGML),
         _ => return None,
     }
-    Some(lexer.tokens)
+    Some((lexer.tokens, lexer.enclosed))
 }
 
 /// Words that stand out in comments.
@@ -184,6 +192,8 @@ struct Lexer<'s> {
     source: &'s str,
     position: usize,
     tokens: Vec<Token>,
+    /// The parts that `lex` tells of.
+    enclosed: Vec<Range<usize>>,
     /// Where the line that was last measured ends, which keeps a long line from
     /// being scanned again for every token.
     line_end: std::cell::Cell<Option<usize>>,
@@ -197,6 +207,7 @@ impl<'s> Lexer<'s> {
             source,
             position: 0,
             tokens: Vec::new(),
+            enclosed: Vec::new(),
             line_end: std::cell::Cell::new(None),
             line_start: std::cell::Cell::new((0, true)),
         }
@@ -219,6 +230,14 @@ impl<'s> Lexer<'s> {
         let text = &self.rest()[..length];
         super::push_token(&mut self.tokens, kind, text);
         self.position += length;
+    }
+
+    /// Note that what was taken since `start` is one string, comment or the like.
+    fn enclose(&mut self, start: usize) {
+        while self.enclosed.last().is_some_and(|last| last.start >= start) {
+            self.enclosed.pop();
+        }
+        self.enclosed.push(start..self.position);
     }
 
     fn take_char(&mut self, kind: TokenKind) {
@@ -301,10 +320,12 @@ impl<'s> Lexer<'s> {
 
     /// Take a comment of `length` bytes.
     fn comment(&mut self, length: usize) {
-        let end = self.position + length;
+        let start = self.position;
+        let end = start + length;
         while self.position < end {
             self.comment_piece(TokenKind::Comment, end);
         }
+        self.enclose(start);
     }
 
     /// Take a word of a comment, a mark in it or one other character, but
@@ -832,6 +853,14 @@ mod tests {
     ];
 
     const UNCLOSED_MARKS: &[(&str, &str)] = &[
+        ("bash", "(}"),
+        ("bash", "<(}"),
+        ("dockerfile", "RUN (}"),
+        // Spaces, because a search for one character passes over text fast.
+        (
+            "php",
+            "\"$a[                                                            ",
+        ),
         ("ada", "16#"),
         ("ada", "-- kate: a "),
         ("ada", "-- SPDX-License-Identifier: MIT "),

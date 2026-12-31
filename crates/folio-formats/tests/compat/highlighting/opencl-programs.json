@@ -31,6 +31,19 @@
     ],
     "#if 0\n// An older version of the kernel.\nkernel void old(global int *a) { a[0] = 1; }\n#else\nkernel void fill(write_only image2d_t img, private int value) {\n    int2 at = (int2)(get_global_id(0), get_global_id(1));\n    write_imagei(img, at, value ? 'a' : '\\0');\n}\n#endif\n\ntypedef struct { half depth; uchar flags; ulong2 span; } gauge_t;\nstatic inline double weigh(double x) { return x * 010 - 3UL; }"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "opencl"
+     ],
+     []
+    ],
+    "int level = '5;\n"
+   ]
   }
  ]
 }

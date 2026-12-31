@@ -1092,6 +1092,20 @@ mod tests {
                 TokenKind::Comment,
                 "*/",
             ),
+            // A mark in the comment does not end it.
+            (
+                "markdown",
+                "```c\n/* TODO\n```\n*/ int x;\n```\n",
+                TokenKind::Comment,
+                "*/",
+            ),
+            // The string goes on after the line end, but not after its quote.
+            (
+                "markdown",
+                "```php\necho \"a\n$b\";\n```\nc\n",
+                TokenKind::Information,
+                "```",
+            ),
             (
                 "context",
                 "\\startluacode\nlocal x\n\\stopluacode",

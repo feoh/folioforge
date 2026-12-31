@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "latex"
+     ],
+     []
+    ],
+    "\\begin{lstlisting}[language=Lua]\nlocal level = 1\n\\end{lstlisting}\nSome \\emph{text}.\n"
+   ]
+  }
+ ]
+}
