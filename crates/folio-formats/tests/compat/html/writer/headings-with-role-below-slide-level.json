@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Header","c":[1,["a",[],[]],[{"t":"Str","c":"A"}]]},{"t":"Header","c":[2,["b",[],[["epub:type","e"]]],[{"t":"Str","c":"B"}]]},{"t":"Header","c":[3,["c",[],[["epub:type","e"]]],[{"t":"Str","c":"C"}]]},{"t":"Header","c":[3,["d",[],[["role","e"]]],[{"t":"Str","c":"D"}]]},{"t":"Para","c":[{"t":"Str","c":"p"}]}]}

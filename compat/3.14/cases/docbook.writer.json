@@ -395,5 +395,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "docbook-writer-role-of-quoted-section-heading", "reader": "json", "writer": "docbook", "input": "crates/folio-formats/tests/compat/html/writer/quoted-headings-with-number-and-role.json", "json_document": "crates/folio-formats/tests/compat/html/writer/quoted-headings-with-number-and-role.json", "compare_as": "text", "feature_ids": ["docbook-writer-role-of-quoted-section-heading"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "For a division of class section in a quotation, Pandoc writes the identifier of the division on the section element and leaves out the attribute role of its heading. Folioforge writes role=\"r\" there. 0.1.1 did the same. Task: tk-write-the-section-elements-of-html-pages-as-pand-9cf2f4."}
 ]
