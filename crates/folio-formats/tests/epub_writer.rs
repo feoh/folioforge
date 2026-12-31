@@ -185,3 +185,48 @@ fn the_title_of_the_title_page_has_no_forbidden_characters() {
     };
     assert!(title_page("T\u{1b}i\u{7}de \"↔\"").contains("<title>Tide &quot;↔&quot;</title>"));
 }
+
+/// Pandoc 3.14 names what repeats in the contents, the title and the whole text
+/// before it does so for each page.
+#[test]
+fn chunked_html_names_repeated_attributes_in_pandocs_order() {
+    let json = include_str!("compat/html/writer/repeated-attributes-on-pages.json");
+    let document = folio_formats::json::decode(json.as_bytes()).unwrap();
+    let warnings = |table_of_contents| {
+        let options = FormatOptions {
+            table_of_contents,
+            toc_depth: 3,
+            ..FormatOptions::default()
+        };
+        let mut context = context();
+        FormatRegistry::builtins()
+            .writer("chunkedhtml")
+            .unwrap()
+            .write(
+                &document,
+                &options,
+                &mut context,
+                &mut BufferedOutput::default(),
+            )
+            .unwrap();
+        let warnings = context.take_warnings();
+        let names = warnings.iter().map(|warning| {
+            let attribute = warning
+                .message
+                .strip_prefix("Ignoring duplicate attribute ")
+                .unwrap();
+            attribute.trim_end_matches("=\"2\".").to_owned()
+        });
+        names.collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(
+        warnings(false),
+        "tb ta td title tb ta td tb tc role=\"b2\". ta pa td \
+         title title tb tc title ta pa td"
+    );
+    assert_eq!(
+        warnings(true),
+        "tb ta td title tb ta tb ta td tb tc role=\"b2\". ta pa td \
+         title title tb tb tc title ta td ta pa td"
+    );
+}

@@ -655,7 +655,13 @@ impl<'a> Renderer<'a> {
                 .partition::<Vec<_>, _>(|(name, _)| is_role(name));
             let mut names = std::collections::HashSet::new();
             roles.reverse();
-            roles.retain(|(name, _)| names.insert(*name));
+            roles.retain(|(name, _)| {
+                let is_last = names.insert(*name);
+                if !is_last {
+                    self.repeated.leave_out_role();
+                }
+                is_last
+            });
             roles.reverse();
             roles.extend(others);
             pairs = roles;

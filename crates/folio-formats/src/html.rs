@@ -83,7 +83,7 @@ impl HtmlWriter {
     }
 
     /// The body without surrounding page markup, and its table of contents.
-    fn body(
+    pub(crate) fn body(
         &self,
         document: &Document,
         options: &FormatOptions,
