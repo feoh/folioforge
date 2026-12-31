@@ -433,6 +433,22 @@ mod tests {
     }
 
     #[test]
+    fn markup_in_nested_parts_is_not_read_again_at_every_level() {
+        for (start, end) in [("*a_{", "}*"), ("*a [cite:see ", " @k]*")] {
+            let source = format!("{}b{}\n", start.repeat(20), end.repeat(20));
+            assert!(read(&source).is_ok(), "{start}");
+        }
+    }
+
+    #[test]
+    fn markup_that_closes_where_it_is_too_deep_is_not_refused() {
+        let text = "x y ".repeat(1000);
+        let (start, end) = ("*a ".repeat(47), "a* ".repeat(47));
+        let source = format!("{start}/a *a {text}a* a/ {end}\n");
+        assert!(read(&source).is_ok());
+    }
+
+    #[test]
     fn a_text_over_many_elements_takes_linear_time() {
         let line = format!("- {}\n", "b".repeat(60));
         assert_linear("\\(a - b \\)", 50_000, Duration::from_secs(2), |size| {

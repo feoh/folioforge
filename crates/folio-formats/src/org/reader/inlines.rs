@@ -233,8 +233,12 @@ struct Parser<'a> {
     is_trying_alone: bool,
     /// Only where markup closes counts, not what is in it.
     is_checking: bool,
-    /// The place where markup that was checked closes, by the points that the search for its end went through.
+    /// The place where markup that was checked closes, by the points that the
+    /// search for its end went through.
     closed: HashMap<Search, Place>,
+    /// The same for markup that was tried by itself. It can hold more markup
+    /// than where it stands, so its end can be another one.
+    closed_alone: HashMap<Search, Place>,
     /// Text that does not occur from a place on.
     absent: HashMap<String, usize>,
     /// Where code opened with this mark is known not to close, by the mark around
@@ -313,6 +317,7 @@ impl<'a> Parser<'a> {
             is_trying_alone: false,
             is_checking: false,
             closed: HashMap::new(),
+            closed_alone: HashMap::new(),
             absent: HashMap::new(),
             unended_code: HashMap::new(),
             closings: HashMap::new(),
@@ -569,6 +574,10 @@ impl<'a> Parser<'a> {
     /// Read a part of the text that Pandoc reads by itself.
     fn nested(&mut self, source: &str) -> Inlines {
         self.place.after_opening = None;
+        if self.is_checking {
+            // To read it here as well would double the work at every level.
+            return Inlines::default();
+        }
         if self.depth >= MAX_DEPTH {
             return Inlines::str(source);
         }
@@ -849,6 +858,20 @@ impl<'a> Parser<'a> {
         Some(unclosed)
     }
 
+    /// Where a search that came to this point before found its end.
+    fn closed_from(&mut self, search: &Search) -> Option<Place> {
+        if let Some(end) = self.closed.get(search) {
+            return Some(end.clone());
+        }
+        let nested = Search {
+            nesting: Some(self.nesting()),
+            ..search.clone()
+        };
+        let end = self.closed.get(&nested)?.clone();
+        self.too_deep = true;
+        Some(end)
+    }
+
     /// Remember a search that found no end.
     fn fail(&mut self, points: Vec<Search>, nesting: (usize, usize, usize), unclosed: Unclosed) {
         let nesting = self.too_deep.then_some(nesting);
@@ -868,6 +891,7 @@ impl<'a> Parser<'a> {
         let tried = self.tried_alone.get(&kind).copied().unwrap_or(end);
         if !self.is_trying_alone && at < tried {
             self.is_trying_alone = true;
+            std::mem::swap(&mut self.closed, &mut self.closed_alone);
             let was_checking = std::mem::replace(&mut self.is_checking, true);
             self.tried_alone.insert(kind, at);
             self.spend((tried - at) / SCAN);
@@ -895,6 +919,7 @@ impl<'a> Parser<'a> {
             self.place = place;
             (self.unclosed, self.too_deep) = (unclosed, too_deep);
             self.is_trying_alone = false;
+            std::mem::swap(&mut self.closed, &mut self.closed_alone);
             self.is_checking = was_checking;
         }
         let first = Search {
@@ -959,7 +984,7 @@ impl<'a> Parser<'a> {
                 break false;
             }
             if self.is_checking
-                && let Some(end) = self.closed.get(&point)
+                && let Some(end) = self.closed_from(&point)
             {
                 // What is in it does not matter here.
                 self.place.at = end.at;
@@ -985,14 +1010,16 @@ impl<'a> Parser<'a> {
         };
         if !is_closed {
             self.fail(points, nesting, self.unclosed);
-        } else if self.is_checking && !self.too_deep {
+        } else if self.is_checking {
+            let nesting = self.too_deep.then_some(nesting);
             let end = Place {
                 open: Vec::new(),
                 ..self.place.clone()
             };
             points.retain(|point| point.end == self.chars.len());
-            let points = points.into_iter().map(|point| (point, end.clone()));
-            self.closed.extend(points);
+            let points = points.into_iter();
+            self.closed
+                .extend(points.map(|point| (Search { nesting, ..point }, end.clone())));
         }
         self.unclosed = self.unclosed.max(unclosed_before);
         self.too_deep |= was_too_deep;
@@ -1246,10 +1273,13 @@ impl<'a> Parser<'a> {
                 };
                 return Inline::Span(place, Vec::new());
             }
-        } else if let Some(contents) = self.notes.definitions.get(&label)
-            && let Some(contents) = repetition::copy(contents)
-        {
-            return Inline::Note(contents);
+        } else if let Some(contents) = self.notes.definitions.get(&label) {
+            if self.is_checking {
+                return Inline::Note(Vec::new());
+            }
+            if let Some(contents) = repetition::copy(contents) {
+                return Inline::Note(contents);
+            }
         }
         Inline::Str(format!("[{label}]"))
     }
@@ -1275,7 +1305,13 @@ impl<'a> Parser<'a> {
         }
         let close = self.citation_end()?;
         let source = self.slice(self.place.at, close + 1);
-        let citations = citations(&source, self.extensions, self.notes, self.depth + 1)?;
+        let affix = |text: &str| {
+            if self.is_checking {
+                return Inlines::default();
+            }
+            parse_affix(text, self.extensions, self.notes, self.depth + 1)
+        };
+        let citations = citations(&source, affix)?;
         let cite = Inline::Cite(citations, text(&source).0);
         self.place.at = close + 1;
         self.place.after_opening = None;
@@ -1842,12 +1878,8 @@ fn citation_for(key: &str, mode: CitationMode) -> Citation {
     }
 }
 
-fn citations(
-    source: &str,
-    extensions: Extensions,
-    notes: &Notes<'_>,
-    depth: usize,
-) -> Option<Vec<Citation>> {
+/// The citations in `source`, with the text around their keys read by `affix`.
+fn citations(source: &str, affix: impl Fn(&str) -> Inlines) -> Option<Vec<Citation>> {
     let (style, rest) = source
         .strip_prefix("[cite")?
         .strip_suffix(']')?
@@ -1883,7 +1915,6 @@ fn citations(
     if !is_valid || parts.iter().all(|(_, key)| key.is_none()) {
         return None;
     }
-    let affix = |text: &str| parse_affix(text, extensions, notes, depth);
     let mut result: Vec<Citation> = Vec::new();
     let mut common_prefix = Vec::new();
     for (index, (mut prefix, key)) in parts.into_iter().enumerate() {
