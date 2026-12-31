@@ -240,8 +240,9 @@ struct Parser<'a> {
     /// Something was not read as an object because it is nested too deeply.
     too_deep: bool,
     /// From where on markup too deep to be read was tried by itself, by the mark
-    /// around it, the lines crossed and whether it is in single quotes.
-    tried_alone: HashMap<(Option<char>, usize, bool), usize>,
+    /// around it, the lines crossed, whether it is in single quotes and the end
+    /// of the text.
+    tried_alone: HashMap<(Option<char>, usize, bool, usize), usize>,
     is_trying_alone: bool,
     /// Only where markup closes counts, not what is in it.
     is_checking: bool,
@@ -251,8 +252,8 @@ struct Parser<'a> {
     /// The same for markup that was tried by itself. It can hold more markup
     /// than where it stands, so its end can be another one.
     closed_alone: HashMap<Search, (Place, &'a [char])>,
-    /// Text that does not occur from a place on.
-    absent: HashMap<String, usize>,
+    /// By the end of the text, what does not occur in it from a place on.
+    absent: HashMap<usize, HashMap<String, usize>>,
     /// What is known of code, by its mark, the one around it and the end of the
     /// text.
     code_ends: HashMap<(char, Option<char>, usize), CodeEnd<'a>>,
@@ -369,9 +370,6 @@ impl<'a> Parser<'a> {
         self.other_source = (before, std::mem::take(&mut self.source));
         if end == chars.len() {
             self.source = source;
-        }
-        if before < chars.len() {
-            self.absent.clear();
         }
     }
 
@@ -594,7 +592,9 @@ impl<'a> Parser<'a> {
             .all(|(offset, ch)| self.peek(offset) == Some(ch))
     }
     fn find(&mut self, from: usize, text: &str) -> Option<usize> {
-        if self.absent.get(text).is_some_and(|absent| from >= *absent) {
+        let end = self.chars.len();
+        let absent = self.absent.get(&end).and_then(|absent| absent.get(text));
+        if absent.is_some_and(|absent| from >= *absent) {
             return None;
         }
         let pattern: Vec<char> = text.chars().collect();
@@ -604,7 +604,8 @@ impl<'a> Parser<'a> {
             .position(|window| window == pattern);
         self.spend(found.unwrap_or(self.chars.len() - from) / SCAN);
         if found.is_none() {
-            self.absent.insert(text.to_owned(), from);
+            let absent = self.absent.entry(end).or_default();
+            absent.insert(text.to_owned(), from);
         }
         found.map(|offset| from + offset)
     }
@@ -962,8 +963,8 @@ impl<'a> Parser<'a> {
     fn fails_alone(&mut self, mark: char) -> bool {
         let at = self.place.at;
         let around = self.place.open.last().copied();
-        let kind = (around, self.place.lines, self.place.in_single_quotes);
         let end = self.chars.len();
+        let kind = (around, self.place.lines, self.place.in_single_quotes, end);
         let tried = self.tried_alone.get(&kind).copied().unwrap_or(end);
         if !self.is_trying_alone && at < tried {
             self.is_trying_alone = true;
@@ -2142,6 +2143,7 @@ mod tests {
             ("*_=a [fn:: b] ", "=_*"),
             ("*_=a \\foo ", "=_"),
             ("***a ", ""),
+            ("*=a {{{b ", "=*x"),
         ] {
             let limit = std::time::Duration::from_secs(10);
             crate::linear_time::assert_linear(unit, 4_000, limit, |size| {

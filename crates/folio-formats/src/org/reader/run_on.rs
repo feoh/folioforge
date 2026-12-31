@@ -433,6 +433,23 @@ mod tests {
     }
 
     #[test]
+    fn long_text_above_code_that_goes_on_is_not_refused() {
+        for (unit, below) in [("*=a {{{b ", "- 7=*x"), ("/*_=a b/ ", "- 7=_*")] {
+            let source = format!("x {}\n{below}\n", unit.repeat(1_000));
+            assert!(read(&source).is_ok(), "{unit}");
+        }
+    }
+
+    #[test]
+    fn markup_too_deep_in_a_line_that_is_given_up_does_not_stop_the_program() {
+        for depth in [47, 48, 49, 60, 100] {
+            let marks = "*a ".repeat(depth);
+            // It may be refused.
+            read(&format!("_=a {marks}\n- 7=_x {marks}* _\n")).ok();
+        }
+    }
+
+    #[test]
     fn markup_in_nested_parts_is_not_read_again_at_every_level() {
         for (start, end) in [("*a_{", "}*"), ("*a [cite:see ", " @k]*")] {
             let source = format!("{}b{}\n", start.repeat(20), end.repeat(20));
