@@ -56,6 +56,9 @@
     "crates/folio-formats/tests/compat/highlighting/unfinished-and-odd-code.json": [
       "html-writer-highlighted-unfinished-and-odd-code"
     ],
+    "crates/folio-formats/tests/compat/html/writer/speaker-notes-with-a-heading-after-a-note.json": [
+      "beamer-writer-heading-in-speaker-notes"
+    ],
     "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json": [
       "latex-writer-sweep-22a3a9e6"
     ],
@@ -113,7 +116,15 @@
       "html-writer-highlighted-unfinished-and-odd-code"
     ]
   },
+  "djot": {
+    "crates/folio-formats/tests/compat/html/writer/heading-and-text-in-columns.json": [
+      "djot-writer-heading-alone-in-columns"
+    ]
+  },
   "docx": {
+    "crates/folio-formats/tests/compat/epub/writer/links-to-text-that-is-left-out.json": [
+      "docx-writer-note-inside-note"
+    ],
     "crates/folio-formats/tests/compat/highlighting/borrowed-code-and-its-marks.json": [
       "html-writer-highlighted-borrowed-code-and-its-marks"
     ],

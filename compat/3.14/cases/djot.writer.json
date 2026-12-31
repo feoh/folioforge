@@ -1326,5 +1326,20 @@
   },
   {"id": "djot-writer-classes-without-a-name", "reader": "json", "writer": "djot", "input": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "compare_as": "text", "feature_ids": ["classes-without-a-name"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
   {"id": "djot-writer-repeated-attributes-of-headings-and-wrappers", "reader": "json", "writer": "djot", "input": "crates/folio-formats/tests/compat/djot/writer/repeated-attributes-of-headings-and-wrappers.json", "json_document": "crates/folio-formats/tests/compat/djot/writer/repeated-attributes-of-headings-and-wrappers.json", "compare_as": "text", "feature_ids": ["djot-writer-repeated-attributes-of-headings-and-wrappers"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "djot-writer-class-section-of-headings", "reader": "json", "writer": "djot", "input": "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json", "json_document": "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json", "compare_as": "text", "feature_ids": ["djot-writer-class-section-of-headings"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "djot-writer-class-section-of-headings", "reader": "json", "writer": "djot", "input": "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json", "json_document": "crates/folio-formats/tests/compat/djot/writer/class-section-of-headings.json", "compare_as": "text", "feature_ids": ["djot-writer-class-section-of-headings"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "djot-writer-heading-alone-in-columns",
+    "reader": "json",
+    "writer": "djot",
+    "input": "crates/folio-formats/tests/compat/epub/writer/headings-named-like-given-identifiers.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/headings-named-like-given-identifiers.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "djot-writer-heading-alone-in-columns"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A division of class columns that holds only a section: Pandoc writes a fence for the division around the heading, Folioforge puts the attributes of the division on the heading and writes no fence. No text of the document is lost. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
+  }
 ]

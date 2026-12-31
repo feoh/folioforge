@@ -1357,5 +1357,20 @@
   {"id": "beamer-writer-citation-spans-side-by-side", "reader": "json", "writer": "beamer", "input": "crates/folio-formats/tests/compat/latex/writer/citation-spans-side-by-side.json", "json_document": "crates/folio-formats/tests/compat/latex/writer/citation-spans-side-by-side.json", "compare_as": "text", "feature_ids": ["citation-spans-side-by-side"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
   {"id": "beamer-writer-task-boxes-without-text", "reader": "json", "writer": "beamer", "input": "crates/folio-formats/tests/compat/latex/writer/task-boxes-without-text.json", "json_document": "crates/folio-formats/tests/compat/latex/writer/task-boxes-without-text.json", "compare_as": "text", "feature_ids": ["task-boxes-without-text"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
   {"id": "beamer-writer-highlighted-bash-subscripts-and-inner-parentheses", "reader": "json", "writer": "beamer", "input": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "json_document": "crates/folio-formats/tests/compat/highlighting/bash-subscripts-and-inner-parentheses.json", "compare_as": "text", "feature_ids": ["highlighted-bash-subscripts-and-inner-parentheses"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "beamer-writer-heading-alone-in-columns", "reader": "json", "writer": "beamer", "input": "crates/folio-formats/tests/compat/epub/writer/headings-named-like-given-identifiers.json", "json_document": "crates/folio-formats/tests/compat/epub/writer/headings-named-like-given-identifiers.json", "compare_as": "text", "feature_ids": ["beamer-writer-heading-alone-in-columns"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "A division of class columns that holds only a heading of the slide level: Pandoc writes an empty frame inside of the columns environment (\\begin{frame}{Columns}), Folioforge a section. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."}
+  {"id": "beamer-writer-heading-alone-in-columns", "reader": "json", "writer": "beamer", "input": "crates/folio-formats/tests/compat/epub/writer/headings-named-like-given-identifiers.json", "json_document": "crates/folio-formats/tests/compat/epub/writer/headings-named-like-given-identifiers.json", "compare_as": "text", "feature_ids": ["beamer-writer-heading-alone-in-columns"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "A division of class columns that holds only a heading of the slide level: Pandoc writes an empty frame inside of the columns environment (\\begin{frame}{Columns}), Folioforge a section. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."},
+  {
+    "id": "beamer-writer-heading-in-speaker-notes",
+    "reader": "json",
+    "writer": "beamer",
+    "input": "crates/folio-formats/tests/compat/html/writer/note-in-title-before-speaker-notes-with-a-heading.json",
+    "json_document": "crates/folio-formats/tests/compat/html/writer/note-in-title-before-speaker-notes-with-a-heading.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "beamer-writer-heading-in-speaker-notes"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A heading inside a division of class notes: Pandoc makes a frame of it, or a block below a frame's heading, inside of \\note; Folioforge writes a sectioning command there. No text of the document is lost. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
+  }
 ]

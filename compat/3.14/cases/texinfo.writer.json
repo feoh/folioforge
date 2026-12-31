@@ -1339,5 +1339,20 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "texinfo-writer-links-in-menu-entries",
+    "reader": "json",
+    "writer": "texinfo",
+    "input": "crates/folio-formats/tests/compat/epub/writer/links-in-titles.json",
+    "json_document": "crates/folio-formats/tests/compat/epub/writer/links-in-titles.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "texinfo-writer-links-in-menu-entries"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "A heading with a link and a note in it: in the menu, Pandoc writes the entry in its long form, with a name and a node (`* First ...: First ....`), Folioforge in the short form (`* First ...::`). No text of the document is lost. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
   }
 ]
