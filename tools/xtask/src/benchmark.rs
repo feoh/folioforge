@@ -121,9 +121,9 @@ impl Route {
 }
 
 /// The manifest's cases. Where the conformance matrix gives both tools a shared
-/// stylesheet, because Folioforge's own differs from Pandoc's by design, the
-/// frozen argv can never be valid: a second row passes that stylesheet to both
-/// tools, and the targets count it instead.
+/// stylesheet, a second row passes it to both tools, and the targets count that
+/// row. The rule is from when Folioforge's default stylesheet was not Pandoc's
+/// and the frozen argv could not be valid; it stays so that runs compare.
 fn routes(manifest: &Value, fixtures: &Path, root: &Path) -> Result<Vec<Route>, String> {
     let cases = manifest["cases"]
         .as_array()
@@ -152,7 +152,7 @@ fn routes(manifest: &Value, fixtures: &Path, root: &Path) -> Result<Vec<Route>, 
                 counted: setup.is_none() || !extra_args.is_empty(),
                 deviation: (!extra_args.is_empty()).then(|| {
                     "both tools get the same stylesheet, which the frozen arguments do not name: \
-                     the default stylesheets differ by design, so the outputs could never match"
+                     the targets count this row, as they did when the default stylesheets differed"
                         .to_owned()
                 }),
                 extra_args,

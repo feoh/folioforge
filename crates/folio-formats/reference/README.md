@@ -1,11 +1,13 @@
 # Default reference files
 
-These files are written for Folioforge and are covered by its license. They are
-not derived from Pandoc's bundled reference documents, whose default look they
-deliberately do not reproduce; only the style names, which the writers refer to,
-are the same.
+- `odt-styles.xml`: default `styles.xml` for `odt` and `fodt` output. Written for
+  Folioforge and covered by its license. Its look differs from that of Pandoc's
+  reference document; the style names, which the writers refer to, are the same.
+- `odt-manifest.rdf`: the package description of a text document with content and
+  styles. An unmodified copy of Pandoc's `odt/manifest.rdf`.
+- `epub.css`: default stylesheet for the EPUB formats. An unmodified copy of
+  Pandoc's `epub.css`.
 
-- `odt-styles.xml`: default `styles.xml` for `odt` and `fodt` output.
-- `odt-manifest.rdf`: the package description the OpenDocument specification
-  defines for a text document with content and styles.
-- `epub.css`: default stylesheet for the EPUB formats.
+The two copies are from Pandoc 3.14, Copyright (C) 2006-2024 John MacFarlane,
+under the GNU General Public License, version 2 or later. See "Data from Pandoc
+under the GPL" in `LICENSES.md`.

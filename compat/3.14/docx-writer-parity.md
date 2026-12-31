@@ -10,14 +10,14 @@ Differences that remain, with a JSON document that shows each. Differences that 
 | Pandoc repeats `w:jc` or `w:vertAlign` when alignment or scripts nest; Folioforge writes the inner one | a table inside an aligned table cell; `Subscript` inside `Superscript` | deliberate: the schema allows one |
 | Token boundaries follow Folioforge's shared highlighter; colors match in all built-in styles | any highlighted code block | shared highlighter |
 | `--top-level-division` with a heading inside a note: Pandoc puts a section break into the note | `a^[# b]` as `Header` in `Note` | deliberate: the schema allows no section there |
-| Titles of `--lof` and `--lot` are translated for 16 languages and are English in others | `lang: cs` with `--lof` | deliberate: Pandoc's translations are not ours to ship |
+| Titles of `--lof` and `--lot` are translated for 16 languages and are English in others | `lang: cs` with `--lof` | deliberate: Folioforge uses its own list of words, not Pandoc's translation files |
 | Dutch titles use `ij` where Pandoc has the single character `ĳ`, and the Polish title of the list of tables follows LaTeX's `babel` | `lang: nl` or `lang: pl` with `--lof --lot` | deliberate |
 
 With a reference document:
 
 | Difference | Reproduction | Classification |
 | --- | --- | --- |
-| Parts that it lacks (styles, theme, fonts, web settings, `docProps/app.xml`) come from Folioforge's default | remove `word/theme/theme1.xml` | deliberate: Pandoc's file is not ours to ship |
+| Parts that it lacks (styles, theme, fonts, web settings, `docProps/app.xml`) come from Folioforge's default | remove `word/theme/theme1.xml` | deliberate: Folioforge ships its own reference document |
 | Settings that relate to a part which is not copied are left out, such as `w:attachedTemplate r:id` | any document made from a template | deliberate: the reference file has a dangling relationship |
 | Relationship parts of parts that are not copied are left out | main document named `word/document2.xml` | deliberate: orphans |
 | Page width that is not positive counts as unset; Pandoc writes pictures of negative size | `w:pgMar` wider than `w:pgSz` | deliberate |

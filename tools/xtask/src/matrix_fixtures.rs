@@ -119,8 +119,8 @@ pub(super) struct PackageSetup {
     pub(super) exceptions: &'static [&'static str],
 }
 
-/// Pandoc's own reference document and stylesheet are not ours
-/// to ship, so without shared ones no two packages could be equal.
+/// Folioforge ships its own reference documents, so without shared ones no two
+/// Office packages could be equal. EPUB gets a shared stylesheet as well.
 pub(super) fn package_setup(writer: &str) -> Option<PackageSetup> {
     Some(match writer {
         "docx" => PackageSetup {

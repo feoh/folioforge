@@ -2,7 +2,8 @@
 
 The parts go to crates/folio-formats/src/pptx/reference, where the writer
 embeds them, and packed to reference.pptx, which both tools get in matrix
-comparisons. Everything here is authored for Folioforge.
+comparisons. Most positions, sizes and shape names are the same as in Pandoc's
+reference document: see "Default PowerPoint parts" in LICENSES.md.
 """
 import pathlib
 import zipfile

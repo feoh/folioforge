@@ -36,10 +36,9 @@ Observed with pinned Pandoc 3.14.
 
 ## EPUB and chunked HTML writers
 
-- **Default look.** The stylesheet without `--css` is Folioforge's own
-  (`crates/folio-formats/reference/epub.css`). It differs from Pandoc's by
-  policy, so the matrix and the cases pass the same `--css` to both tools. The
-  page templates are Pandoc's.
+- **Default look.** The stylesheet without `--css` is Pandoc's
+  (`crates/folio-formats/reference/epub.css`), and so are the page templates.
+  The matrix still passes this file to both tools with `--css`.
 - **Values that vary per run.** The exception `epub-generated-identity` masks
   random `urn:uuid:` identifiers, times of conversion and the generator name.
   With `SOURCE_DATE_EPOCH`, Folioforge also derives the identifier from the

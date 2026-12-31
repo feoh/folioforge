@@ -20,6 +20,7 @@ mod matrix_fixtures;
 mod next;
 mod parity;
 mod parity_results;
+mod provenance;
 mod sbom;
 mod sweep;
 mod variants;

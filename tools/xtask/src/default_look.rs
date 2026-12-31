@@ -1,6 +1,6 @@
 //! Comparison of Office output made without a shared reference document.
 //!
-//! Pandoc's reference documents may not be shipped, so the look of each tool's
+//! Folioforge ships its own reference documents, so the look of each tool's
 //! output is its own. This comparison leaves out only the parts and elements
 //! that hold the look. Members, content, structure and relationships have to be
 //! equal, and Folioforge has to define every style name that Pandoc defines.

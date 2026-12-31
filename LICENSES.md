@@ -403,6 +403,34 @@ SOFTWARE.
     0. You just DO WHAT THE FUCK YOU WANT TO.
 ```
 
+## Data from Pandoc under the GPL
+
+These parts are from Pandoc 3.14, Copyright (C) 2006-2024 John MacFarlane, <https://github.com/jgm/pandoc/tree/3.14>. Pandoc's `COPYRIGHT` offers them under the GNU General Public License, version 2 or any later version; Folioforge uses them under version 3, whose text is in `LICENSE`. They come without any warranty.
+
+| File | Pandoc's data file | SHA-256 |
+| --- | --- | --- |
+| `crates/folio-formats/reference/epub.css` | `epub.css`, unmodified | `932ab19ee3371838c3dd65eb770a6515e2730fc1c4bdd5a533984f2e355c8b24` |
+| `crates/folio-formats/reference/odt-manifest.rdf` | `odt/manifest.rdf`, unmodified | `aeb297984b26a30bd9a26f304b39bc7d91a2645749b35e7bf3f44c4b9511dc75` |
+
+- EPUB output contains the stylesheet unless `--css` names another; `odt` output contains the package description.
+- `ABBREVIATIONS` in `crates/folio-formats/src/md/parser/inlines.rs` holds the same 80 words as Pandoc's data file `abbreviations`, in another order. `NOTE_ABBREVIATIONS` in `crates/folio-formats/src/opml.rs` is a shorter list of such words.
+
+**Earlier revisions.** Revisions before 2026-12-29 were offered under MIT or Apache-2.0 and did not name this origin. That offer never covered these parts: the abbreviations and the package description (in the repository since 2026-12-22) and the stylesheet (since commit `c1b554df`, 2026-12-25) were under Pandoc's license in those revisions too.
+
+## Default PowerPoint parts
+
+`tests/compat/pptx/writer/build_reference.py` writes the parts in `crates/folio-formats/src/pptx/reference/`. Their wording and theme colors are Folioforge's. Most positions, sizes and shape names in the slide layouts and masters are the same as in Pandoc's `reference.pptx`. They may be PowerPoint's usual defaults, but where Folioforge took them from is not on record, so Pandoc (copyright and license as above) is named here as a possible source.
+
+Three kinds of small parts are equal to Pandoc's apart from white space. They hold only what the file format asks for:
+
+| Part | SHA-256 |
+| --- | --- |
+| `ppt-notesMasters-rels-notesMaster1.xml.rels` | `a8f9f9d3bb19a7c2b8848b9108b282597d8962781eb1971d4c50bd13ce7b2ebf` |
+| `ppt-slideLayouts-rels-slideLayout1.xml.rels` to `slideLayout11.xml.rels` | `661facc4260c5e3dced3f8f470814019803454684902d6fc7a1f33b90c28be3d` |
+| `ppt-tableStyles.xml` | `725acba2a910ac79f676c0ed4e94b1a274484de816b4a175ee3a92202a36e484` |
+
+A test (`tools/xtask/src/provenance.rs`) fails when a shipped data file equals one of Pandoc's, apart from white space, and its SHA-256 is neither here nor in the `README.md` of the templates.
+
 ## Macros in `ms` output
 
 - `crates/folio-formats/src/roff/writer.rs`: bibliographies in `ms` output define the macros `CSLENTRY` and `CSLP`, as Pandoc's output does. They were written from the output of the Pandoc 3.14 binary, not from its source, and are kept to the few requests that matching output needs.

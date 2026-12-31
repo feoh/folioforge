@@ -38,7 +38,7 @@ cargo run --locked -p xtask -- benchmark \
 
 **Validation comes first.** Each route's exact timed argv is run once per tool and compared with the conformance runner's rules. A route is `valid`, `invalid` (the outputs differ), `failed` (Folioforge exits with an error, times out or writes nothing) or `not measured` (no reader or writer registered). Only a valid route gets a speed or memory ratio. Invalid, failed and unregistered routes leave the throughput and large-RSS targets unmet; the value over the valid routes is still shown with the missing ids. 
 
-**One deviation from the frozen arguments.** `json-epub` with default options embeds each tool's own stylesheet. Folioforge's differs from Pandoc's by design, so that route can never be valid as written. It is still validated and reported, but the targets count its `+shared-css` row instead, which passes the conformance matrix's stylesheet (`crates/folio-formats/reference/epub.css`) to both tools. The report states this in the row's `deviation`. The inputs, the other six routes and the target values are as frozen.
+**One deviation from the frozen arguments.** For `json-epub` the targets count the `+shared-css` row, which passes the conformance matrix's stylesheet (`crates/folio-formats/reference/epub.css`) to both tools. The report states this in the row's `deviation`. The rule dates from when Folioforge's default stylesheet was its own, so that the row with the frozen arguments could not be valid. Since 2026-12-25 the default is Pandoc's stylesheet; the frozen row is validated and reported too, but the counted row stays the same so that runs can be compared. The inputs, the other six routes and the target values are as frozen.
 
 **Measurement.** Per route and tool: a cold run (binary, input and resource dropped from the page cache; shared libraries stay cached) followed by a repeated run, with tool and route order reversing every other round. The results hold every sample with median, quartiles, range, a 95% order-statistic confidence interval of the median, throughput and `wait4` peak RSS. Linux counts the spawning process in a child's peak RSS, so `rss_floor_bytes` is the smallest peak that can be seen. Startup is `--version`. The manifest has no PDF route, so engine startup is not separated from rendering.
 
@@ -48,24 +48,24 @@ cargo run --locked -p xtask -- benchmark \
 
 ## Published results
 
-[`results/d00fe3cd-final.json`](results/d00fe3cd-final.json) is a `final` run of commit `d00fe3cd950e87b43ca518b9f687b932e9cf0bf9` on 2026-12-23, kept as the harness wrote it: every raw sample, the host, the build settings, the artifact SHA-256 digests and the reproduction command (with that machine's paths; use the command above). The host was an Intel i9-14900K (32 logical CPUs, `powersave` governor) with 60 GiB of memory, running CachyOS with Linux 7.3.9 and Rust 1.100.1, at a one-minute load of 1.46 before and 1.34 after. Outputs were written to a tmpfs. Medians of ten repeated runs, Pandoc / Folioforge:
+[`results/42c5f5f2-final.json`](results/42c5f5f2-final.json) is a `final` run of commit `42c5f5f27c1e17203d6ba8c3ac8ddeb2d9eba320` on 2026-12-30, kept as the harness wrote it: every raw sample, the host, the build settings, the artifact SHA-256 digests and the reproduction command (with that machine's paths; use the command above). The host was an Intel i9-14900K (32 logical CPUs, `powersave` governor) with 60 GiB of memory, running CachyOS with Linux 7.4.0 and Rust 1.100.1, at a one-minute load of 1.34 before and 1.04 after. Outputs were written to btrfs. Medians of ten repeated runs, Pandoc / Folioforge:
 
-| route | status | time, ms | peak RSS, MiB | speedup | RSS ratio |
-| --- | --- | --- | --- | --- | --- |
-| markdown-html-1mib | valid | 457 / 51 | 191 / 58 | 8.94 | 0.31 |
-| html-markdown-1mib | valid | 811 / 71 | 532 / 85 | 11.46 | 0.16 |
-| docx-json-1mib | valid | 389 / 52 | 204 / 54 | 7.51 | 0.27 |
-| json-epub-1mib | invalid | 736 / 94 | 248 / 72 | not counted | not counted |
-| json-epub-1mib+shared-css | valid | 739 / 90 | 248 / 72 | 8.21 | 0.29 |
-| markdown-html-10mib | valid | 4,264 / 429 | 957 / 495 | 9.94 | 0.52 |
-| html-markdown-10mib | valid | 8,531 / 626 | 5,029 / 767 | 13.63 | 0.15 |
-| docx-json-10mib | valid | 3,392 / 438 | 878 / 436 | 7.74 | 0.50 |
-| json-epub-10mib | invalid | 6,806 / 731 | 1,903 / 621 | not counted | not counted |
-| json-epub-10mib+shared-css | valid | 7,019 / 732 | 1,903 / 622 | 9.59 | 0.33 |
+| route | status | counted by the targets | time, ms | peak RSS, MiB | speedup | RSS ratio |
+| --- | --- | --- | --- | --- | --- | --- |
+| markdown-html-1mib | valid | yes | 460 / 63 | 192 / 60 | 7.31 | 0.31 |
+| html-markdown-1mib | valid | yes | 803 / 75 | 533 / 116 | 10.70 | 0.22 |
+| docx-json-1mib | valid | yes | 382 / 48 | 201 / 55 | 7.96 | 0.27 |
+| json-epub-1mib | valid | no | 710 / 93 | 249 / 74 | 7.63 | 0.30 |
+| markdown-html-10mib | valid | yes | 4,250 / 544 | 958 / 497 | 7.82 | 0.52 |
+| html-markdown-10mib | valid | yes | 7,744 / 705 | 4,480 / 1,053 | 10.99 | 0.23 |
+| docx-json-10mib | valid | yes | 3,345 / 426 | 879 / 438 | 7.84 | 0.50 |
+| json-epub-10mib | valid | no | 6,994 / 841 | 1,905 / 624 | 8.32 | 0.33 |
+| json-epub-1mib+shared-css | valid | yes | 730 / 94 | 249 / 74 | 7.73 | 0.30 |
+| json-epub-10mib+shared-css | valid | yes | 6,840 / 851 | 1,904 / 624 | 8.04 | 0.33 |
 
-All three targets passed on this run: a geometric mean speedup of 9.45 (at least 2), a worst 10 MiB peak-RSS ratio of 0.52 (at most 0.60), and an installed size of 20.8 MB against 169.9 MB.
+All three targets passed on this run: a geometric mean speedup of 8.45 (at least 2), a worst 10 MiB peak-RSS ratio of 0.52 (at most 0.60), and an installed size of 24.8 MB against 169.9 MB.
 
-**The stated deviation for the two JSON → EPUB routes.** With the frozen arguments each tool embeds its own default stylesheet. Folioforge's differs from Pandoc's by design, so `json-epub-1mib` and `json-epub-10mib` are `invalid` and have no ratio. The targets count their `+shared-css` rows, which also pass `--css=crates/folio-formats/reference/epub.css` to both tools. The figures above therefore say nothing about either tool with its own default stylesheet.
+An earlier `final` run, of commit `d00fe3cd` on 2026-12-23, is in [`results/d00fe3cd-final.json`](results/d00fe3cd-final.json): a speedup of 9.45, an RSS ratio of 0.52 and 20.8 MB. It wrote to a tmpfs, so the two runs do not show by themselves whether Folioforge became slower.
 
 ## Profile
 
@@ -78,7 +78,7 @@ The four 10 MiB routes were profiled at `1d15875d` with about 50 stack samples e
 | markdown-html | spread over inline parsing | none | 430 to 431 |
 | json-epub | spread over JSON decoding and chapter writing | none | 729 to 724 |
 
-The published results above are from before these two changes.
+The results of `42c5f5f2` above include these two changes; those of `d00fe3cd` do not.
 
 ## CI
 
