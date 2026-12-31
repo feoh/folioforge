@@ -9,17 +9,18 @@ such a name).
 ## Languages
 
 The 194 names that `pandoc --list-highlight-languages` prints get their tokens
-in four ways.
+in two ways.
 
 ### Own lexers
 
-These 55 have their own lexer in `crates/folio-formats/src/highlight/lexers`:
+These 67 have their own lexer in `crates/folio-formats/src/highlight/lexers`:
 
-awk, bash, c, clojure, cmake, commonlisp, cpp, cs, css, dart, diff,
-dockerfile, elixir, erlang, fsharp, go, graphql, groovy, haskell, html, ini,
-isocpp, java, javascript, json, julia, kotlin, latex, lua, makefile, matlab,
-monobasic, nix, objectivec, ocaml, octave, perl, php, powershell, protobuf,
-python, r, ruby, rust, scala, scheme, sed, sql, swift, terraform, toml,
+ada, awk, bash, c, clojure, cmake, coldfusion, commonlisp, cpp, cs, css, dart,
+debiancontrol, desktop, diff, dockerfile, elixir, erlang, fsharp, go, graphql,
+groovy, haskell, html, idl, ini, isocpp, java, javascript, jira, json, julia,
+kotlin, latex, lua, makefile, matlab, mediawiki, monobasic, nix, objectivec,
+ocaml, octave, opencl, perl, php, postscript, powershell, protobuf, python, r,
+rest, ruby, rust, scala, scheme, sci, sed, sgml, sql, swift, terraform, toml,
 typescript, xml, yaml, zig.
 
 Each of them gives its pinned everyday snippets the tokens that Pandoc 3.14
@@ -30,7 +31,9 @@ The lexers were written from output that Pandoc was observed to give, not from
 syntax definition files. Many of them are tables of contexts and rules that one
 lexer reads (`lexers/table.rs`). Its patterns take linear time and look at most
 1,024 bytes ahead. Documentation comments in the manner of Doxygen and
-JSDoc have one lexer for all languages (`lexers/doxygen.rs`). The word lists in `lexers/words`, `java_classes.txt` and
+JSDoc have one lexer for all languages (`lexers/doxygen.rs`). Words such as
+`TODO`, tags of SPDX, marks of regions and settings for the editor Kate stand
+out in the comments of every language. The word lists in `lexers/words`, `java_classes.txt` and
 `cmake_words.txt` hold candidate words that Pandoc was seen to mark.
 
 ### Bundled syntax definitions
@@ -75,25 +78,15 @@ is not bundled count as absent:
 | Lua | embedded Lua code | context and sas |
 | desktop | fenced blocks | markdown |
 
-### Without their definition
+### Definitions that are not bundled
 
 The files of 19 languages are not bundled: two are under the GNU Free
-Documentation License, one is under version 2 of the GPL only, and 16 state no
-license. Seven of these languages have an own lexer (c, cs, diff, lua,
-objectivec, php and r). The other 12 differ from Pandoc:
-
-| What the code gets | Languages |
-| --- | --- |
-| Tokens of a generic grammar, which often differ from Pandoc's | ada, desktop, mediawiki, rest |
-| No tokens: the code stays plain | coldfusion, debiancontrol, idl, jira, opencl, postscript, sci, sgml |
-
-jira and mediawiki are left out for their license, the others because they
-state none. The known-gap case `html-writer-highlighted-left-out-definitions`
-holds samples of three of them and of code that needs rules of a file that is
-left out.
-
-The generic grammars come from `two-face` 0.5.3 (MIT OR Apache-2.0) with
-Syntect 5.3.0 (MIT).
+Documentation License (jira and mediawiki), one is under version 2 of the GPL
+only (r), and 16 state no license. Each of these languages has an own lexer:
+ada, c, coldfusion, cs, debiancontrol, desktop, diff, idl, jira, lua, mediawiki,
+objectivec, opencl, php, postscript, r, rest, sci and sgml. What Pandoc calls
+`idl` is the interface language of CORBA, not the Interactive Data Language, and
+a block `{code}` of Jira without the name of a language counts as Java.
 
 ## Writers
 
@@ -132,7 +125,6 @@ code of an unknown language, with all its text, and a warning names the limit.
 | --- | --- | --- | --- | --- |
 | A language with its own lexer | 8 MiB | no limit | 2,000,000 | |
 | A language with a bundled definition | 8 MiB | 64 KiB | 2,000,000 | 50,000,000 steps, or 100 for each byte if that is more |
-| A language with a generic grammar | 8 MiB | 64 KiB | 2,000,000 | |
 | A language from `--syntax-definition` | 512 KiB | 64 KiB | 2,000,000 | 50,000,000 steps |
 
 A step is a rule that is tried or a step of a pattern's search, so the work

@@ -9,6 +9,7 @@ mod basic;
 mod build;
 mod c;
 mod cmake;
+mod coldfusion;
 mod config;
 mod css;
 mod curly;
@@ -21,10 +22,12 @@ mod html;
 mod idl;
 mod java;
 mod javascript;
+mod jira;
 mod json;
 mod latex;
 mod lua;
 mod make;
+mod mediawiki;
 mod ml;
 mod numeric;
 mod objects;
@@ -34,9 +37,11 @@ mod php;
 mod postscript;
 mod python;
 mod r;
+mod rest;
 mod ruby;
 mod rust;
 mod sed;
+mod sgml;
 mod shell;
 mod sql;
 mod table;
@@ -110,11 +115,16 @@ pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
         "zig" => table::run(&mut lexer, &zig::ZIG),
         ".desktop" => table::run(&mut lexer, &config::DESKTOP),
         "ada" => table::run(&mut lexer, &ada::ADA),
+        "coldfusion" => table::run(&mut lexer, &coldfusion::COLDFUSION),
         "debiancontrol" => table::run(&mut lexer, &config::DEBIAN_CONTROL),
         "idl" => table::run(&mut lexer, &idl::IDL),
+        "jira" => table::run(&mut lexer, &jira::JIRA),
+        "mediawiki" => table::run(&mut lexer, &mediawiki::MEDIAWIKI),
         "opencl" => table::run(&mut lexer, &opencl::OPENCL),
         "postscript" => table::run(&mut lexer, &postscript::POSTSCRIPT),
+        "restructuredtext" => table::run(&mut lexer, &rest::REST),
         "scilab" => table::run(&mut lexer, &numeric::SCILAB),
+        "sgml" => table::run(&mut lexer, &sgml::SGML),
         _ => return None,
     }
     Some(lexer.tokens)
@@ -412,6 +422,7 @@ mod tests {
         "c++",
         "clojure",
         "cmake",
+        "coldfusion",
         "common lisp",
         "css",
         "dart",
@@ -430,6 +441,7 @@ mod tests {
         "ini files",
         "java",
         "javascript",
+        "jira",
         "json",
         "julia",
         "kotlin",
@@ -437,6 +449,7 @@ mod tests {
         "lua",
         "makefile",
         "matlab",
+        "mediawiki",
         "monobasic",
         "nix",
         "objective caml",
@@ -450,12 +463,14 @@ mod tests {
         "protobuf",
         "python",
         "r script",
+        "restructuredtext",
         "ruby",
         "rust",
         "scala",
         "scheme",
         "scilab",
         "sed",
+        "sgml",
         "sql",
         "swift",
         "terraform",
@@ -647,6 +662,32 @@ mod tests {
                 r##"y = sin(1.5e2) // c"##,
                 r##"y = <fu sin>(<fl 1.5e2>) <co // c>"##,
             ),
+            (
+                "coldfusion",
+                r##"<cfset a = "b"> <cfscript>x = Now();</cfscript> &amp;"##,
+                r##"<fu <cfset><ot  a><fu  >=<fu  ><st "b"><fu >> <wa <cfscript>>x <kw => <fu Now><kw ()>;<wa </cfscript>> <in &amp;>"##,
+            ),
+            ("java", r##"a . b"##, r##"a <op .> <fu b>"##),
+            (
+                "jira",
+                r##"a *bold* [text|http://b.c] {{mono}} {code:python}pass{code}"##,
+                r##"a <dv *>bold<dv *> <dv [><an text><dv |><pp http://b.c><dv ]> <dv {{>mono<dv }}> <dv {code:><ot python><dv }><cf pass><dv {code}>"##,
+            ),
+            (
+                "mediawiki",
+                r##"'''a''' [[b|c]] {{d|e=f}} <br />"##,
+                r##"<dv '''>a<dv '''> <dv [[>b<dv |>c<dv ]]> <dv {{><ot d><dv |>e<dv =>f<dv }}> <kw <br >/>"##,
+            ),
+            (
+                "restructuredtext",
+                r##".. note:: a_ and :ref:`b`, ``c`` or `d`_"##,
+                r##"<dt .. note:: ><ot a_> and <kw :ref:><dv `b`>, <dt ``c``> or <ot `d`_>"##,
+            ),
+            (
+                "sgml",
+                r##"<a b="c" d>e</a>"##,
+                r##"<kw <a><ot  b>=<dt "c"><ot  d><kw >>e<kw </a>>"##,
+            ),
         ] {
             assert_eq!(classes(language, source), expected);
         }
@@ -656,6 +697,22 @@ mod tests {
     fn unfinished_code_keeps_every_byte() {
         for language in LANGUAGES {
             for source in [
+                "16#F.é",
+                "{code:é",
+                "{code}é{code",
+                "{panel:a=",
+                "[[é",
+                "{{a|b=",
+                "{|\n|é=\"",
+                "{|\n\n",
+                ".. é\n   \n   é",
+                "é::\n\n  é\n é",
+                ".. code::",
+                ":é:`é",
+                "<cfscript>é",
+                "<style>{é:",
+                "kate:é; SPDX-License-Identifier: é",
+                "-- kate: a",
                 "",
                 "'",
                 "\"",
@@ -767,6 +824,65 @@ mod tests {
         "/[", "'", "\"", "<", "<<A ", "$(", "$ {", "[", "@{", " ", "a:", "`${", "|", "&", "$ENV{",
         "é", "a-", "1.", "$$", "{", "\"\"", ";", "#", "\\", "(*",
     ];
+
+    /// The same for the marks of some languages and of comments.
+    const REPEATED_MARKS: &[(&str, &[&str])] = &[
+        (
+            "ada",
+            &[
+                "16#",
+                "-- SPDX-License-Identifier: MIT ",
+                "-- kate: a; ",
+                "-- {{{",
+            ],
+        ),
+        (
+            "coldfusion",
+            &["<a b=", "<cfset a", "<style>a{b:", "<script>a("],
+        ),
+        (
+            "jira",
+            &["*b", "_b", "{{", "{code}", "{code:a", "[a", "!a", "|a"],
+        ),
+        (
+            "mediawiki",
+            &[
+                "[[",
+                "{{",
+                "{{{",
+                "''",
+                "<a b=",
+                "[http://a ",
+                "{|\n|a=",
+                "== ",
+            ],
+        ),
+        (
+            "restructuredtext",
+            &[
+                "`a ",
+                "``a",
+                "|a",
+                ".. ",
+                ":a:`",
+                "a::\n b\n",
+                "*a",
+                "http://a>",
+            ],
+        ),
+        ("sgml", &["<a b=", "<!--", "<a "]),
+    ];
+
+    #[test]
+    fn repeated_marks_take_linear_time() {
+        for (language, units) in REPEATED_MARKS {
+            for unit in *units {
+                assert_linear(&format!("{language}: {unit:?}"), 20_000, LIMIT, |size| {
+                    classes(language, &unit.repeat(size));
+                });
+            }
+        }
+    }
 
     /// The languages are shared out between tests, which run side by side.
     fn check_long_lines(part: usize) {

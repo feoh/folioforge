@@ -1,0 +1,23 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "sgml"
+     ],
+     []
+    ],
+    "<!DOCTYPE book PUBLIC \"-//OASIS//DTD DocBook V4.1//EN\" [\n  <!ENTITY tides \"Tide tables\">\n  <!ELEMENT note - - (para+)>\n]>\n<!-- TODO: add an index -->\n<book id=\"tides\" lang=\"en\">\n  <bookinfo>\n    <title>&tides;</title>\n    <author><firstname>Jane</firstname><surname>Miller</surname></author>\n  </bookinfo>\n  <chapter id=intro>\n    <title>The gauge</title>\n    <para>\n      Read the <emphasis role=\"bold\">level</emphasis> each minute, see\n      <ulink url=\"https://tides.example.org/\">the page</ulink>.\n    </para>\n    <graphic fileref=\"curve.png\"\n             format = \"PNG\">\n    <programlisting><![CDATA[ if (a < b) return; ]]></programlisting>\n    <table frame=all pgwide><tgroup cols=\"2\"></tgroup></table>\n  </chapter>\n</book>"
+   ]
+  }
+ ]
+}

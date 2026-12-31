@@ -1,0 +1,36 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "h1. Tide tables\n\nThe *tide table* shows when the water is _high_, and -yesterday's- +today's+ levels.\nSee the [gauge guide|https://tides.example.org/gauges], [https://tides.example.org] or ask [~jmiller].\n\nh2. Installation\n\n# Get the package:\n{code:bash}\npip install tides\ntides --help | less\n{code}\n# Read a gauge:\n{code:java}\nGauge gauge = new Gauge(\"Alsund\"); // TODO: other ports\ndouble level = gauge.read();\n{code}\n\n{code:title=Gauge.py|borderStyle=solid}\nint level = 3;\n{code}\n\n||Harbour||Level||\n|Alsund|1.2 m|\n|Bergen|0.9 m|\n\n* The levels are in {{metres}}.\n** They are measured each minute (!)\n* {color:red}Warnings{color} are red.\n\n!curve.png|width=300! !harbour.jpg|thumbnail!\n\n{panel:title=Note|bgColor=#eee}\nThe option {{--window}} needs a display.\n{panel}\n\nbq. Time and tide wait for no man.\n\n{noformat}\n*raw* text {quote}\n{noformat}\n----\n{quote}\nIs it *really* high?\n{quote}\nh3. Next steps -- soon \\\\ later \\*maybe\\*"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "jira"
+     ],
+     []
+    ],
+    "h3. Environment\nOS: Linux *6.1*, _x86_64_ -- see [~jane] or [PROJ-12|https://jira.example.org/browse/PROJ-12]\n{noformat}\npanic: 3 {x}\n{noformat}\n# step one\n#* sub-step with {{code_like}} and *bold text here*\n# step two \\- done?\n{code:sql|title=Query}\nSELECT * FROM t WHERE a = 'b'; -- c\n{code}\n||Name||Value||Notes||\n|a|{{b}}|{color:green}ok{color}|\n|c|*bold cell* here|(/) done|\n{panel}\n* item in panel\nh2. heading in panel\n{panel}\n!screenshot-1.png|thumbnail!\nbq. quoted *bold* line\nnext line\n\n{quote}\nseveral\n* lines\n{quote} after _it was_ closed"
+   ]
+  }
+ ]
+}
