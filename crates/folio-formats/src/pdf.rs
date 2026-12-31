@@ -6,6 +6,7 @@
 
 mod copied_strings;
 mod images;
+mod svg;
 mod tex_math;
 mod untrusted;
 
@@ -30,6 +31,12 @@ use std::time::{Duration, Instant};
 
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_ENGINE_OUTPUT: u64 = 128 * 1024 * 1024;
+/// Most memory of `rsvg-convert`, and of the engines that draw SVG images
+/// themselves. A filter in a small image can take any amount.
+const MAX_CONVERTER_MEMORY: u64 = 2 << 30;
+const MAX_DRAWING_ENGINE_MEMORY: u64 = 4 << 30;
+/// The program of librsvg that turns SVG images into PDF.
+const CONVERTER: &str = "rsvg-convert";
 const MAX_DIAGNOSTIC_BYTES: usize = 32 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -102,6 +109,8 @@ struct EngineRoute {
     engine: &'static str,
     intermediate: Intermediate,
     extension: &'static str,
+    /// Whether the user named a directory together with the engine.
+    is_given_as_path: bool,
 }
 
 impl EngineRoute {
@@ -140,76 +149,91 @@ const ROUTES: &[EngineRoute] = &[
         engine: "pdflatex",
         intermediate: Intermediate::Latex,
         extension: "tex",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "pdflatex-dev",
         intermediate: Intermediate::Latex,
         extension: "tex",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "xelatex",
         intermediate: Intermediate::Latex,
         extension: "tex",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "lualatex",
         intermediate: Intermediate::Latex,
         extension: "tex",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "lualatex-dev",
         intermediate: Intermediate::Latex,
         extension: "tex",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "latexmk",
         intermediate: Intermediate::Latex,
         extension: "tex",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "tectonic",
         intermediate: Intermediate::Latex,
         extension: "tex",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "context",
         intermediate: Intermediate::Context,
         extension: "tex",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "weasyprint",
         intermediate: Intermediate::Html,
         extension: "html",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "prince",
         intermediate: Intermediate::Html,
         extension: "html",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "wkhtmltopdf",
         intermediate: Intermediate::Html,
         extension: "html",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "pagedjs-cli",
         intermediate: Intermediate::Html,
         extension: "html",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "groff",
         intermediate: Intermediate::Ms,
         extension: "ms",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "pdfroff",
         intermediate: Intermediate::Ms,
         extension: "ms",
+        is_given_as_path: false,
     },
     EngineRoute {
         engine: "typst",
         intermediate: Intermediate::Typst,
         extension: "typ",
+        is_given_as_path: false,
     },
 ];
 
@@ -297,13 +321,18 @@ fn write_within(
         )
     })?;
 
+    let deadline = Instant::now() + ENGINE_TIMEOUT;
     for image in images {
+        if let Some(original) = &image.to_convert {
+            convert_drawing(CONVERTER, &image, original, route, &temp.path, deadline)?;
+            continue;
+        }
         fs::write(temp.path.join(&image.name), &image.bytes)
             .map_err(|error| FormatError::new("pdf", format!("cannot stage PDF image: {error}")))?;
     }
 
     let executable = options.pdf_engine.as_deref().unwrap_or(route.engine);
-    let deadline = Instant::now() + ENGINE_TIMEOUT;
+    let page_arguments = page_arguments(route, document, options);
     for runs in 1.. {
         run_engine_with_timeout_options(
             executable,
@@ -311,6 +340,7 @@ fn write_within(
             &input_name,
             temp.path.as_path(),
             &options.pdf_engine_options,
+            &page_arguments,
             deadline.saturating_duration_since(Instant::now()),
         )?;
         if runs >= tex_runs(route, &temp.path) {
@@ -395,6 +425,9 @@ fn resolve_route(engine: Option<&str>, format: Option<&str>) -> Result<EngineRou
                 format!("unsupported PDF engine {executable:?}; choose a documented engine"),
             )
         })?;
+    route.is_given_as_path = Path::new(executable)
+        .parent()
+        .is_some_and(|parent| !parent.as_os_str().is_empty());
     if let Some(format) = format {
         if !route.can_read(format) {
             return Err(FormatError::new(
@@ -740,7 +773,7 @@ fn run_engine_with_timeout(
     cwd: &Path,
     timeout: Duration,
 ) -> Result<(), FormatError> {
-    run_engine_with_timeout_options(executable, engine, input, cwd, &[], timeout)
+    run_engine_with_timeout_options(executable, engine, input, cwd, &[], &[], timeout)
 }
 
 fn run_engine_with_timeout_options(
@@ -749,6 +782,7 @@ fn run_engine_with_timeout_options(
     input: &str,
     cwd: &Path,
     options: &[PdfEngineOption],
+    page_arguments: &[String],
     timeout: Duration,
 ) -> Result<(), FormatError> {
     let output = "document.pdf";
@@ -811,7 +845,16 @@ fn run_engine_with_timeout_options(
             command.arg(input);
         }
         "latexmk" => {
-            command.args(["-pdf", "-interaction=nonstopmode", "-halt-on-error", input]);
+            command.args(["-pdf", "-interaction=nonstopmode", "-halt-on-error"]);
+            // It passes the directory on to TeX, for the same reason.
+            let mut argument = OsString::from("-outdir=");
+            argument.push(std::path::absolute(cwd).map_err(|error| {
+                FormatError::new(
+                    "pdf",
+                    format!("cannot resolve the PDF engine directory: {error}"),
+                )
+            })?);
+            command.arg(argument).arg(input);
         }
         "tectonic" => {
             command.args(["--untrusted", "--outdir", ".", input]);
@@ -820,13 +863,14 @@ fn run_engine_with_timeout_options(
             command.args(["--batchmode", "--nonstopmode", input]);
         }
         "weasyprint" => {
-            command.args([input, output]);
+            command.args(["--presentational-hints", input, output]);
         }
         "prince" => {
             command.args([input, "-o", output]);
         }
         "wkhtmltopdf" => {
-            command.args(["--quiet", input, output]);
+            command.arg("--quiet").args(page_arguments);
+            command.args([input, output]);
         }
         "pagedjs-cli" => {
             command.args([input, "-o", output]);
@@ -835,7 +879,16 @@ fn run_engine_with_timeout_options(
             command.args(["-ms", "-Tpdf", "-e", "-t", "-k", "-KUTF-8", input]);
         }
         "pdfroff" => {
-            command.args(["-ms", input]);
+            command.args([
+                "-ms",
+                "-mpdfmark",
+                "-mspdf",
+                "-e",
+                "-t",
+                "-k",
+                "-KUTF-8",
+                input,
+            ]);
         }
         "typst" => {
             command.args(["compile", input, output]);
@@ -856,6 +909,24 @@ fn run_engine_with_timeout_options(
         })?;
         command.stdout(Stdio::from(pdf_stdout));
     }
+    let memory_limit = matches!(
+        engine,
+        "typst" | "weasyprint" | "prince" | "wkhtmltopdf" | "pagedjs-cli"
+    )
+    .then_some(MAX_DRAWING_ENGINE_MEMORY);
+    run_bounded(command, executable, engine, cwd, timeout, memory_limit)
+}
+
+/// Run a program that writes into `cwd`, within limits of time, size and
+/// memory. Its output to a pipe is only for the message about a failure.
+fn run_bounded(
+    mut command: Command,
+    executable: &str,
+    engine: &str,
+    cwd: &Path,
+    timeout: Duration,
+    memory_limit: Option<u64>,
+) -> Result<(), FormatError> {
     command.stderr(Stdio::piped());
     let mut child = command.spawn().map_err(|error| FormatError {
         engine_status: (error.kind() == io::ErrorKind::NotFound).then_some(47),
@@ -872,6 +943,9 @@ fn run_engine_with_timeout_options(
             break Err(format!(
                 "PDF engine {engine:?} exceeded the output size limit"
             ));
+        }
+        if memory_limit.is_some_and(|limit| resident_memory(&child) > limit) {
+            break Err(format!("PDF engine {engine:?} exceeded the memory limit"));
         }
         match child.try_wait() {
             Ok(Some(status)) => break Ok(status),
@@ -913,6 +987,119 @@ fn run_engine_with_timeout_options(
         });
     }
     Ok(())
+}
+
+/// The memory that a running program holds. Only Linux tells it without
+/// another program; elsewhere the limits on what it gets have to do.
+fn resident_memory(child: &Child) -> u64 {
+    if !cfg!(target_os = "linux") {
+        return 0;
+    }
+    fs::read_to_string(format!("/proc/{}/status", child.id()))
+        .ok()
+        .and_then(|status| {
+            let line = status
+                .lines()
+                .find_map(|line| line.strip_prefix("VmRSS:"))?;
+            line.trim().strip_suffix("kB")?.trim().parse::<u64>().ok()
+        })
+        .map_or(0, |kilobytes| kilobytes * 1024)
+}
+
+/// Turn an SVG image into the PDF image that the engine reads, with the
+/// arguments that Pandoc uses. The program gets only what `svg` wrote, under
+/// generated names in the private directory.
+fn convert_drawing(
+    converter: &str,
+    image: &images::StagedImage,
+    original: &str,
+    route: EngineRoute,
+    cwd: &Path,
+    deadline: Instant,
+) -> Result<(), FormatError> {
+    let fail = |problem: String| images::drawing_error(route, original, &problem);
+    let source = Path::new(&image.name).with_extension("svg");
+    fs::write(cwd.join(&source), &image.bytes)
+        .map_err(|error| fail(format!("cannot stage it: {error}")))?;
+    let mut command = Command::new(converter);
+    command
+        .current_dir(cwd)
+        .args(["-f", "pdf", "-a", "--dpi-x", "96", "--dpi-y", "96", "-o"])
+        .arg(&image.name)
+        .arg(&source)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    run_bounded(
+        command,
+        converter,
+        CONVERTER,
+        cwd,
+        deadline.saturating_duration_since(Instant::now()),
+        Some(MAX_CONVERTER_MEMORY),
+    )
+    .map_err(|error| {
+        fail(if error.engine_status == Some(47) {
+            format!("SVG images need {CONVERTER}, which is not installed; use PNG or JPEG")
+        } else {
+            error.message
+        })
+    })?;
+    let mut start = [0; 5];
+    File::open(cwd.join(&image.name))
+        .and_then(|mut file| file.read_exact(&mut start))
+        .map_err(|error| fail(format!("{CONVERTER} made no PDF image: {error}")))?;
+    if start != *b"%PDF-" {
+        return Err(fail(format!("{CONVERTER} made no PDF image")));
+    }
+    Ok(())
+}
+
+/// The size of the page and its margins for wkhtmltopdf, which does not take
+/// them from the stylesheet. Pandoc passes any text on; a value that is not
+/// plain could be an option of its own, so the default stands in for it.
+fn page_arguments(route: EngineRoute, document: &Document, options: &FormatOptions) -> Vec<String> {
+    if route.engine != "wkhtmltopdf" {
+        return Vec::new();
+    }
+    let setting = |name: &str| {
+        options
+            .template
+            .variables
+            .texts(name)
+            .first()
+            .map(|text| text.render(None))
+            .or_else(|| untrusted::style_text(document.metadata.get(name)?))
+    };
+    let is_length = |value: &String| {
+        let number = value.trim_end_matches(|ch: char| ch.is_ascii_lowercase());
+        value.len() <= 16
+            && number.starts_with(|ch: char| ch.is_ascii_digit())
+            && number
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || byte == b'.')
+    };
+    let mut arguments = Vec::new();
+    let is_size = |size: &String| {
+        (1..=16).contains(&size.len()) && size.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    };
+    if let Some(size) = setting("papersize").filter(is_size) {
+        arguments.extend(["--page-size".to_owned(), size]);
+    }
+    for (name, default) in [
+        ("margin-bottom", "1.2in"),
+        ("margin-top", "1.25in"),
+        ("margin-right", "1.25in"),
+        ("margin-left", "1.25in"),
+    ] {
+        let value = setting(name).filter(is_length);
+        arguments.extend([
+            format!("--{name}"),
+            value.unwrap_or_else(|| default.to_owned()),
+        ]);
+    }
+    arguments
 }
 
 /// The argument that says where TeX writes. It names the directory in full, as

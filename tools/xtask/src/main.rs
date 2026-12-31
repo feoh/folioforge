@@ -1753,9 +1753,14 @@ fn run_case(
             .pdf_engine
             .as_ref()
             .ok_or_else(|| "PDF conversion requires an explicit --pdf-engine path".to_owned())?;
-        let option = format!("--pdf-engine={}", engine.display());
-        pandoc_args.push(option.clone());
-        folioforge_args.push(option);
+        // A case can give the engine by its name alone, which is not the same
+        // to Pandoc: it converts SVG images only then.
+        let is_named = |option: &String| option.starts_with("--pdf-engine=");
+        if !case.writer_options.iter().any(is_named) {
+            let option = format!("--pdf-engine={}", engine.display());
+            pandoc_args.push(option.clone());
+            folioforge_args.push(option);
+        }
     }
     let extra_paths = config.paths_for(writer);
     let reference = run_reference(

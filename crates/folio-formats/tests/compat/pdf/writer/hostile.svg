@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<?xml-stylesheet href="host.example.css"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://host.example/svg11.dtd">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xi="http://www.w3.org/2001/XInclude" width="120" height="40" onload="host.example">
+  <style>@import url(http://host.example/a.css); rect { fill: teal } text { fill: url(host.example#a) }</style>
+  <script>host.example</script>
+  <rect width="120" height="40"/>
+  <image xlink:href="host.example.png" width="10" height="10"/>
+  <use href="http://host.example/a.svg#b"/>
+  <text x="5" y="25">Tide<xi:include href="host.example.txt" parse="text"/></text>
+</svg>

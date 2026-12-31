@@ -1,7 +1,7 @@
 //! Only generated names or `data:` addresses, never the original image
 //! references, reach an engine.
 
-use super::{EngineRoute, Intermediate, MAX_ENGINE_OUTPUT};
+use super::{EngineRoute, Intermediate, MAX_ENGINE_OUTPUT, svg};
 use crate::image_size::is_jpeg_frame;
 use crate::latex::engine::is_svg;
 use crate::registry::FormatError;
@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 /// The most pixels of one image, 16,384 by 16,384 for example. An engine may
 /// need four bytes for each, however small the file is.
-const MAX_PIXELS: u64 = 1 << 28;
+pub(super) const MAX_PIXELS: u64 = 1 << 28;
 
 /// How an image gets into the source of an engine.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -42,8 +42,12 @@ impl ImageUse {
 }
 
 pub(super) struct StagedImage {
+    /// What the source of the engine calls it.
     pub(super) name: String,
     pub(super) bytes: Arc<[u8]>,
+    /// What the document calls an SVG image that `rsvg-convert` turns into the
+    /// PDF image with that name.
+    pub(super) to_convert: Option<String>,
 }
 
 pub(super) fn check_references(count: u64, context: &ConversionContext) -> Result<(), FormatError> {
@@ -70,7 +74,7 @@ pub(super) fn check_references(count: u64, context: &ConversionContext) -> Resul
     Ok(())
 }
 
-fn raster_extension(bytes: &[u8]) -> Option<&'static str> {
+pub(super) fn raster_extension(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR") {
         Some("png")
     } else if bytes.starts_with(b"\xff\xd8\xff") {
@@ -82,7 +86,7 @@ fn raster_extension(bytes: &[u8]) -> Option<&'static str> {
 
 /// How many pixels the header of a PNG or JPEG image declares. Unlike
 /// `ImageSize`, this takes the segments of a JPEG in any order, as decoders do.
-fn declared_pixels(bytes: &[u8], extension: &str) -> Option<u64> {
+pub(super) fn declared_pixels(bytes: &[u8], extension: &str) -> Option<u64> {
     let number = |offset: usize, length: usize| {
         let field = bytes.get(offset..offset.checked_add(length)?)?;
         Some(
@@ -114,15 +118,21 @@ fn declared_pixels(bytes: &[u8], extension: &str) -> Option<u64> {
     }
 }
 
-/// What the image is called in the source of the engine.
-fn generated_name(
+/// The image as the engine gets it.
+fn staged_image(
     usage: ImageUse,
     route: EngineRoute,
     index: usize,
     url: &str,
     media_type: Option<&str>,
-    bytes: &[u8],
-) -> Result<String, FormatError> {
+    bytes: &Arc<[u8]>,
+    context: &mut ConversionContext,
+) -> Result<StagedImage, FormatError> {
+    let unchanged = |name| StagedImage {
+        name,
+        bytes: Arc::clone(bytes),
+        to_convert: None,
+    };
     let is_svg = is_svg(url) || media_type == Some("image/svg+xml");
     if usage == ImageUse::Description {
         // groff would open these: its macros for PDF run other programs with a
@@ -143,18 +153,10 @@ fn generated_name(
                 ),
             ));
         }
-        return Ok(format!("image-{index:x}"));
+        return Ok(unchanged(format!("image-{index:x}")));
     }
     if is_svg {
-        let message = format!(
-            "could not convert image {url}: SVG images are not supported in PDF; use PNG or JPEG"
-        );
-        return Err(FormatError {
-            // Pandoc converts these with rsvg-convert for TeX. Where that is
-            // not installed, it warns and the engine fails.
-            engine_status: route.intermediate.is_latex().then_some(43),
-            ..FormatError::new("pdf", message)
-        });
+        return staged_drawing(usage, route, index, url, bytes, context);
     }
     let extension = raster_extension(bytes)
         .ok_or_else(|| FormatError::new("pdf", "PDF image staging supports only PNG and JPEG"))?;
@@ -166,7 +168,7 @@ fn generated_name(
             format!("PDF image pixel limit exceeded: {pixels} pixels, at most {MAX_PIXELS}"),
         ));
     }
-    Ok(match usage {
+    Ok(unchanged(match usage {
         ImageUse::Address => {
             let kind = if extension == "jpg" {
                 "jpeg"
@@ -176,6 +178,65 @@ fn generated_name(
             format!("data:image/{kind};base64,{}", STANDARD.encode(bytes))
         }
         _ => format!("image-{index:x}.{extension}"),
+    }))
+}
+
+/// The error for an SVG image that the engine cannot get. In Pandoc such an
+/// image makes TeX fail.
+pub(super) fn drawing_error(route: EngineRoute, image: &str, problem: &str) -> FormatError {
+    // An address can hold the whole image.
+    let image: String = image.chars().take(200).collect();
+    FormatError {
+        engine_status: route.intermediate.is_latex().then_some(43),
+        ..FormatError::new("pdf", format!("could not convert image {image}: {problem}"))
+    }
+}
+
+fn staged_drawing(
+    usage: ImageUse,
+    route: EngineRoute,
+    index: usize,
+    url: &str,
+    bytes: &[u8],
+    context: &mut ConversionContext,
+) -> Result<StagedImage, FormatError> {
+    if route.intermediate.is_latex() && route.is_given_as_path {
+        return Err(drawing_error(
+            route,
+            url,
+            "like Pandoc, this converts SVG images only for an engine that is given by its name, without a directory",
+        ));
+    }
+    let drawing = svg::rewritten(bytes).map_err(|problem| {
+        drawing_error(
+            route,
+            url,
+            &format!("this SVG image is not supported in PDF: {problem}"),
+        )
+    })?;
+    if drawing.left_out > 0 {
+        context.warn(
+            DiagnosticCode::ResourceDenied,
+            format!(
+                "left out {} part(s) of the image {url} that name something outside of it or are no plain SVG",
+                drawing.left_out
+            ),
+            None,
+        );
+    }
+    let name = match usage {
+        ImageUse::Address => format!(
+            "data:image/svg+xml;base64,{}",
+            STANDARD.encode(&drawing.markup)
+        ),
+        // Typst draws it itself.
+        _ if route.intermediate == Intermediate::Typst => format!("image-{index:x}.svg"),
+        _ => format!("image-{index:x}.pdf"),
+    };
+    Ok(StagedImage {
+        to_convert: name.ends_with(".pdf").then(|| url.to_owned()),
+        name,
+        bytes: drawing.markup.into_bytes().into(),
     })
 }
 
@@ -289,19 +350,17 @@ pub(super) fn stage(
                         ));
                     }
                     let index = staged.len();
-                    let name = generated_name(
+                    let image = staged_image(
                         usage,
                         route,
                         index,
                         &target.url,
                         asset.media_type.as_deref(),
                         &asset.bytes,
+                        context,
                     )?;
                     by_digest.insert(asset.digest, index);
-                    staged.push(StagedImage {
-                        name,
-                        bytes: Arc::clone(&asset.bytes),
-                    });
+                    staged.push(image);
                     index
                 }
             };

@@ -12,7 +12,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -137,6 +137,7 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
                 "-pdf",
                 "-interaction=nonstopmode",
                 "-halt-on-error",
+                "-outdir=DIRECTORY",
                 "document.tex",
             ],
             "tex",
@@ -156,7 +157,7 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
         ),
         (
             "weasyprint",
-            vec!["document.html", "document.pdf"],
+            vec!["--presentational-hints", "document.html", "document.pdf"],
             "html",
             "<!DOCTYPE html>",
         ),
@@ -168,7 +169,19 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
         ),
         (
             "wkhtmltopdf",
-            vec!["--quiet", "document.html", "document.pdf"],
+            vec![
+                "--quiet",
+                "--margin-bottom",
+                "1.2in",
+                "--margin-top",
+                "1.25in",
+                "--margin-right",
+                "1.25in",
+                "--margin-left",
+                "1.25in",
+                "document.html",
+                "document.pdf",
+            ],
             "html",
             "<!DOCTYPE html>",
         ),
@@ -184,7 +197,21 @@ fn routes() -> Vec<(&'static str, Vec<&'static str>, &'static str, &'static str)
             "ms",
             ".pdfhref",
         ),
-        ("pdfroff", vec!["-ms", "document.ms"], "ms", ".pdfhref"),
+        (
+            "pdfroff",
+            vec![
+                "-ms",
+                "-mpdfmark",
+                "-mspdf",
+                "-e",
+                "-t",
+                "-k",
+                "-KUTF-8",
+                "document.ms",
+            ],
+            "ms",
+            ".pdfhref",
+        ),
         (
             "typst",
             vec!["compile", "document.typ", "document.pdf"],
@@ -214,6 +241,7 @@ fn allowlisted_tex_options_are_passed_as_exact_argv_tokens_on_each_supported_rou
                 PdfEngineOption::FileLineError,
                 PdfEngineOption::Synctex(true),
             ],
+            &[],
             Duration::from_secs(2),
         )
         .unwrap();
@@ -295,18 +323,28 @@ fn every_engine_route_uses_exact_argv_and_the_expected_intermediate() {
         let args = fs::read_to_string(scratch.0.join("args.log"))
             .unwrap()
             .lines()
-            .map(|arg| match arg.strip_prefix("-output-directory=") {
-                Some(directory) => {
-                    let directory = Path::new(directory);
-                    assert!(directory.is_absolute(), "{engine}: {arg}");
-                    assert_eq!(
-                        directory.file_name(),
-                        Path::new(cwd.trim()).file_name(),
-                        "{engine}"
-                    );
-                    "-output-directory=DIRECTORY".to_owned()
+            .map(|arg| {
+                match arg
+                    .split_once("dir=")
+                    .or_else(|| arg.split_once("directory="))
+                {
+                    Some((option, directory)) => {
+                        let directory = Path::new(directory);
+                        assert!(directory.is_absolute(), "{engine}: {arg}");
+                        assert_eq!(
+                            directory.file_name(),
+                            Path::new(cwd.trim()).file_name(),
+                            "{engine}"
+                        );
+                        let name = if option == "-out" {
+                            "-outdir"
+                        } else {
+                            "-output-directory"
+                        };
+                        format!("{name}=DIRECTORY")
+                    }
+                    None => arg.to_owned(),
                 }
-                None => arg.to_owned(),
             })
             .collect::<Vec<_>>();
         assert_eq!(args, expected_args, "argv for {engine}");
@@ -703,13 +741,15 @@ fn context_gets_only_formulas_that_it_shares_with_latex() {
             r"\externalfigure[x]",
             r"\externalfigure",
         ),
-        (MathType::InlineMath, r"\mathbb{R}", r"\mathbb"),
+        (MathType::InlineMath, r"\mathbb{\input R}", r"\input"),
         (MathType::InlineMath, r"x\text{a|b}", r"\text"),
+        (MathType::InlineMath, r"x\text{\input b}", r"\input"),
+        (MathType::InlineMath, r"\operatorname{a}", r"\operatorname"),
         (MathType::DisplayMath, r"x\tag{1}", r"\tag"),
         (
             MathType::DisplayMath,
             r"\begin{align}a&=b\end{align}",
-            r"\begin",
+            "align",
         ),
         (MathType::InlineMath, "x$ \\input y $", "'$'"),
         (MathType::DisplayMath, r"x \stopformula", r"\stopformula"),
@@ -1060,19 +1100,154 @@ fn groff_opens_no_image() {
     }
 }
 
-/// An SVG image can name other files, which these engines would open.
+/// An SVG image can name files and hosts and hold scripts. What an engine gets
+/// is written anew without them.
 #[test]
-fn svg_images_reach_no_engine() {
+fn svg_images_reach_engines_only_when_written_anew() {
     let images = Scratch::new();
-    fs::write(images.0.join("swatch.svg"), include_bytes!("swatch.svg")).unwrap();
+    fs::write(images.0.join("private.svg"), include_bytes!("hostile.svg")).unwrap();
+    let document = image_document(&["private.svg"]);
     for (engine, _, extension, _) in routes() {
+        let scratch = Scratch::new();
+        let mut context = image_context(&images, ResourceQuotas::default());
+        let route = super::resolve_route(Some(engine), None).unwrap();
+        let mut staged_document = document.clone();
+        let staged =
+            super::images::stage(&mut staged_document, &document, route, &mut context).unwrap();
+        let warnings = context.take_warnings().len();
         if extension == "ms" {
+            assert!(staged.is_empty() && warnings == 0, "{engine}");
             continue;
         }
-        let (source, message) = engine_input(&image_document(&["swatch.svg"]), engine, &images);
-        assert!(source.is_none(), "{engine}");
-        assert!(message.contains("SVG images"), "{engine}: {message}");
+        assert_eq!(warnings, 1, "{engine}");
+        let (name, markup) = match staged.first() {
+            Some(image) => (
+                image.name.clone(),
+                String::from_utf8(image.bytes.to_vec()).unwrap(),
+            ),
+            None => {
+                let executable = fake_engine(&scratch, engine, "success");
+                let mut context = image_context(&images, ResourceQuotas::default());
+                converted(&document, &executable, &mut context).unwrap();
+                let source = fs::read_to_string(scratch.0.join("input.log")).unwrap();
+                let (_, data) = source
+                    .split_once("src=\"data:image/svg+xml;base64,")
+                    .unwrap_or_else(|| panic!("{engine}: {source}"));
+                let (data, _) = data.split_once('"').unwrap();
+                let markup = base64::Engine::decode(
+                    &base64::engine::general_purpose::STANDARD,
+                    data.as_bytes(),
+                )
+                .unwrap();
+                (String::new(), String::from_utf8(markup).unwrap())
+            }
+        };
+        let expected = match extension {
+            "html" => "",
+            "typ" => "image-0.svg",
+            _ => "image-0.pdf",
+        };
+        assert_eq!(name, expected, "{engine}");
+        assert_eq!(
+            staged.first().and_then(|image| image.to_convert.as_deref()),
+            (extension == "tex").then_some("private.svg"),
+            "{engine}"
+        );
+        assert!(
+            markup.contains("Tide") && markup.contains("teal"),
+            "{markup}"
+        );
+        for named in ["host.example", "script", "DOCTYPE", "stylesheet", "onload"] {
+            assert!(!markup.contains(named), "{engine}: {markup}");
+        }
     }
+}
+
+/// The converter gets generated names, no shell, and no more time than is left.
+#[test]
+fn svg_images_are_converted_within_limits() {
+    let image = |name: &str| super::images::StagedImage {
+        name: name.to_owned(),
+        bytes: b"<svg/>".to_vec().into(),
+        to_convert: Some("$(touch private).svg".to_owned()),
+    };
+    let route = super::resolve_route(Some("pdflatex"), None).unwrap();
+    let convert = |mode: &str, limit: Duration| {
+        let scratch = Scratch::new();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/compat/pdf/writer")
+            .join(format!("converter-{mode}.sh"));
+        let result = super::convert_drawing(
+            fixture.to_str().unwrap(),
+            &image("image-0.pdf"),
+            "$(touch private).svg",
+            route,
+            &scratch.0,
+            Instant::now() + limit,
+        );
+        let output = fs::read_to_string(scratch.0.join("image-0.pdf")).unwrap_or_default();
+        assert_eq!(fs::read(scratch.0.join("image-0.svg")).unwrap(), b"<svg/>");
+        (result, output)
+    };
+    let (result, output) = convert("success", Duration::from_secs(60));
+    result.unwrap();
+    assert_eq!(
+        output,
+        "%PDF-test\n-f\npdf\n-a\n--dpi-x\n96\n--dpi-y\n96\n-o\nimage-0.pdf\nimage-0.svg\n"
+    );
+    for (mode, limit, problem) in [
+        ("failure", 60_000, "Error reading SVG"),
+        ("nothing", 60_000, "made no PDF image"),
+        ("timeout", 50, "time limit"),
+        ("missing", 60_000, "which is not installed"),
+    ] {
+        let (result, _) = convert(mode, Duration::from_millis(limit));
+        let error = result.unwrap_err();
+        assert_eq!(error.engine_status, Some(43), "{mode}");
+        let message = error.to_string();
+        assert!(message.contains(problem), "{mode}: {message}");
+        assert!(message.contains("$(touch private).svg"), "{message}");
+    }
+}
+
+/// An option of its own must not come from a margin of the document.
+#[test]
+fn wkhtmltopdf_gets_only_plain_page_settings_of_a_document() {
+    let text = |value: &str| MetaValue::Inlines(vec![Inline::Str(value.to_owned())]);
+    let route = super::resolve_route(Some("wkhtmltopdf"), None).unwrap();
+    let arguments = |fields: &[(&str, &str)]| {
+        let mut document = Document::empty();
+        for (name, value) in fields {
+            document.metadata.insert((*name).to_owned(), text(value));
+        }
+        super::page_arguments(route, &document, &FormatOptions::default())
+    };
+    let default = arguments(&[]);
+    assert_eq!(default.len(), 8);
+    let given = arguments(&[
+        ("margin-top", "2.5cm"),
+        ("papersize", "a5"),
+        ("margin-left", "30"),
+    ]);
+    assert_eq!(given[..2], ["--page-size", "a5"]);
+    assert_eq!(given[4..6], ["--margin-top", "2.5cm"]);
+    assert_eq!(given[8..], ["--margin-left", "30"]);
+    for hostile in [
+        "--post-file",
+        "-1",
+        "1 --script",
+        "",
+        "1in;",
+        "éin",
+        "11111111111111111in",
+    ] {
+        assert_eq!(
+            arguments(&[("margin-top", hostile), ("margin-bottom", hostile)]),
+            default,
+            "{hostile}"
+        );
+    }
+    assert_eq!(arguments(&[("papersize", "--post-file")]), default);
 }
 
 /// An image in the text of the source counts each time it is used.
@@ -1220,7 +1395,8 @@ fn unavailable_or_unsupported_pdf_images_fail_before_launch() {
     assert!(!scratch.0.join("cwd.log").exists());
 }
 
-/// Without rsvg-convert, Pandoc warns and its engine fails with status 43.
+/// Pandoc converts the image only for the bare name of an engine. With a path,
+/// as here, the engine fails with status 43.
 #[test]
 fn an_svg_image_fails_with_the_exit_status_of_pandoc() {
     let scratch = Scratch::new();
@@ -1355,6 +1531,7 @@ fn escaping_and_images_count_towards_the_input_limit() {
     let image = |bytes: &[u8]| super::images::StagedImage {
         name: "image-0.png".into(),
         bytes: bytes.into(),
+        to_convert: None,
     };
     let check = super::check_input_size;
     assert!(check(b"1234", &[], 4).is_ok());
