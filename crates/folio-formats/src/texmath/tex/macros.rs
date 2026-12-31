@@ -5,6 +5,7 @@
 //! two macros form no pair, and a mistake stands where it is in the new text.
 //! The rules were measured from the output of the program.
 use super::{MAX_SOURCE_BYTES, after_space};
+use std::cell::Cell;
 use std::collections::HashMap;
 
 /// The characters that all replacements together may read and write: so many for
@@ -54,7 +55,7 @@ pub(super) fn replaced(source: &[char]) -> Option<Vec<char>> {
         rest: rest.iter().rev().copied().collect(),
         output: Vec::new(),
         open: Vec::new(),
-        work: 0,
+        work: Cell::new(0),
         max_work: (WORK_PER_CHARACTER * source.len() + LEAST_WORK).min(MAX_WORK),
     };
     // A macro without an end stays as it is.
@@ -249,14 +250,18 @@ struct Replacement<'a> {
     output: Vec<char>,
     /// The environments that are open, with their arguments.
     open: Vec<(String, Vec<Vec<char>>)>,
-    work: usize,
+    /// The characters read and written. [`Self::peek`], [`Self::text`] and
+    /// [`Self::insert`] count them, and nothing else reads what stays in `rest`.
+    work: Cell<usize>,
     max_work: usize,
 }
 
 impl Replacement<'_> {
     fn run(mut self) -> Option<Vec<char>> {
         while let Some(character) = self.rest.last().copied() {
-            if self.output.len() > MAX_SOURCE_BYTES {
+            // One command reads what follows it a few times at most, so that it is
+            // enough to look at the count between commands.
+            if self.work.get() > self.max_work || self.output.len() > MAX_SOURCE_BYTES {
                 return None;
             }
             match character {
@@ -270,7 +275,7 @@ impl Replacement<'_> {
                         self.rest.truncate(self.rest.len() - length - 1);
                     }
                 }
-                '\\' => self.command()?,
+                '\\' => self.command(),
                 _ => {
                     self.output.push(character);
                     self.rest.pop();
@@ -280,14 +285,13 @@ impl Replacement<'_> {
         self.open.is_empty().then_some(self.output)
     }
 
-    /// Count characters that were read or written. There is an end to them.
-    fn count(&mut self, characters: usize) -> Option<()> {
-        self.work += characters;
-        (self.work <= self.max_work).then_some(())
+    fn count(&self, characters: usize) {
+        self.work.set(self.work.get() + characters);
     }
 
     /// The character `offset` places further on.
     fn peek(&self, offset: usize) -> Option<char> {
+        self.count(1);
         let index = self.rest.len().checked_sub(offset + 1)?;
         Some(self.rest[index])
     }
@@ -319,6 +323,7 @@ impl Replacement<'_> {
 
     /// The characters from one place to another.
     fn text(&self, start: usize, end: usize) -> impl Iterator<Item = char> {
+        self.count(end - start);
         let length = self.rest.len();
         self.rest[length - end..length - start]
             .iter()
@@ -326,16 +331,21 @@ impl Replacement<'_> {
             .copied()
     }
 
-    fn command(&mut self) -> Option<()> {
-        let length = command_length(self.rest.iter().rev().copied());
+    /// How many characters the command at `offset` takes.
+    fn command_length(&self, offset: usize) -> usize {
+        command_length((offset..).map_while(|offset| self.peek(offset)))
+    }
+
+    fn command(&mut self) {
+        let length = self.command_length(0);
         let mut name: String = self.text(1, length).collect();
         let mut end = length;
         let definitions = self.definitions;
         if matches!(name.as_str(), "begin" | "end")
             && !definitions.environments.is_empty()
-            && self.environment(name == "begin", length)?
+            && self.environment(name == "begin", length)
         {
-            return Some(());
+            return;
         }
         if definitions.has_long_names && self.peek(1).is_some_and(char::is_alphabetic) {
             let mut long = name.clone();
@@ -349,24 +359,22 @@ impl Replacement<'_> {
         }
         if let Some(definition) = definitions.commands.get(&name) {
             let start = self.after_space(end);
-            self.count(start)?;
-            if let Some((arguments, end)) = self.arguments(definition, start)? {
+            if let Some((arguments, end)) = self.arguments(definition, start) {
                 self.rest.truncate(self.rest.len() - end);
-                return self.insert(&definition.body, &arguments, definition.is_braced);
+                self.insert(&definition.body, &arguments, definition.is_braced);
+                return;
             }
         }
         self.output.extend(self.rest.iter().rev().take(length));
         self.rest.truncate(self.rest.len() - length);
-        Some(())
     }
 
     /// Replace the start or the end of an environment, if it is a new one.
-    fn environment(&mut self, is_start: bool, length: usize) -> Option<bool> {
+    fn environment(&mut self, is_start: bool, length: usize) -> bool {
         let definitions = self.definitions;
         let start = self.after_comments(length);
-        self.count(start)?;
         if self.peek(start) != Some('{') {
-            return Some(false);
+            return false;
         }
         let mut end = start + 1;
         while let Some(character) = self.peek(end)
@@ -374,71 +382,62 @@ impl Replacement<'_> {
         {
             end += 1;
         }
-        self.count(end)?;
         if self.peek(end).is_none() {
-            return Some(false);
+            return false;
         }
         let name: String = self.text(start + 1, end).collect();
         let Some(definition) = definitions.environments.get(&name) else {
-            return Some(false);
+            return false;
         };
         if is_start {
-            let Some((arguments, end)) = self.arguments(definition, end + 1)? else {
-                return Some(false);
+            let Some((arguments, end)) = self.arguments(definition, end + 1) else {
+                return false;
             };
             self.rest.truncate(self.rest.len() - end);
-            self.insert(&definition.body, &arguments, false)?;
+            self.insert(&definition.body, &arguments, false);
             self.open.push((name, arguments));
         } else {
-            if self.open.last().is_none_or(|(open, _)| *open != name) {
-                return Some(false);
-            }
-            let (_, arguments) = self.open.pop()?;
+            let Some((_, arguments)) = self.open.pop_if(|(open, _)| *open == name) else {
+                return false;
+            };
             self.rest.truncate(self.rest.len() - end - 1);
             let last = definition.end.as_deref().unwrap_or_default();
-            self.insert(last, &arguments, false)?;
+            self.insert(last, &arguments, false);
         }
-        Some(true)
+        true
     }
 
-    /// The arguments of a macro and where they end, or nothing inside if one is
-    /// missing at the end of the formula.
-    fn arguments(&mut self, definition: &Definition, start: usize) -> Option<Option<Arguments>> {
+    /// The arguments of a macro and where they end, or nothing if one is missing
+    /// at the end of the formula.
+    fn arguments(&self, definition: &Definition, start: usize) -> Option<Arguments> {
         let mut arguments = Vec::new();
         let mut end = start;
         if let Some(default) = &definition.default {
             let open = self.after_comments(end);
-            // The space stays there and is looked at again.
-            self.count(open)?;
             let mut close = open;
             if self.peek(open) == Some('[') {
                 while self.peek(close).is_some_and(|character| character != ']') {
                     close += 1;
                 }
-                self.count(close)?;
             }
             if close > open && self.peek(close).is_some() {
                 arguments.push(self.text(open + 1, close).collect());
                 end = close + 1;
             } else {
-                self.count(default.len())?;
+                self.count(default.len());
                 arguments.push(default.clone());
             }
         }
         while arguments.len() < definition.parameters {
             let first = self.after_comments(end);
-            self.count(first)?;
-            let Some(character) = self.peek(first) else {
-                return Some(None);
-            };
-            let (from, to) = match character {
+            let (from, to) = match self.peek(first)? {
                 // The group around the macro ends before its argument.
                 '}' => {
                     arguments.push(Vec::new());
                     end = first;
                     continue;
                 }
-                '{' => match self.closing_brace(first)? {
+                '{' => match self.closing_brace(first) {
                     Some(close) => {
                         end = close + 1;
                         (first + 1, close)
@@ -449,8 +448,7 @@ impl Replacement<'_> {
                     }
                 },
                 '\\' => {
-                    let rest = self.text(first, self.rest.len());
-                    end = first + command_length(rest);
+                    end = first + self.command_length(first);
                     (first, end)
                 }
                 _ => {
@@ -460,12 +458,11 @@ impl Replacement<'_> {
             };
             arguments.push(self.text(from, to).collect());
         }
-        self.count(end)?;
-        Some(Some((arguments, end)))
+        Some((arguments, end))
     }
 
     /// The brace that closes the one at `open`, if there is any.
-    fn closing_brace(&mut self, open: usize) -> Option<Option<usize>> {
+    fn closing_brace(&self, open: usize) -> Option<usize> {
         let mut depth = 0usize;
         let mut index = open;
         while let Some(character) = self.peek(index) {
@@ -475,8 +472,7 @@ impl Replacement<'_> {
                 '}' => {
                     depth -= 1;
                     if depth == 0 {
-                        self.count(index)?;
-                        return Some(Some(index));
+                        return Some(index);
                     }
                 }
                 '%' => {
@@ -488,12 +484,12 @@ impl Replacement<'_> {
             }
             index += 1;
         }
-        self.count(index)?;
-        Some(None)
+        None
     }
 
     /// Put a body with its arguments before what is still to be read.
-    fn insert(&mut self, body: &[char], arguments: &[Vec<char>], is_braced: bool) -> Option<()> {
+    fn insert(&mut self, body: &[char], arguments: &[Vec<char>], is_braced: bool) {
+        self.count(body.len());
         let mut text = Vec::new();
         if is_braced {
             text.push('{');
@@ -506,7 +502,6 @@ impl Replacement<'_> {
                 .and_then(|index| arguments.get(index as usize));
             if let Some(argument) = argument {
                 characters.next();
-                self.count(argument.len())?;
                 text.extend(argument);
                 continue;
             }
@@ -518,9 +513,8 @@ impl Replacement<'_> {
         if is_braced {
             text.push('}');
         }
-        self.count(text.len() + 1)?;
+        self.count(text.len());
         self.rest.extend(text.into_iter().rev());
-        Some(())
     }
 }
 
@@ -600,7 +594,7 @@ mod tests {
     #[test]
     fn replacing_macros_takes_linear_time() {
         type Shape = (&'static str, fn(usize) -> String);
-        let shapes: [Shape; 13] = [
+        let shapes: [Shape; 15] = [
             ("definitions", |size| {
                 r"\newcommand{\a}{x}".repeat(size) + &r"\a ".repeat(size)
             }),
@@ -638,8 +632,14 @@ mod tests {
                     + &" ".repeat(size)
                     + "x"
             }),
-            ("space for a name", |size| {
-                r"\newenvironment{e}{\begin{e}}{}\begin{e}\begin".to_owned() + &" ".repeat(size)
+            ("a last comment", |size| {
+                r"\newenvironment{e}[1][z]{\begin{e}}{}\begin{e}%".to_owned() + &"c".repeat(size)
+            }),
+            ("a last comment for a command", |size| {
+                r"\newcommand{\a}[1][z]{\a}\a%".to_owned() + &"c".repeat(size)
+            }),
+            ("empty arguments", |size| {
+                r"\newcommand{\a}[1]{".to_owned() + &"#1".repeat(size) + "}" + &r"\a{}".repeat(size)
             }),
             ("comments", |size| {
                 r"\newcommand{\a}[1]{x}".to_owned() + &"\\a%\n".repeat(size) + &"%".repeat(size)

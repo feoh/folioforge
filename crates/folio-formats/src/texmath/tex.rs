@@ -1350,6 +1350,10 @@ impl Parser {
             }
             Some('\\') => {
                 self.only_strict()?;
+                // The sign of a root is a name, and what follows it is not.
+                if self.eat_command("sqrt") {
+                    return Ok(Expr::Function("√".into()));
+                }
                 let argument = self.argument()?;
                 if self.after_character
                     && let Some(mistake) = self.ignored_after_name()

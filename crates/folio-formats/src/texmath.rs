@@ -353,6 +353,7 @@ mod tests {
         for (source, expected) in [
             (r"\operatorname x_1", "x_{1}"),
             (r"\operatorname\log\sin", "logsin"),
+            (r"\operatorname\sqrt x", "√x"),
             (r"\operatorname{\mathbf{ab}\alpha}", "𝐚𝐛α"),
             (r"\mathop+", "+"),
             (r"\mathop{\text{ab}}", "ab"),
@@ -390,6 +391,7 @@ mod tests {
     fn new_forms_are_read_only_where_pandoc_reads_them() {
         for source in [
             r"\operatorname\rVert",
+            r"\operatorname\sqrt$",
             r"\operatorname\lVert x",
             r#"\operatorname\"["#,
             "\\operatorname[%c\nx",
