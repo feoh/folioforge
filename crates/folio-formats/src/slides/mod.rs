@@ -141,8 +141,11 @@ impl Renderer<'_> {
             section.children.len()
         };
         let (content, inner) = section.children.split_at(own);
-        let stacks =
-            self.slides == Some(SlideFormat::RevealJs) && !self.in_slide_stack && !inner.is_empty();
+        // A slide that holds this one in a Div leaves no room for a stack.
+        let stacks = self.slides == Some(SlideFormat::RevealJs)
+            && !self.in_slide_stack
+            && !self.in_slide
+            && !inner.is_empty();
         if stacks {
             out.open("section", &[]);
             out.newline();
@@ -157,6 +160,8 @@ impl Renderer<'_> {
             let outer = std::mem::replace(&mut self.in_slide_stack, true);
             self.flows(inner, out);
             self.in_slide_stack = outer;
+            // What follows the last slide in this section is on none.
+            self.section_notes(out);
         }
         self.repeated.move_to_end(own);
         if stacks {
@@ -206,8 +211,8 @@ impl Renderer<'_> {
             self.lines_after(content, out);
         }
         self.in_slide = outer;
-        // Pandoc leaves the notes of a title slide to the next slide, so those
-        // after the last one are lost.
+        // The notes of a title slide are left to the next slide in its section,
+        // or follow the title slide. Pandoc loses them if there is none.
         if !is_title_slide {
             self.section_notes(out);
         }

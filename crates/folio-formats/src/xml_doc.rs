@@ -12,7 +12,7 @@ use folio_core::model::{
     Alignment, Attr, Block, Cell, Inline, ListAttributes, ListNumberDelimiter, ListNumberStyle,
     MathType, MetaValue, QuoteType, Row, Table, TableBody, Target,
 };
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use unicode_width::UnicodeWidthStr;
 
 /// Attributes in output order.
@@ -875,7 +875,7 @@ fn collect_sections(
                             section.classes.push(class);
                         }
                     }
-                    section.key_values.extend(attr.key_values);
+                    add_division_values(&mut section.key_values, attr.key_values);
                     output.append(&mut children);
                 } else {
                     output.push(Block::Div(attr, children));
@@ -885,6 +885,20 @@ fn collect_sections(
         }
     }
     Ok(output)
+}
+
+/// Put the attributes of a division before those of the heading whose section
+/// it becomes. The heading's win, and of two with one name the last does.
+fn add_division_values(heading: &mut Attributes, mut division: Attributes) {
+    let mut names = heading
+        .iter()
+        .map(|(name, _)| name.clone())
+        .collect::<HashSet<_>>();
+    division.reverse();
+    division.retain(|(name, _)| names.insert(name.clone()));
+    division.reverse();
+    division.append(heading);
+    *heading = division;
 }
 
 fn is_single_section(blocks: &[Block]) -> bool {
@@ -1174,7 +1188,22 @@ pub(crate) fn metadata_text(value: &MetaValue) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{XmlDoc, short_decimal};
+    use super::{XmlDoc, add_division_values, short_decimal};
+
+    #[test]
+    fn many_values_of_a_division_and_its_heading_take_linear_time() {
+        let limit = std::time::Duration::from_secs(1);
+        crate::linear_time::assert_linear("values", 50_000, limit, |size| {
+            let values = |start: usize| {
+                (start..start + size)
+                    .map(|i| (format!("x{i}"), String::new()))
+                    .collect::<Vec<_>>()
+            };
+            let mut heading = values(0);
+            add_division_values(&mut heading, values(size / 2));
+            assert_eq!(heading.len(), size + size / 2);
+        });
+    }
 
     #[test]
     fn short_decimal_formats_non_finite_values_like_pandoc() {

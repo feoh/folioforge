@@ -80,6 +80,8 @@ pub struct Slide {
 /// An explicit level, including zero, takes precedence.
 pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> i64 {
     fn shallowest_with_content(blocks: &[Block], mut least: i64) -> i64 {
+        // What a Div holds does not count for the headings after it.
+        let mut least_in_divs = least;
         let mut blocks = blocks.iter().peekable();
         while let Some(block) = blocks.next() {
             match block {
@@ -91,11 +93,13 @@ pub fn effective_slide_level(document: &Document, explicit: Option<u8>) -> i64 {
                         least = *level;
                     }
                 }
-                Block::Div(_, children) => least = shallowest_with_content(children, least),
+                Block::Div(_, children) => {
+                    least_in_divs = least_in_divs.min(shallowest_with_content(children, least));
+                }
                 _ => {}
             }
         }
-        least
+        least.min(least_in_divs)
     }
     explicit.map_or_else(|| shallowest_with_content(&document.blocks, 6), i64::from)
 }
@@ -757,6 +761,27 @@ mod tests {
             ]);
             assert_eq!(effective_slide_level(&document, None), level);
         }
+    }
+
+    #[test]
+    fn slide_level_found_in_a_division_does_not_count_for_headings_after_it() {
+        let header = |level| Block::Header(level, Attr::empty(), Vec::new());
+        let division = |level| {
+            let text = Block::Para(vec![Inline::Str("Content".into())]);
+            Block::Div(Attr::empty(), vec![header(level), text])
+        };
+        let level = |blocks| {
+            let document = Document {
+                blocks,
+                ..Document::empty()
+            };
+            effective_slide_level(&document, None)
+        };
+        // The second division is the content of the heading before it.
+        assert_eq!(level(vec![division(2), header(4), division(1)]), 2);
+        assert_eq!(level(vec![division(2), division(1)]), 1);
+        let text = Block::Para(Vec::new());
+        assert_eq!(level(vec![header(2), text, header(4), division(1)]), 1);
     }
 
     #[test]

@@ -409,7 +409,7 @@ impl FileIndex {
                     self.add_div(attr, file, Inside::Text);
                     self.add_flows(children, file);
                 }
-                Flow::Empty | Flow::SectionEnd => {}
+                Flow::Empty | Flow::SectionEnd | Flow::SectionNotes(_) => {}
             }
         }
     }

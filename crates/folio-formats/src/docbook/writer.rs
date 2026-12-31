@@ -345,7 +345,8 @@ impl DocBook<'_> {
             .iter()
             .filter(|class| *class == "unnumbered")
             .chain(
-                attr.key_values
+                section
+                    .key_values
                     .iter()
                     .filter(|(name, _)| name == "role")
                     .map(|(_, role)| role),

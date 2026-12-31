@@ -21,6 +21,7 @@ use crate::registry::{
 };
 use crate::slides::SlideFormat;
 use crate::template;
+use crate::writer::WrapMode;
 pub(crate) use attributes::{RepeatedAttributes, is_html5_attribute, output_identifier};
 pub(crate) use contents::without_links_and_notes;
 use flow::{FlowBuilder, Source};
@@ -176,8 +177,14 @@ impl Writer for HtmlWriter {
             }
             template::fill(self.format, options, variables, body.into_doc(options.wrap))?
         } else {
-            let mut body = body.render(options.wrap, options.columns);
-            body.push('\n');
+            let mut body = body.render_with_last_line_feeds(options.wrap, options.columns);
+            // Filling lines takes one of the line feeds that end the text.
+            if options.wrap == WrapMode::Auto && body.ends_with('\n') {
+                body.pop();
+            }
+            if !body.ends_with('\n') {
+                body.push('\n');
+            }
             body
         };
         sink.write_main(output.as_bytes()).map_err(|error| {
