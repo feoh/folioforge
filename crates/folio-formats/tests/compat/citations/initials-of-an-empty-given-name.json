@@ -1,0 +1,35 @@
+[
+  {
+    "id": "a",
+    "type": "book",
+    "title": "Ta",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann"
+      }
+    ]
+  },
+  {
+    "id": "b",
+    "type": "book",
+    "title": "Tb",
+    "author": [
+      {
+        "family": "Lee",
+        "given": ""
+      }
+    ]
+  },
+  {
+    "id": "c",
+    "type": "book",
+    "title": "Tc",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Amy"
+      }
+    ]
+  }
+]

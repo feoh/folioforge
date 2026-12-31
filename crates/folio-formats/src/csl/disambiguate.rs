@@ -346,6 +346,7 @@ impl Disambiguator<'_, '_> {
     fn count_distinct_names(&mut self, group: &[Use]) -> Result<(), String> {
         let options = &self.processor.style.citation_options;
         let by_cite = options.add_given_name && options.given_name_rule == GivenNameRule::ByCite;
+        let by_initials = options.add_given_name && options.given_name_rule.is_with_initials();
         let mut lists = Vec::with_capacity(group.len());
         for used in group {
             let rendering = self.rendering(*used)?;
@@ -354,6 +355,8 @@ impl Disambiguator<'_, '_> {
                 let covered = !state.only_first || rendering.lists.binary_search(&index).is_ok();
                 if by_cite || (covered && state.given.contains_key(&person.id)) {
                     person.id
+                } else if by_initials && covered {
+                    person.with_initials
                 } else {
                     person.without_given
                 }

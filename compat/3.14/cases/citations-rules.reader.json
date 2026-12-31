@@ -3374,7 +3374,144 @@
       "citeproc",
       "citations-initials-of-a-repeated-family-name"
     ],
-    "known_gap": "With givenname-disambiguation-rule=\"all-names-with-initials\", Pandoc leaves both citations as \"Lee et al.\"; Folioforge shows the hidden names, \"Lee, Poe\" and \"Lee, Lee, et al.\". No text of the document is lost. When Pandoc adds the names is only partly measured. Task: tk-match-when-pandoc-adds-hidden-names-for-look-ali-dac144.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-initials-of-first-authors-only",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/initials-of-first-authors-only.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/initials-of-first-authors-only.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=initials-of-first-authors-only.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-initials-of-first-authors-only"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-initials-that-lengthen-the-bibliography",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/initials-that-lengthen-the-bibliography.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/initials-that-lengthen-the-bibliography.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=initials-that-lengthen-the-bibliography.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-initials-that-lengthen-the-bibliography"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-initials-of-an-empty-given-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/initials-of-an-empty-given-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/initials-of-an-empty-given-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=initials-of-an-empty-given-name.csl",
+      "--bibliography=initials-of-an-empty-given-name.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-initials-of-an-empty-given-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-literal-name-like-a-family-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/literal-name-like-a-family-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/literal-name-like-a-family-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=literal-name-like-a-family-name.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-literal-name-like-a-family-name"
+    ],
+    "known_gap": "Pandoc does not add a given name to tell \"Ben Lee\" from an author whose whole name is the literal \"Lee\": it writes \"Lee; Lee\". Folioforge writes \"Lee; Ben Lee\", under every givenname-disambiguation-rule. No text of the document is lost.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-initials-that-differ-in-a-hyphen",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/initials-that-differ-in-a-hyphen.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/initials-that-differ-in-a-hyphen.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=initials-that-differ-in-a-hyphen.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-initials-that-differ-in-a-hyphen"
+    ],
+    "known_gap": "Pandoc takes \"J.-P.\" and \"J.P.\" for the same initials, so it leaves both authors as \"Lee\". Folioforge tells them apart and shows the given names. With initialize-with and the rules by-cite, all-names and primary-name, Pandoc then spells the given names out, where Folioforge writes the initials. No text of the document is lost.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-suffix-of-a-name-without-given-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/suffix-of-a-name-without-given-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/suffix-of-a-name-without-given-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=suffix-of-a-name-without-given-name.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-suffix-of-a-name-without-given-name"
+    ],
+    "known_gap": "With the two rules of givenname-disambiguation-rule that end in \"-with-initials\", Pandoc writes \"Lee; Lee Jr.\" for two authors without a given name. Folioforge writes \"Lee; Lee\": it takes the initials for equal, and they are empty. The suffix still shows in a bibliography with long names.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-mark-after-a-whole-one-letter-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/mark-after-a-whole-one-letter-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/mark-after-a-whole-one-letter-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=mark-after-a-whole-one-letter-name.csl"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-mark-after-a-whole-one-letter-name"
+    ],
+    "known_gap": "With initialize=\"false\" and initialize-with=\".\", Pandoc writes the mark after a given name of one Chinese character, \"李. Lee\". Folioforge writes \"李 Lee\". No text of the document is lost.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
