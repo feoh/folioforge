@@ -1,0 +1,192 @@
+[
+  {
+    "id": "a",
+    "type": "book",
+    "title": "Ta",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "literal": "Lee"
+      },
+      {
+        "given": "Ann",
+        "family": "Poe"
+      }
+    ]
+  },
+  {
+    "id": "b",
+    "type": "book",
+    "title": "Tb",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "",
+        "family": "Lee"
+      },
+      {
+        "given": "Bo",
+        "family": "Kim"
+      }
+    ]
+  },
+  {
+    "id": "c",
+    "type": "book",
+    "title": "Tc",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "literal": "Kim"
+      },
+      {
+        "family": "Lee"
+      }
+    ]
+  },
+  {
+    "id": "d",
+    "type": "book",
+    "title": "Td",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "Ann",
+        "family": "Kim"
+      },
+      {
+        "family": "Poe"
+      }
+    ]
+  },
+  {
+    "id": "e",
+    "type": "book",
+    "title": "Te",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "literal": "Zed"
+      }
+    ]
+  },
+  {
+    "id": "f",
+    "type": "book",
+    "title": "Tf",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "",
+        "family": "Zed"
+      }
+    ]
+  },
+  {
+    "id": "g",
+    "type": "book",
+    "title": "Tg",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Zed"
+      }
+    ]
+  },
+  {
+    "id": "h",
+    "type": "book",
+    "title": "Th",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "literal": "Fox"
+      }
+    ]
+  },
+  {
+    "id": "i",
+    "type": "book",
+    "title": "Ti",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "",
+        "family": "Fox"
+      }
+    ]
+  },
+  {
+    "id": "j",
+    "type": "book",
+    "title": "Tj",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "",
+        "family": "Fox",
+        "suffix": "Jr."
+      }
+    ]
+  }
+]

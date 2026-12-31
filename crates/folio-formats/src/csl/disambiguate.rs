@@ -607,7 +607,8 @@ impl Disambiguator<'_, '_> {
     }
 }
 
-/// People by the short name that they share.
+/// People by the family name that they share, with its particle. A literal
+/// name is not a family name, even when it looks like one.
 #[derive(Default)]
 struct Namesakes<'p> {
     by_short: HashMap<usize, SharedName<'p>>,
@@ -622,6 +623,9 @@ struct SharedName<'p> {
 
 impl<'p> Namesakes<'p> {
     fn add(&mut self, person: &'p Identity) {
+        if person.is_literal {
+            return;
+        }
         let id = person.id;
         let shared = self
             .by_short
@@ -632,6 +636,9 @@ impl<'p> Namesakes<'p> {
                 initials: HashMap::new(),
             });
         shared.several |= shared.first.id != id;
+        if person.given.is_none() {
+            return;
+        }
         let owner = shared.initials.entry(&person.initials).or_insert(Some(id));
         if *owner != Some(id) {
             *owner = None;
@@ -640,12 +647,19 @@ impl<'p> Namesakes<'p> {
 
     /// How much of a given name separates a person from the others.
     fn level(&self, person: &Identity, full: bool) -> Option<GivenLevel> {
+        if person.is_literal {
+            return None;
+        }
         let shared = self.by_short.get(&person.short)?;
         if !shared.several {
             return None;
         }
+        // Without a given name there are no initials that others could share,
+        // so the other parts of the name always show.
+        let Some(given) = person.given.as_deref() else {
+            return Some(GivenLevel::Initials);
+        };
         let owner = shared.initials.get(person.initials.as_str());
-        let given = person.given.as_deref().unwrap_or_default();
         let letters = |text: &str| {
             let kept = text.chars().filter(|c| *c != '.' && !c.is_whitespace());
             kept.collect::<String>()

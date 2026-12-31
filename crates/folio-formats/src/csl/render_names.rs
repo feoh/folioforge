@@ -38,6 +38,8 @@ pub(super) struct Identity {
     pub(super) with_initials: usize,
     pub(super) given: Option<String>,
     pub(super) initials: String,
+    /// Whether the whole name is one text, which has no family name.
+    pub(super) is_literal: bool,
     /// Bytes in all parts of the name.
     text: usize,
 }
@@ -85,6 +87,7 @@ impl Identities {
             with_initials: *self.with_initials.entry(with_initials).or_insert(similar),
             given: name.given.clone(),
             initials,
+            is_literal: is_literal(name),
             text: key.len(),
         });
         self.known.insert(key, Rc::clone(&identity));
@@ -92,17 +95,24 @@ impl Identities {
     }
 }
 
-/// Text that tells two people apart.
+/// Text that tells two people apart. An empty given name is not the same as
+/// none.
 fn name_key(name: &Name) -> String {
-    [
+    let given = if name.given.is_some() { "\u{2}" } else { "" };
+    let parts = [
         text(&name.family),
         text(&name.given),
         text(&name.non_dropping_particle),
         text(&name.dropping_particle),
         text(&name.suffix),
         text(&name.literal),
-    ]
-    .join("\u{1}")
+        given,
+    ];
+    parts.join("\u{1}")
+}
+
+fn is_literal(name: &Name) -> bool {
+    !text(&name.literal).is_empty()
 }
 
 /// The part of a name that its short form shows.
@@ -503,8 +513,7 @@ impl Evaluator<'_> {
             .iter()
             .enumerate()
             .map(|(index, name)| {
-                let is_literal = name.literal.as_ref().is_some_and(|name| !name.is_empty());
-                let mut node = if self.comparing == Some(Compared::Names) && !is_literal {
+                let mut node = if self.comparing == Some(Compared::Names) {
                     self.who(name, level(index), index == 0)
                 } else {
                     self.name(names, options, name, inverted(index), level(index))
@@ -617,12 +626,22 @@ impl Evaluator<'_> {
 
     /// Who a name is about. Parts that do not show tell people apart as well.
     fn who(&self, name: &Name, level: Option<GivenLevel>, is_first: bool) -> Node {
+        if is_literal(name) {
+            // The mark keeps it apart from a family name with the same text,
+            // also from one with an empty given name.
+            let parts = vec![self.literal(text(&name.literal)), Node::text("\u{4}")];
+            return Node::Join(String::new(), parts);
+        }
         // Given names do so only where the style adds them, which it decides
         // for each citation or has decided before.
         let options = &self.style.citation_options;
         let rule = options.given_name_rule;
         let covered = is_first || rule != GivenNameRule::PrimaryNameWithInitials;
-        let given = text(&name.given);
+        // An empty given name is not the same as none.
+        let given = match name.given.as_deref() {
+            Some("") => "\u{3}",
+            _ => text(&name.given),
+        };
         let given = if !options.add_given_name {
             String::new()
         } else if rule == GivenNameRule::ByCite || level.is_some() {

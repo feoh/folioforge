@@ -3451,7 +3451,6 @@
       "citeproc",
       "citations-literal-name-like-a-family-name"
     ],
-    "known_gap": "Pandoc does not add a given name to tell \"Ben Lee\" from an author whose whole name is the literal \"Lee\": it writes \"Lee; Lee\". Folioforge writes \"Lee; Ben Lee\", under every givenname-disambiguation-rule. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3491,7 +3490,6 @@
       "citeproc",
       "citations-suffix-of-a-name-without-given-name"
     ],
-    "known_gap": "With the two rules of givenname-disambiguation-rule that end in \"-with-initials\", Pandoc writes \"Lee; Lee Jr.\" for two authors without a given name. Folioforge writes \"Lee; Lee\": it takes the initials for equal, and they are empty. The suffix still shows in a bibliography with long names. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3531,7 +3529,6 @@
       "citeproc",
       "citations-empty-given-name-beside-a-literal-name"
     ],
-    "known_gap": "Pandoc takes the literal name \"Lee\" and the family name \"Lee\" with an empty given name for the same look, so both get a year suffix. Folioforge counts the empty given name as an addition and writes no suffix. 0.1.1 matched Pandoc here, but not with a third author \"Ann Lee\", where the present rule is right. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3551,7 +3548,6 @@
       "citeproc",
       "citations-empty-given-name-beside-none"
     ],
-    "known_gap": "Pandoc tells an author without a given name from one with an empty given name, so neither gets a year suffix. Folioforge takes them for the same person and writes 2001a and 2001b. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3572,6 +3568,151 @@
       "citations-hyphen-in-initials-under-by-cite"
     ],
     "known_gap": "With initialize-with, Pandoc takes \"J.-P.\" and \"J.P.\" for the same initials and spells the given names out. Folioforge writes the initials. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-literal-names-behind-et-al",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/literal-names-behind-et-al.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/literal-names-behind-et-al.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=literal-names-behind-et-al.csl",
+      "--bibliography=literal-names-behind-et-al.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-literal-names-behind-et-al"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-parts-of-names-without-given-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/parts-of-names-without-given-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/parts-of-names-without-given-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=parts-of-names-without-given-name.csl",
+      "--bibliography=parts-of-names-without-given-name.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-parts-of-names-without-given-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-given-name-in-long-names",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-given-name-in-long-names.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-given-name-in-long-names.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-given-name-in-long-names.csl",
+      "--bibliography=empty-given-name-in-long-names.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-given-name-in-long-names"
+    ],
+    "known_gap": "In citations with long names, Pandoc tells an author without a given name from one with an empty given name, so neither gets a year suffix. Folioforge writes 2001a and 2001b: it counts the empty given name only where disambiguation adds it to a short name. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-given-name-of-a-repeated-author",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-given-name-of-a-repeated-author.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-given-name-of-a-repeated-author.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-given-name-of-a-repeated-author.csl",
+      "--bibliography=empty-given-name-of-a-repeated-author.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-given-name-of-a-repeated-author"
+    ],
+    "known_gap": "With subsequent-author-substitute, Pandoc does not take an author with an empty given name for the author without one in the entry before, and writes \"Lee\" twice. Folioforge writes the substitute \"---\" for the second. The name is in the entry before. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-given-names-without-family-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/given-names-without-family-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/given-names-without-family-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=given-names-without-family-name.csl",
+      "--bibliography=given-names-without-family-name.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-given-names-without-family-name"
+    ],
+    "known_gap": "Pandoc does not add given names to two short names without a family name, which stay empty: \"( 2001a)\" and \"( 2001b)\". Folioforge writes \"(Ann 2001)\" and \"(Bo 2001)\", under every givenname-disambiguation-rule but by-cite, where Pandoc writes that too. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-empty-suffix-beside-none",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/empty-suffix-beside-none.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/empty-suffix-beside-none.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=empty-suffix-beside-none.csl",
+      "--bibliography=empty-suffix-beside-none.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-empty-suffix-beside-none"
+    ],
+    "known_gap": "Pandoc tells an author with an empty suffix or particle from the same author without one, so it adds the given name to both and writes no year suffix. Folioforge takes them for the same person and writes 2001a and 2001b. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-added-names-of-two-lists",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/added-names-of-two-lists.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/added-names-of-two-lists.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=added-names-of-two-lists.csl",
+      "--bibliography=added-names-of-two-lists.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-added-names-of-two-lists"
+    ],
+    "known_gap": "In a citation that names authors and editors, Pandoc shows all three authors of the first reference. Folioforge shows two and \"et al.\", which already tells the citations apart. The third author shows in the bibliography. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

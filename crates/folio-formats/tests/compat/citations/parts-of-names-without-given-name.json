@@ -1,0 +1,172 @@
+[
+  {
+    "id": "a",
+    "type": "book",
+    "title": "Ta",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee"
+      },
+      {
+        "given": "Ann",
+        "family": "Poe"
+      }
+    ]
+  },
+  {
+    "id": "b",
+    "type": "book",
+    "title": "Tb",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Lee",
+        "suffix": "Jr."
+      },
+      {
+        "given": "Bo",
+        "family": "Kim"
+      }
+    ]
+  },
+  {
+    "id": "c",
+    "type": "book",
+    "title": "Tc",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Zed"
+      }
+    ]
+  },
+  {
+    "id": "d",
+    "type": "book",
+    "title": "Td",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Zed",
+        "dropping-particle": "de"
+      }
+    ]
+  },
+  {
+    "id": "e",
+    "type": "book",
+    "title": "Te",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "",
+        "family": "Zed",
+        "suffix": "Sr."
+      }
+    ]
+  },
+  {
+    "id": "f",
+    "type": "book",
+    "title": "Tf",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "",
+        "family": "Fox"
+      }
+    ]
+  },
+  {
+    "id": "g",
+    "type": "book",
+    "title": "Tg",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "",
+        "family": "Fox",
+        "suffix": "Jr."
+      }
+    ]
+  },
+  {
+    "id": "h",
+    "type": "book",
+    "title": "Th",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "given": "Ann",
+        "family": "Kim"
+      }
+    ]
+  },
+  {
+    "id": "i",
+    "type": "book",
+    "title": "Ti",
+    "issued": {
+      "date-parts": [
+        [
+          2001
+        ]
+      ]
+    },
+    "author": [
+      {
+        "family": "Kim",
+        "suffix": "Jr."
+      }
+    ]
+  }
+]
