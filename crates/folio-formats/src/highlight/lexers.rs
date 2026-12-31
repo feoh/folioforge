@@ -367,15 +367,15 @@ impl<'s> Lexer<'s> {
 
     /// Take the settings for the editor Kate that `rest` may start with.
     fn editor_settings(&mut self, kind: TokenKind, rest: &str) {
+        if !rest.starts_with("kate:") {
+            return self.take(kind, "kate".len());
+        }
         let line = cut(rest).split('\n').next().unwrap_or_default();
         let line = ["*/", "-->", "*)"]
             .iter()
             .filter_map(|close| line.find(close))
             .min()
             .map_or(line, |end| &line[..end]);
-        if !line.starts_with("kate:") {
-            return self.take(kind, "kate".len());
-        }
         let length = line.rfind(';').map_or("kate:".len(), |end| end + 1);
         self.take_marked(kind, &line[..length]);
     }
@@ -411,6 +411,7 @@ fn contains(words: &[&str], word: &str) -> bool {
 mod tests {
     use super::tokenize;
     use crate::linear_time::assert_linear;
+    use std::time::Duration;
 
     const LANGUAGES: &[&str] = &[
         ".desktop",
@@ -816,13 +817,26 @@ mod tests {
         }
     }
 
-    const LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+    const LIMIT: Duration = Duration::from_secs(10);
 
     /// Text that lexers may scan again at every place, on one line each. A lexer
     /// that does so takes minutes for it.
     const REPEATED: &[&str] = &[
         "/[", "'", "\"", "<", "<<A ", "$(", "$ {", "[", "@{", " ", "a:", "`${", "|", "&", "$ENV{",
         "é", "a-", "1.", "$$", "{", "\"\"", ";", "#", "\\", "(*",
+    ];
+
+    const UNCLOSED_MARKS: &[(&str, &str)] = &[
+        ("ada", "16#"),
+        ("ada", "-- kate: a "),
+        ("ada", "-- SPDX-License-Identifier: MIT "),
+        ("jira", "{code:a"),
+        ("jira", "{color:a"),
+        ("jira", "{panel:a"),
+        ("mediawiki", "<nowiki a"),
+        ("restructuredtext", ":a:`b "),
+        ("restructuredtext", ".. a\n\n"),
+        ("restructuredtext", "a::\n\n"),
     ];
 
     /// The same for the marks of some languages and of comments.
@@ -881,6 +895,18 @@ mod tests {
                     classes(language, &unit.repeat(size));
                 });
             }
+        }
+    }
+
+    /// Marks that never end, at a size at which looking for the end in the whole
+    /// line each time takes far longer than the limit.
+    #[test]
+    fn unclosed_marks_on_long_lines_take_linear_time() {
+        for (language, unit) in UNCLOSED_MARKS {
+            let name = format!("{language}: {unit:?}");
+            assert_linear(&name, 100_000, Duration::from_secs(1), |size| {
+                classes(language, &unit.repeat(size));
+            });
         }
     }
 

@@ -68,15 +68,13 @@ with Pandoc (cases `html-writer-highlighted-*-definitions` and
 `html-writer-highlighted-*-languages`). `default` has a definition as well,
 which marks nothing, as in Pandoc.
 
-A definition can use rules of another language. Those of a language whose file
-is not bundled count as absent:
-
-| Language | Where its code stays plain | In code of |
-| --- | --- | --- |
-| C, C#, PHP | fenced or source blocks | markdown and orgmode |
-| R | code chunks, inline code or examples | markdown, orgmode, quarto, rdoc and rmarkdown |
-| Lua | embedded Lua code | context and sas |
-| desktop | fenced blocks | markdown |
+A definition can use rules of another language. If the file of that language is
+not bundled, its own lexer takes the text that no other rule matches, such as
+the R code of R Markdown and of R manual pages, C and PHP in Markdown and Org,
+and Lua in ConTeXt. The rules of the outer definition count between its tokens.
+Two rare cases in Markdown differ from Pandoc, which the known gap
+`html-writer-highlighted-borrowed-rules-in-markdown` records: Pandoc misses the
+end of some blocks `rst`, and it takes text after `?>` in a block `php` for HTML.
 
 ### Definitions that are not bundled
 
@@ -112,14 +110,17 @@ number; another value counts as 1.
   of the code is used, before the languages above. A definition file may have
   1 MiB. It can use contexts, rules and keyword lists of the other files given
   and of the bundled definitions (`##Python`); a given file hides a bundled one
-  of the same name from the given files, but not from the bundled ones. Rules
-  of a language that Pandoc has but that is not bundled, such as `##C`, count
-  as absent, which is a known gap.
+  of the same name from the given files, but not from the bundled ones. The
+  own lexer of a language stands for its rules if Pandoc has the language but
+  its definition is not bundled (`##C`). A move into a context of such a
+  language counts as absent.
 
 ## Limits
 
 A limit never makes a conversion fail. Code that reaches one is written like
 code of an unknown language, with all its text, and a warning names the limit.
+The warning is missing for code inside a block `{code}` of Jira that reaches a
+limit of its own language.
 
 | Code in | Block | Line | Tokens | Work |
 | --- | --- | --- | --- | --- |

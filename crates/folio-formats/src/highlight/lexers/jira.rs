@@ -223,7 +223,8 @@ fn code_parts(text: &str) -> Option<(&str, &str)> {
     let rest = text.strip_prefix("{code")?;
     match rest.strip_prefix(':') {
         Some(settings) => {
-            let line = settings.split('\n').next().unwrap_or_default();
+            // A search that fails must not cost the rest of a long line each time.
+            let line = super::cut(settings).split('\n').next().unwrap_or_default();
             line.find('}').map(|end| settings.split_at(end))
         }
         None => rest.starts_with('}').then_some(("", rest)),

@@ -435,6 +435,37 @@
     "expected_warnings": []
   },
   {
+    "id": "html-writer-highlighted-borrowed-rules-in-markdown",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/borrowed-rules-in-markdown.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": [],
+    "known_gap": "The text is the same, some colors differ. In a block `rst` of Markdown, Pandoc loses what it noted of the opening fence when a pattern of reStructuredText matches, so it takes the closing fence for interpreted text and the block does not end. In a block `php`, Pandoc does not know `?>` and takes the tag after it for HTML. The lexers that stand for the two definitions, which are not bundled, know neither. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+  },
+  {
+    "id": "html-writer-highlighted-borrowed-rules",
+    "reader": "json",
+    "writer": "html",
+    "input": "crates/folio-formats/tests/compat/highlighting/borrowed-rules-programs.json",
+    "json_document": "crates/folio-formats/tests/compat/highlighting/borrowed-rules-programs.json",
+    "compare_as": "text",
+    "feature_ids": [
+      "syntax-highlighting",
+      "html-writer"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "html-writer-highlighted-coldfusion",
     "reader": "json",
     "writer": "html",
@@ -1033,8 +1064,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The syntax definitions of reStructuredText, Ada, OpenCL, Lua, R and C state no license that lets Folioforge bundle them (see LICENSES.md), and these languages have no lexer that the other definitions can use. The first three samples get the tokens of a generic grammar or none. The others are ConTeXt with Lua, an R manual page and R Markdown with R, and Org with C: that embedded code stays plain. The text is always kept. To close one, write a lexer for highlight/lexers, or for Lua, R and C a definition of our own that has the contexts which the bundled files name. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "ansi-writer-highlighted-left-out-definitions",
@@ -1050,8 +1080,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "beamer-writer-highlighted-left-out-definitions",
@@ -1067,8 +1096,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "chunkedhtml-writer-highlighted-left-out-definitions",
@@ -1084,8 +1112,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "context-writer-highlighted-left-out-definitions",
@@ -1101,8 +1128,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "docx-writer-highlighted-left-out-definitions",
@@ -1124,8 +1150,7 @@
     "expected_warnings": [],
     "normalization_exceptions": [
       "docx-core-created-modified-timestamps"
-    ],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    ]
   },
   {
     "id": "dzslides-writer-highlighted-left-out-definitions",
@@ -1141,8 +1166,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "epub-writer-highlighted-left-out-definitions",
@@ -1164,8 +1188,7 @@
     "expected_warnings": [],
     "normalization_exceptions": [
       "epub-generated-identity"
-    ],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    ]
   },
   {
     "id": "epub2-writer-highlighted-left-out-definitions",
@@ -1187,8 +1210,7 @@
     "expected_warnings": [],
     "normalization_exceptions": [
       "epub-generated-identity"
-    ],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    ]
   },
   {
     "id": "fodt-writer-highlighted-left-out-definitions",
@@ -1210,8 +1232,7 @@
     "expected_warnings": [],
     "normalization_exceptions": [
       "fodt-meta-timestamps"
-    ],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    ]
   },
   {
     "id": "html4-writer-highlighted-left-out-definitions",
@@ -1227,8 +1248,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "latex-writer-highlighted-left-out-definitions",
@@ -1244,8 +1264,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "man-writer-highlighted-left-out-definitions",
@@ -1261,8 +1280,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "ms-writer-highlighted-left-out-definitions",
@@ -1278,8 +1296,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "odt-writer-highlighted-left-out-definitions",
@@ -1301,8 +1318,7 @@
     "expected_warnings": [],
     "normalization_exceptions": [
       "odt-meta-timestamps"
-    ],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    ]
   },
   {
     "id": "opendocument-writer-highlighted-left-out-definitions",
@@ -1318,8 +1334,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "pptx-writer-highlighted-left-out-definitions",
@@ -1341,8 +1356,7 @@
     "expected_warnings": [],
     "normalization_exceptions": [
       "pptx-core-created-modified-timestamps"
-    ],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    ]
   },
   {
     "id": "revealjs-writer-highlighted-left-out-definitions",
@@ -1358,8 +1372,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "s5-writer-highlighted-left-out-definitions",
@@ -1375,8 +1388,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "slideous-writer-highlighted-left-out-definitions",
@@ -1392,8 +1404,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "slidy-writer-highlighted-left-out-definitions",
@@ -1409,8 +1420,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "man-writer-highlighted-hardware-languages",
@@ -1447,8 +1457,7 @@
     "expected_warnings": [],
     "normalization_exceptions": [
       "epub-generated-identity"
-    ],
-    "known_gap": "The same gap as html-writer-highlighted-left-out-definitions, which says what is missing and why. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    ]
   },
   {
     "id": "html-writer-highlighted-ranges-fields-and-documentation",

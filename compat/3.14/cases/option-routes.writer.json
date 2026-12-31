@@ -2063,8 +2063,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The definition enters a context of the bundled language Python, which works, and includes the rules of C (`##C`). Pandoc's definition of C states no license, so Folioforge does not bundle it (see LICENSES.md); its rules count as absent and that part of the text stays plain. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "options-html-syntax-definition-borrowed-rules",
@@ -2099,8 +2098,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "The definition enters a context of the bundled language Python, which works, and includes the rules of C (`##C`). Pandoc's definition of C states no license, so Folioforge does not bundle it (see LICENSES.md); its rules count as absent and that part of the text stays plain. Task: tk-highlight-the-12-programming-languages-whose-pan-fd4be1."
+    "expected_warnings": []
   },
   {
     "id": "options-latex-syntax-definition-borrowed-rules",

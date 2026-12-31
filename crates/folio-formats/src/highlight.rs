@@ -1059,6 +1059,73 @@ mod tests {
     };
     use folio_core::model::Attr;
 
+    // The definitions of R, C and Lua are not bundled, so their lexers stand in.
+    #[test]
+    fn code_in_a_language_that_is_not_bundled_gets_the_tokens_of_its_lexer() {
+        for (language, source, kind, text) in [
+            ("rmarkdown", "a `r f(TRUE)` b", TokenKind::Constant, "TRUE"),
+            (
+                "rmarkdown",
+                "```{r}\nx <- \"a\nb\"\n```\n`r 1`",
+                TokenKind::String,
+                "\"a\nb\"",
+            ),
+            (
+                "rdoc",
+                "\\examples{\nf(x, n = 2)\n}",
+                TokenKind::Attribute,
+                "n =",
+            ),
+            (
+                "markdown",
+                "```c\n/* é\n```\n*/ int x;\n```\n",
+                TokenKind::Comment,
+                "/* é",
+            ),
+            (
+                "context",
+                "\\startluacode\nlocal x\n\\stopluacode",
+                TokenKind::Keyword,
+                "local",
+            ),
+        ] {
+            let tokens = tokenize(language, source).unwrap().unwrap();
+            let all = tokens.iter().map(|token| token.text.as_str());
+            assert_eq!(all.collect::<String>(), source);
+            let is_found = tokens
+                .iter()
+                .any(|token| token.kind == kind && token.text.starts_with(text));
+            let first = text.split('\n').next().unwrap();
+            let is_first_line = tokens
+                .iter()
+                .any(|token| token.kind == kind && token.text.starts_with(first));
+            assert!(is_found || is_first_line, "{language}: {tokens:?}");
+        }
+    }
+
+    #[test]
+    fn many_pieces_of_another_language_take_linear_time() {
+        for (language, open, unit) in [
+            ("rmarkdown", "", "`r x` "),
+            ("rmarkdown", "```{r}\n", "x <- 1\n"),
+            ("rmarkdown", "```{r}\n", "f(\"a"),
+            ("rdoc", "\\examples{", "x {"),
+        ] {
+            let limit = std::time::Duration::from_secs(2);
+            crate::linear_time::assert_linear(
+                &format!("{language}: {unit:?}"),
+                5_000,
+                limit,
+                |size| {
+                    let source = format!("{open}{}", unit.repeat(size));
+                    let tokens = tokenize(language, &source).unwrap().unwrap();
+                    let length = tokens.iter().map(|token| token.text.len()).sum::<usize>();
+                    assert_eq!(length, source.len());
+                },
+            );
+        }
+    }
+
     #[test]
     fn recognizes_rust_tokens_and_preserves_source() {
         let source = "fn main() {\n    let answer = 42; // note\n}\n";
