@@ -987,6 +987,58 @@ fn every_engine_gets_images_only_under_generated_names() {
     }
 }
 
+/// A small file can declare more pixels than an engine has memory for.
+#[test]
+fn images_with_too_many_pixels_reach_no_engine() {
+    let png = |width: u32, height: u32| {
+        let mut bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+        bytes.extend(width.to_be_bytes());
+        bytes.extend(height.to_be_bytes());
+        bytes
+    };
+    // A comment goes first, where `ImageSize` gives up.
+    let jpeg = |width: u16, height: u16| {
+        let mut bytes = b"\xff\xd8\xff\xfe\x00\x04hi\xff\xff\xc2\x00\x11\x08".to_vec();
+        bytes.extend(height.to_be_bytes());
+        bytes.extend(width.to_be_bytes());
+        bytes
+    };
+    let images = Scratch::new();
+    for (engine, _, extension, _) in routes() {
+        for (name, bytes, problem) in [
+            ("most.png", png(16_384, 16_384), None),
+            ("more.png", png(16_385, 16_384), Some("pixel limit")),
+            ("huge.png", png(u32::MAX, u32::MAX), Some("pixel limit")),
+            ("most.jpg", jpeg(16_384, 16_384), None),
+            ("more.jpg", jpeg(16_384, 16_385), Some("pixel limit")),
+            (
+                "cut.jpg",
+                b"\xff\xd8\xff\xe0\x00".to_vec(),
+                Some("cannot be read"),
+            ),
+            (
+                "none.jpg",
+                b"\xff\xd8\xff\xda\x00\x02".to_vec(),
+                Some("cannot be read"),
+            ),
+        ] {
+            fs::write(images.0.join(name), bytes).unwrap();
+            let (source, message) = engine_input(&image_document(&[name]), engine, &images);
+            // groff opens no image, so none is too large for it.
+            let problem = problem.filter(|_| extension != "ms");
+            assert_eq!(
+                source.is_none(),
+                problem.is_some(),
+                "{engine} {name}: {message}"
+            );
+            assert!(
+                message.contains(problem.unwrap_or_default()),
+                "{engine} {name}: {message}"
+            );
+        }
+    }
+}
+
 /// groff prints the description of any other image and opens none of them.
 #[test]
 fn groff_opens_no_image() {

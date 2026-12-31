@@ -2,6 +2,7 @@
 //! references, reach an engine.
 
 use super::{EngineRoute, Intermediate, MAX_ENGINE_OUTPUT};
+use crate::image_size::is_jpeg_frame;
 use crate::latex::engine::is_svg;
 use crate::registry::FormatError;
 use crate::walk::{self, Part};
@@ -11,6 +12,10 @@ use folio_core::model::{Attr, ContentDigest, DiagnosticCode, Document, Inline};
 use folio_core::resource::{ConversionContext, ResolvedResource};
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// The most pixels of one image, 16,384 by 16,384 for example. An engine may
+/// need four bytes for each, however small the file is.
+const MAX_PIXELS: u64 = 1 << 28;
 
 /// How an image gets into the source of an engine.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -75,6 +80,40 @@ fn raster_extension(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// How many pixels the header of a PNG or JPEG image declares. Unlike
+/// `ImageSize`, this takes the segments of a JPEG in any order, as decoders do.
+fn declared_pixels(bytes: &[u8], extension: &str) -> Option<u64> {
+    let number = |offset: usize, length: usize| {
+        let field = bytes.get(offset..offset.checked_add(length)?)?;
+        Some(
+            field
+                .iter()
+                .fold(0, |value, byte| value << 8 | u64::from(*byte)),
+        )
+    };
+    if extension == "png" {
+        return Some(number(16, 4)? * number(20, 4)?);
+    }
+    let mut offset = 2usize;
+    loop {
+        if *bytes.get(offset)? != 0xff {
+            return None;
+        }
+        match *bytes.get(offset + 1)? {
+            // Fills up.
+            0xff => offset += 1,
+            // These have no length.
+            0x01 | 0xd0..=0xd8 => offset += 2,
+            // The image data or the end comes before any size.
+            0xd9 | 0xda => return None,
+            marker if is_jpeg_frame(marker) => {
+                return Some(number(offset + 5, 2)? * number(offset + 7, 2)?);
+            }
+            _ => offset = offset.checked_add(2 + number(offset + 2, 2)?.max(2) as usize)?,
+        }
+    }
+}
+
 /// What the image is called in the source of the engine.
 fn generated_name(
     usage: ImageUse,
@@ -119,6 +158,14 @@ fn generated_name(
     }
     let extension = raster_extension(bytes)
         .ok_or_else(|| FormatError::new("pdf", "PDF image staging supports only PNG and JPEG"))?;
+    let pixels = declared_pixels(bytes, extension)
+        .ok_or_else(|| FormatError::new("pdf", "the size of a PDF image cannot be read"))?;
+    if pixels > MAX_PIXELS {
+        return Err(FormatError::new(
+            "pdf",
+            format!("PDF image pixel limit exceeded: {pixels} pixels, at most {MAX_PIXELS}"),
+        ));
+    }
     Ok(match usage {
         ImageUse::Address => {
             let kind = if extension == "jpg" {

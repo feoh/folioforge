@@ -21,7 +21,7 @@ Known differences are recorded beside the cases in `compat/3.14/cases/`, each wi
 - **Deliberate:** Pandoc's output would be broken or lose text, or following it would be unsafe. [option-gaps.md](compat/3.14/option-gaps.md) lists the limits that protect you from untrusted documents.
 - **Open:** a follow-up task owns the difference. Most of them concern [syntax highlighting](docs/syntax-highlighting.md) of languages whose definitions cannot be bundled.
 
-Folioforge does not run filters or Lua. PDF output needs a separately installed engine, and not every engine accepts images and formulas; see [PDF writer routes and limits](docs/pdf-writer.md).
+Folioforge does not run filters or Lua. PDF output needs a separately installed engine, and not every engine accepts every image and formula; see [PDF writer routes and limits](docs/pdf-writer.md).
 
 ## Safety
 
