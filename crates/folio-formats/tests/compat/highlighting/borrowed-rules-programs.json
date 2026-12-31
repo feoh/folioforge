@@ -70,6 +70,32 @@
     ],
     "proc lua;\nsubmit;\nlocal x = \"a\" -- b\nendsubmit;\nrun;\n"
    ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rmarkdown"
+     ],
+     []
+    ],
+    "The pier is `r \"a\"` and *high*, or `r 'b'` and *low*.\nIt is `r paste(\"a\", \"\\\"b\\\"\")` or `r TRUE`.\n\n```{r levels}\nx <- \"a\n```\nb\"\nif (x > 3) { y %in% z }\n```\n\nSome *text*.\n"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "rdoc"
+     ],
+     []
+    ],
+    "\\examples{\ncat(\"high\\n}\", sep = \"\")\n}\nSome \\bold{text}.\n"
+   ]
   }
  ]
 }

@@ -1064,11 +1064,21 @@ mod tests {
     fn code_in_a_language_that_is_not_bundled_gets_the_tokens_of_its_lexer() {
         for (language, source, kind, text) in [
             ("rmarkdown", "a `r f(TRUE)` b", TokenKind::Constant, "TRUE"),
+            // The end of the code is not part of the string before it.
+            ("rmarkdown", "a `r \"b\"` c", TokenKind::String, "\"b\""),
+            ("rmarkdown", "a `r 'b'` c", TokenKind::String, "'b'"),
+            // A brace in a string does not end the example.
+            (
+                "rdoc",
+                "\\examples{f(\"\\n}\", n = 2)}",
+                TokenKind::Attribute,
+                "n =",
+            ),
             (
                 "rmarkdown",
                 "```{r}\nx <- \"a\nb\"\n```\n`r 1`",
                 TokenKind::String,
-                "\"a\nb\"",
+                "b\"",
             ),
             (
                 "rdoc",
@@ -1080,7 +1090,7 @@ mod tests {
                 "markdown",
                 "```c\n/* é\n```\n*/ int x;\n```\n",
                 TokenKind::Comment,
-                "/* é",
+                "*/",
             ),
             (
                 "context",
@@ -1094,12 +1104,8 @@ mod tests {
             assert_eq!(all.collect::<String>(), source);
             let is_found = tokens
                 .iter()
-                .any(|token| token.kind == kind && token.text.starts_with(text));
-            let first = text.split('\n').next().unwrap();
-            let is_first_line = tokens
-                .iter()
-                .any(|token| token.kind == kind && token.text.starts_with(first));
-            assert!(is_found || is_first_line, "{language}: {tokens:?}");
+                .any(|token| token.kind == kind && token.text.ends_with(text));
+            assert!(is_found, "{language}: {tokens:?}");
         }
     }
 

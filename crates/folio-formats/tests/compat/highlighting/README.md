@@ -18,4 +18,6 @@ The case is `html-writer-highlighted-programs`; run it with `xtask compat writer
 
 `ranges-fields-and-documentation-programs.json` holds ranges and lists in braces of Bash, replacement fields in format strings of Python and documentation strings of Clojure.
 
+`bash-loops-in-cases.json` holds a script with loops inside a `case`, subscripts and patterns after `=~`.
+
 `Mini-Harbour.syntax` is `mini.syntax` under a name that is not the short name of a language, and `mini.css` a style sheet for a book.

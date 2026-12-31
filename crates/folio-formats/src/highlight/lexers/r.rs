@@ -94,6 +94,10 @@ fn word(lexer: &mut Lexer<'_>, in_call: bool) {
     if names_argument {
         return lexer.take(TokenKind::Attribute, length + spaces + 1);
     }
+    // These characters do not part words, so no keyword ends before them.
+    if after.starts_with(['`', '"', '\'', '@', '#']) {
+        return lexer.take(TokenKind::Normal, length);
+    }
     let kind = if CONTROL.contains(&word) {
         TokenKind::ControlFlow
     } else if CONSTANTS.contains(&word) {

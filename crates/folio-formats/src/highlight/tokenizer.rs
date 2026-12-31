@@ -146,6 +146,20 @@ struct Borrowed {
     current: usize,
     taken: usize,
     position: usize,
+    /// The quote that ends the string which is open here.
+    quote: Option<char>,
+    /// Whether the last piece was cut off at the end of a line.
+    is_cut: bool,
+}
+
+/// What a lexer has next.
+struct Piece {
+    kind: TokenKind,
+    length: usize,
+    /// The quote that ends the string which is open after the piece.
+    quote: Option<char>,
+    /// Nothing that the lexer has seen comes after it.
+    is_last: bool,
 }
 
 /// How much code a lexer sees at first. It gets twice as much each time that
@@ -163,6 +177,8 @@ impl Borrowed {
             current: 0,
             taken: 0,
             position: start,
+            quote: None,
+            is_cut: false,
         };
         borrowed.widen(source, FIRST_WINDOW);
         borrowed
@@ -194,57 +210,102 @@ impl Borrowed {
         let is_next = self.place == place
             && self.position <= position
             && source[self.position..position].trim_start().is_empty();
-        if is_next {
+        if is_next && self.position < position {
             self.advance(position - self.position);
             self.position = position;
+            // A string that does not go on in the next line has ended.
+            let kind = self.tokens.get(self.current).map(|token| token.kind);
+            if !matches!(
+                kind,
+                Some(TokenKind::String | TokenKind::SpecialChar | TokenKind::Character)
+            ) {
+                self.quote = None;
+            }
         }
         is_next
     }
 
-    /// Whether the position is inside a token in which no other rule counts.
+    /// Whether the position is inside a string or another token in which no
+    /// other rule counts.
     fn is_inside_token(&self) -> bool {
         let token = self.tokens.get(self.current);
-        self.taken > 0 && token.is_some_and(|token| !is_divisible(token.kind))
+        self.quote.is_some()
+            || self.is_cut && self.taken > 0 && token.is_some_and(|token| !is_divisible(token.kind))
     }
 
-    /// The kind and length of what comes next: a word of a token that can stand
-    /// for several, or the rest of another token. The flag says that nothing
-    /// that the lexer has seen comes after it.
-    fn piece(&self) -> Option<(TokenKind, usize, bool)> {
+    /// What comes next: a word of a token that can stand for several, a string
+    /// up to its end, or the rest of another token. Strings that follow each
+    /// other are one token.
+    fn piece(&self) -> Option<Piece> {
         let token = self.tokens.get(self.current)?;
         let rest = &token.text[self.taken..];
-        let length = if is_divisible(token.kind) {
+        let mut quote = self.quote;
+        let length = if is_divisible(token.kind) && quote.is_none() {
             plain_length(rest)
+        } else if token.kind == TokenKind::String {
+            let opened = rest.chars().next().filter(|first| "\"'`".contains(*first));
+            let start = usize::from(quote.is_none() && opened.is_some());
+            quote = quote.or(opened);
+            match quote.and_then(|quote| closing_quote(&rest[start..], quote)) {
+                Some(end) => {
+                    quote = None;
+                    start + end
+                }
+                None => rest.len(),
+            }
         } else {
             rest.len()
         };
-        let is_last = self.current + 1 == self.tokens.len() && length == rest.len();
         // The text of a desktop entry that no rule matches is a key.
         let kind = match token.kind {
             TokenKind::Type if self.lexer == ".desktop" => TokenKind::Normal,
             kind => kind,
         };
-        Some((kind, length, is_last))
+        Some(Piece {
+            kind,
+            length,
+            quote,
+            is_last: self.current + 1 == self.tokens.len() && length == rest.len(),
+        })
     }
 
     /// Take the next token, or its part before the end of the line.
     fn next(&mut self, source: &str, line_end: usize) -> (TokenKind, usize) {
         let code_length = source.len() - self.start;
         // A piece at the end of what the lexer has seen may go on after it.
-        while self.window < code_length && self.piece().is_none_or(|(_, _, is_last)| is_last) {
+        while self.window < code_length && self.piece().is_none_or(|piece| piece.is_last) {
             self.widen(source, self.window.saturating_mul(2));
         }
         let most = line_end - self.position;
-        let (kind, length) = self
-            .piece()
-            .map_or((TokenKind::Normal, most), |(kind, length, _)| {
-                (kind, length)
-            });
-        let length = length.min(most);
+        let piece = self.piece().unwrap_or(Piece {
+            kind: TokenKind::Normal,
+            length: most,
+            quote: None,
+            is_last: true,
+        });
+        let length = piece.length.min(most);
+        self.quote = piece.quote;
+        self.is_cut = length < piece.length;
         self.advance(length);
         self.position += length;
-        (kind, length)
+        (piece.kind, length)
     }
+}
+
+/// Where the first quote on the line ends that no backslash comes before.
+fn closing_quote(text: &str, quote: char) -> Option<usize> {
+    let mut characters = text.char_indices();
+    while let Some((index, character)) = characters.next() {
+        match character {
+            '\n' => return None,
+            '\\' => {
+                characters.next();
+            }
+            _ if character == quote => return Some(index + quote.len_utf8()),
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Whether a token can stand for several that are next to each other.

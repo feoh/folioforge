@@ -518,6 +518,11 @@ mod tests {
                 "<ex count> <at --all> <st \"><va $x><st \"> <kw |> <fu wc> <at -l>",
             ),
             (
+                "bash",
+                "case a in b) for c in d; do e[1]=2; done;; esac",
+                "<cf case> a <kw in> <ss b><kw )> <cf for> c <kw in> d<kw ;> <cf do> <va e><op [><dv 1><op ]=>2<kw ;> <cf done;;> <cf esac>",
+            ),
+            (
                 "haskell",
                 "f :: Int -> [b]",
                 "<ot f ::> <dt Int> <ot ->> [b]",
