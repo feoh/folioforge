@@ -16,11 +16,19 @@ pub(super) struct Contents<'a> {
     pub entries: &'a [Entry],
     pub depth: i64,
     pub files: &'a FileIndex,
+    /// Stands before every identifier in the pages.
+    pub identifier_prefix: &'a str,
 }
 
 impl Contents<'_> {
     fn target(&self, entry: &Entry) -> String {
-        format!("text/{}#{}", self.files.entry_file(entry), entry.identifier)
+        // Pandoc leaves out the prefix, so that no entry finds its section.
+        format!(
+            "text/{}#{}{}",
+            self.files.entry_file(entry),
+            self.identifier_prefix,
+            entry.identifier
+        )
     }
 
     fn visible<'e>(&self, entries: &'e [Entry]) -> Vec<&'e Entry> {

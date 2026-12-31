@@ -27,7 +27,7 @@ use folio_core::{
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     fmt::Write,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -178,10 +178,9 @@ impl Writer for EpubWriter {
         let names = (1..=chapters.len())
             .map(|number| format!("ch{number:03}.xhtml"))
             .collect::<Vec<_>>();
-        let mut index = FileIndex::default();
-        for (chapter, name) in chapters.iter().zip(&names) {
-            index.add_chapter(chapter, name);
-        }
+        let texts = chapters.iter().map(Vec::as_slice);
+        let index = FileIndex::new(texts.zip(names.iter().map(String::as_str)));
+        let in_metadata = FileIndex::of_metadata(&fields);
 
         let stylesheet_paths = (1..=stylesheets.len())
             .map(|number| format!("styles/stylesheet{number}.css"))
@@ -197,7 +196,6 @@ impl Writer for EpubWriter {
         };
         // Pandoc names an untitled book after its input file in some places.
         let source_name = source_name(context);
-        let no_files = HashMap::new();
         let repeated = RepeatedAttributes::default();
         let style = PageStyle {
             version: self.version,
@@ -209,8 +207,8 @@ impl Writer for EpubWriter {
                 .template
                 .load(self.format)
                 .map_err(|error| self.fail(error))?,
-            files: &index.files,
-            no_files: &no_files,
+            places: &index.places,
+            in_metadata: &in_metadata,
             source_name: &source_name,
         };
         let title = plain_title
@@ -228,7 +226,7 @@ impl Writer for EpubWriter {
         let mut front = Document::empty();
         front.metadata = fields;
         if let Some((_, file)) = &cover {
-            let mut page = style.page(&front, "../")?;
+            let mut page = style.page(&front, "../", "cover.xhtml")?;
             let file = &files[*file];
             let (width, height) = ImageSize::read(&file.asset.bytes)
                 .map_or((100.0, 100.0), |size| (size.width, size.height));
@@ -242,7 +240,7 @@ impl Writer for EpubWriter {
         let has_title_page = !options.book.omit_title_page;
         // Pandoc renders this page also for a book without it, and warns of what is
         // wrong in the metadata.
-        let mut page = style.page(&front, "../")?;
+        let mut page = style.page(&front, "../", "title_page.xhtml")?;
         if has_title_page {
             page.set("titlepage", true);
             page.set("pagetitle", page_title.as_str());
@@ -256,7 +254,7 @@ impl Writer for EpubWriter {
                 }
                 _ => Vec::new(),
             };
-            let mut page = style.titled_page(heading, "../")?;
+            let mut page = style.titled_page(heading, "../", name)?;
             page.set("pagetitle", name.as_str());
             page.set("body-type", "bodymatter");
             let page = style.finish_chapter(page, chapter)?;
@@ -271,10 +269,11 @@ impl Writer for EpubWriter {
             entries: &entries,
             depth: i64::try_from(options.toc_depth).unwrap_or(i64::MAX),
             files: &index,
+            identifier_prefix: &options.identifier_prefix,
         };
         let marks = landmarks(has_title_page, options.table_of_contents, cover.is_some());
         let navigation = contents.navigation(&style, &contents_title, &marks);
-        let mut page = style.titled_page(title_inlines, "")?;
+        let mut page = style.titled_page(title_inlines, "", "nav.xhtml")?;
         page.set("body-type", "frontmatter");
         let navigation = style.finish_navigation(page, &navigation)?;
         repeated.warn(context);

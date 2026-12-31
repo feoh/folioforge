@@ -4,17 +4,71 @@ use super::attributes::output_identifier;
 use super::markup::{Attributes, Markup};
 use super::render::Renderer;
 use folio_core::model::{Block, Inline};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The book a page belongs to.
 #[derive(Clone, Copy)]
-pub(crate) struct Book<'a> {
-    /// The file that holds each identifier.
-    pub files: &'a HashMap<String, String>,
+pub(crate) struct Book {
     /// Whether notes are pop-ups, as in EPUB, or the same as in other pages.
     pub notes: BookNotes,
     /// Whether section numbers are only attributes.
     pub hides_section_numbers: bool,
+}
+
+/// Where an identifier stands in a book of several files.
+pub(crate) struct Place {
+    pub file: String,
+    pub naming: PlaceNaming,
+    /// Later files that have the identifier too. Only known for names that
+    /// links on the same page do not look up.
+    pub repeated_in: HashSet<String>,
+}
+
+/// How a link names an identifier in a book.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum PlaceNaming {
+    /// With the file, also on the same page.
+    File,
+    /// With the file, but without the identifier prefix, which raw HTML does
+    /// not get.
+    FileOfRaw,
+    /// With the file only on other pages. Pandoc never names it, so that its
+    /// links from other pages lead nowhere.
+    OtherFile,
+    /// With the file, but without the prefix. No page shows the identifier, so
+    /// that no link to it can work.
+    LeftOut,
+}
+
+/// The targets of the links on one page.
+#[derive(Clone, Copy)]
+pub(crate) struct LinkTargets<'a> {
+    pub places: &'a HashMap<String, Place>,
+    /// Identifiers in the metadata or title around the links. They are on the
+    /// same page.
+    pub nearby: Option<&'a HashMap<String, Place>>,
+    /// The file with the links, or nothing where links always name a file.
+    pub page: &'a str,
+    /// Whether links name this file too, as they do in the text of a book.
+    pub names_page: bool,
+}
+
+impl LinkTargets<'_> {
+    /// The place of an identifier, and whether a link has to name its file.
+    pub fn place(&self, identifier: &str) -> Option<(&Place, bool)> {
+        if let Some(place) = self.nearby.and_then(|nearby| nearby.get(identifier)) {
+            return Some((place, false));
+        }
+        let place = self.places.get(identifier)?;
+        let is_here = place.file == self.page;
+        let names_file = match place.naming {
+            PlaceNaming::LeftOut if !self.names_page => return None,
+            PlaceNaming::LeftOut => true,
+            PlaceNaming::OtherFile => !is_here && !place.repeated_in.contains(self.page),
+            PlaceNaming::File | PlaceNaming::FileOfRaw => self.names_page || !is_here,
+        };
+        Some((place, names_file))
+    }
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -34,9 +88,17 @@ impl Renderer<'_> {
 
     /// The address of an identifier that may be in another file of the book.
     pub(super) fn fragment_url(&self, fragment: &str) -> String {
-        if let Some(file) = self.book.and_then(|book| book.files.get(fragment)) {
+        let targets = self.link_targets.as_ref();
+        if let Some((place, names_file)) = targets.and_then(|targets| targets.place(fragment)) {
+            // Pandoc forgets the prefix in links that name a file, so that none
+            // of them finds its target.
+            let prefix = match place.naming {
+                PlaceNaming::FileOfRaw | PlaceNaming::LeftOut => "",
+                PlaceNaming::File | PlaceNaming::OtherFile => &self.identifier_prefix,
+            };
+            let file = if names_file { &place.file } else { "" };
             let identifier = output_identifier(fragment, self.keeps_identifiers());
-            return format!("{file}#{identifier}");
+            return format!("{file}#{prefix}{identifier}");
         }
         // The reference forgets the identifier prefix in reveal.js.
         match self.fragment_prefix() {

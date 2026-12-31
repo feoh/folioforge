@@ -1,0 +1,100 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1
+ ],
+ "meta": {
+  "title": {
+   "t": "MetaInlines",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Book"
+    }
+   ]
+  }
+ },
+ "blocks": [
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Before"
+    },
+    {
+     "t": "Note",
+     "c": [
+      {
+       "t": "Para",
+       "c": [
+        {
+         "t": "Str",
+         "c": "Note"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    2,
+    [
+     "first",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "First"
+     }
+    ]
+   ]
+  },
+  {
+   "t": "Para",
+   "c": [
+    {
+     "t": "Str",
+     "c": "Text"
+    }
+   ]
+  },
+  {
+   "t": "Header",
+   "c": [
+    1,
+    [
+     "second",
+     [],
+     []
+    ],
+    [
+     {
+      "t": "Str",
+      "c": "Second"
+     },
+     {
+      "t": "Note",
+      "c": [
+       {
+        "t": "Para",
+        "c": [
+         {
+          "t": "Str",
+          "c": "Other"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   ]
+  }
+ ]
+}

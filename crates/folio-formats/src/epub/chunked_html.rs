@@ -8,7 +8,7 @@ use super::{
 use crate::{
     html::{
         HtmlWriter, RepeatedAttributes,
-        book::{Book, BookNotes},
+        book::{Book, BookNotes, LinkTargets, Place},
         contents::{self, Entry},
         flow::{Flow, FlowBuilder, Source, flatten},
         markup::{Markup, escape_text},
@@ -27,7 +27,11 @@ use folio_core::{
 };
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
-use std::{borrow::Cow, cmp::Ordering, collections::BTreeMap};
+use std::{
+    borrow::Cow,
+    cmp::Ordering,
+    collections::{BTreeMap, HashMap},
+};
 
 const FORMAT: &str = "chunkedhtml";
 const INDEX: &str = "index.html";
@@ -104,10 +108,8 @@ impl Writer for ChunkedHtmlWriter {
         let split_level = options.book.split_level.unwrap_or(1);
         let mut chunks = chapters::split(flows, split_level);
         let pages = pages(&chunks, &title, options, split_level)?;
-        let mut index = FileIndex::default();
-        for (chunk, page) in chunks.iter().zip(&pages) {
-            index.add_chapter(chunk, &page.file);
-        }
+        let texts = chunks.iter().map(Vec::as_slice);
+        let index = FileIndex::new(texts.zip(pages.iter().map(|page| page.file.as_str())));
 
         // The archive does not take the pages in their order.
         let on_index = RepeatedAttributes::default();
@@ -115,18 +117,19 @@ impl Writer for ChunkedHtmlWriter {
             .iter()
             .map(|_| RepeatedAttributes::default())
             .collect();
-        let site = Site::new(document, has_math, options, context)?;
+        let site = Site::new(document, has_math, &index, options, context)?;
         // Every page can show the contents, but only the index does by itself.
         let is_custom = options.template.template.is_some();
         let in_titles = RepeatedAttributes::default();
         let contents = (options.table_of_contents || is_custom).then(|| {
-            let contents = site.contents(&entries, &index, &in_titles);
+            let contents = site.contents(&entries, &in_titles);
             contents.into_doc(options.wrap)
         });
-        let (mut renderer, variables) = site.begin(&title, &on_index)?;
+        let (mut renderer, variables) = site.begin(&title, INDEX, &on_index)?;
         let mut body = Markup::default();
         renderer.append_footnotes(&mut body);
         let index_page = PageParts {
+            file: INDEX,
             body,
             contents: contents.as_ref(),
             is_index: true,
@@ -138,7 +141,7 @@ impl Writer for ChunkedHtmlWriter {
             "section": {
                 "id": "", "level": "0", "number": null, "path": INDEX, "title": site_map_title(&title),
             },
-            "subsections": site_map(&entries, &index),
+            "subsections": site_map(&entries, &index, &options.identifier_prefix),
         });
         drop(entries);
         let mut members = BTreeMap::from([(INDEX.to_owned(), Member::Bytes(index_page.into()))]);
@@ -163,9 +166,9 @@ impl Writer for ChunkedHtmlWriter {
                 &title
             };
             let repeated = &on_pages[position];
-            let (mut renderer, variables) = site.begin(heading, repeated)?;
+            let (mut renderer, variables) = site.begin(heading, &page.file, repeated)?;
+            renderer.link_targets = Some(site.link_targets(&page.file));
             renderer.book = Some(Book {
-                files: &index.files,
                 notes: BookNotes::Web,
                 hides_section_numbers: !options.number_sections,
             });
@@ -177,7 +180,7 @@ impl Writer for ChunkedHtmlWriter {
             // Pandoc makes the contents of each page before its text, but no
             // page has them. They repeat only what a heading in the text does.
             if let Some(entries) = page_entries.filter(|_| !in_body.is_empty()) {
-                site.contents(&entries, &index, repeated);
+                site.contents(&entries, repeated);
                 repeated.move_to_end(in_body);
             }
             Ok::<_, FormatError>((renderer, variables, out))
@@ -198,6 +201,7 @@ impl Writer for ChunkedHtmlWriter {
                 &renderer,
                 variables,
                 PageParts {
+                    file: &page.file,
                     body: out,
                     contents: contents.as_ref().filter(|_| is_custom),
                     is_index: false,
@@ -385,7 +389,7 @@ fn site_map_title(title: &[Inline]) -> String {
     text(&text_of(title)).render(None)
 }
 
-fn site_map(entries: &[Entry], index: &FileIndex) -> Vec<Value> {
+fn site_map(entries: &[Entry], index: &FileIndex, prefix: &str) -> Vec<Value> {
     entries
         .iter()
         .map(|entry| {
@@ -394,10 +398,10 @@ fn site_map(entries: &[Entry], index: &FileIndex) -> Vec<Value> {
                     "id": entry.identifier,
                     "level": entry.level.to_string(),
                     "number": entry.number,
-                    "path": format!("{}#{}", index.entry_file(entry), entry.identifier),
+                    "path": format!("{}#{prefix}{}", index.entry_file(entry), entry.identifier),
                     "title": site_map_title(&entry.title),
                 },
-                "subsections": site_map(&entry.children, index),
+                "subsections": site_map(&entry.children, index, prefix),
             })
         })
         .collect()
@@ -605,6 +609,7 @@ fn link(page: &Page) -> Link<'_> {
 
 #[derive(Default)]
 struct PageParts<'a> {
+    file: &'a str,
     body: Markup,
     contents: Option<&'a Doc>,
     is_index: bool,
@@ -617,6 +622,9 @@ struct PageParts<'a> {
 /// What all pages have in common.
 struct Site<'a> {
     document: &'a Document,
+    index: &'a FileIndex,
+    /// The identifiers in the metadata, which the first page shows.
+    in_metadata: HashMap<String, Place>,
     options: &'a FormatOptions,
     template: Template,
     has_math: bool,
@@ -627,11 +635,14 @@ impl<'a> Site<'a> {
     fn new(
         document: &'a Document,
         has_math: bool,
+        index: &'a FileIndex,
         options: &'a FormatOptions,
         context: &ConversionContext,
     ) -> Result<Self, FormatError> {
         Ok(Self {
             document,
+            index,
+            in_metadata: FileIndex::of_metadata(&document.metadata),
             options,
             template: options.template.load(FORMAT).map_err(fail)?,
             has_math,
@@ -639,17 +650,33 @@ impl<'a> Site<'a> {
         })
     }
 
+    /// The targets of links in the text of a page.
+    fn link_targets<'r>(&'r self, page: &'r str) -> LinkTargets<'r> {
+        LinkTargets {
+            places: &self.index.places,
+            nearby: None,
+            page,
+            names_page: true,
+        }
+    }
+
     /// Start a page with the metadata, whose notes come first. The name of the
     /// page is part of it.
     fn begin<'r>(
-        &self,
+        &'r self,
         title: &[Inline],
+        file: &'r str,
         repeated: &'r RepeatedAttributes,
     ) -> Result<(Renderer<'r>, TemplateContext), FormatError>
     where
         'a: 'r,
     {
         let mut renderer = Renderer::new(FORMAT, true, None, self.options, repeated);
+        renderer.link_targets = Some(LinkTargets {
+            nearby: Some(&self.in_metadata),
+            names_page: false,
+            ..self.link_targets(file)
+        });
         let title = text_of(title);
         let mut page = Document::empty();
         page.metadata.clone_from(&self.document.metadata);
@@ -666,12 +693,18 @@ impl<'a> Site<'a> {
         Ok((renderer, variables))
     }
 
-    /// The title of a linked page. Its notes come along, as in Pandoc, and its
-    /// lines are broken before it is put in place.
-    fn link_title(&self, title: &[Inline]) -> Doc {
+    /// The title of a linked page, as `page` shows it. Its notes come along, as
+    /// in Pandoc, and its lines are broken before it is put in place.
+    fn link_title(&self, title: &[Inline], page: &str) -> Doc {
+        let nearby = FileIndex::of_title(title);
         // What is wrong in it was reported where the title stands.
         let repeated = RepeatedAttributes::default();
         let mut renderer = Renderer::new(FORMAT, true, None, self.options, &repeated);
+        renderer.link_targets = Some(LinkTargets {
+            nearby: Some(&nearby),
+            names_page: false,
+            ..self.link_targets(page)
+        });
         let mut out = Markup::default();
         renderer.inlines(title, &mut out);
         renderer.append_footnotes(&mut out);
@@ -684,17 +717,17 @@ impl<'a> Site<'a> {
         }
     }
 
-    fn contents(
-        &self,
-        outline: &[Entry],
-        index: &FileIndex,
-        repeated: &RepeatedAttributes,
-    ) -> Markup {
+    fn contents(&self, outline: &[Entry], repeated: &RepeatedAttributes) -> Markup {
         let mut renderer = Renderer::new(FORMAT, true, None, self.options, repeated);
         renderer.book = Some(Book {
-            files: &index.sections,
             notes: BookNotes::Web,
             hides_section_numbers: false,
+        });
+        renderer.link_targets = Some(LinkTargets {
+            places: &self.index.sections,
+            nearby: None,
+            page: "",
+            names_page: true,
         });
         contents::render(&mut renderer, outline).unwrap_or_else(|| {
             // Pandoc takes a list without items for a task list.
@@ -719,7 +752,10 @@ impl<'a> Site<'a> {
             if let Some((url, title)) = link {
                 let fields = [
                     ("url".to_owned(), escape_url(url).into()),
-                    ("title".to_owned(), self.link_title(title).into()),
+                    (
+                        "title".to_owned(),
+                        self.link_title(title, parts.file).into(),
+                    ),
                 ];
                 variables.insert(name, TemplateValue::Map(fields.into_iter().collect()));
             }

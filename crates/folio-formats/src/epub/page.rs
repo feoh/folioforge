@@ -3,7 +3,7 @@
 use super::metadata::Version;
 use crate::html::{
     RepeatedAttributes,
-    book::{Book, BookNotes},
+    book::{Book, BookNotes, LinkTargets, Place},
     contents,
     flow::Flow,
     markup::Markup,
@@ -27,10 +27,10 @@ pub(super) struct PageStyle<'a> {
     pub options: &'a FormatOptions,
     pub repeated: &'a RepeatedAttributes,
     pub template: Template,
-    /// The files of the book, for links from one to another.
-    pub files: &'a HashMap<String, String>,
-    /// No files, for front matter, whose links stay as they are.
-    pub no_files: &'a HashMap<String, String>,
+    /// For links from one file of the book to another.
+    pub places: &'a HashMap<String, Place>,
+    /// The identifiers in the metadata, which the front matter shows.
+    pub in_metadata: &'a HashMap<String, Place>,
     /// Names a page without a title.
     pub source_name: &'a str,
 }
@@ -63,12 +63,23 @@ impl<'a> PageStyle<'a> {
     }
 
     /// Start a page that shows the metadata of the book.
-    pub(super) fn page(&self, document: &Document, root: &str) -> Result<Page<'a>, FormatError> {
+    pub(super) fn page(
+        &self,
+        document: &Document,
+        root: &str,
+        file: &'a str,
+    ) -> Result<Page<'a>, FormatError> {
         let metadata = Document {
             metadata: document.metadata.clone(),
             ..Document::empty()
         };
-        self.start(metadata, root, self.no_files)
+        let targets = LinkTargets {
+            places: self.places,
+            nearby: Some(self.in_metadata),
+            page: file,
+            names_page: false,
+        };
+        self.start(metadata, root, targets)
     }
 
     /// Start a page that has only a title.
@@ -76,29 +87,36 @@ impl<'a> PageStyle<'a> {
         &self,
         title: Vec<Inline>,
         root: &str,
+        file: &'a str,
     ) -> Result<Page<'a>, FormatError> {
         let mut metadata = Document::empty();
         metadata
             .metadata
             .insert("title".into(), MetaValue::Inlines(title));
-        self.start(metadata, root, self.files)
+        let targets = LinkTargets {
+            places: self.places,
+            nearby: None,
+            page: file,
+            names_page: true,
+        };
+        self.start(metadata, root, targets)
     }
 
     fn start(
         &self,
         metadata: Document,
         root: &str,
-        files: &'a HashMap<String, String>,
+        targets: LinkTargets<'a>,
     ) -> Result<Page<'a>, FormatError> {
         let mut renderer = self.renderer();
         renderer.book = Some(Book {
-            files,
             notes: match self.version {
                 Version::Epub2 => BookNotes::Epub2,
                 Version::Epub3 => BookNotes::Epub3,
             },
             hides_section_numbers: false,
         });
+        renderer.link_targets = Some(targets);
         let mut variables = template::context(&metadata, self.options, &mut renderer)?;
         variables.insert("lang", self.language);
         variables.insert(
@@ -153,6 +171,7 @@ impl<'a> PageStyle<'a> {
         if self.options.table_of_contents {
             // Links within the page do not name its file.
             page.renderer.book = None;
+            page.renderer.link_targets = None;
             let outline = contents::outline(chapter);
             if let Some(contents) = contents::render(&mut page.renderer, &outline) {
                 let contents = contents.into_doc(WrapMode::Auto);

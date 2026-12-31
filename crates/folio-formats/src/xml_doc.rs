@@ -781,7 +781,7 @@ fn roman(mut number: i64) -> String {
     output
 }
 
-fn table_rows(table: &Table) -> impl Iterator<Item = &Row> {
+pub(crate) fn table_rows(table: &Table) -> impl Iterator<Item = &Row> {
     table
         .head
         .rows
