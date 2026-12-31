@@ -1,7 +1,7 @@
 //! The `cs:names` element.
 
 use super::evaluate::{Compared, Evaluator, Mode};
-use super::initials::initials;
+use super::initials::{compared_initials, initials};
 use super::item::{Item, Name, Variable};
 use super::output::{Node, Tag};
 use super::style::{
@@ -40,6 +40,8 @@ pub(super) struct Identity {
     pub(super) initials: String,
     /// Whether the whole name is one text, which has no family name.
     pub(super) is_literal: bool,
+    /// Whether there is a family name, if only an empty one.
+    pub(super) has_family: bool,
     /// Bytes in all parts of the name.
     text: usize,
 }
@@ -55,11 +57,11 @@ pub(super) struct Identities {
 
 impl Identities {
     /// The people in each variable of an item.
-    pub(super) fn of(&mut self, item: &Item, hyphen: bool) -> HashMap<String, Vec<Rc<Identity>>> {
+    pub(super) fn of(&mut self, item: &Item) -> HashMap<String, Vec<Rc<Identity>>> {
         let mut identities = HashMap::new();
         for (variable, value) in &item.variables {
             if let Variable::Names(names) = value {
-                let people = names.iter().map(|name| self.identity(name, hyphen));
+                let people = names.iter().map(|name| self.identity(name));
                 let people = people.collect();
                 identities.insert(variable.clone(), people);
             }
@@ -67,7 +69,7 @@ impl Identities {
         identities
     }
 
-    fn identity(&mut self, name: &Name, hyphen: bool) -> Rc<Identity> {
+    fn identity(&mut self, name: &Name) -> Rc<Identity> {
         let key = name_key(name);
         if let Some(known) = self.known.get(&key) {
             return Rc::clone(known);
@@ -77,7 +79,7 @@ impl Identities {
         let mut without_given = name.clone();
         without_given.given = None;
         let without_given = name_key(&without_given);
-        let initials = initials(text(&name.given), ".", hyphen, true);
+        let initials = compared_initials(text(&name.given));
         let with_initials = format!("{without_given}\u{1}{initials}");
         let similar = self.with_initials.len();
         let identity = Rc::new(Identity {
@@ -88,6 +90,7 @@ impl Identities {
             given: name.given.clone(),
             initials,
             is_literal: is_literal(name),
+            has_family: name.family.is_some(),
             text: key.len(),
         });
         self.known.insert(key, Rc::clone(&identity));
@@ -95,32 +98,44 @@ impl Identities {
     }
 }
 
-/// Text that tells two people apart. An empty given name is not the same as
-/// none.
+/// Text that tells two people apart. An empty part is not the same as none.
 fn name_key(name: &Name) -> String {
-    let given = if name.given.is_some() { "\u{2}" } else { "" };
     let parts = [
-        text(&name.family),
-        text(&name.given),
-        text(&name.non_dropping_particle),
-        text(&name.dropping_particle),
-        text(&name.suffix),
-        text(&name.literal),
-        given,
+        &name.family,
+        &name.given,
+        &name.non_dropping_particle,
+        &name.dropping_particle,
+        &name.suffix,
     ];
-    parts.join("\u{1}")
+    let mut key = text(&name.literal).to_owned();
+    for part in parts {
+        key.push('\u{1}');
+        if let Some(part) = part {
+            key.push('\u{2}');
+            key.push_str(part);
+        }
+    }
+    key
 }
 
 fn is_literal(name: &Name) -> bool {
     !text(&name.literal).is_empty()
 }
 
-/// The part of a name that its short form shows.
+/// The part of a name that its short form shows. There, too, an empty part is
+/// not the same as none.
 fn short_key(name: &Name) -> String {
-    match &name.literal {
-        Some(literal) => literal.clone(),
-        None => join(&[text(&name.non_dropping_particle), text(&name.family)]),
+    if let Some(literal) = &name.literal {
+        return literal.clone();
     }
+    let mut key = join(&[text(&name.non_dropping_particle), text(&name.family)]);
+    if name.non_dropping_particle.as_deref() == Some("") {
+        key.push('\u{1}');
+    }
+    if name.family.is_none() {
+        key.push('\u{2}');
+    }
+    key
 }
 
 fn text(part: &Option<String>) -> &str {
@@ -501,30 +516,39 @@ impl Evaluator<'_> {
                 .filter(|_| covered)
                 .copied()
         };
-        // An empty given name that disambiguation adds to a short name shows
-        // nothing, but it tells the name apart from one without an addition.
-        let adds_nothing = |index: usize| {
-            self.comparing == Some(Compared::Text)
-                && options.form == Some(NameForm::Short)
-                && list[index].given.as_deref() == Some("")
-                && level(index).is_some()
-        };
+        let marks_empty = self.comparing == Some(Compared::Text);
         let rendered = list[..shown]
             .iter()
             .enumerate()
             .map(|(index, name)| {
-                let mut node = if self.comparing == Some(Compared::Names) {
+                let node = if self.comparing == Some(Compared::Names) {
                     self.who(name, level(index), index == 0)
                 } else {
-                    self.name(names, options, name, inverted(index), level(index))
+                    let inverted = inverted(index);
+                    self.name(names, options, name, inverted, level(index), marks_empty)
                 };
-                if adds_nothing(index) {
-                    node = Node::Join(String::new(), vec![node, Node::Blank]);
-                }
                 (self.styled(node, format).tagged(Tag::Name), index)
             })
             .filter(|(name, _)| !name.is_empty())
             .collect::<Vec<_>>();
+        let substitutes = &self.style.bibliography_options.subsequent_author_substitute;
+        let mut empty_parts = Vec::new();
+        if self.mode == Mode::Bibliography && substitutes.is_some() {
+            let start = self.people.len() - shown;
+            for (index, name) in list[..shown].iter().enumerate() {
+                if !name.has_empty_part() {
+                    continue;
+                }
+                let node = self.name(names, options, name, inverted(index), level(index), true);
+                let mut values = String::new();
+                node.values(self.budget, &mut values);
+                // Only parts that the style would show count.
+                if values.starts_with('\u{3}') || values.contains("\u{3}\u{3}") {
+                    empty_parts.push((start + index, values));
+                }
+            }
+        }
+        self.empty_parts.append(&mut empty_parts);
         let delimiter = options.delimiter.as_deref().unwrap_or(", ");
         // In a macro the names around a delimiter sort as one word.
         let words = delimiter.contains(char::is_alphanumeric);
@@ -590,21 +614,18 @@ impl Evaluator<'_> {
                 parts.push(self.text(delimiter));
                 parts.extend(list.last().map(|last| {
                     let index = list.len() - 1;
-                    self.name(names, options, last, inverted(index), level(index))
+                    let inverted = inverted(index);
+                    self.name(names, options, last, inverted, level(index), false)
                 }));
             } else if options.et_al_use_last == Some(true) {
                 parts.push(separator);
                 parts.push(Node::text("…"));
                 if list.len() > shown + 1 {
                     parts.push(Node::text(" "));
-                    let last = list.len() - 1;
-                    parts.push(
-                        self.styled(
-                            self.name(names, options, &list[last], inverted(last), level(last)),
-                            format,
-                        )
-                        .tagged(Tag::Name),
-                    );
+                    let index = list.len() - 1;
+                    let (last, inverted) = (&list[index], inverted(index));
+                    let last = self.name(names, options, last, inverted, level(index), marks_empty);
+                    parts.push(self.styled(last, format).tagged(Tag::Name));
                 }
             } else {
                 let (term, format) = match &names.et_al {
@@ -626,44 +647,44 @@ impl Evaluator<'_> {
 
     /// Who a name is about. Parts that do not show tell people apart as well.
     fn who(&self, name: &Name, level: Option<GivenLevel>, is_first: bool) -> Node {
-        if is_literal(name) {
-            // The mark keeps it apart from a family name with the same text,
-            // also from one with an empty given name.
-            let parts = vec![self.literal(text(&name.literal)), Node::text("\u{4}")];
-            return Node::Join(String::new(), parts);
-        }
-        // Given names do so only where the style adds them, which it decides
-        // for each citation or has decided before.
         let options = &self.style.citation_options;
         let rule = options.given_name_rule;
-        let covered = is_first || rule != GivenNameRule::PrimaryNameWithInitials;
-        // An empty given name is not the same as none.
-        let given = match name.given.as_deref() {
-            Some("") => "\u{3}",
-            _ => text(&name.given),
-        };
-        let given = if !options.add_given_name {
-            String::new()
-        } else if rule == GivenNameRule::ByCite || level.is_some() {
-            given.to_owned()
-        } else if rule.is_with_initials() && covered {
+        // Given names count only where the style adds them, which it decides
+        // for each citation or has decided before. All literal names lack a
+        // family name, so any two of them could need the given name.
+        let covered = is_first || !rule.is_primary();
+        let added = rule == GivenNameRule::ByCite
+            || level.is_some()
+            || (is_literal(name) && covered && !rule.is_with_initials());
+        let given = name.given.as_deref().filter(|_| options.add_given_name);
+        let given = if added {
+            given.map(str::to_owned)
+        } else {
             // Initials that several people share do not show, but they still
             // count when they differ from those of another name.
-            initials(given, ".", self.style.initialize_with_hyphen, true)
-        } else {
-            String::new()
+            given
+                .filter(|_| rule.is_with_initials() && covered)
+                .map(compared_initials)
         };
         let parts = [
-            text(&name.non_dropping_particle),
-            text(&name.family),
-            text(&name.dropping_particle),
-            text(&name.suffix),
-            &given,
+            name.literal
+                .as_deref()
+                .filter(|literal| !literal.is_empty()),
+            name.non_dropping_particle.as_deref(),
+            name.family.as_deref(),
+            name.dropping_particle.as_deref(),
+            name.suffix.as_deref(),
+            given.as_deref(),
         ];
-        let parts = parts.map(|part| self.literal(part));
-        Node::Join("\u{2}".into(), parts.into())
+        // The digit says which part it is, also when the part is empty.
+        let parts = parts.iter().enumerate();
+        let parts = parts.filter_map(|(number, part)| Some(format!("{number}{}", (*part)?)));
+        let parts = parts.map(|part| self.literal(&part)).collect();
+        Node::Join("\u{2}".into(), parts)
     }
 
+    /// A name as the style shows it. With `marks_empty`, parts that are empty
+    /// leave a mark in their place, which tells them from missing ones.
     fn name(
         &self,
         names: &Names,
@@ -671,6 +692,7 @@ impl Evaluator<'_> {
         name: &Name,
         inverted: bool,
         level: Option<GivenLevel>,
+        marks_empty: bool,
     ) -> Node {
         let family_format = names.family.clone().unwrap_or_default();
         let given_format = names.given.clone().unwrap_or_default();
@@ -683,6 +705,10 @@ impl Evaluator<'_> {
             |value: &str, format: &Format| self.styled(self.literal(value), &bare(format));
         let family_node = |value: &str| part_node(value, &family_format);
         let given_node = |value: &str| part_node(value, &given_format);
+        let marked = |node: Node, part: &Option<String>| match part.as_deref() {
+            Some("") if marks_empty => Node::Blank,
+            _ => node,
+        };
         let affixed = |node: Node, format: &Format| {
             let affixes = Format {
                 prefix: format.prefix.clone(),
@@ -702,7 +728,13 @@ impl Evaluator<'_> {
         if !self.sorts_variable && text(&name.family).is_empty() {
             // Particles and suffixes only show with a family name.
             return match name.given.as_deref() {
-                Some(given) if !short => affixed(given_node(given), &given_format),
+                Some(given) if !short => {
+                    let given = affixed(given_node(given), &given_format);
+                    Node::Join(
+                        String::new(),
+                        vec![given, marked(Node::Empty, &name.family)],
+                    )
+                }
                 _ => Node::Empty,
             };
         }
@@ -722,7 +754,8 @@ impl Evaluator<'_> {
             return Node::Join(" ".into(), parts.into_iter().chain(rest).collect());
         }
         let with_particle = || {
-            let parts = vec![family_node(non_dropping), family_node(family)];
+            let particle = marked(family_node(non_dropping), &name.non_dropping_particle);
+            let parts = vec![particle, family_node(family)];
             spaced(parts, non_dropping, &bare(&family_format), false)
         };
         if short {
@@ -743,6 +776,12 @@ impl Evaluator<'_> {
         }
         let suffix = text(&name.suffix);
         let dropping = text(&name.dropping_particle);
+        let given_node = |value: &str| marked(given_node(value), &name.given);
+        let dropping_node = || {
+            let node = part_node(dropping, &given_format);
+            marked(node, &name.dropping_particle)
+        };
+        let suffix_node = || marked(self.literal(suffix), &name.suffix);
         if is_unspaced_name(name) {
             let parts = vec![
                 affixed(family_node(family), &family_format),
@@ -751,19 +790,20 @@ impl Evaluator<'_> {
             return Node::Join(String::new(), parts);
         }
         if !inverted {
-            let given_parts = vec![given_node(&given), given_node(dropping)];
+            let given_ends_with_hyphen = given.ends_with('-');
+            let given_parts = vec![given_node(&given), dropping_node()];
             let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
             let mut family = with_particle();
-            if !suffix.is_empty() {
+            if name.suffix.is_some() {
                 let separator = if name.comma_suffix { ", " } else { " " };
-                family = Node::Join(separator.into(), vec![family, self.literal(suffix)]);
+                family = Node::Join(separator.into(), vec![family, suffix_node()]);
             }
             let family = affixed(family, &family_format);
             let initialize_with_hyphen = options
                 .initialize_with
                 .as_deref()
                 .is_some_and(|mark| mark.ends_with('-'))
-                && options.initialize != Some(false);
+                && (options.initialize != Some(false) || given_ends_with_hyphen);
             return spaced(
                 vec![given, family],
                 dropping,
@@ -776,9 +816,10 @@ impl Evaluator<'_> {
             DemoteParticle::SortOnly => self.mode == Mode::Sort,
             DemoteParticle::DisplayAndSort => true,
         };
-        let mut given_parts = vec![given_node(&given), given_node(dropping)];
+        let mut given_parts = vec![given_node(&given), dropping_node()];
         let family = if demoted {
-            given_parts.push(family_node(non_dropping));
+            let particle = family_node(non_dropping);
+            given_parts.push(marked(particle, &name.non_dropping_particle));
             family_node(family)
         } else {
             with_particle()
@@ -786,10 +827,7 @@ impl Evaluator<'_> {
         let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
         let family = affixed(family, &family_format);
         let separator = options.sort_separator.as_deref().unwrap_or(", ");
-        Node::Join(
-            separator.to_owned(),
-            vec![family, given, self.literal(suffix)],
-        )
+        Node::Join(separator.to_owned(), vec![family, given, suffix_node()])
     }
 }
 

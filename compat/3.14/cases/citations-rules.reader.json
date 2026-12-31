@@ -3470,7 +3470,6 @@
       "citeproc",
       "citations-initials-that-differ-in-a-hyphen"
     ],
-    "known_gap": "Pandoc takes \"J.-P.\" and \"J.P.\" for the same initials, so it leaves both authors as \"Lee\". Folioforge tells them apart and shows the given names. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3509,7 +3508,6 @@
       "citeproc",
       "citations-mark-after-a-whole-one-letter-name"
     ],
-    "known_gap": "With initialize=\"false\" and initialize-with=\".\", Pandoc writes the mark after a given name of one Chinese character, \"李. Lee\". Folioforge writes \"李 Lee\". No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3567,7 +3565,6 @@
       "citeproc",
       "citations-hyphen-in-initials-under-by-cite"
     ],
-    "known_gap": "With initialize-with, Pandoc takes \"J.-P.\" and \"J.P.\" for the same initials and spells the given names out. Folioforge writes the initials. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3628,7 +3625,6 @@
       "citeproc",
       "citations-empty-given-name-in-long-names"
     ],
-    "known_gap": "In citations with long names, Pandoc tells an author without a given name from one with an empty given name, so neither gets a year suffix. Folioforge writes 2001a and 2001b: it counts the empty given name only where disambiguation adds it to a short name. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3649,7 +3645,6 @@
       "citeproc",
       "citations-empty-given-name-of-a-repeated-author"
     ],
-    "known_gap": "With subsequent-author-substitute, Pandoc does not take an author with an empty given name for the author without one in the entry before, and writes \"Lee\" twice. Folioforge writes the substitute \"---\" for the second. The name is in the entry before. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3670,7 +3665,6 @@
       "citeproc",
       "citations-given-names-without-family-name"
     ],
-    "known_gap": "Pandoc does not add given names to two short names without a family name, which stay empty: \"( 2001a)\" and \"( 2001b)\". Folioforge writes \"(Ann 2001)\" and \"(Bo 2001)\", under every givenname-disambiguation-rule but by-cite, where Pandoc writes that too. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3691,7 +3685,6 @@
       "citeproc",
       "citations-empty-suffix-beside-none"
     ],
-    "known_gap": "Pandoc tells an author with an empty suffix or particle from the same author without one, so it adds the given name to both and writes no year suffix. Folioforge takes them for the same person and writes 2001a and 2001b. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3712,7 +3705,6 @@
       "citeproc",
       "citations-added-names-of-two-lists"
     ],
-    "known_gap": "In a citation that names authors and editors, Pandoc shows all three authors of the first reference. Folioforge shows two and \"et al.\", which already tells the citations apart. The third author shows in the bibliography. No text of the document is lost. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3732,7 +3724,6 @@
       "citeproc",
       "citations-full-name-behind-a-repeated-first-author"
     ],
-    "known_gap": "Pandoc writes the second author of the first reference in full, \"Ben van Lee Sr.\", where Folioforge writes \"Lee\". The bibliography has the full name in both, so no text of the document is lost. 0.1.1 did the same. One of 3,000 random documents with suffixes, particles, literal and empty names differs for this reason. Not tried yet. Task: tk-match-four-rare-differences-from-pandoc-in-look--4eb430.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []

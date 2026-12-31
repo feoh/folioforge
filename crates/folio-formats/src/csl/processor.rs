@@ -209,7 +209,7 @@ impl<'a> Processor<'a> {
                 .enumerate()
                 .map(|(index, (source, item))| (index, source, item.with_own_variables()))
                 .map(|(index, source, item)| Entry {
-                    identities: identities.of(&item, style.initialize_with_hyphen),
+                    identities: identities.of(&item),
                     english: is_english(&item).unwrap_or_else(|| locales.is_english()),
                     item,
                     source,
@@ -1037,6 +1037,11 @@ impl<'a> Processor<'a> {
                         } else {
                             let mut texts = Vec::with_capacity(count);
                             name_texts(target, budget, &mut texts);
+                            // An empty part does not repeat a missing one.
+                            let empty = evaluator.empty_parts.iter();
+                            for (place, values) in empty.filter(|(place, _)| *place < count) {
+                                texts.push(format!("{place}\u{1}{values}"));
+                            }
                             texts.join("\u{1}")
                         };
                         budget.texts(1 + count, substitute);

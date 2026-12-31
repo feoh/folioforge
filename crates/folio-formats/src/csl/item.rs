@@ -241,6 +241,19 @@ impl Name {
         })
     }
 
+    /// Whether a part is there but has no text.
+    pub(super) fn has_empty_part(&self) -> bool {
+        [
+            &self.family,
+            &self.given,
+            &self.dropping_particle,
+            &self.non_dropping_particle,
+            &self.suffix,
+        ]
+        .into_iter()
+        .any(|part| part.as_deref() == Some(""))
+    }
+
     fn to_json(&self) -> Value {
         let mut members = Map::new();
         if self.comma_suffix {
