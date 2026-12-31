@@ -264,8 +264,10 @@ impl State<'_> {
                 if is_generated {
                     attr.identifier.clear();
                 }
-                // Its section takes the last role of each kind, which come first.
+                // Its section takes the last role of each kind, which come first, and
+                // has the class of that name already.
                 if self.outermost {
+                    attr.classes.retain(|class| class != "section");
                     attr.key_values = roles_first(&attr.key_values);
                 }
                 let heading = if marks.is_empty() || contents.is_empty() {
@@ -403,12 +405,17 @@ impl State<'_> {
                 && stays_in_section(*level, rest)
                 && !attr.classes.iter().any(|class| class == "cell")
             {
-                let section = heading_attributes(
+                let mut section = heading_attributes(
                     header,
                     &attr.identifier,
                     attr.classes.iter().filter(|class| *class != "section"),
                     &attr.key_values,
                 );
+                // The class of the section itself comes last.
+                if let Some(index) = section.classes.iter().position(|class| class == "section") {
+                    let class = section.classes.remove(index);
+                    section.classes.push(class);
+                }
                 // The heading takes them as they are, in this order.
                 let mut bare = section.clone();
                 bare.key_values.clear();
