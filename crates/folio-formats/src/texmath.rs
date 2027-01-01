@@ -536,4 +536,48 @@ mod tests {
             r"x^{2} \leq \frac{1}{\alpha}"
         );
     }
+
+    #[test]
+    fn mathml_operators_of_several_characters_are_names_but_for_a_few() {
+        let tex = |name: &str, text: &str| {
+            mathml_to_tex(&MathmlNode {
+                name: "math".into(),
+                children: vec![
+                    MathmlNode {
+                        name: name.into(),
+                        text: text.into(),
+                        ..MathmlNode::default()
+                    },
+                    MathmlNode {
+                        name: "mi".into(),
+                        text: "b".into(),
+                        ..MathmlNode::default()
+                    },
+                ],
+                ..MathmlNode::default()
+            })
+            .unwrap()
+        };
+        assert_eq!(tex("mo", ""), r"\operatorname{}b");
+        assert_eq!(tex("mo", "\u{2003}\u{2003}"), r"\operatorname{\quad\quad}b");
+        assert_eq!(tex("mo", "x1"), r"\operatorname{x1}b");
+        assert_eq!(tex("mo", ":="), ":=b");
+        assert_eq!(tex("mn", "\u{2005}"), r"\:b");
+        assert_eq!(tex("ms", "\u{2003}"), "\\text{“\\quad ”}b");
+        assert_eq!(
+            tex("mtext", "^1\\.xy"),
+            r"\text{\textasciicircum1\textbackslash.xy}b"
+        );
+    }
+
+    #[test]
+    fn typst_symbols_of_several_characters_are_escaped() {
+        for (source, expected) in [
+            (r"a\mathopen{\text{x(y}}c", r"a x\(y c"),
+            (r"a\mathrel{\text{}}c", "a  c"),
+            (r"\frac{1}{\mathrel{12}}", "frac(1, 12)"),
+        ] {
+            assert_eq!(typst::from_tex(source).unwrap(), expected, "{source}");
+        }
+    }
 }

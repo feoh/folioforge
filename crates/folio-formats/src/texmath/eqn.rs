@@ -14,11 +14,12 @@ fn sequence(expressions: &[Expr], display: bool) -> String {
         .join(" ")
 }
 
-/// Braces around anything of more than one word.
+/// Braces around anything of more than one word, and around a group that
+/// stands for its class.
 fn braced(expression: &Expr, display: bool) -> String {
-    let content = match expression {
-        Expr::Group(inner) => sequence(inner, display),
-        other => render(other, display),
+    let (content, is_single_group) = match expression {
+        Expr::Group(inner) => (sequence(inner, display), inner.len() == 1),
+        other => (render(other, display), false),
     };
     if content.is_empty() {
         return if matches!(expression, Expr::Identifier(_)) {
@@ -27,7 +28,8 @@ fn braced(expression: &Expr, display: bool) -> String {
             "{\"\"}".into()
         };
     }
-    if content == "\"\"" || content.contains(' ') && !is_wrapped(&content) {
+    let is_word = !is_single_group && !content.contains(' ');
+    if content == "\"\"" || !is_word && !is_wrapped(&content) {
         format!("{{{content}}}")
     } else {
         content
@@ -35,6 +37,9 @@ fn braced(expression: &Expr, display: bool) -> String {
 }
 
 fn is_wrapped(content: &str) -> bool {
+    if !content.starts_with('{') {
+        return false;
+    }
     let mut depth = 0;
     for (index, ch) in content.char_indices() {
         match ch {
@@ -64,6 +69,14 @@ fn render(expression: &Expr, display: bool) -> String {
             } else {
                 quoted(name)
             }
+        }
+        Expr::Symbol(class, text)
+            if matches!(
+                class,
+                Class::Ordinary | Class::Open | Class::Close | Class::Punctuation
+            ) && is_bare_word(text) =>
+        {
+            text.clone()
         }
         Expr::Symbol(class, text) if text.chars().count() > 1 => {
             let space = if class.is_spaced() { " " } else { "" };
@@ -206,6 +219,9 @@ fn array(content: &Array, display: bool) -> String {
             .iter()
             .map(|row| match row.get(index).map(Vec::as_slice) {
                 Some([]) => "{\"\"}".into(),
+                Some([Expr::Group(inner)]) if let [single] = inner.as_slice() => {
+                    braced(single, display)
+                }
                 Some([single]) => braced(single, display),
                 Some(cell) => format!("{{{}}}", sequence(cell, display)),
                 None => String::new(),
@@ -222,6 +238,131 @@ fn array(content: &Array, display: bool) -> String {
     out.push('}');
     out
 }
+
+/// Whether eqn shows a text without quotes as it is. Pandoc leaves the quotes
+/// of other texts away, too, but then eqn drops the spaces, and takes `over`,
+/// `"`, `@` and the like for its own.
+fn is_bare_word(text: &str) -> bool {
+    // At the start of a line, a dot makes a request of it.
+    !text.starts_with('.')
+        && text.chars().any(|ch| ch.is_ascii_alphanumeric())
+        && text.chars().all(|ch| {
+            ch.is_ascii_graphic() && !matches!(ch, '{' | '}' | '"' | '~' | '^' | '\\' | '@' | '\'')
+        })
+        && !EQN_WORDS.contains(&text.to_ascii_lowercase().as_str())
+}
+
+/// The words, in lower case, that eqn replaces or obeys.
+const EQN_WORDS: &[&str] = &[
+    "above",
+    "accent",
+    "alpha",
+    "approx",
+    "back",
+    "bar",
+    "beta",
+    "big",
+    "bold",
+    "ccol",
+    "cdot",
+    "cdots",
+    "chartype",
+    "chi",
+    "col",
+    "copy",
+    "cpile",
+    "define",
+    "del",
+    "delim",
+    "delta",
+    "dot",
+    "dotdot",
+    "down",
+    "dyad",
+    "epsilon",
+    "eta",
+    "fat",
+    "font",
+    "from",
+    "fwd",
+    "gamma",
+    "gbfont",
+    "gfont",
+    "gifont",
+    "grad",
+    "grfont",
+    "gsize",
+    "half",
+    "hat",
+    "ifdef",
+    "include",
+    "inf",
+    "int",
+    "inter",
+    "iota",
+    "italic",
+    "kappa",
+    "lambda",
+    "lcol",
+    "ldots",
+    "left",
+    "lineup",
+    "lpile",
+    "mark",
+    "matrix",
+    "mu",
+    "ndefine",
+    "nosplit",
+    "nothing",
+    "nu",
+    "omega",
+    "omicron",
+    "opprime",
+    "over",
+    "partial",
+    "phi",
+    "pi",
+    "pile",
+    "prime",
+    "prod",
+    "psi",
+    "rcol",
+    "reset",
+    "rho",
+    "right",
+    "roman",
+    "rpile",
+    "sdefine",
+    "set",
+    "sigma",
+    "size",
+    "smallover",
+    "space",
+    "special",
+    "split",
+    "sqrt",
+    "sub",
+    "sum",
+    "sup",
+    "tau",
+    "tdefine",
+    "theta",
+    "tilde",
+    "times",
+    "to",
+    "type",
+    "uaccent",
+    "undef",
+    "under",
+    "union",
+    "up",
+    "upsilon",
+    "utilde",
+    "vcenter",
+    "vec",
+    "xi",
+    "zeta",
+];
 
 fn quoted(text: &str) -> String {
     let text = text.replace('\\', "\\[rs]").replace('"', "\\\"");
@@ -352,5 +493,37 @@ mod tests {
         assert_eq!(tex_to_eqn("\\sum'", false).unwrap(), "sum'");
         assert_eq!(tex_to_eqn("\\sum'", true).unwrap(), "sum to prime");
         assert_eq!(tex_to_eqn("x_1'", false).unwrap(), "x sub 1 sup prime");
+    }
+
+    #[test]
+    fn a_classed_number_keeps_its_braces() {
+        for (source, expected) in [
+            ("{1}^2", "1 sup 2"),
+            ("\\mathrel{1}^2", "{1} sup 2"),
+            ("\\frac{\\mathrel{1}}{\\mathbin{12}}", "{1} over {12}"),
+            ("\\mathrel{x^2}^2", "{x sup 2} sup 2"),
+            (
+                "\\begin{matrix}\\mathrel{12}\\end{matrix}",
+                "matrix{\nccol{ 12 }\n}",
+            ),
+        ] {
+            assert_eq!(tex_to_eqn(source, false).unwrap(), expected, "{source}");
+        }
+    }
+
+    #[test]
+    fn only_words_that_eqn_leaves_alone_lose_their_quotes() {
+        for (text, expected) in [
+            ("xy", "xy"),
+            ("x(y)", "x(y)"),
+            ("1 2", "roman{\"1 2 \"}"),
+            ("over", "roman{\"over \"}"),
+            ("Alpha", "roman{\"Alpha \"}"),
+            ("x@y", "roman{\"x@y \"}"),
+            (".sp", "roman{\".sp \"}"),
+        ] {
+            let source = format!("\\mathopen{{\\text{{{text}}}}}");
+            assert_eq!(tex_to_eqn(&source, false).unwrap(), expected, "{text}");
+        }
     }
 }

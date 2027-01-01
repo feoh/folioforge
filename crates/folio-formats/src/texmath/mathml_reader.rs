@@ -388,7 +388,7 @@ impl MathmlReader {
         let child = |index: usize| node.children.get(index);
         let variant = node.attribute("mathvariant").and_then(style);
         if matches!(node.name.as_str(), "mi" | "mn" | "mo" | "mtext")
-            && let Some(width) = lone_space(&token_text(node))
+            && let Some(width) = lone_space(&token_text(node), node.name == "mtext")
         {
             return Ok(Expr::Space(width));
         }
@@ -627,30 +627,78 @@ pub(super) fn accent_command(mark: &str, above: bool) -> Option<&'static str> {
 fn operator(text: &str) -> Expr {
     let mut characters = text.chars();
     match (characters.next(), characters.next()) {
-        (None, _) => Expr::Group(Vec::new()),
+        (None, _) => Expr::Function(String::new()),
         (Some('\u{2061}'..='\u{2064}'), None) => Expr::Symbol(Class::Ordinary, String::new()),
         (Some(character), None) if SPACED.contains(character) => {
             Expr::Symbol(Class::Relation, text.to_owned())
         }
         (Some(_), None) => Expr::Symbol(Class::Operator, text.to_owned()),
-        _ if text
-            .chars()
-            .all(|character| character.is_alphabetic() || character == '\u{338}')
-            || text.ends_with('\u{338}') =>
-        {
-            Expr::Function(text.to_owned())
-        }
-        _ => Expr::Symbol(Class::Operator, text.to_owned()),
+        _ if LONG_OPERATORS.contains(&text) => Expr::Symbol(Class::Operator, text.to_owned()),
+        _ => Expr::Function(text.to_owned()),
     }
 }
 
-/// The width of a token that is no more than one of these spaces.
-fn lone_space(text: &str) -> Option<i32> {
-    match text {
-        "\u{2001}" | "\u{2003}" => Some(1000),
-        "\u{2009}" => Some(167),
-        _ => None,
-    }
+/// The operators of several characters that are no names.
+const LONG_OPERATORS: &[&str] = &[
+    "!!",
+    "!=",
+    "&&",
+    "**",
+    "*=",
+    "++",
+    "+=",
+    "--",
+    "-=",
+    "->",
+    "..",
+    "...",
+    "//",
+    "/=",
+    ":=",
+    "<=",
+    "<>",
+    "==",
+    ">=",
+    "||",
+    "|||",
+    "∽\u{331}",
+    "≂\u{338}",
+    "≎\u{338}",
+    "≏\u{338}",
+    "≦\u{338}",
+    "≪\u{338}",
+    "≫\u{338}",
+    "≿\u{338}",
+    "⊂\u{20d2}",
+    "⊃\u{20d2}",
+    "⊏\u{338}",
+    "⊐\u{338}",
+    "⧏\u{338}",
+    "⧐\u{338}",
+    "⩽\u{338}",
+    "⩾\u{338}",
+    "⪡\u{338}",
+    "⪢\u{338}",
+    "⪯\u{338}",
+    "⪰\u{338}",
+    "⫝\u{338}",
+];
+
+/// The width of a token that is no more than one space. Only in text is every
+/// space a width.
+fn lone_space(text: &str, is_text: bool) -> Option<i32> {
+    Some(match text {
+        "\u{2001}" | "\u{2003}" => 1000,
+        "\u{2009}" => 167,
+        _ if !is_text => return None,
+        "\u{2002}" => 500,
+        "\u{2004}" | "\u{2007}" => 333,
+        "\u{2005}" | "\u{205f}" | "\u{a0}" => 222,
+        "\u{2006}" | "\u{202f}" => 167,
+        "\u{200a}" => 111,
+        "\u{200b}" => 0,
+        _ => return None,
+    })
 }
 
 /// Plain letters and digits behind styled ones, with the last style seen.
