@@ -808,5 +808,116 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-more-formulas",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/more-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/more-formulas.json",
+    "pdf_engines": [
+      "pdflatex",
+      "pdflatex-dev",
+      "xelatex",
+      "lualatex",
+      "lualatex-dev",
+      "latexmk",
+      "tectonic"
+    ],
+    "compare_as": "pdf",
+    "feature_ids": [
+      "pdf-writer",
+      "inline-math",
+      "display-math",
+      "math-macros",
+      "math-color"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-unicode-formulas",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/unicode-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/unicode-formulas.json",
+    "pdf_engines": [
+      "xelatex",
+      "lualatex",
+      "lualatex-dev",
+      "tectonic"
+    ],
+    "compare_as": "pdf",
+    "feature_ids": [
+      "pdf-writer",
+      "inline-math",
+      "unicode-math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-pdftex-formulas",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/pdftex-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/pdftex-formulas.json",
+    "pdf_engines": [
+      "pdflatex",
+      "pdflatex-dev",
+      "latexmk"
+    ],
+    "compare_as": "pdf",
+    "feature_ids": [
+      "pdf-writer",
+      "inline-math"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-unicode-formula-pdflatex-cannot-set",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/unicode-formula-pdftex.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/unicode-formula-pdftex.json",
+    "pdf_engines": [
+      "pdflatex",
+      "pdflatex-dev"
+    ],
+    "compare_as": "pdf",
+    "feature_ids": [
+      "pdf-writer",
+      "engine-failure",
+      "unicode-math"
+    ],
+    "expected_exit": 43,
+    "expected_errors": [
+      "LaTeX Error: Unicode character α (U+03B1)"
+    ],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-context-unicode-formulas",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/context-unicode-formulas.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/context-unicode-formulas.json",
+    "pdf_engines": [
+      "context"
+    ],
+    "compare_as": "pdf",
+    "feature_ids": [
+      "pdf-writer",
+      "inline-math",
+      "display-math",
+      "math-macros"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]

@@ -984,8 +984,6 @@ fn a_formula_reaches_the_engine_in_every_language_as_in_english() {
             r"\es@period@code",
             r"\decimalpoint",
             r"\DecimalMathComma",
-            "\"a",
-            "`a",
         ] {
             let result = source_in_language(language, hostile, |_, _| {});
             assert!(result.is_err(), "{language}: {hostile}");

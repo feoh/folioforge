@@ -2238,8 +2238,13 @@ impl<'a> Formula<'a> {
                 .ok_or_else(missing)?;
             self.rest = &self.rest[ch.len_utf8()..];
             // Without braces, an alphabet of ConTeXt goes on to the end, and
-            // pdfTeX takes the first byte for the argument.
-            if self.is_for_context && command.starts_with('\\') || !ch.is_ascii() {
+            // pdfTeX takes the first byte for the argument. ConTeXt sets a
+            // sign in braces after `\mathrel` with other spaces.
+            let is_class = matches!(command, "\\mathbin" | "\\mathop" | "\\mathrel");
+            let is_kept_apart = self.is_for_context
+                && command.starts_with('\\')
+                && !(is_class && ch.is_ascii_punctuation());
+            if is_kept_apart || !ch.is_ascii() {
                 self.output.push('{');
                 self.output.push(ch);
                 self.output.push('}');
@@ -2354,7 +2359,7 @@ impl<'a> Formula<'a> {
                 "begin" => self.environment(depth)?,
                 "left" => self.fence(depth)?,
                 "not" => self.negation(depth)?,
-                "sp" | "sb" => {
+                "sp" | "sb" if !self.is_for_context => {
                     self.output.push(if name == "sp" { '^' } else { '_' });
                     self.script(depth)?;
                 }
@@ -2959,7 +2964,7 @@ impl<'a> Formula<'a> {
             self.push_command(name)?;
             return Ok(None);
         }
-        if name == "(" {
+        if name == "(" && !self.is_for_context {
             self.formula_in_text(End::Parenthesis, place, depth)?;
             return Ok(None);
         }
@@ -4739,6 +4744,9 @@ mod tests {
             (r"\xrightarrow{n} [b]", r"\xrightarrow{n} [b]"),
             (r"\text{if $x>0$ [1]}", r"\text{if $x>0$ [1]}"),
             (r"\left(a\middle|b\right)", r"\left(a\middle|b\right)"),
+            (r"\def\R{\mathbb R}x\in\R % set", r"x\in\mathbb {R}"),
+            (r"α\le\frac π2", r"α\le\frac {π}{2}"),
+            (r"\mathrel{\mathop:}=", r"\mathrel{\mathop:}="),
         ] {
             let formula = serialized_for_context(MathType::InlineMath, source);
             assert_eq!(formula.as_deref(), Ok(expected), "{source}");
@@ -4750,6 +4758,13 @@ mod tests {
             (r"\xleftarrow{b} {c}", "group after it"),
             (r"\text{a|b}", "'|' in the text"),
             (r"\text{\ctxlua{x}}", r"\ctxlua in the text"),
+            (r"\text{\(x\)}", r"\( in the text"),
+            (r"\text{\bf a}", r"\bf in the text"),
+            (r"{\rm d}x", r"\rm is not"),
+            (r"a\hspace{1em}b", r"\hspace is not"),
+            (r"a\sp{2}", r"\sp is not"),
+            (r"\newcommand\q{x}\q", r"\newcommand is not"),
+            (r"a \\ b", r"\\ outside"),
             (r"\begin{matrix}a\end{matrix}", r"\begin is not"),
             (r"\operatorname{x}", r"\operatorname is not"),
             (r"\ntriangleleft", r"\ntriangleleft is not"),
@@ -4809,19 +4824,31 @@ mod tests {
 
     #[test]
     fn every_corpus_formula_is_supported() {
-        let corpus = crate::json::decode(include_bytes!(
-            "../../tests/compat/pdf/writer/formula-corpus.json"
-        ))
-        .unwrap();
-        let mut count = 0;
-        crate::writer::walk_document_inlines(&corpus, &mut |event| {
-            if let crate::writer::InlineEvent::Math(kind, source) = event {
-                count += 1;
-                check_output(kind, &serialized(kind, source)?);
-            }
-            Ok::<(), String>(())
-        })
-        .unwrap();
-        assert!(count >= 150, "{count}");
+        for (corpus, least) in [
+            (
+                &include_bytes!("../../tests/compat/pdf/writer/formula-corpus.json")[..],
+                150,
+            ),
+            (
+                include_bytes!("../../tests/compat/pdf/writer/more-formulas.json"),
+                70,
+            ),
+            (
+                include_bytes!("../../tests/compat/pdf/writer/unicode-formulas.json"),
+                40,
+            ),
+        ] {
+            let corpus = crate::json::decode(corpus).unwrap();
+            let mut count = 0;
+            crate::writer::walk_document_inlines(&corpus, &mut |event| {
+                if let crate::writer::InlineEvent::Math(kind, source) = event {
+                    count += 1;
+                    check_output(kind, &serialized(kind, source)?);
+                }
+                Ok::<(), String>(())
+            })
+            .unwrap();
+            assert!(count >= least, "{count}");
+        }
     }
 }
