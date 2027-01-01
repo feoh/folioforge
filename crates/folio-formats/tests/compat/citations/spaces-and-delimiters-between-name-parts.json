@@ -1,0 +1,198 @@
+[
+  {
+    "id": "r0",
+    "type": "book",
+    "title": "T0",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann",
+        "dropping-particle": "d'",
+        "non-dropping-particle": "al-"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "type": "book",
+    "title": "T1",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann",
+        "dropping-particle": "d'",
+        "non-dropping-particle": ""
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "type": "book",
+    "title": "T2",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann",
+        "dropping-particle": "",
+        "non-dropping-particle": "d'"
+      }
+    ]
+  },
+  {
+    "id": "r3",
+    "type": "book",
+    "title": "T3",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann",
+        "dropping-particle": "d'"
+      }
+    ]
+  },
+  {
+    "id": "r4",
+    "type": "book",
+    "title": "T4",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "P-",
+        "dropping-particle": "van",
+        "non-dropping-particle": "d'",
+        "suffix": "Jr"
+      }
+    ]
+  },
+  {
+    "id": "r5",
+    "type": "book",
+    "title": "T5",
+    "author": [
+      {
+        "family": "Lee",
+        "dropping-particle": "d'",
+        "non-dropping-particle": "de"
+      }
+    ]
+  },
+  {
+    "id": "r6",
+    "type": "book",
+    "title": "T6",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Jean-Paul.",
+        "dropping-particle": "van"
+      }
+    ]
+  },
+  {
+    "id": "r7",
+    "type": "book",
+    "title": "T7",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann- Bo"
+      }
+    ]
+  },
+  {
+    "id": "r8",
+    "type": "book",
+    "title": "T8",
+    "author": [
+      {
+        "family": "",
+        "given": "Ann"
+      },
+      {
+        "family": "Lee",
+        "given": "Ann"
+      }
+    ]
+  },
+  {
+    "id": "r9",
+    "type": "book",
+    "title": "T9",
+    "author": [
+      {
+        "given": "Ann"
+      },
+      {
+        "family": "Lee",
+        "given": "Ann"
+      }
+    ]
+  },
+  {
+    "id": "r10",
+    "type": "book",
+    "title": "T10",
+    "author": [
+      {
+        "suffix": "Jr"
+      },
+      {
+        "family": "Lee",
+        "given": "Ann"
+      }
+    ]
+  },
+  {
+    "id": "r11",
+    "type": "book",
+    "title": "T11",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann"
+      },
+      {
+        "suffix": "Jr"
+      },
+      {
+        "family": "Roe",
+        "given": "Bo"
+      }
+    ]
+  },
+  {
+    "id": "r12",
+    "type": "book",
+    "title": "T12",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann"
+      },
+      {
+        "family": "Roe",
+        "given": "Bo"
+      },
+      {
+        "suffix": "Jr"
+      }
+    ]
+  },
+  {
+    "id": "r13",
+    "type": "book",
+    "title": "T13",
+    "author": [
+      {
+        "suffix": "Jr"
+      },
+      {
+        "suffix": "Jr"
+      },
+      {
+        "family": "Lee",
+        "given": "Ann"
+      }
+    ]
+  }
+]

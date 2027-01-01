@@ -3824,7 +3824,6 @@
       "citeproc",
       "citations-space-after-an-elided-particle-behind-another"
     ],
-    "known_gap": "Behind a dropping particle, Pandoc writes a space after an elided one, \"Ann van d’ Lee\". Folioforge writes \"Ann van d’Lee\", as both do without the first particle. No text of the document is lost. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3845,7 +3844,6 @@
       "citeproc",
       "citations-delimiter-behind-a-name-that-shows-nothing"
     ],
-    "known_gap": "Pandoc writes the delimiter behind a name whose only part is an empty suffix, \", Ann Lee\". Folioforge leaves out the name with its delimiter. No text of the document is lost. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3866,7 +3864,6 @@
       "citeproc",
       "citations-initials-beside-an-empty-family-name"
     ],
-    "known_gap": "With initialize-with, Pandoc abbreviates the given name of an author with an empty family name, \"A.\", but not of one without a family name, \"Ann\". Folioforge writes \"Ann\" for both. No text of the document is lost. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
@@ -3887,7 +3884,47 @@
       "citeproc",
       "citations-hyphen-at-the-end-of-a-given-name"
     ],
-    "known_gap": "Pandoc abbreviates the given name \"P-\" to \"P.-.\" and writes no space between \"P-\" and the family name. Folioforge writes \"P. Lee\" and \"P- Lee\". No text of the document is lost. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0.",
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-spaces-and-delimiters-between-name-parts",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/spaces-and-delimiters-between-name-parts.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/spaces-and-delimiters-between-name-parts.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=spaces-and-delimiters-between-name-parts.csl",
+      "--bibliography=spaces-and-delimiters-between-name-parts.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-spaces-and-delimiters-between-name-parts"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "citations-sort-by-the-particle-of-a-name-without-a-family-name",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/citations/sort-by-the-particle-of-a-name-without-a-family-name.md",
+    "json_document": "crates/folio-formats/tests/compat/citations/sort-by-the-particle-of-a-name-without-a-family-name.md",
+    "writer_options": [
+      "--citeproc",
+      "--csl=sort-by-the-particle-of-a-name-without-a-family-name.csl",
+      "--bibliography=sort-by-the-particle-of-a-name-without-a-family-name.json"
+    ],
+    "compare_as": "json",
+    "feature_ids": [
+      "citeproc",
+      "citations-sort-by-the-particle-of-a-name-without-a-family-name"
+    ],
+    "known_gap": "Sorting by author, Pandoc leaves the particles and the suffix of a name without a family name out of the key where there is a given name, so that \"Pat\" with the particle \"d'\" comes after \"Lee\". Folioforge sorts it under \"d\" and puts it first. No text of the document is lost. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0.",
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
