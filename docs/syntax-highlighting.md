@@ -34,8 +34,9 @@ more than 64 KiB. The other 19 are those whose definition is not bundled (see be
 The lexers were written from output that Pandoc was observed to give, not from
 syntax definition files. Many of them are tables of contexts and rules that one
 lexer reads (`lexers/table.rs`). Its patterns take linear time and look at most
-1,024 bytes ahead. Documentation comments in the manner of Doxygen and
-JSDoc have one lexer for all languages (`lexers/doxygen.rs`). Words such as
+1,024 bytes ahead. Documentation comments in the manner of Doxygen
+take the bundled definition, and a lexer that all languages share
+(`lexers/doxygen.rs`) where they reach a limit of it. Words such as
 `TODO`, tags of SPDX, marks of regions and settings for the editor Kate stand
 out in the comments of every language. The word lists in `lexers/words`, `java_classes.txt` and
 `cmake_words.txt` hold candidate words that Pandoc was seen to mark.
@@ -85,9 +86,6 @@ block began and so miss its end. Folioforge does the same.
 
 Code between marks `{code}` of Jira ends where the rules of its language let the mark
 count, so a mark in a string or a comment does not end it.
-
-One known gap records where the colors differ from Pandoc's:
-`html-writer-highlighted-c-csharp-and-r-rare-forms`, rare forms of C, C# and R.
 
 Patterns match as in Pandoc, with one exception that no bundled definition needs: for a
 group that repeats as rarely as possible right inside another repeat, such as

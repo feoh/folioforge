@@ -148,12 +148,32 @@ const VERBATIM: &[&str] = &["code", "dot", "msc", "verbatim"];
 /// Characters that end a name.
 const DELIMITERS: &[char] = &['[', ']', ',', '?', ';', '(', ')'];
 
+/// The length of a comment at the start of the text that has only the mark `@{` or
+/// `@}` of a group.
+fn region_length(text: &str) -> usize {
+    let blanks = |text: &str| text.len() - text.trim_start_matches([' ', '\t']).len();
+    let Some(rest) = text.strip_prefix("//").or_else(|| text.strip_prefix("/*")) else {
+        return 0;
+    };
+    let rest = &rest[blanks(rest)..];
+    let Some(rest) = rest.strip_prefix("@{").or_else(|| rest.strip_prefix("@}")) else {
+        return 0;
+    };
+    let rest = &rest[blanks(rest)..];
+    let end = match rest.strip_prefix("*/") {
+        Some(rest) if text.starts_with("/*") => rest,
+        None if text.starts_with("//") && (rest.is_empty() || rest.starts_with('\n')) => rest,
+        _ => return 0,
+    };
+    text.len() - end.len()
+}
+
 /// The length of the documentation comment at the start of the text.
 pub(super) fn block_length(text: &str) -> usize {
     let is_starred =
         text.starts_with("/**") && !text.starts_with("/**/") && !text.starts_with("/***");
     if !is_starred && !text.starts_with("/*!") {
-        return 0;
+        return region_length(text);
     }
     text[3..]
         .find("*/")
@@ -163,7 +183,8 @@ pub(super) fn block_length(text: &str) -> usize {
 /// The length of the documentation in a line comment at the start of the text.
 pub(super) fn line_length(text: &str) -> usize {
     if !(text.starts_with("///") || text.starts_with("//!")) || text.starts_with("////") {
-        return 0;
+        let length = region_length(text);
+        return if text.starts_with("//") { length } else { 0 };
     }
     text.find('\n').unwrap_or(text.len())
 }
@@ -184,6 +205,9 @@ pub(super) fn lines_length(text: &str) -> usize {
 
 /// Take all the text of a lexer that has just such comments.
 pub(super) fn lines(lexer: &mut Lexer<'_>) {
+    if by_definition(lexer, lexer.rest().len()) {
+        return;
+    }
     while !lexer.rest().is_empty() {
         lexer.take_span(TokenKind::Normal, char::is_whitespace);
         documentation(lexer, lexer.line_length());
@@ -195,9 +219,33 @@ pub(super) fn whole(lexer: &mut Lexer<'_>) {
     documentation(lexer, lexer.rest().len());
 }
 
+/// Take documentation comments of `length` bytes by the bundled definition. It may
+/// reach a limit, and then nothing is taken.
+pub(super) fn by_definition(lexer: &mut Lexer<'_>, length: usize) -> bool {
+    let text = &lexer.rest()[..length];
+    let tokens = lexer.comments.borrow_mut().tokens("doxygen", text);
+    if tokens.iter().map(|token| token.text.len()).sum::<usize>() < length {
+        return false;
+    }
+    let start = lexer.position;
+    for token in tokens {
+        super::super::push_token(&mut lexer.tokens, token.kind, &token.text);
+    }
+    lexer.position += length;
+    lexer.enclose(start);
+    true
+}
+
 /// Take a documentation comment of `length` bytes.
 pub(super) fn documentation(lexer: &mut Lexer<'_>, length: usize) {
+    if by_definition(lexer, length) {
+        return;
+    }
     let start = lexer.position;
+    if region_length(lexer.rest()) == length {
+        lexer.take(TokenKind::RegionMarker, length);
+        return lexer.enclose(start);
+    }
     let end = start + length;
     let comment = &lexer.rest()[..length];
     let is_block = comment.starts_with("/*");

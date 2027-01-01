@@ -5,7 +5,7 @@ use super::TokenKind::{
     VerbatimString,
 };
 use super::table::{
-    Go, Grammar, block_comment, context, embed, first, include, line_comment, look, rule, words,
+    Go, Grammar, block_comment, context, embed, include, line_comment, look, rule, separate, words,
 };
 
 pub(super) const JAVA_CLASSES: &str = include_str!("java_classes.txt");
@@ -19,7 +19,7 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
             rule("//", Comment).enter("line comment"),
             embed(super::doxygen::block_length, super::doxygen::whole),
             rule(r"/\*", Comment).enter("comment"),
-            first("#(?:region|endregion).*", Number),
+            rule("#(?:region|endregion).*", Number),
             words(
                 Keyword,
                 "#define #elif #else #endif #error #if #line #undef #warning abstract as base \
@@ -29,9 +29,9 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
                  protected public readonly ref return sealed sizeof stackalloc static struct \
                  switch this throw true try typeof unchecked unsafe using virtual while",
             ),
-            rule(r"\b(yield)\s+(?:return|break)\b", Keyword),
+            rule(r"\b(yield)\s+(?:return|break)", Keyword),
             rule(r"\b(partial)\s+(?:class|interface|struct|void)", Keyword),
-            rule(r"\b(global)\s*::", Keyword),
+            rule(r"\b(global)\s*::\s*\w", Keyword),
             words(
                 Type,
                 "bool byte char const decimal double float int long object sbyte short string \
@@ -40,14 +40,17 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
             rule(r"\b(var)\s+\w", Type),
             rule(r"\b(get|set)\s*[;{]", Keyword),
             rule("\"", String).enter("string"),
-            rule(r"'(?:\\.|[^'\\])'", Character),
-            rule(r"\b\d+\.\d*(?:[eE][-+]?\d+)?[fFdDmM]?", Float),
-            rule(r"\B\.\d+(?:[eE][-+]?\d+)?[fFdDmM]?", Float),
-            rule(r"\b0[xX][0-9a-fA-F]+", BaseN),
-            rule(r"\b0[0-7]+\b", BaseN),
-            rule(r"\b\d+(?:[uU][lL]?|[lL][uU]?)?", Number),
+            rule(
+                r#"'(?:\\(?:[abefnrtv"'?\\]|x[0-9a-fA-F]+|0[0-7]*)|[^'\\])'"#,
+                Character,
+            ),
+            separate(r"\d+\.\d*(?:[eE][-+]?\d+)?[fFdDmM]?", Float),
+            separate(r"\.\d+(?:[eE][-+]?\d+)?[fFdDmM]?", Float),
+            separate(r"0[xX][0-9a-fA-F]+", BaseN),
+            separate(r"0[0-7]+", BaseN),
+            separate(r"\d+(?:[uU][lL]?|[lL][uU]?)?", Number),
             rule(r"(\.)\w", Operator).enter("member"),
-            rule(r"\b([\pL_]\w*)\s*\(", Function),
+            rule(r"\b(\w+)\s*\(", Function),
             rule(r"[-!%&()*+,./:;<=>?\[\]^{|}~]", Operator),
         ],
     ),
@@ -57,7 +60,7 @@ pub(super) static CSHARP: Grammar = Grammar::new(&[
         String,
         &[
             rule(
-                r#"\\(?:[abefnrtv"'?\\]|x[0-9a-fA-F]{2,3}|[0-7]{1,3})"#,
+                r#"\\(?:[abefnrtv"'?\\]|x[0-9a-fA-F]+|0[0-7]*)"#,
                 SpecialChar,
             ),
             rule("\"", String).leave(),

@@ -1,0 +1,89 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "c"
+     ],
+     []
+    ],
+    "//@{\n// @}\n/*@{*/\n/*  @} */\n/**@{*/\n/**@name a b */\n/**\\defgroup a b */\n/**<Aut b */\n/** \\%b @@ \\n\", \\TText{(\\%f) s} */\n/// \\n\", x\n/// low\\nhigh x\n//!<a b\n/// 'a \\c .' (a b) \\p \\p x\n/** @foo*/ int a; /* b */ c\n/** @{*/ int a;\n/** \\code a */ b\n/** \\f$ x \\f$ \\f[ a \\f] */ b\n/** \"a b\" FIXME @p. a */"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "//@{\n// @}\n/*@{*/\n/*  @} */\n/**@{*/\n/**@name a b */\n/**\\defgroup a b */\n/**<Aut b */\n/** \\%b @@ \\n\", \\TText{(\\%f) s} */\n/// \\n\", x\n/// low\\nhigh x\n//!<a b\n/// 'a \\c .' (a b) \\p \\p x\n/** @foo*/ int a; /* b */ c\n/** @{*/ int a;\n/** \\code a */ b\n/** \\f$ x \\f$ \\f[ a \\f] */ b\n/** \"a b\" FIXME @p. a */"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "objectivec"
+     ],
+     []
+    ],
+    "//@{\n// @}\n/*@{*/\n/*  @} */\n/**@{*/\n/**@name a b */\n/**\\defgroup a b */\n/**<Aut b */\n/** \\%b @@ \\n\", \\TText{(\\%f) s} */\n/// \\n\", x\n/// low\\nhigh x\n//!<a b\n/// 'a \\c .' (a b) \\p \\p x\n/** @foo*/ int a; /* b */ c\n/** @{*/ int a;\n/** \\code a */ b\n/** \\f$ x \\f$ \\f[ a \\f] */ b\n/** \"a b\" FIXME @p. a */"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "idl"
+     ],
+     []
+    ],
+    "//@{\n// @}\n/*@{*/\n/*  @} */\n/**@{*/\n/**@name a b */\n/**\\defgroup a b */\n/**<Aut b */\n/** \\%b @@ \\n\", \\TText{(\\%f) s} */\n/// \\n\", x\n/// low\\nhigh x\n//!<a b\n/// 'a \\c .' (a b) \\p \\p x\n/** @foo*/ int a; /* b */ c\n/** @{*/ int a;\n/** \\code a */ b\n/** \\f$ x \\f$ \\f[ a \\f] */ b\n/** \"a b\" FIXME @p. a */"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "opencl"
+     ],
+     []
+    ],
+    "//@{\n// @}\n/*@{*/\n/*  @} */\n/**@{*/\n/**@name a b */\n/**\\defgroup a b */\n/**<Aut b */\n/** \\%b @@ \\n\", \\TText{(\\%f) s} */\n/// \\n\", x\n/// low\\nhigh x\n//!<a b\n/// 'a \\c .' (a b) \\p \\p x\n/** @foo*/ int a; /* b */ c\n/** @{*/ int a;\n/** \\code a */ b\n/** \\f$ x \\f$ \\f[ a \\f] */ b\n/** \"a b\" FIXME @p. a */"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "php"
+     ],
+     []
+    ],
+    "//@{\n// @}\n/*@{*/\n/*  @} */\n/**@{*/\n/**@name a b */\n/**\\defgroup a b */\n/**<Aut b */\n/** \\%b @@ \\n\", \\TText{(\\%f) s} */\n/// \\n\", x\n/// low\\nhigh x\n//!<a b\n/// 'a \\c .' (a b) \\p \\p x\n/** @foo*/ int a; /* b */ c\n/** @{*/ int a;\n/** \\code a */ b\n/** \\f$ x \\f$ \\f[ a \\f] */ b\n/** \"a b\" FIXME @p. a */"
+   ]
+  }
+ ]
+}

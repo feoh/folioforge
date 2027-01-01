@@ -1,0 +1,167 @@
+{
+ "pandoc-api-version": [
+  1,
+  23,
+  1,
+  2
+ ],
+ "meta": {},
+ "blocks": [
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "c"
+     ],
+     []
+    ],
+    "#define LOW(TIDE, x) HIGH(TIDE) uint##x\n#define __INT64_C(a) a+1 // b\n#define _GNU_SOURCE _GNU_SOURCE int int\n#define _GNU_SOURCE ##a // b\n#define _GNU_SOURCE + // b\n#define 1a int\n#define (b) int\n#define \"a\" 1\n#define _GNU_SOURCE 0xFFu int\n#define _GNU_SOURCE/* a */ int int\n#define A(U) int U\n#define A R\"(a)\" b\nR\"(a)\" b\n#define A Rb Lc Ud ue R1\n'\\101' '\\0123' '\\x1b' '\\q' '\\u12' '\\u1234' L'\\101' L'\\01234' L'\\8' u'\\1' u8'\\1' '\\\\' '\\'' ''' 'ab' L'\\q' L'\\u1234' L'\\u12'\n\"\\101 \\0123 \\8 \\u123 \\U12 \\u1234 \\e \\x \\xg \\x41\"\n\"%b %hhb %lb %lllb %5.d %.5d %.*d %**d %wf16d %w d %'d %-% %5.2% %.% %Hf %DDf %lp %Lf %zz\"\n1. 1.. 1.f 1.x 1.5x 1.5fx 1.5e 1.5e+ .5.5 1e5.5 1e5x 1e 0x1.8p3.2 0x1. 0x1.g 0b12 0b2 0xg 0x 12x 12ux 017u 018u 08 09.5 1'000 1''0 1_0 1lll 1uul 1h 1min 1.5h 0xFFh\n4.8.0 1.2.) 1.2f.b 1..2 a1.5 1u.5 1.0dL 1.0Df 0x.8p1 0x.p1 0'1 1'a 1.5é é5 aé5 éint éu uéx 1'2 1wbu\na.1 a..1 3...5 1.5.+ x->1 .e5 1.e5 1.E+ 01.5 01e5 0'8 0b1'1 0x1'g 1e1'0'\n[[deprecated(\"a\")]] [[gnu::packed, clang::x]] [[__gnu__::packed]] [[clang::__noinline__]] [[gnu::packed_x]] [[a::gnu::packed]]\n[[ 1 a]] [[a 1 + 2 /* c */ 'x' b]] [[]] [[_Noreturn]] a[b[[0]]] [[a[0]]] x\n#define A [[gnu::hot]] int b\n/// a\n//@{\n//@}\n/*@{*/\n/* @} */\n/*  @} */\n/**@{*/\n/** @{ */\n/**@name a b */\n/**\\defgroup a b */\n/**<Aut b */\n/**< Aut b */\n/**a \\p b */\n/** \\%b @@ \\n\", \\\\ \\& \\TText{(\\%f) s} */\n/// \\n\", x\n///@{\n//!@}\n//!<a b\n/*!a \\b c*/\n/// @param a b\n///@param a b\n/**/ /***/ /****/ /*** a */"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "c"
+     ],
+     []
+    ],
+    "#define _GNU_SOURCE \\\n  __INT64_C a\n#if 0\nint a \"b\" 'c' 1; /* d */ // e é/é \"x\n/** @f a */ \"x\ny\" \"a\\n%d\\q\"\n/* a\nb \"c\" */ \"d\"\n/// @a b\n# if A \"b\"\n\"c\"\n# endif \"d\"\nTODO a\nL\"a\" u8\"b\" L'c' R\"(a)\"\n#elif 0 \"a\" int\n\"b\"\n#endif a\n#if 0\na\n#else \"a\" int\n#endif\n#if 0\na\n#endif /* a */ b int\n#if 0\n#endif\n#include_next <a.h>\n#defined A\n#\n # x\n#  12 \"a\"\n#if A \\\n b\n#Define A int\n#IF 0\n#Else\nx [[gnu::a_b(1)]] \"\\u12 xyz\" \"\\uxy%d\" \"\\U1\\n23\\x456789\"\n/// @code\n/// int a;\n/// @endcode\n/// x\nint a; /// @verbatim\n   /// a @b\n/* a */ /// x\n#define A /// a\n/// b\n#if 0\n/// @code\na"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "c"
+     ],
+     []
+    ],
+    "if@ if$ if` if' ' if\" \" if# if\\ if? if@x\n@if $if `if 'a'if \"a\"if #if \\if ?if 1if\nint@ @int 'a'int $int int$ x$1 $1 `1 '1' 1 \"a\"1 @1 #1 ?1 \\1 é1\n[[{ } ; : ? ~ ! % ^ & * - = | < > , . / ( ) [ ] \\ @ $ # ` ' \"a\"]]\n// a \\\n/// a \\\n//! @b \\\n#define A1 b$c $int int$ @int"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "c"
+     ],
+     []
+    ],
+    "// a \\\nint\nint\n/// a \\\nint @b\nint\n#define A // b \\\nint\nint\n[[a\nb]] c\n#define A [[a \\\nb]] c\nx"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "char c = '\\x1b'; '\\x41' '\\xg' '\\x' '\\u0041' '\\0' '\\01' '\\q' '' ''' 'ab' '\\'' '\\\\' '\\n' 'a '\\U00000041' '\\x1' '\\x1bc' '\\x1bcd' '\\x1bcde' 'é'\n\"a\\x1b \\x1bc \\x1bcde \\u0041 \\q \\0 \\077 \\08 \\e\" @\"a\\n\"\"b\" $\"a{x}b\" $@\"c\"\n/// low\\nhigh\n/// a <summary>x</summary> TODO\nint x = 1_000; 0x1fL 0b101 1.5f 1e5 1.5e-3 1f 1d 1m 1UL .5 5. 1..2\nvar x = new Foo<int>(); foreach (var y in z) { yield return 1; }\n#region a\n#if DEBUG && X\n#pragma warning disable 1\nget; set { } get { where T : class\nx.Foo().Bar<T>() nameof(x) await async dynamic record when var\n[Attr(\"a\")] public int? a ?? b => c; global::System\n@class $x #define A 1"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "'\\x1b'\n'\\x1'\n'\\x1bc'\n'\\x1bcd'\n'\\x1bcde'\n'\\0'\n'\\07'\n'\\077'\n'\\0777'\n'\\7'\n'\\177'\n'\\s'\n'\\e'\n'\\$'\n'\\u0041'\n'\\\"'\n'\\''\n'\"'\n''\n'\\'\n'ab'\n\"\\x0009 \\x1 \\x12 \\x123456789 \\xg \\0 \\01 \\012 \\0123 \\7 \\777 \\7777 \\s \\$ \\' \\? \\e \\a \\z\"\n\"\"1 \"\"1.5 \"\"0x1 `1 '1 @1 #1 $1 §1 é1 a1 _1 \\1 \\1.5 \"\"01 \"\"1e5 \"\"_a \"\".5 $.5 a.5 a..5\n03e0 03 089 08 0778 0x1g 0x 1a 12ul 12lu 12ull 12llu 12lul 1LL 1uu 1.5m 1.5a 1.5e 1e5 1.e5 1.5e5f .5e1m 1.5l 0x1fUL 0x1ful 01u 1.ToString() 1..2 1d 1f\n#12 x"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "cs"
+     ],
+     []
+    ],
+    "x #region a\n#regionx\na#endregion b\nint@ @int $int int$ `int \"a\"int int\"a\" int#if #if\nglobal::x global:: global global :: x\n#if x\n# if x\nx #if\n#iff\n#pragma warning\n#error a \"b\"\n#nullable enable\n#line 1\n#r \"a\"\n//BEGIN a\n//END\nyield return yield yield break yield  return x\npartial class partial x partial void partial structx\nget; get { set ; get x add remove where value init\nf(x) f (x) int(x) if(x) é(x) éa(x) aé(x) x.y(z) x.int x.1 x. y x.é\nvar x var varx var  x var= var\n'a 'ab' 'é' ''' '\\''"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "r"
+     ],
+     []
+    ],
+    "x + -> y\nx + ->> y\nx + ! y\nx + !y * z\nx + -- y\nx + %in% y\nx %in% %% y\nx %% * y\nx + ** y\nx + * / y\nx + * y * z\nx + */-* y\nx + < y < z\nx + <- y\nx + <<- y\nx + == y\nx + === y\nx = == y\nx == = y\nx + = y\nx + := y\nx := == y\nx + , * y\nx + ( * y )\nx + ) * y\nx + ] * y\nx + } * y\nx + { * y }\nx + \"a\" * b\nx + ? * y\nx + \\ * y\nx + \\(y) * z\nx + ; * y\n* x\n  * x\n/ x\n< x\n-x * y\n- * y\n!= x\n= x\n== x\n:: x\nx::y:::z\nx$y$z\nx$ $z\nx@@y\nx <y> z\n~ x\n~ . * y\nx ~ ~ y\nx + # * y\nx + 5 * y\nx + .5 * y\nx + `a` * y\nx + @ y\nx + '' * y\nx + |> f() |> g()\nx ||| y\nx &&& y\nx & | y\nx ::: :: y\nx := := y\nx = = y\na = b == c\na = * b\na == == b\nf(a = * b)\nf(a == * b)\nf(a=-b)\nf(a=!b)\nf(a = == b)\nf(a, * b)\nf(a == )\nf(a == , b)\nfunction(x) * y\nif (a) * b\nif * b\nx + if * y\nx + TRUE * y\nx + NULL == y\nx + é * y\nx + _ * y\nx + % * y\nx + %a * y\nx + 5L * y\nx ? * y\nx -> * y\nx ->> y\nx - > y\nx -- > y\nx < - y\nx < -y\nx <-- y\nx <--y\nx <-!y\nx--y\nx - - y\nx***y\nx**y\nx^^y\nx:y:z\nx + : y\nx+:=y\nx + $a\nx + ~ y\nx ~ -y\nx ~ !y\nx ! = y\nx !! = y\n!!x\n!!!x\nx %>% * y\nx %o% - y\nx % y\nx %% y\nx %%% y\nx |> * y\nx<-5*-3\nx<-<y"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "r"
+     ],
+     []
+    ],
+    "x := y\n{ x + }\n(x + ]\n[x + )\n(x + )\nx[y + ]\nx[[y + ]]\n{ x + ) }\n(x + })\n( * x )\n(x + ) * y\n{ x + } * y\nx + } * y\nx + )) * y\n)) x\n}} x\n]] x\nf(a[1] = * b)\nf(x + y = * b)\nf(\"a\" = * b)\nf(`a` = * b)\n{a = * b}\n[a = * b]\nx[a = * b]\nx[[a = * b]]\nf({a = * b})\nf(x, {a <- * b}, c = 1)\n(a = * b)\nf(a == ==b)\nf(a <= * b)\nf(a := * b)\nf(a=b=c)\nx <- function(a, b = 2) a\nif (x == 1) y else z\nx$`a b` * c\nx$a$b = * c\nx = y = * z\nx + y = * z\nx ] * y\nx + ] ] * y\n%% y\nx %a b% y\nx %in% %in% y\nx + !* y\nx + -* y\nx ! * y\n!* y\nx +* y # a\nx * 'a' 'b' * c\nx + %%% * y\nx + = = y\nx -- * y\nx -> -> y\nx -> ->> y\nx -> - y\nx ->-y\nx ->>> y\nx ->-> y\nx --> y\nx +-> y\nx *-> y\nx !-> y\nx<>y\nx =>y\nx =<y\nx => y\nx==-1\nx==!1\nx=!y\nx!=!y\nx<-~y\nx~-1\ny~x+~z\nx<-?y\nx<=>y\nx:::y\nx:::::y\nx$@y\nx$'a'\nx@.y\nx|>f()|>g()\nx|>-f()\nx\\y\nx|\\(y) y"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "r"
+     ],
+     []
+    ],
+    "f(x[a = 1])\nf(x[a := 1])\nf(a := 1, b :== 2)\n5 % 3 % 2\nx %  % y\nx %é% y\nx %in\nx %a\nx %a%b% y\nf(a <- 1)\nf(\"a b\" = 1, 'c' := 2)\nx => y\nf(a => b)\n'\\x41' '\\xg' '\\d' '\\u{1}' '\\u12' \"\\123\" '\\0'\n1e5 1e-5L 1.5L 0x1F 0x1FL 1i 1.5i 1. .5 1..2 1x 1_0 100000L 1e5L 1L2 .5.5 0x 1e 1.5e a1 .a _a ..1 ... é1 1é\nr\"(a)\" R\"[a]\" r\"---(a)---\" r'(a)'\nTRUE T F NA_integer_ Inf if(x)y else function (x) \\(x) repeat next break return while(TRUE) in\nlibrary(x); x::y(1) a.b(1) a_b (1) `f`(1) \"f\"(1)\n#' @param a b\n#' a TODO\n## x\n# a \\code{b}\n-5 - -5 5-5\nx$if x@for x$TRUE"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "r"
+     ],
+     []
+    ],
+    "## x TODO @a\n##x\n### x\n###\n##\n#### x\n  ## x\nx ## y\n#'x\n#!x\n#x ## y\n'\\1' '\\7' '\\8' '\\00' '\\01' '\\08' '\\012' '\\0123' '\\x4' '\\x412' '\\`' '\\\"' '\\n\\r\\t\\b\\a\\f\\v\\\\' '\\'' '\\e' '\\ ' '\\N'\n.5.5 1.5.5 1.5.a 1.a 1._a 1.5_ .5L 1.5e5L 1.5e5x 1e.5\n`x`if \"x\"if @if #if\nif@x if`x` if\"x\" if'x' if#x\nx'if' 'x'for\nf'(x)' x\"(1) a`(1)\nif.x if_x x.if\nTRUE@x x@TRUE x@f(1) \"a\"f(1) f@(1) f@g(1)\nf$g(1) x::f(1) f (1) f\t(1) if\t(1)\na = 1, b = 2\nf(a = 1, b\nf(a  :=1, a.b =2, a\n = 1)\nf(é = 1, TRUE = 1, if = 2, 1 = 3, a1 = 2, .a = 1, _a = 2, ... = 3, ..1 = 2)"
+   ]
+  },
+  {
+   "t": "CodeBlock",
+   "c": [
+    [
+     "",
+     [
+      "r"
+     ],
+     []
+    ],
+    "x +\n* y\nx + # a\n* y\nx\n* y\nx ==\n== y\nf(x +\n  ) * y\n{\nx +\n}\n* y\nf(a\n= * b)"
+   ]
+  }
+ ]
+}
