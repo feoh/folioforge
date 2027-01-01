@@ -1608,11 +1608,17 @@ impl<'a> Parser<'a> {
             if key.is_empty() {
                 break;
             }
+            let key_end = from + key.chars().count();
+            // In a part that is read by itself, Pandoc finds no end of a key that has
+            // only marks after it.
+            let goes_on = || self.chars[key_end..].iter().any(|ch| !is_mark(*ch));
+            if self.is_part && !goes_on() {
+                break;
+            }
             citations.push(citation_for(key, mode));
-            end = from + key.chars().count();
+            end = key_end;
         }
-        // In a part that is read by itself, Pandoc finds no end of the last key.
-        if citations.is_empty() || self.is_part && end == self.chars.len() {
+        if citations.is_empty() {
             return None;
         }
         let source = self.slice(self.place.at, end);

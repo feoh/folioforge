@@ -585,9 +585,13 @@ impl StarMath<'_> {
     }
 
     fn root_content(self, expression: &Expr) -> String {
-        let text = self
-            .lone_operator_text(expression)
-            .map_or_else(|| self.group(expression), |text| format!(" {text} "));
+        let text = self.lone_operator_text(expression).map_or_else(
+            || self.group(expression),
+            |text| match text.as_str() {
+                "" => text,
+                _ => format!(" {text} "),
+            },
+        );
         self.braced(expression, &text)
     }
 
