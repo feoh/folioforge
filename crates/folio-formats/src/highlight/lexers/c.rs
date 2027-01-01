@@ -492,7 +492,7 @@ fn continued_line(text: &str, is_documentation: bool) -> usize {
         let line = text[end..].find('\n').map_or(text.len(), |line| end + line);
         let marks = &text[end..line];
         let marks = marks.len() - marks.trim_end_matches('\\').len();
-        if line == text.len() || marks == 0 || is_documentation && marks % 2 == 0 {
+        if line == text.len() || marks == 0 || is_documentation && marks.is_multiple_of(2) {
             return line;
         }
         end = line + 1;
@@ -520,13 +520,15 @@ fn comment(lexer: &mut Lexer<'_>, in_directive: bool) -> bool {
         return true;
     }
     let mut end = continued_line(rest, true);
-    while !in_directive {
+    let next_line = |end: usize| {
         let next = &rest[end..];
         let indent = next.len() - next.trim_start().len();
-        if doxygen::line_length(&next[indent..]) == 0 {
-            break;
-        }
-        end += indent + continued_line(&next[indent..], true);
+        let next = &next[indent..];
+        (!in_directive && doxygen::line_length(next) > 0)
+            .then(|| end + indent + continued_line(next, true))
+    };
+    while let Some(next) = next_line(end) {
+        end = next;
     }
     let end = lexer.position + end;
     if !doxygen::by_definition(lexer, end - lexer.position) {
