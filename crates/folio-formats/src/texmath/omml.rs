@@ -52,7 +52,8 @@ fn run(properties: &str, text: &str, output: &mut String) {
 
 /// Run properties of a style; letters are slanted where symbols are not.
 fn style_properties(style: Style, is_letter: bool) -> String {
-    let script = |name: &str| property("scr", name) + &property("sty", "p");
+    let in_style = |name: &str, style: &str| property("scr", name) + &property("sty", style);
+    let script = |name: &str| in_style(name, "p");
     match style {
         Style::Normal => property("sty", "p"),
         Style::Bold => property("sty", if is_letter { "bi" } else { "b" }),
@@ -63,6 +64,11 @@ fn style_properties(style: Style, is_letter: bool) -> String {
         Style::DoubleStruck => script("double-struck"),
         Style::Script => script("script"),
         Style::Fraktur => script("fraktur"),
+        Style::BoldScript => in_style("script", "b"),
+        Style::BoldFraktur => in_style("fraktur", "b"),
+        Style::BoldSansSerif => in_style("sans-serif", "b"),
+        Style::SansSerifItalic => in_style("sans-serif", "i"),
+        Style::SansSerifBoldItalic => in_style("sans-serif", "bi"),
     }
 }
 
@@ -481,7 +487,7 @@ impl Writer {
                     "~" | "˜" => "\u{303}",
                     "→" => "\u{20d7}",
                     "←" => "\u{20d6}",
-                    other => other,
+                    other => super::shown_mark(other),
                 };
                 self.structure("acc", &property("chr", mark), &content, style, output);
             }

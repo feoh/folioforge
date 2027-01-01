@@ -29,11 +29,16 @@ fn styled(style: Style, text: &str) -> Inline {
     let string = |text: &str| Inline::Str(text.to_owned());
     match style {
         Style::Normal | Style::SansSerif => string(text),
-        Style::Bold => Inline::Strong(vec![string(text)]),
-        Style::Italic => Inline::Emph(vec![string(text)]),
-        Style::BoldItalic => Inline::Strong(vec![Inline::Emph(vec![string(text)])]),
+        Style::Bold | Style::BoldSansSerif => Inline::Strong(vec![string(text)]),
+        Style::Italic | Style::SansSerifItalic => Inline::Emph(vec![string(text)]),
+        Style::BoldItalic | Style::SansSerifBoldItalic => {
+            Inline::Strong(vec![Inline::Emph(vec![string(text)])])
+        }
         Style::Monospace => Inline::Code(Attr::empty(), text.to_owned()),
         Style::DoubleStruck | Style::Script | Style::Fraktur => string(&restyle(style, text)),
+        Style::BoldScript | Style::BoldFraktur => {
+            Inline::Strong(vec![string(&restyle(style, text))])
+        }
     }
 }
 

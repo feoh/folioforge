@@ -322,6 +322,11 @@ impl TexWriter {
             Style::Italic => "\\mathit",
             Style::Monospace => "\\mathtt",
             Style::SansSerif => "\\mathsf",
+            Style::BoldSansSerif => "\\mathbfsfup",
+            Style::SansSerifItalic => "\\mathsfit",
+            Style::SansSerifBoldItalic => "\\mathbfsfit",
+            Style::BoldScript => "\\mathbfscr",
+            Style::BoldFraktur => "\\mathbffrak",
             Style::DoubleStruck => "\\mathbb",
             Style::Script => "\\mathcal",
             Style::Fraktur => "\\mathfrak",
@@ -445,6 +450,7 @@ impl TexWriter {
                 self.push(&content);
             }
             Expr::Accent { above, mark, base } => {
+                let mark = super::shown_mark(mark);
                 let command = match accent_command(mark, *above) {
                     None if *above && mark == "→" && is_wide(base) => "\\overrightarrow",
                     None if *above && mark == "→" => "\\vec",

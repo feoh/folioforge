@@ -17,6 +17,7 @@ mod text_commands;
 pub(crate) mod typst;
 mod typst_names;
 mod typst_reader;
+mod unicode_math;
 
 pub(crate) use eqn::tex_to_eqn;
 pub use mathml_reader::{MathmlNode, mathml_to_tex};
@@ -61,6 +62,21 @@ enum Style {
     DoubleStruck,
     Script,
     Fraktur,
+    BoldScript,
+    BoldFraktur,
+    BoldSansSerif,
+    SansSerifItalic,
+    SansSerifBoldItalic,
+}
+
+/// The mark of `\overbar`. It is written as `¯`, like that of `\overline`, but it
+/// is an accent and no line. No document can hold this private character as a
+/// mark of its own and mean something else.
+const OVERBAR: &str = "\u{f8fe}";
+
+/// The character that shows a mark.
+fn shown_mark(mark: &str) -> &str {
+    if mark == OVERBAR { "¯" } else { mark }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

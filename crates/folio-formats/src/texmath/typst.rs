@@ -58,6 +58,13 @@ fn contents(expression: &Expr) -> String {
     }
 }
 
+/// A cell of a matrix. Typst would take an empty first one for no cell.
+fn or_none(expression: &Expr) -> String {
+    Some(contents(expression))
+        .filter(|content| !content.is_empty())
+        .unwrap_or_else(|| "#none".into())
+}
+
 fn script(expression: &Expr) -> String {
     let content = contents(expression);
     let is_word = !content.is_empty()
@@ -106,11 +113,7 @@ fn render(expression: &Expr) -> String {
         Expr::Group(inner) if inner.is_empty() => String::new(),
         Expr::Group(inner) => glued(inner),
         Expr::Fraction(FractionKind::NoLine, above, below) => {
-            format!(
-                "mat(delim: #none, {}; {})",
-                contents(above),
-                contents(below)
-            )
+            format!("mat(delim: #none, {}; {})", or_none(above), or_none(below))
         }
         Expr::Fraction(_, above, below) => {
             let is_group = |part: &Expr| matches!(part, Expr::Group(_));
@@ -237,7 +240,7 @@ fn accent_function(mark: &str) -> Option<&'static str> {
     Some(match mark {
         "\u{302}" => "hat",
         "\u{303}" => "tilde",
-        "\u{203e}" => "macron",
+        "\u{203e}" | super::OVERBAR => "macron",
         "¯" => "overline",
         "→" => "arrow",
         "\u{20d6}" => "arrow.l",
@@ -249,6 +252,8 @@ fn accent_function(mark: &str) -> Option<&'static str> {
         "\u{306}" => "breve",
         "\u{30c}" => "caron",
         "\u{30a}" => "circle",
+        "\u{20d0}" => "harpoon.lt",
+        "\u{20d1}" | "\u{309}" => "harpoon",
         "⏞" => "overbrace",
         "⏟" => "underbrace",
         "⎴" => "overbracket",
@@ -269,7 +274,11 @@ fn accent(base: &Expr, mark: &str) -> String {
     match accent_function(mark) {
         Some(name) if stretches || !is_group => format!("{name}({})", contents(base)),
         _ => {
-            let mark = if mark == "→" { "\u{20d7}" } else { mark };
+            let mark = if mark == "→" {
+                "\u{20d7}"
+            } else {
+                super::shown_mark(mark)
+            };
             format!("accent({}, {mark})", contents(base))
         }
     }
@@ -365,6 +374,11 @@ fn styled(style: Style, content: String) -> String {
         Style::DoubleStruck => format!("bb({content})"),
         Style::Script => format!("cal({content})"),
         Style::Fraktur => format!("frak({content})"),
+        Style::BoldScript => format!("bold(cal({content}))"),
+        Style::BoldFraktur => format!("bold(frak({content}))"),
+        Style::BoldSansSerif => format!("bold(sans({content}))"),
+        Style::SansSerifItalic => format!("italic(sans({content}))"),
+        Style::SansSerifBoldItalic => format!("bold(italic(sans({content})))"),
     }
 }
 
@@ -386,6 +400,7 @@ fn word(ch: char) -> String {
         '−' => "-".into(),
         '″' => "''".into(),
         '‴' => "'''".into(),
+        '⁗' => "''''".into(),
         _ if ch.is_ascii() || ch == '′' => escaped(ch),
         _ => name_of(ch).map_or_else(|| ch.to_string(), str::to_owned),
     }

@@ -3,7 +3,7 @@ use std::cell::Cell;
 
 use super::{
     Array, Class, ColumnAlignment, Expr, FractionKind, Limits, Strike, Style, mathml::restyle,
-    tex_writer,
+    symbols::STRETCHY, tex_writer,
 };
 
 /// How a formula is written, and what its context asks for.
@@ -687,15 +687,23 @@ impl StarMath<'_> {
                     if !restyle(style, text).chars().any(|letter| text.contains(letter)))
             });
         let content: Vec<Expr> = match style {
-            Style::DoubleStruck | Style::Script | Style::Fraktur if is_restyled => children
-                .iter()
-                .map(|child| match child {
-                    Expr::Identifier(text) | Expr::Number(text) => {
-                        Expr::Identifier(restyle(style, text))
-                    }
-                    other => other.clone(),
-                })
-                .collect(),
+            Style::DoubleStruck
+            | Style::Script
+            | Style::Fraktur
+            | Style::BoldScript
+            | Style::BoldFraktur
+                if is_restyled =>
+            {
+                children
+                    .iter()
+                    .map(|child| match child {
+                        Expr::Identifier(text) | Expr::Number(text) => {
+                            Expr::Identifier(restyle(style, text))
+                        }
+                        other => other.clone(),
+                    })
+                    .collect()
+            }
             _ => children.to_vec(),
         };
         let writer = StarMath {
@@ -712,6 +720,9 @@ impl StarMath<'_> {
             Style::Monospace => Piece::token(format!("font fixed nitalic {text}")),
             Style::SansSerif => Piece::token(format!("font sans nitalic {text}")),
             Style::BoldItalic => Piece::command(format!("bold {{ital {text}}}")),
+            Style::SansSerifItalic => Piece::token(format!("font sans ital {text}")),
+            Style::BoldSansSerif => Piece::command(format!("bold {{font sans nitalic {text}}}")),
+            Style::SansSerifBoldItalic => Piece::command(format!("bold {{font sans ital {text}}}")),
             // `\boldsymbol` keeps the slant of what is not plain text.
             Style::Bold if !children.iter().all(is_ascii_text) => {
                 Piece::command(format!("bold {text}"))
@@ -719,6 +730,7 @@ impl StarMath<'_> {
             Style::Bold => Piece::command(format!("bold nitalic {text}")),
             Style::Italic => Piece::command(format!("ital {text}")),
             _ if is_restyled => Piece::command(format!("nitalic {text}")),
+            Style::BoldScript | Style::BoldFraktur => Piece::mark(writer.sequence(&content)),
             // An alphabet without these characters becomes a font style.
             Style::DoubleStruck => Piece::command(format!("bold nitalic {text}")),
             Style::Script => Piece::command(format!("ital {text}")),
@@ -974,11 +986,33 @@ impl StarMath<'_> {
                 {
                     Piece::mark(self.scripted(base, ["_", "^"], under, over).text)
                 }
+                // Only some operators take limits. An arrow as an operator has
+                // them above and below, and others have scripts.
+                (Expr::Symbol(Class::Operator, name), _, _)
+                    if name.chars().all(|arrow| STRETCHY.contains(arrow)) =>
+                {
+                    let mut text = self.piece(base).text.trim_end().to_owned();
+                    if let Some(under) = under {
+                        text.push_str(&format!(" csub {}", self.braced(under, &self.group(under))));
+                    }
+                    if let Some(over) = over {
+                        text.push_str(&format!(" csup {}", self.braced(over, &self.group(over))));
+                    }
+                    Piece::new(text, Lead::Gap, Trail::Minus)
+                }
+                (Expr::Symbol(Class::Operator, name), Some(_), _)
+                    if !matches!(name.as_str(), "∑" | "∏" | "∫" | "∭" | "∯" | "⋃" | "⋂") =>
+                {
+                    Piece::mark(self.scripted(base, ["_", "^"], under, over).text)
+                }
                 (Expr::Symbol(Class::Operator, _), _, _) => {
                     let base = match self.piece(base) {
                         Piece { text, .. } if text == "∏" => Piece::mark("prod"),
                         Piece { text, .. } if text == "⋃" => Piece::mark("oper ∪"),
                         Piece { text, .. } if text == "⋂" => Piece::mark("oper ∩"),
+                        Piece { text, .. } if matches!(text.trim(), "∭" | "∯") => {
+                            Piece::mark("iiint")
+                        }
                         piece => piece,
                     };
                     self.with_limits(base, under, over)
@@ -1048,7 +1082,7 @@ impl StarMath<'_> {
                 let command = match mark.as_str() {
                     "\u{302}" => "hat",
                     "\u{303}" => "tilde",
-                    "\u{203e}" => "bar",
+                    "\u{203e}" | super::OVERBAR => "bar",
                     "\u{307}" => "dot",
                     "\u{308}" => "ddot",
                     "\u{30c}" => "check",

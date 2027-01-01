@@ -222,6 +222,9 @@
     ]
   },
   "fodt": {
+    "crates/folio-formats/tests/compat/html/writer/classed-groups-and-words.json": [
+      "odt-writer-classed-words-with-parentheses-or-digits"
+    ],
     "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json": [
       "fodt-writer-formula-joined-accents-in-table"
     ],
@@ -234,6 +237,9 @@
     "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json": [
       "fodt-writer-formula-joined-words"
     ],
+    "crates/folio-formats/tests/compat/pdf/writer/context-unicode-formulas.json": [
+      "fodt-writer-formula-joined-words"
+    ],
     "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json": [
       "fodt-writer-formula-joined-words",
       "fodt-writer-formula-lost-braces"
@@ -244,14 +250,14 @@
     "crates/folio-formats/tests/compat/pdf/writer/pdf-image-swapped-corners.json": [
       "odt-writer-pdf-image-with-swapped-corners"
     ],
+    "crates/folio-formats/tests/compat/pdf/writer/unicode-formulas.json": [
+      "fodt-writer-formula-joined-words"
+    ],
     "crates/folio-formats/tests/compat/typst/reader/math.expected.json": [
       "fodt-writer-formula-joined-words"
     ],
     "tests/compat/docx/reader/math.expected.json": [
       "fodt-writer-formula-joined-words"
-    ],
-    "crates/folio-formats/tests/compat/html/writer/classed-groups-and-words.json": [
-      "odt-writer-classed-words-with-parentheses-or-digits"
     ]
   },
   "html": {
@@ -310,9 +316,15 @@
     "crates/folio-formats/tests/compat/odf/writer/math-infix-symbols.json": [
       "odt-writer-formula-joined-words"
     ],
+    "crates/folio-formats/tests/compat/pdf/writer/context-unicode-formulas.json": [
+      "odt-writer-formula-joined-words"
+    ],
     "crates/folio-formats/tests/compat/pdf/writer/formula-corpus.json": [
       "odt-writer-formula-joined-words",
       "odt-writer-formula-lost-braces"
+    ],
+    "crates/folio-formats/tests/compat/pdf/writer/unicode-formulas.json": [
+      "odt-writer-formula-joined-words"
     ],
     "crates/folio-formats/tests/compat/rtf/writer/mislabelled-images.json": [
       "odt-writer-mislabelled-images"

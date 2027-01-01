@@ -19,6 +19,18 @@ fn sequence(expressions: &[Expr], display: bool) -> String {
 fn braced(expression: &Expr, display: bool) -> String {
     let (content, is_single_group) = match expression {
         Expr::Group(inner) => (sequence(inner, display), inner.len() == 1),
+        // An alphabet that eqn lacks leaves only the braces of its content.
+        Expr::Styled(..) => {
+            let content = render(expression, display);
+            let is_only_braces = content.starts_with('{') && content.contains(' ');
+            return if content == "{}" {
+                "{\"\"}".into()
+            } else if is_only_braces {
+                format!("{{{content}}}")
+            } else {
+                braced_text(content, false)
+            };
+        }
         other => (render(other, display), false),
     };
     if content.is_empty() {
@@ -28,6 +40,10 @@ fn braced(expression: &Expr, display: bool) -> String {
             "{\"\"}".into()
         };
     }
+    braced_text(content, is_single_group)
+}
+
+fn braced_text(content: String, is_single_group: bool) -> String {
     let is_word = !is_single_group && !content.contains(' ');
     if content == "\"\"" || !is_word && !is_wrapped(&content) {
         format!("{{{content}}}")
@@ -149,7 +165,10 @@ fn render(expression: &Expr, display: bool) -> String {
             let mark = match mark.as_str() {
                 "_" => "_".into(),
                 "→" => "\\[u20D7]".into(),
-                _ => mark.chars().map(symbol).collect::<String>(),
+                _ => super::shown_mark(mark)
+                    .chars()
+                    .map(symbol)
+                    .collect::<String>(),
             };
             let side = if *above { "to" } else { "from" };
             format!("{} {side} {mark}", braced(base, display))
@@ -430,6 +449,7 @@ fn symbol(ch: char) -> String {
         'μ' => "mu",
         'ν' => "nu",
         'ξ' => "xi",
+        // The fonts of groff have no glyph for the character itself.
         'ο' => "omicron",
         'π' => "pi",
         'ρ' => "rho",

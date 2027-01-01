@@ -1346,5 +1346,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "rst-writer-unicode-math-names", "reader": "json", "writer": "rst", "input": "crates/folio-formats/tests/compat/roff/writer/unicode-math-names.json", "json_document": "crates/folio-formats/tests/compat/roff/writer/unicode-math-names.json", "compare_as": "text", "feature_ids": ["unicode-math-names"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

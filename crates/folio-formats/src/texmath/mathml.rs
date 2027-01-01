@@ -44,6 +44,11 @@ fn variant(style: Style) -> &'static str {
         Style::DoubleStruck => "double-struck",
         Style::Script => "script",
         Style::Fraktur => "fraktur",
+        Style::BoldScript => "bold-script",
+        Style::BoldFraktur => "bold-fraktur",
+        Style::BoldSansSerif => "bold-sans-serif",
+        Style::SansSerifItalic => "sans-serif-italic",
+        Style::SansSerifBoldItalic => "sans-serif-bold-italic",
     }
 }
 
@@ -89,6 +94,11 @@ fn latin(style: Style, letter: char) -> Option<char> {
         Style::Fraktur => 0x1d504,
         Style::DoubleStruck => 0x1d538,
         Style::SansSerif => 0x1d5a0,
+        Style::BoldScript => 0x1d4d0,
+        Style::BoldFraktur => 0x1d56c,
+        Style::BoldSansSerif => 0x1d5d4,
+        Style::SansSerifItalic => 0x1d608,
+        Style::SansSerifBoldItalic => 0x1d63c,
         Style::Monospace => 0x1d670,
     };
     let offset = match letter {
@@ -104,6 +114,8 @@ fn greek(style: Style, letter: char) -> Option<char> {
         Style::Bold => 0x1d6a8,
         Style::Italic => 0x1d6e2,
         Style::BoldItalic => 0x1d71c,
+        Style::BoldSansSerif => 0x1d756,
+        Style::SansSerifBoldItalic => 0x1d790,
         _ => return None,
     };
     let offset = match letter {
@@ -125,6 +137,7 @@ fn digit(style: Style, digit: char) -> Option<char> {
         Style::Bold => 0x1d7ce,
         Style::DoubleStruck => 0x1d7d8,
         Style::SansSerif => 0x1d7e2,
+        Style::BoldSansSerif => 0x1d7ec,
         Style::Monospace => 0x1d7f6,
         _ => return None,
     };
@@ -333,7 +346,7 @@ impl Writer {
                 self.single(base, style, out);
                 out.push_str(&format!(
                     "<mo accent=\"true\">{}</mo></{tag}>",
-                    escape(mark)
+                    escape(super::shown_mark(mark))
                 ));
             }
             Expr::Fraction(kind, numerator, denominator) => {

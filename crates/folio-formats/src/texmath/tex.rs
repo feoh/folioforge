@@ -6,10 +6,10 @@ mod siunitx;
 mod text;
 
 use super::{
-    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, MAX_SOURCE_BYTES, Strike,
-    Style, classes, mathml,
+    Array, Class, ColumnAlignment, Expr, FractionKind, Limits, MAX_DEPTH, MAX_SOURCE_BYTES,
+    OVERBAR, Strike, Style, classes, mathml,
     symbols::{CHARACTERS, COMMANDS, Meaning},
-    text_commands,
+    text_commands, unicode_math,
 };
 use crate::tiki::identifiers::is_letter;
 use mistake::{Argument, Before, Mistake};
@@ -217,22 +217,23 @@ fn accent(name: &str) -> Option<(bool, &'static str)> {
         "acute" => (true, "\u{301}"),
         "grave" => (true, "\u{300}"),
         "breve" => (true, "\u{306}"),
-        "check" | "widecheck" => (true, "\u{30c}"),
-        "dot" => (true, "\u{307}"),
+        "check" => (true, "\u{30c}"),
+        "dot" | "Dot" => (true, "\u{307}"),
         "ddot" => (true, "\u{308}"),
         "dddot" => (true, "\u{20db}"),
         "ddddot" => (true, "\u{20dc}"),
-        "mathring" => (true, "\u{30a}"),
-        "vec" | "overrightarrow" => (true, "→"),
+        "mathring" | "ocirc" => (true, "\u{30a}"),
+        "vec" | "Vec" | "overrightarrow" => (true, "→"),
         "overleftarrow" => (true, "\u{20d6}"),
         "overleftrightarrow" => (true, "\u{20e1}"),
         "underleftarrow" => (true, "\u{20ee}"),
         "underrightarrow" => (true, "\u{20ef}"),
         "hat" | "widehat" => (true, "\u{302}"),
         "tilde" | "widetilde" => (true, "\u{303}"),
-        "utilde" => (true, "\u{330}"),
+        "utilde" | "wideutilde" => (true, "\u{330}"),
         "bar" => (true, "\u{203e}"),
         "overline" => (true, "¯"),
+        "overbar" => (true, OVERBAR),
         "underline" => (false, "_"),
         "overbrace" => (true, "⏞"),
         "underbrace" => (false, "⏟"),
@@ -240,6 +241,24 @@ fn accent(name: &str) -> Option<(bool, &'static str)> {
         "underbracket" => (false, "⎵"),
         "overparen" => (true, "⏜"),
         "underparen" => (false, "⏝"),
+        "annuity" => (true, "\u{20e7}"),
+        "asteraccent" => (true, "\u{20f0}"),
+        "candra" => (true, "\u{310}"),
+        "droang" => (true, "\u{31a}"),
+        "enclosecircle" => (true, "\u{20dd}"),
+        "enclosediamond" => (true, "\u{20df}"),
+        "enclosesquare" => (true, "\u{20de}"),
+        "enclosetriangle" => (true, "\u{20e4}"),
+        "leftharpoonaccent" => (true, "\u{20d0}"),
+        "ocommatopright" => (true, "\u{315}"),
+        "oturnedcomma" => (true, "\u{312}"),
+        "ovhook" => (true, "\u{309}"),
+        "rightharpoonaccent" => (true, "\u{20d1}"),
+        "threeunderdot" => (true, "\u{20e8}"),
+        "underleftharpoondown" => (true, "\u{20ed}"),
+        "underrightharpoondown" => (true, "\u{20ec}"),
+        "vertoverlay" => (true, "\u{20d2}"),
+        "widebridgeabove" => (true, "\u{20e9}"),
         _ => return None,
     })
 }
@@ -247,14 +266,19 @@ fn accent(name: &str) -> Option<(bool, &'static str)> {
 fn math_style(name: &str) -> Option<Style> {
     Some(match name {
         "mathrm" | "mathup" => Style::Normal,
-        "mathbf" | "boldsymbol" | "bm" | "pmb" | "mathbold" | "symbf" => Style::Bold,
+        "mathbf" | "mathbfup" | "boldsymbol" | "bm" | "pmb" | "mathbold" | "symbf" => Style::Bold,
         "mathit" => Style::Italic,
         "mathbfit" => Style::BoldItalic,
         "mathtt" => Style::Monospace,
-        "mathsf" => Style::SansSerif,
+        "mathsf" | "mathsfup" => Style::SansSerif,
         "mathbb" | "mathds" => Style::DoubleStruck,
         "mathcal" | "mathscr" => Style::Script,
         "mathfrak" => Style::Fraktur,
+        "mathbfcal" | "mathbfscr" => Style::BoldScript,
+        "mathbffrak" => Style::BoldFraktur,
+        "mathbfsfup" => Style::BoldSansSerif,
+        "mathsfit" => Style::SansSerifItalic,
+        "mathbfsfit" => Style::SansSerifBoldItalic,
         _ => return None,
     })
 }
@@ -344,10 +368,19 @@ fn struck(base: Box<Expr>) -> Expr {
 }
 
 fn meaning(name: &str) -> Option<(&'static str, Meaning)> {
-    COMMANDS
+    [COMMANDS, unicode_math::COMMANDS]
+        .iter()
+        .find_map(|commands| {
+            let index = commands.binary_search_by(|(command, _, _)| command.cmp(&name));
+            let (_, text, meaning) = commands[index.ok()?];
+            Some((text, meaning))
+        })
+}
+
+fn is_of_unicode_math(name: &str) -> bool {
+    unicode_math::COMMANDS
         .binary_search_by(|(command, _, _)| command.cmp(&name))
-        .ok()
-        .map(|index| (COMMANDS[index].1, COMMANDS[index].2))
+        .is_ok()
 }
 
 fn nucleus(text: &str, meaning: Meaning) -> Nucleus {
@@ -373,6 +406,7 @@ fn usual_limits(expression: &Expr) -> Option<Limits> {
     };
     COMMANDS
         .iter()
+        .chain(unicode_math::COMMANDS)
         .any(|(_, symbol, known)| *known == meaning && symbol == text)
         .then_some(Limits::Movable)
 }
@@ -1254,7 +1288,7 @@ impl Parser {
             "xcancel" => Expr::Struck(Strike::Cross, self.boxed_argument()?),
             "ensuremath" => {
                 self.skip_space();
-                if matches!(self.peek(), None | Some('}')) {
+                if self.peek() != Some('{') {
                     return Err(self.missing_brace());
                 }
                 self.argument()?
@@ -1614,18 +1648,17 @@ impl Parser {
         let open = side(self)?;
         let close = side(self)?;
         let thickness = self.raw_text()?;
-        self.raw_argument()?;
+        let style = self.raw_text()?;
         let kind = if thickness.trim().starts_with('0') {
             FractionKind::NoLine
+        } else if style.trim() == "0" {
+            FractionKind::Display
         } else {
             FractionKind::Normal
         };
         let fraction = self.fraction(kind)?;
-        Ok(if open.is_empty() && close.is_empty() {
-            fraction
-        } else {
-            Expr::Delimited(open, vec![fraction], close)
-        })
+        // Without delimiters it still is a fence, with nothing at its sides.
+        Ok(Expr::Delimited(open, vec![fraction], close))
     }
 
     /// A single delimiter symbol; `.` is not one.
@@ -1635,9 +1668,10 @@ impl Parser {
         let expression = if let Some(name) = self.peek_command() {
             self.position += 1 + name.chars().count();
             match meaning(&name) {
-                // Pandoc takes none of the arrows here, nor these brackets.
+                // Pandoc takes none of the arrows here, nor these brackets, nor
+                // those of `unicode-math`.
                 Some((text, Meaning::Symbol(class @ (Class::Open | Class::Close))))
-                    if !matches!(text, "⟮" | "⟯" | "⌞" | "⌟") =>
+                    if !matches!(text, "⟮" | "⟯" | "⌞" | "⌟") && !is_of_unicode_math(&name) =>
                 {
                     Expr::Symbol(class, text.into())
                 }
@@ -1915,6 +1949,7 @@ fn keep_lone_operator(sequence: &mut [Expr]) {
         .map(|(_, symbol, meaning)| (*symbol, *meaning));
     let commands = COMMANDS
         .iter()
+        .chain(unicode_math::COMMANDS)
         .map(|(_, symbol, meaning)| (*symbol, *meaning));
     if let [Expr::Symbol(class @ Class::Ordinary, text)] = sequence
         && symbols
