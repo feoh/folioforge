@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" >
+<info><title>sort-by-names-without-a-family-name</title><id>sort-by-names-without-a-family-name</id><updated>2020-01-01T00:00:00+00:00</updated></info>
+<citation><layout prefix="(" suffix=")" delimiter="; "><text variable="title"/></layout></citation>
+<bibliography ><sort><key variable="author"/></sort><layout><names variable="author"><name/></names><text variable="title" prefix=". "/></layout></bibliography>
+</style>

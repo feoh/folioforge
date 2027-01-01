@@ -1,0 +1,88 @@
+[
+  {
+    "id": "r0",
+    "type": "book",
+    "title": "T0",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "type": "book",
+    "title": "T1",
+    "author": [
+      {
+        "given": "Pat",
+        "dropping-particle": "d'",
+        "suffix": "Sr"
+      }
+    ]
+  },
+  {
+    "id": "r2",
+    "type": "book",
+    "title": "T2",
+    "author": [
+      {
+        "given": "Zed",
+        "non-dropping-particle": "al"
+      }
+    ]
+  },
+  {
+    "id": "r3",
+    "type": "book",
+    "title": "T3",
+    "author": [
+      {
+        "dropping-particle": "zu"
+      }
+    ]
+  },
+  {
+    "id": "r4",
+    "type": "book",
+    "title": "T4",
+    "author": [
+      {
+        "family": "Adams",
+        "given": "Bo"
+      }
+    ]
+  },
+  {
+    "id": "r5",
+    "type": "book",
+    "title": "T5",
+    "author": [
+      {
+        "family": "",
+        "given": "Mo",
+        "non-dropping-particle": "van"
+      }
+    ]
+  },
+  {
+    "id": "r6",
+    "type": "book",
+    "title": "T6"
+  },
+  {
+    "id": "r7",
+    "type": "book",
+    "title": "T7",
+    "author": [
+      {
+        "given": "Pat"
+      },
+      {
+        "given": "Cy",
+        "suffix": "Jr"
+      }
+    ]
+  }
+]
