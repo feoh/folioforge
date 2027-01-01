@@ -395,16 +395,24 @@ const ICONS: [&str; 22] = [
 
 fn tokenize(text: &str, out: &mut Vec<Token>) {
     let mut rest = text.trim_end_matches(' ');
+    let start = out.len();
+    let mut after_icon = false;
     while let Some(character) = rest.chars().next() {
         let icon = ICONS.iter().find(|icon| {
             rest.strip_prefix(**icon)
                 .is_some_and(|after| !after.starts_with(char::is_alphanumeric))
         });
         if let Some(icon) = icon {
-            out.push(Token::Text(format!("\\{icon}")));
+            // It belongs to the word before it, but not to another icon.
+            let is_after_icon = std::mem::replace(&mut after_icon, true);
+            match out[start..].last_mut() {
+                Some(Token::Text(word)) if !is_after_icon => word.push_str(&format!("\\{icon}")),
+                _ => out.push(Token::Text(format!("\\{icon}"))),
+            }
             rest = &rest[icon.len()..];
             continue;
         }
+        after_icon = false;
         if character == ' ' {
             out.push(Token::Space);
             rest = rest.trim_start_matches(' ');

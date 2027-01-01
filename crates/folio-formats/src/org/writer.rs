@@ -652,7 +652,7 @@ impl State<'_> {
                     let is_joined = match suffix.first() {
                         Some(Inline::Space) | None => true,
                         Some(Inline::Str(text)) => {
-                            text.starts_with(|ch: char| ch.is_ascii_punctuation() || !ch.is_ascii())
+                            text.starts_with(crate::layout::blocks::is_punctuation)
                         }
                         Some(_) => false,
                     };
