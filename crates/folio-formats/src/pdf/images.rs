@@ -1,8 +1,8 @@
 //! Only generated names or `data:` addresses, never the original image
 //! references, reach an engine.
 
-use super::{EngineRoute, Intermediate, MAX_ENGINE_OUTPUT, svg};
-use crate::image_size::is_jpeg_frame;
+use super::{EngineRoute, Intermediate, MAX_ENGINE_OUTPUT, pdf_page, svg};
+use crate::image_size::{is_jpeg_frame, pdf::is_pdf};
 use crate::latex::engine::is_svg;
 use crate::registry::FormatError;
 use crate::walk::{self, Part};
@@ -165,8 +165,12 @@ fn staged_image(
     if is_drawing(url, media_type) {
         return staged_drawing(usage, route, index, url, bytes, context);
     }
-    let extension = raster_extension(bytes)
-        .ok_or_else(|| FormatError::new("pdf", "PDF image staging supports only PNG and JPEG"))?;
+    let extension = raster_extension(bytes).ok_or_else(|| {
+        FormatError::new(
+            "pdf",
+            "only PNG, JPEG, SVG and PDF images are supported in PDF; PostScript images are programs",
+        )
+    })?;
     let pixels = declared_pixels(bytes, extension)
         .ok_or_else(|| FormatError::new("pdf", "the size of a PDF image cannot be read"))?;
     if pixels > MAX_PIXELS {
@@ -188,13 +192,61 @@ fn staged_image(
     }))
 }
 
+/// The page of a PDF image that the document asks for, if it is not the first.
+/// Only the LaTeX writer passes it on, as Pandoc does, so the other engines
+/// show the first page.
+fn wanted_page(attr: &Attr, route: EngineRoute) -> Option<String> {
+    let (_, page) = attr.key_values.iter().find(|(name, _)| name == "page")?;
+    let page = page.trim().trim_start_matches('0');
+    (route.intermediate.is_latex() && page != "1").then(|| page.to_owned())
+}
+
+/// One page of a PDF image, written anew, and the work that it took.
+fn staged_page(
+    route: EngineRoute,
+    index: usize,
+    url: &str,
+    page: Option<&str>,
+    bytes: &[u8],
+    limit: u64,
+) -> Result<(StagedImage, u64), FormatError> {
+    if route.intermediate == Intermediate::Html {
+        return Err(FormatError::new(
+            "pdf",
+            format!(
+                "PDF images are not supported with the {} PDF engine; use SVG, PNG or JPEG",
+                route.engine
+            ),
+        ));
+    }
+    let number = page.map_or(Ok(1), |page| {
+        page.parse::<usize>()
+            .map_err(|_| "its page attribute is no page number".to_owned())
+    });
+    let (bytes, work) = number
+        .and_then(|number| pdf_page::rewritten(bytes, number, limit))
+        .map_err(|problem| {
+            drawing_error(
+                route,
+                url,
+                &format!("this PDF image is not supported in PDF: {problem}"),
+            )
+        })?;
+    let image = StagedImage {
+        name: format!("image-{index:x}.pdf"),
+        bytes: bytes.into(),
+        to_convert: None,
+    };
+    Ok((image, work))
+}
+
 /// An address can hold the whole image, which is too long for a message.
 fn shortened(address: &str) -> &str {
     let end = address.char_indices().nth(200);
     &address[..end.map_or(address.len(), |(at, _)| at)]
 }
 
-/// The error for an SVG image that the engine cannot get. In Pandoc such an
+/// The error for an SVG or PDF image that the engine cannot get. In Pandoc such an
 /// image makes TeX fail.
 pub(super) fn drawing_error(route: EngineRoute, image: &str, problem: &str) -> FormatError {
     let image = shortened(image);
@@ -288,8 +340,9 @@ pub(super) fn stage(
         })
         .collect();
     let mut staged = Vec::<StagedImage>::new();
-    let mut by_digest = HashMap::<ContentDigest, usize>::new();
-    let mut by_reference = HashMap::<String, usize>::new();
+    // Pages of one PDF image are images of their own.
+    let mut by_digest = HashMap::<(ContentDigest, Option<String>), usize>::new();
+    let mut by_reference = HashMap::<(String, Option<String>), usize>::new();
     let mut total = 0u64;
     let mut named = 0u64;
     let mut outcome = Ok(());
@@ -316,7 +369,9 @@ pub(super) fn stage(
                 }
                 Ok(image.name.clone())
             };
-            if let Some(&index) = by_reference.get(&target.url) {
+            let page = wanted_page(attr, route);
+            let reference = (target.url.clone(), page);
+            if let Some(&index) = by_reference.get(&reference) {
                 target.url = name_of(&staged[index])?;
                 return Ok(());
             }
@@ -341,7 +396,12 @@ pub(super) fn stage(
                     Err(error) => return Err(resource_error(error)),
                 },
             };
-            let index = match by_digest.get(&asset.digest) {
+            let is_page = usage != ImageUse::Description
+                && is_pdf(&asset.bytes)
+                && !is_drawing(&target.url, asset.media_type.as_deref());
+            let page = reference.1.as_deref().filter(|_| is_page);
+            let content = (asset.digest, page.map(str::to_owned));
+            let index = match by_digest.get(&content) {
                 Some(&index) => index,
                 None => {
                     let size = asset.bytes.len() as u64;
@@ -383,22 +443,30 @@ pub(super) fn stage(
                         total += unpacked.len() as u64;
                         bytes = unpacked.into();
                     }
-                    let image = staged_image(
-                        usage,
-                        route,
-                        index,
-                        &target.url,
-                        media_type,
-                        &bytes,
-                        context,
-                    )?;
-                    by_digest.insert(asset.digest, index);
+                    let image = if is_page {
+                        let limit = max_total - total;
+                        let (image, work) =
+                            staged_page(route, index, &target.url, page, &bytes, limit)?;
+                        total += work;
+                        image
+                    } else {
+                        staged_image(
+                            usage,
+                            route,
+                            index,
+                            &target.url,
+                            media_type,
+                            &bytes,
+                            context,
+                        )?
+                    };
+                    by_digest.insert(content, index);
                     staged.push(image);
                     index
                 }
             };
-            let original = std::mem::replace(&mut target.url, name_of(&staged[index])?);
-            by_reference.insert(original, index);
+            target.url = name_of(&staged[index])?;
+            by_reference.insert(reference, index);
             Ok(())
         })();
         if is_missing {

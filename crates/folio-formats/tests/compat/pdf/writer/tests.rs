@@ -1134,7 +1134,7 @@ fn compressed_svg_images_reach_no_engine_as_they_are() {
             Some("other data"),
         ),
         // The name says that it is no SVG image.
-        ("packed.png", packed.clone(), Some("only PNG and JPEG")),
+        ("packed.png", packed.clone(), Some("only PNG, JPEG")),
     ] {
         fs::write(images.0.join(name), bytes).unwrap();
         for (engine, _, extension, _) in routes() {
@@ -1230,6 +1230,136 @@ fn svg_images_reach_engines_only_when_written_anew() {
             assert!(!markup.contains(named), "{engine}: {markup}");
         }
     }
+}
+
+/// What `engine` gets for images with these addresses and page attributes: the
+/// addresses in its source, and the files.
+fn staged_images(
+    images: &Scratch,
+    engine: &str,
+    wanted: &[(&str, Option<&str>)],
+    quotas: ResourceQuotas,
+) -> Result<(Vec<String>, Vec<super::images::StagedImage>), crate::registry::FormatError> {
+    let names: Vec<_> = wanted.iter().map(|(name, _)| *name).collect();
+    let mut document = image_document(&names);
+    let Block::Para(inlines) = &mut document.blocks[0] else {
+        unreachable!()
+    };
+    for (inline, (_, page)) in inlines.iter_mut().zip(wanted) {
+        let Inline::Image(attr, ..) = inline else {
+            unreachable!()
+        };
+        let page = page.map(|page| ("page".to_owned(), page.to_owned()));
+        attr.key_values.extend(page);
+    }
+    let route = super::resolve_route(Some(engine), None).unwrap();
+    let mut staged = document.clone();
+    let mut context = image_context(images, quotas);
+    let files = super::images::stage(&mut staged, &document, route, &mut context)?;
+    let Block::Para(inlines) = &staged.blocks[0] else {
+        unreachable!()
+    };
+    let addresses = inlines.iter().map(|inline| match inline {
+        Inline::Image(attr, _, target) => {
+            assert!(attr.key_values.is_empty(), "{attr:?}");
+            target.url.clone()
+        }
+        other => panic!("{other:?}"),
+    });
+    Ok((addresses.collect(), files))
+}
+
+const SHEETS: &[u8] = include_bytes!("survey-sheets.pdf");
+
+/// Engines that show a PDF image get one page of it, written anew. Whatever its
+/// name is, no engine gets the file of the document.
+#[test]
+fn pdf_images_reach_engines_only_when_written_anew() {
+    let images = Scratch::new();
+    fs::write(images.0.join("private.pdf"), SHEETS).unwrap();
+    fs::write(images.0.join("private.png"), SHEETS).unwrap();
+    fs::write(images.0.join("private"), SHEETS).unwrap();
+    assert!(SHEETS.windows(10).any(|part| part == b"JavaScript"));
+    for (engine, _, extension, _) in routes() {
+        for name in ["private.pdf", "private.png", "private"] {
+            let staged = staged_images(&images, engine, &[(name, None)], Default::default());
+            if extension == "html" || extension == "ms" && name == "private.pdf" {
+                let error = staged.err().unwrap();
+                assert!(error.message.contains("not supported with the"), "{error}");
+                assert_eq!(error.engine_status, None);
+                continue;
+            }
+            let (addresses, files) = staged.unwrap();
+            if extension == "ms" {
+                assert!(files.is_empty() && addresses == ["image-0"], "{engine}");
+                continue;
+            }
+            assert_eq!(addresses, ["image-0.pdf"], "{engine}");
+            assert_eq!(files[0].name, "image-0.pdf");
+            assert_eq!(files[0].to_convert, None);
+            let text = String::from_utf8_lossy(&files[0].bytes);
+            assert!(text.contains("/CropBox[0 0 180 60]"), "{text}");
+            for left_out in ["JavaScript", "OpenAction", "Annot", "example.test"] {
+                assert!(!text.contains(left_out), "{engine}: {text}");
+            }
+        }
+    }
+}
+
+/// Only the LaTeX writer of Pandoc passes the number of a page on.
+#[test]
+fn a_page_of_a_pdf_image_is_chosen_for_latex_only() {
+    let images = Scratch::new();
+    fs::write(images.0.join("a.pdf"), SHEETS).unwrap();
+    let wanted = [
+        ("a.pdf", None),
+        ("a.pdf", Some("2")),
+        ("./a.pdf", Some("02")),
+        ("a.pdf", Some("1")),
+    ];
+    let (addresses, files) =
+        staged_images(&images, "xelatex", &wanted, Default::default()).unwrap();
+    let [first, second] = ["image-0.pdf", "image-1.pdf"];
+    assert_eq!(addresses, [first, second, second, first]);
+    assert_ne!(files[0].bytes, files[1].bytes);
+    let (addresses, files) =
+        staged_images(&images, "context", &wanted, Default::default()).unwrap();
+    assert_eq!((addresses, files.len()), (vec![first.to_owned(); 4], 1));
+    for page in ["4", "0", "-1", "x", "2,angle=90", "2}", ""] {
+        let wanted = [("a.pdf", Some(page))];
+        let error = staged_images(&images, "pdflatex", &wanted, Default::default())
+            .err()
+            .unwrap();
+        assert_eq!(error.engine_status, Some(43), "{page}: {error}");
+        assert!(error.message.contains("image a.pdf"), "{error}");
+        assert!(error.message.contains("page"), "{error}");
+    }
+}
+
+/// Reading, unpacking and writing count like the bytes of another image, for
+/// each page once.
+#[test]
+fn work_on_pdf_images_counts_towards_the_limit_of_the_document() {
+    let images = Scratch::new();
+    fs::write(images.0.join("a.pdf"), SHEETS).unwrap();
+    let stage = |pages: &[&str], max_total_bytes| {
+        let quotas = ResourceQuotas {
+            max_total_bytes,
+            ..ResourceQuotas::default()
+        };
+        let wanted: Vec<_> = pages.iter().map(|page| ("a.pdf", Some(*page))).collect();
+        staged_images(&images, "pdflatex", &wanted, quotas)
+            .map(|(_, files)| files.len())
+            .map_err(|error| error.message)
+    };
+    let enough = (SHEETS.len() as u64..)
+        .step_by(1_000)
+        .find(|limit| stage(&["2"], *limit).is_ok())
+        .unwrap();
+    assert!(enough > 2 * SHEETS.len() as u64);
+    assert_eq!(stage(&["2"; 50], enough), Ok(1));
+    let error = stage(&["2", "3"], enough).unwrap_err();
+    assert!(error.contains("limit") || error.contains("too much work"));
 }
 
 /// An engine that draws in processes of its own cannot hide their memory.
@@ -1574,7 +1704,7 @@ fn unavailable_or_unsupported_pdf_images_fail_before_launch() {
             "https://example.invalid/raster.png",
             "remote images are not supported",
         ),
-        ("not-an-image.png", "only PNG and JPEG"),
+        ("not-an-image.png", "only PNG, JPEG"),
     ] {
         let mut context = image_context(&scratch, ResourceQuotas::default());
         let error = image_writer_error(&image_document(&[path]), &executable, &mut context);

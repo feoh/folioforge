@@ -34,11 +34,11 @@ TeX is told its directory in full, also through `latexmk -outdir`. With `-output
 
 ## Images
 
-Local PNG, JPEG and SVG images are accepted with every engine, on Unix only. An engine never gets the name that the document has for an image:
+Local PNG, JPEG and SVG images are accepted with every engine, and PDF images with the LaTeX engines, ConTeXt and Typst, on Unix only. An engine never gets the name that the document has for an image:
 
 - The TeX engines, ConTeXt and Typst read a copy in their private directory, `image-0.png` for example.
 - The HTML engines get the image inside the source, as a `data:` address, so that they need not read files. Each use counts towards the size limit.
-- `groff` and `pdfroff` get no image. As in Pandoc, the PDF shows `[IMAGE: description]`, or only the caption of a figure. This holds for images of any other type too. PDF and PostScript images are refused, because groff would open them: its macros for PDF put the name into commands of a shell, for which Pandoc turns the safety of groff off, and PostScript is a program itself.
+- `groff` and `pdfroff` get no image. As in Pandoc, the PDF shows `[IMAGE: description]`, or only the caption of a figure. This holds for images of any other type too. PDF and PostScript images are refused by their names, because groff would open them: its macros for PDF put the name into commands of a shell, for which Pandoc turns the safety of groff off, and PostScript is a program itself.
 
 Remote images are refused. So is a PNG or JPEG image of more than 268,435,456 pixels (16,384 by 16,384, for example), or one whose header gives no size: a small file can declare more pixels than an engine has memory for. `groff` and `pdfroff` open no image and have no such limit.
 
@@ -59,6 +59,36 @@ Twenty-five hostile images with addresses of files and of a local server in ever
 
 The count of repeated parts is meant to be higher than what is drawn, not exact: an element counts as painted with every pattern, gradient and marker that it, anything around it or a rule could give it. A test compares the count with a small renderer of its own on random images with patterns, markers, masks, rules and inherited values. That is no proof for every program and every image. The second line of defence are the limits of time and memory above: they stop a program that draws more than was counted. Of 54,435 SVG files on an Arch Linux system none was refused for its parts; 21 copies of three drawings with a canvas of 51,500 by 51,500 were, and 5 files that are no valid XML. 3,000 of the files were drawn by `rsvg-convert` before and after: all that it can draw looked the same, pixel by pixel, except one that holds another SVG image in a `data:` address, which is left out with a warning.
 
+### PDF images
+
+The LaTeX engines, ConTeXt and Typst show one page of a PDF image: the first one, or with a LaTeX engine the one that the attribute `page` names, as in `![](a.pdf){page=2}`. Pandoc passes this attribute on only for LaTeX, too. An image counts as PDF by its content, so the name need not end in `.pdf`; Pandoc exits 43 for a name without an ending.
+
+No engine gets the PDF file of the document. `pdf/pdf_page.rs` parses it and writes a new one that holds the page and what it draws with:
+
+- Dictionaries get only keys of a fixed list, which describe forms, images, fonts, colors, patterns, shadings, functions and graphics states. Actions, JavaScript, links and other annotations, forms to fill in, attached files, metadata, references to pages of other files (`/Ref`), OPI, halftones and alternate images are not in it and are left out without a warning. The look of annotations is lost in Pandoc too.
+- Names, numbers and strings are written anew. Only the data of streams are copied. No engine looks for files or commands in them.
+- Resources, boxes and the rotation that the page takes from the page tree are written into it. ConTeXt does not look for inherited resources, so with Pandoc such a page loses its text there (`pdf-writer-context-pdf-image-with-inherited-resources`).
+- Object streams are unpacked, and the new file has none.
+
+Refused, with exit status 43 for a LaTeX engine, is a file
+
+- that is encrypted, also with an empty password. Of the LaTeX engines only pdfTeX decrypts such a file;
+- with a stream whose data are in another file, a PostScript part, an unknown filter, or a name with one of `<>[]{}%` or a control character, which ConTeXt would write into its output unescaped;
+- whose cross-reference table or objects are damaged. Some engines repair such files;
+- with a page larger than 16,300 points or further than 1,000,000 from the origin, objects nested deeper than 64 or a chain of more than 300, a page tree that is a circle or deeper than 64, a name of more than 127 bytes or a string of more than 32,767. Given the original file with a circular page tree, `xelatex` and `lualatex` run without end;
+- that takes too much work. The bytes that are read, unpacked and written count like those of other images, at most 128 MiB for all images of a document. The streams that draw the page count with their unpacked size each time the page names them, because some engines unpack and join them.
+
+The TeX engines and ConTeXt may use 4 GiB of memory, like the engines that draw SVG images.
+
+Other engines and types:
+
+- `weasyprint` and `wkhtmltopdf` show nothing for the `embed` element that Pandoc writes for a PDF image, and say nothing about it. `prince` and `pagedjs-cli` were not tried. PDF images are refused with all four.
+- PostScript images (`.eps`, `.ps`) are refused with every engine, because they are programs. `xelatex` and ConTeXt start Ghostscript for them, also without shell escape. `pdflatex` and `lualatex` cannot read them: LaTeX runs `repstopdf`, a script that starts Ghostscript, for which Folioforge would have to allow shell escape.
+
+Fifty-one hostile files were converted under `strace` with `pdflatex`, `xelatex`, `lualatex`, `latexmk`, ConTeXt and Typst. They hold actions of six kinds, attached and referenced files, streams in other files and behind addresses, fonts and character maps named like files and commands, names and strings that try to end what holds them, circles, deep chains and data that unpack to 1 GiB. No program opened one of the named files, connected anywhere or started another program than usual. In the same trace each of the three TeX programs is seen to open the file when its source names it. One file with 50,000 forms ran into the time limit with `xelatex`. Images that unpack to 100 MiB, and 1,000 uses of an image of 30 MB, needed at most 5 seconds and 430 MB.
+
+Of 613 PDF files on an Arch Linux system one was refused, whose table is damaged. The first pages of the others look the same after writing them anew, pixel by pixel at 50 dpi, and have the same text. 54 of them from different packages were also compared as images in a document: with `pdflatex`, `latexmk` and Typst all were the same as from Pandoc, and so were those that Pandoc can convert with `xelatex` (52), `lualatex` (53) and ConTeXt (53). Folioforge converted the others, too.
+
 ### Comparison
 
 What was compared with Pandoc on real engines: `pdflatex`, `pdflatex-dev`, `xelatex` and `groff` with the default template, `lualatex` and `lualatex-dev` with a template that does not load `fontspec` (`pdf-writer-lualatex-images`), and those of the list above. With `wkhtmltopdf` Pandoc draws an icon for a missing image and loses its description; Folioforge prints it (`pdf-writer-missing-image-with-wkhtmltopdf`).
@@ -71,7 +101,7 @@ A PDF engine executes its source, so no text of a document may reach it as a com
 
 Know the limits of this evidence:
 
-- Apart from SVG images, only `pdflatex` and `xelatex` have been run on hostile documents. For `lualatex`, `latexmk`, `tectonic`, ConTeXt, Typst, `pdfroff` and the HTML engines, only the intermediate source was checked, and `biblatex` was not installed.
+- Apart from SVG and PDF images, only `pdflatex` and `xelatex` have been run on hostile documents. For `lualatex`, `latexmk`, `tectonic`, ConTeXt, Typst, `pdfroff` and the HTML engines, only the intermediate source was checked, and `biblatex` was not installed.
 - This check is the only protection against reading files. With the TeX Live release it was tested with, `openin_any=p` did not stop `\input` from reading an absolute path.
 - An engine runs in its own process group, so Ctrl-C in a terminal does not reach it directly; the time limit ends it.
 

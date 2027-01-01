@@ -6,6 +6,7 @@
 
 mod copied_strings;
 mod images;
+mod pdf_page;
 mod svg;
 mod tex_math;
 mod untrusted;
@@ -32,9 +33,9 @@ use std::time::{Duration, Instant};
 const ENGINE_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_ENGINE_OUTPUT: u64 = 128 * 1024 * 1024;
 /// Most memory of `rsvg-convert`, and of the engines that draw SVG images
-/// themselves. A filter in a small image can take any amount.
+/// themselves or read PDF images. A filter in a small image can take any amount.
 const MAX_CONVERTER_MEMORY: u64 = 2 << 30;
-const MAX_DRAWING_ENGINE_MEMORY: u64 = 4 << 30;
+const MAX_ENGINE_MEMORY: u64 = 4 << 30;
 /// The program of librsvg that turns SVG images into PDF.
 const CONVERTER: &str = "rsvg-convert";
 const MAX_DIAGNOSTIC_BYTES: usize = 32 * 1024;
@@ -909,11 +910,8 @@ fn run_engine_with_timeout_options(
         })?;
         command.stdout(Stdio::from(pdf_stdout));
     }
-    let memory_limit = matches!(
-        engine,
-        "typst" | "weasyprint" | "prince" | "wkhtmltopdf" | "pagedjs-cli"
-    )
-    .then_some(MAX_DRAWING_ENGINE_MEMORY);
+    // groff opens no image.
+    let memory_limit = (!matches!(engine, "groff" | "pdfroff")).then_some(MAX_ENGINE_MEMORY);
     run_bounded(command, executable, engine, cwd, timeout, memory_limit)
 }
 

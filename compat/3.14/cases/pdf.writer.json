@@ -610,5 +610,176 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-pdf-images",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/pdf-images.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/pdf-images.json",
+    "pdf_engines": [
+      "pdflatex",
+      "pdflatex-dev",
+      "xelatex",
+      "latexmk",
+      "tectonic",
+      "context"
+    ],
+    "compare_as": "pdf-raster",
+    "feature_ids": [
+      "pdf-writer",
+      "pdf-image",
+      "image-page"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-lualatex-pdf-images",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/pdf-images.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/pdf-images.json",
+    "writer_options": [
+      "--template",
+      "lualatex-without-fontspec.latex"
+    ],
+    "pdf_engines": [
+      "lualatex",
+      "lualatex-dev"
+    ],
+    "compare_as": "pdf-raster",
+    "feature_ids": [
+      "pdf-writer",
+      "pdf-image",
+      "image-page",
+      "template"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-pdf-images-with-typst-by-name",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/pdf-images.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/pdf-images.json",
+    "writer_options": [
+      "--pdf-engine=typst"
+    ],
+    "pdf_engines": [
+      "typst"
+    ],
+    "compare_as": "pdf-raster",
+    "feature_ids": [
+      "pdf-writer",
+      "pdf-image",
+      "engine-by-name"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-pdf-image-without-ending",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/pdf-image-without-ending.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/pdf-image-without-ending.json",
+    "pdf_engines": [
+      "pdflatex",
+      "pdflatex-dev",
+      "xelatex"
+    ],
+    "compare_as": "pdf-raster",
+    "feature_ids": [
+      "pdf-writer",
+      "pdf-image"
+    ],
+    "expected_exit": 43,
+    "candidate_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-pdf-images-with-html-engines",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/pdf-images.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/pdf-images.json",
+    "known_gap": "deliberate: these engines show nothing for the `embed` element that Pandoc writes for a PDF image, without an error, so the PDF loses the image. Folioforge refuses the document and names the formats that work.",
+    "pdf_engines": [
+      "weasyprint",
+      "wkhtmltopdf"
+    ],
+    "compare_as": "pdf",
+    "feature_ids": [
+      "pdf-writer",
+      "pdf-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-encrypted-pdf-image",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/encrypted-pdf-image.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/encrypted-pdf-image.json",
+    "known_gap": "deliberate: the image is encrypted with an empty password, which pdfTeX decrypts; XeTeX fails with exit status 43. Folioforge writes a PDF image anew before an engine gets it, does not decrypt, and exits 43 with every LaTeX engine. Copied without decryption, the streams would be garbage.",
+    "pdf_engines": [
+      "pdflatex",
+      "pdflatex-dev"
+    ],
+    "compare_as": "pdf-raster",
+    "feature_ids": [
+      "pdf-writer",
+      "pdf-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-postscript-image",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/postscript-image.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/postscript-image.json",
+    "known_gap": "deliberate: a PostScript image is a program, which xdvipdfmx and ConTeXt hand to Ghostscript. A document that one does not trust must not run one, so Folioforge refuses it with every engine. pdfTeX and LuaTeX need repstopdf and a shell for it, and Pandoc exits 43 where that is not installed.",
+    "pdf_engines": [
+      "xelatex",
+      "context"
+    ],
+    "compare_as": "pdf",
+    "feature_ids": [
+      "pdf-writer",
+      "postscript-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-context-pdf-image-with-inherited-resources",
+    "reader": "json",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/inheriting-pdf-image.json",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/inheriting-pdf-image.json",
+    "known_gap": "deliberate: the page of this PDF image takes its fonts and images from the node above it in the page tree, as PDF allows. ConTeXt copies the page without them, so the PDF from Pandoc holds a page that names missing resources and shows an empty box; its text `Survey sheet` is lost. Folioforge writes the resources into the page before ConTeXt gets it, and the text is there.",
+    "pdf_engines": [
+      "context"
+    ],
+    "compare_as": "pdf",
+    "feature_ids": [
+      "pdf-writer",
+      "pdf-image"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
   }
 ]
