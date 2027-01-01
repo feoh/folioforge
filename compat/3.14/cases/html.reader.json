@@ -638,5 +638,6 @@
     "expected_warnings": [
       "Reference not found for 'absent' at input line 1 column 8"
     ]
-  }
+  },
+  {"id": "html-reader-spaces-as-formula-tokens", "reader": "html", "writer": "json", "input": "crates/folio-formats/tests/compat/html/reader/spaces-as-formula-tokens.html", "json_document": "crates/folio-formats/tests/compat/html/reader/spaces-as-formula-tokens.html", "compare_as": "json", "feature_ids": ["html-reader-spaces-as-formula-tokens"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

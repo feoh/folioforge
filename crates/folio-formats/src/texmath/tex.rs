@@ -276,6 +276,8 @@ fn space(name: &str) -> Option<i32> {
         ":" | ">" | " " | "\n" => 222,
         ";" | "thickspace" => 278,
         "!" | "negthinspace" => -167,
+        "negmedspace" => -222,
+        "negthickspace" => -278,
         "enspace" => 500,
         "quad" => 1000,
         "qquad" => 2000,
@@ -1186,8 +1188,13 @@ impl Parser {
                     _ => Class::Ordinary,
                 };
                 match self.argument_of(Argument::Classed)? {
-                    Expr::Symbol(_, text) | Expr::Identifier(text) => Expr::Symbol(class, text),
-                    other => other,
+                    Expr::Symbol(_, text)
+                    | Expr::Identifier(text)
+                    | Expr::Text(Style::Normal, text) => Expr::Symbol(class, text),
+                    Expr::Text(style, text) => Expr::Styled(style, vec![Expr::Symbol(class, text)]),
+                    group @ Expr::Group(_) => group,
+                    // What is no symbol stays a group of its own.
+                    other => Expr::Group(vec![other]),
                 }
             }
             "bmod" | "mod" => {

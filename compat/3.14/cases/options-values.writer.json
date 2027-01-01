@@ -530,7 +530,7 @@
       "Could not convert TeX math \\color{red}\\frac12, rendering as TeX:\n  \\color{red}\\frac12\n                  ^\n  unexpected \"1\"\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\"",
       "Could not convert TeX math \\begin{matrix}\\displaystyle\\\\ b\\end{matrix}, rendering as TeX:\n  ix}\\displaystyle\\\\ b\\end{matrix}\n                     ^\n  unexpected control sequence \\\\\n  expecting \"%\", \"\\\\label\", \"\\\\tag\", \"\\\\nonumber\", whitespace or \"\\\\allowbreak\""
     ],
-    "known_gap": "Task tk-match-the-last-formula-differences-from-pandoc-n-7c93cd. Pandoc refuses these three formulas and shows their TeX source with a warning; Folioforge converts them, as LaTeX does with the last two. Pandoc takes no command with arguments of its own as an argument without braces (`\\frac\\mathbf a b`), also not after `\\color{red}`, and wants something after `\\displaystyle` in a cell. To follow it would only replace a readable formula by its source. options-html-more-formulas-only-folioforge-reads has more of them."
+    "known_gap": "deliberate: Pandoc refuses these three formulas and shows their TeX source with a warning; Folioforge converts them, as LaTeX does with the last two. Pandoc takes no command with arguments of its own as an argument without braces (`\\frac\\mathbf a b`), also not after `\\color{red}`, and wants something after `\\displaystyle` in a cell. To follow it would only replace a readable formula by its source. options-html-more-formulas-only-folioforge-reads has more of them."
   },
   {
     "id": "options-html-more-formulas-only-folioforge-reads",
@@ -553,7 +553,7 @@
       "Could not convert TeX math \\num{1\n  2}, rendering as TeX:\n  2}\n  ^\n  unexpected \"2\"\n  expecting space or \"}\"",
       "Could not convert TeX math \\begin{array}{c:c}a&b\\end{array}, rendering as TeX:\n  \\begin{array}{c:c}a&b\\end{array}\n                 ^\n  unexpected \":\"\n  expecting letter, \"|\", \"@\", \"!\", \">\", \"<\", \"*\", white space or \"}\""
     ],
-    "known_gap": "Task tk-match-the-last-formula-differences-from-pandoc-n-7c93cd. Pandoc refuses these five formulas and shows their TeX source with a warning; LaTeX reads them, some with a package, and Folioforge converts them. They are a definition that does not stand at the start, `\\%` in the body of a macro, space at the start of a formula in `\\text`, a line break in a `siunitx` number and a dashed line between the columns of an `array`. To follow Pandoc would only replace a readable formula by its source."
+    "known_gap": "deliberate: Pandoc refuses these five formulas and shows their TeX source with a warning; LaTeX reads them, some with a package, and Folioforge converts them. They are a definition that does not stand at the start, `\\%` in the body of a macro, space at the start of a formula in `\\text`, a line break in a `siunitx` number and a dashed line between the columns of an `array`. To follow Pandoc would only replace a readable formula by its source."
   },
   {
     "id": "options-html-formulas-with-definitions",

@@ -916,8 +916,8 @@ impl StarMath<'_> {
             Expr::Symbol(_, text) if text.contains(|next: char| next.is_ascii_alphabetic()) => {
                 self.piece(&Expr::Text(Style::Normal, text.clone()))
             }
-            Expr::Symbol(Class::Operator, text)
-                if text.chars().all(|next| matches!(next, 'Α'..='ω')) =>
+            Expr::Symbol(_, text)
+                if !text.is_empty() && text.chars().all(|next| matches!(next, 'Α'..='ω')) =>
             {
                 Piece::token(text)
             }

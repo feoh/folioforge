@@ -387,6 +387,11 @@ impl MathmlReader {
         }
         let child = |index: usize| node.children.get(index);
         let variant = node.attribute("mathvariant").and_then(style);
+        if matches!(node.name.as_str(), "mi" | "mn" | "mo" | "mtext")
+            && let Some(width) = lone_space(&token_text(node))
+        {
+            return Ok(Expr::Space(width));
+        }
         Ok(match node.name.as_str() {
             "mi" => identifier(&token_text(node), variant),
             "mn" => {
@@ -636,6 +641,15 @@ fn operator(text: &str) -> Expr {
             Expr::Function(text.to_owned())
         }
         _ => Expr::Symbol(Class::Operator, text.to_owned()),
+    }
+}
+
+/// The width of a token that is no more than one of these spaces.
+fn lone_space(text: &str) -> Option<i32> {
+    match text {
+        "\u{2001}" | "\u{2003}" => Some(1000),
+        "\u{2009}" => Some(167),
+        _ => None,
     }
 }
 

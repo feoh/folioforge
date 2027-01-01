@@ -151,6 +151,7 @@ pub(super) const TYPST_NAMES: &[(char, &str)] = &[
     ('⁏', "semi.rev"),
     ('⁑', "ast.double"),
     ('⁝', "colon.tri"),
+    ('\u{205f}', "space.med"),
     ('\u{2060}', "wj"),
     ('₡', "colon.currency"),
     ('₦', "naira"),

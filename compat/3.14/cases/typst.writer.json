@@ -1285,5 +1285,6 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "typst-writer-math-letters-with-a-slash", "reader": "json", "writer": "typst", "input": "crates/folio-formats/tests/compat/roff/writer/math-letters-with-a-slash.json", "json_document": "crates/folio-formats/tests/compat/roff/writer/math-letters-with-a-slash.json", "compare_as": "text", "feature_ids": ["typst-writer-math-letters-with-a-slash"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "typst-writer-math-letters-with-a-slash", "reader": "json", "writer": "typst", "input": "crates/folio-formats/tests/compat/roff/writer/math-letters-with-a-slash.json", "json_document": "crates/folio-formats/tests/compat/roff/writer/math-letters-with-a-slash.json", "compare_as": "text", "feature_ids": ["typst-writer-math-letters-with-a-slash"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "typst-writer-classed-content-and-negative-spaces-in-formulas", "reader": "json", "writer": "typst", "input": "crates/folio-formats/tests/compat/html/writer/classed-content-and-negative-spaces-in-formulas.json", "json_document": "crates/folio-formats/tests/compat/html/writer/classed-content-and-negative-spaces-in-formulas.json", "compare_as": "text", "feature_ids": ["typst-writer-classed-content-and-negative-spaces-in-formulas"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]
