@@ -97,17 +97,20 @@ impl Engine<'_> {
             None,
             !starts_itself,
             blocks.is_empty() || is_wrapped_twice,
+            true,
         )
     }
 
     /// `is_framed` says whether loose content belongs in a frame, `is_open`
-    /// whether a frame has started even if no content follows.
+    /// whether a frame has started even if no content follows. Rules split
+    /// slides only outside of divisions.
     pub(crate) fn slides_from<'b>(
         &mut self,
         blocks: &'b [Block],
         mut section: Option<(&'b Attr, &'b [Inline])>,
         mut is_framed: bool,
         mut is_open: bool,
+        rules_split: bool,
     ) -> Doc {
         let level = self.slides.map_or(1, |slides| slides.level);
         let mut result = Doc::empty();
@@ -120,6 +123,11 @@ impl Engine<'_> {
                     if self.is_marked_section {
                         wraps_slide(block, level)
                             && matches!(block, Block::Div(attr, _) if is_marked(attr))
+                    } else if matches!(block, Block::HorizontalRule) {
+                        // After the slides of an inner Div no frame is open.
+                        // Pandoc leaves what follows there outside of all
+                        // frames, where Beamer does not print it.
+                        rules_split || !is_framed
                     } else {
                         starts_slide(block, level) || wraps_slide(block, level)
                     }
@@ -156,7 +164,8 @@ impl Engine<'_> {
                     let (content, following) = rest.split_at(count);
                     rest = following;
                     let start = self.heading(*found, attr, heading);
-                    let slides = self.slides_from(content, Some((attr, heading)), true, false);
+                    let slides =
+                        self.slides_from(content, Some((attr, heading)), true, false, rules_split);
                     result = result.above_blank(in_language(attr, start.above_blank(slides)));
                     is_open = false;
                 }
@@ -214,7 +223,13 @@ impl Engine<'_> {
             ..attr.clone()
         };
         let heading = self.heading(section.level, &heading_attr, section.title);
-        let slides = self.slides_from(section.content, Some((&attr, section.title)), true, false);
+        let slides = self.slides_from(
+            section.content,
+            Some((&attr, section.title)),
+            true,
+            false,
+            false,
+        );
         start.above(in_language(&attr, heading.above_blank(slides)))
     }
 
@@ -265,7 +280,9 @@ impl Engine<'_> {
                 start = start.above(target(attr));
             }
         }
+        let is_nested = std::mem::replace(&mut self.is_in_frame, true);
         let mut body = self.slide_body(frame.content);
+        self.is_in_frame = is_nested;
         if let Some((attr, _)) = frame.title.filter(|_| !frame.is_section) {
             body = in_language(attr, body);
         }
@@ -319,7 +336,7 @@ impl Engine<'_> {
             let attr = &attr;
             let rendered = if level < slides.level {
                 let heading = self.heading(level, attr, title);
-                let inner = self.slides_from(content, Some((attr, title)), true, false);
+                let inner = self.slides_from(content, Some((attr, title)), true, false, false);
                 in_language(attr, heading.above_blank(inner))
             } else if level == slides.level && slides.level > 0 {
                 self.frame(&Frame {

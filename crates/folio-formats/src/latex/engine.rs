@@ -44,6 +44,9 @@ pub(crate) struct Engine<'a> {
     pub slides: Option<Slides>,
     /// The next `Div` stands directly on a slide, not in a list or quotation.
     pub(crate) is_div_on_slide: bool,
+    /// Whether a frame is open here. Beamer allows a frame in the text of a
+    /// speaker note, but not directly in another frame.
+    pub(crate) is_in_frame: bool,
     /// Whether the slides are those of a Div with class `section` inside a block.
     pub(crate) is_marked_section: bool,
     /// How text is escaped, by the `smart` extension.
@@ -214,6 +217,7 @@ impl<'a> Engine<'a> {
             options,
             slides,
             is_div_on_slide: false,
+            is_in_frame: false,
             is_marked_section: false,
             text: if Extensions::of_writer("latex", options).has("smart") {
                 Context::Text
@@ -489,7 +493,14 @@ impl<'a> Engine<'a> {
 
     fn div(&mut self, attr: &Attr, children: &[Block]) -> Doc {
         if self.slides.is_some() && has_class(attr, "notes") {
-            let content = self.blocks(children);
+            let is_slide_flow = std::mem::take(&mut self.is_div_on_slide);
+            let is_in_frame = std::mem::take(&mut self.is_in_frame);
+            let content = if is_slide_flow {
+                self.slide_body(children)
+            } else {
+                self.blocks(children)
+            };
+            self.is_in_frame = is_in_frame;
             return command("note", content.chomp_nested_blank());
         }
         let incremental = crate::writer::div_incremental(attr, self.incremental());
@@ -517,6 +528,7 @@ impl<'a> Engine<'a> {
             let slides = self.slides_from(
                 &[Block::Div(attr.clone(), children.to_vec())],
                 None,
+                false,
                 false,
                 false,
             );
@@ -566,8 +578,9 @@ impl<'a> Engine<'a> {
             .slides
             .is_some_and(|slides| has_slide_body_after_heading(children, slides.level));
         let mut content =
-            if self.slides.is_some() && !is_slide_section && has_slide_heading && !has_slide_body {
-                // A non-section Div with no slide body keeps its headings as ordinary sections.
+            if self.is_in_frame && !is_slide_section && has_slide_heading && !has_slide_body {
+                // Headings without a slide body stay ordinary sections, because
+                // TeX stops at a frame inside the open one.
                 self.blocks(children)
             } else if is_slide_flow {
                 self.slide_body(children)
