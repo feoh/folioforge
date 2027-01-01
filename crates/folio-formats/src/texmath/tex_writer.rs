@@ -20,51 +20,61 @@ fn tex_name(character: char) -> Option<&'static str> {
 
 fn symbol_text(text: &str) -> String {
     let mut writer = TexWriter::default();
-    for character in text.chars() {
-        match tex_name(character) {
-            Some(name) => writer.push(name),
-            None if character == ' ' => writer.push("\\ "),
-            None if character == '\u{a0}' => writer.push("~"),
-            // Spaces of a fixed width, which need no gap after them.
-            None if matches!(character, '\u{200b}' | '\u{2005}' | '\u{2006}') => {
-                writer.out.push_str(match character {
-                    '\u{2005}' => "\\:",
-                    '\u{2006}' => "\\,",
-                    _ => "\\hspace{0pt}",
-                });
-                writer.after_command = false;
-            }
-            None => writer.push(character.encode_utf8(&mut [0; 4])),
-        }
-    }
+    writer.symbols(text);
     writer.finish()
 }
 
+/// What a command at the end of a text would do to the next character.
+#[derive(Clone, Copy)]
+enum TextEnd {
+    Plain,
+    /// It would absorb a letter.
+    Command,
+    /// Pandoc parts it from digits and from all beyond ASCII, too.
+    SpacedCommand,
+}
+
 fn escape_text(text: &str) -> String {
-    let mut escaped = String::new();
+    let mut out = String::new();
+    let mut end = TextEnd::Plain;
     for character in text.chars() {
-        let after_command = escaped
-            .rsplit_once('\\')
-            .is_some_and(|(_, tail)| tail.len() > 1 && !tail.contains(' '));
-        if after_command && character.is_alphanumeric() && escaped.ends_with(char::is_alphabetic) {
-            escaped.push(' ');
-        }
-        match character {
-            '%' | '$' | '_' | '{' | '}' | '&' | '#' => {
-                escaped.push('\\');
-                escaped.push(character);
+        let (piece, next_end) = match character {
+            '%' => ("\\%", TextEnd::Plain),
+            '$' => ("\\$", TextEnd::Plain),
+            '_' => ("\\_", TextEnd::Plain),
+            '{' => ("\\{", TextEnd::Plain),
+            '}' => ("\\}", TextEnd::Plain),
+            '&' => ("\\&", TextEnd::Plain),
+            '#' => ("\\#", TextEnd::Plain),
+            '\\' => ("\\textbackslash", TextEnd::SpacedCommand),
+            '~' => ("\\textasciitilde", TextEnd::SpacedCommand),
+            '^' => ("\\textasciicircum", TextEnd::Command),
+            '\u{a0}' => ("~", TextEnd::Plain),
+            '\u{2001}' | '\u{2003}' => ("\\quad", TextEnd::SpacedCommand),
+            '\u{2004}' => ("\\;", TextEnd::Plain),
+            '\u{2005}' => ("\\:", TextEnd::Plain),
+            '\u{2006}' | '\u{200a}' => ("\\,", TextEnd::Plain),
+            '\u{200b}' => ("\\!", TextEnd::Plain),
+            _ => {
+                let needs_space = match end {
+                    TextEnd::Plain => false,
+                    TextEnd::Command => character.is_alphabetic(),
+                    TextEnd::SpacedCommand => {
+                        character.is_ascii_alphanumeric() || !character.is_ascii()
+                    }
+                };
+                if needs_space {
+                    out.push(' ');
+                }
+                out.push(character);
+                end = TextEnd::Plain;
+                continue;
             }
-            '\\' => escaped.push_str("\\textbackslash"),
-            '~' => escaped.push_str("\\textasciitilde"),
-            '\u{a0}' => escaped.push('~'),
-            '\u{2003}' => escaped.push_str("\\quad"),
-            '\u{2005}' => escaped.push_str("\\:"),
-            '\u{2006}' => escaped.push_str("\\,"),
-            '^' => escaped.push_str("\\textasciicircum"),
-            _ => escaped.push(character),
-        }
+        };
+        out.push_str(piece);
+        end = next_end;
     }
-    escaped
+    out
 }
 
 /// Whether an accent must span more than one character.
@@ -125,7 +135,8 @@ impl TexWriter {
         if piece.is_empty() {
             return;
         }
-        if self.after_command && piece.starts_with(char::is_alphanumeric) {
+        let is_absorbed = |next: char| next.is_ascii_alphanumeric() || !next.is_ascii();
+        if self.after_command && piece.starts_with(is_absorbed) {
             self.out.push(' ');
         }
         self.out.push_str(piece);
@@ -137,6 +148,33 @@ impl TexWriter {
                 .all(|character| character.is_ascii_alphabetic()),
             Some(_) => tail.chars().count() == 2 && !tail.ends_with(' '),
         };
+    }
+
+    fn symbols(&mut self, text: &str) {
+        for character in text.chars() {
+            // Spaces of a fixed width, which need no gap after them.
+            let space = match character {
+                '\u{2004}' => "\\;",
+                '\u{2005}' => "\\:",
+                '\u{2006}' | '\u{200a}' => "\\,",
+                '\u{200b}' => "\\hspace{0pt}",
+                _ => {
+                    match tex_name(character) {
+                        Some(name) => self.push(name),
+                        None => match character {
+                            ' ' => self.push("\\ "),
+                            '\u{a0}' => self.push("~"),
+                            '\u{2001}' | '\u{2003}' => self.push("\\quad"),
+                            '\u{2009}' => self.push("\\,"),
+                            _ => self.push(character.encode_utf8(&mut [0; 4])),
+                        },
+                    }
+                    continue;
+                }
+            };
+            self.out.push_str(space);
+            self.after_command = false;
+        }
     }
 
     fn gap(&mut self) {
@@ -160,11 +198,14 @@ impl TexWriter {
                             .strip_prefix("{\\math")
                             .and_then(|rest| rest.strip_suffix('}'))
                             .map(|rest| format!("\\math{rest}"));
-                        self.push(bare.as_ref().unwrap_or(&name));
+                        match bare {
+                            Some(bare) => self.push(&bare),
+                            None => self.symbols(text),
+                        }
                     } else if text.chars().count() > 1 && !text.ends_with('\u{338}') {
                         self.push(&format!("{{{name}}}"));
                     } else {
-                        self.push(&name);
+                        self.symbols(text);
                     }
                 }
                 other => self.expression(other),
@@ -181,7 +222,7 @@ impl TexWriter {
             | Expr::Text(..)
             | Expr::Fraction(..)
             | Expr::Array(_) => self.expression_piece(base),
-            Expr::Identifier(text) if text.chars().count() <= 1 => self.push(&symbol_text(text)),
+            Expr::Identifier(text) if text.chars().count() <= 1 => self.symbols(text),
             Expr::Group(children) if children.is_empty() => self.push("{}"),
             Expr::Delimited(..) => self.expression_piece(base),
             _ => {
@@ -312,25 +353,10 @@ impl TexWriter {
 
     fn expression(&mut self, expression: &Expr) {
         match expression {
-            Expr::Number(text) => self.push(&symbol_text(text)),
-            Expr::Identifier(text) => self.push(&symbol_text(text)),
+            Expr::Number(text) | Expr::Identifier(text) => self.symbols(text),
             Expr::Function(text) if is_function(text) => self.push(&format!("\\{text}")),
             Expr::Function(text) => {
                 self.push(&format!("\\operatorname{{{}}}", symbol_text(text)));
-            }
-            // Spaces of a fixed width, which need no gap after them.
-            Expr::Symbol(_, text)
-                if matches!(
-                    text.as_str(),
-                    "\u{2004}" | "\u{2005}" | "\u{2006}" | "\u{200a}"
-                ) =>
-            {
-                self.out.push_str(match text.as_str() {
-                    "\u{2004}" => "\\;",
-                    "\u{2005}" => "\\:",
-                    _ => "\\,",
-                });
-                self.after_command = false;
             }
             Expr::Symbol(Class::Relation | Class::Binary, text) => {
                 self.gap();
@@ -344,10 +370,13 @@ impl TexWriter {
                 self.gap();
             }
             Expr::Symbol(Class::Operator, text) if text == "′" => self.push("'"),
-            Expr::Symbol(_, text) => self.push(&symbol_text(text)),
+            Expr::Symbol(_, text) => self.symbols(text),
             Expr::Space(thousandths) => {
                 let command = match thousandths {
-                    0 => return,
+                    0 => {
+                        self.after_command = true;
+                        return;
+                    }
                     167 => "\\,".to_owned(),
                     222 => "\\ ".to_owned(),
                     278 => "\\;".to_owned(),

@@ -13,38 +13,39 @@ pub(crate) fn from_tex(source: &str) -> Result<String, String> {
 fn glued(expressions: &[Expr]) -> String {
     let mut out = String::new();
     let mut after_escape = true;
-    let mut after_empty_group = false;
+    let mut after_empty = false;
     for expression in expressions {
         let piece = render(expression);
-        // An empty group leaves the spaces around it.
-        let is_empty_group = is_empty_group(expression);
-        if piece.is_empty() && !is_empty_group {
+        // An empty group or symbol leaves the spaces around it.
+        let is_empty = is_empty(expression);
+        if piece.is_empty() && !is_empty {
             continue;
         }
         let is_escape = piece.starts_with('\\');
         let is_prime = piece.starts_with('\'');
-        if after_empty_group
-            || is_empty_group && !out.is_empty()
-            || !(after_escape || is_escape || is_prime)
-        {
+        if after_empty || is_empty && !out.is_empty() || !(after_escape || is_escape || is_prime) {
             out.push(' ');
         }
-        after_empty_group = is_empty_group;
+        after_empty = is_empty;
         after_escape = is_escape && piece.chars().count() == 2;
         out.push_str(&piece);
     }
     out
 }
 
-fn is_empty_group(expression: &Expr) -> bool {
-    matches!(expression, Expr::Group(inner) if inner.is_empty())
+fn is_empty(expression: &Expr) -> bool {
+    match expression {
+        Expr::Group(inner) => inner.is_empty(),
+        Expr::Symbol(_, text) => text.is_empty(),
+        _ => false,
+    }
 }
 
 fn spaced(expressions: &[Expr]) -> String {
     expressions
         .iter()
-        .map(|expression| (render(expression), is_empty_group(expression)))
-        .filter(|(piece, is_empty_group)| *is_empty_group || !piece.is_empty())
+        .map(|expression| (render(expression), is_empty(expression)))
+        .filter(|(piece, is_empty)| *is_empty || !piece.is_empty())
         .map(|(piece, _)| piece)
         .collect::<Vec<_>>()
         .join(" ")
@@ -89,7 +90,7 @@ fn render(expression: &Expr) -> String {
                 (Some(ch), None) => word(ch),
                 _ => match text.as_str() {
                     "⁗" => "''''".into(),
-                    _ => text.replace('′', "'"),
+                    _ => text.chars().map(escaped).collect(),
                 },
             }
         }
@@ -112,8 +113,8 @@ fn render(expression: &Expr) -> String {
             )
         }
         Expr::Fraction(_, above, below) => {
-            let is_simple = |part: &Expr| !matches!(part, Expr::Group(inner) if inner.len() != 1);
-            if is_simple(above) && is_simple(below) {
+            let is_group = |part: &Expr| matches!(part, Expr::Group(_));
+            if !is_group(above) && !is_group(below) {
                 format!("{} / {}", render(above), render(below))
             } else {
                 format!("frac({}, {})", contents(above), contents(below))
@@ -191,7 +192,7 @@ fn stacked(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
 
 fn scripts(base: &Expr, below: Option<&Expr>, above: Option<&Expr>) -> String {
     // Scripts need something to stand at.
-    let mut out = if is_empty_group(base) {
+    let mut out = if is_empty(base) {
         "zws".into()
     } else {
         render(base)
@@ -258,7 +259,7 @@ fn accent_function(mark: &str) -> Option<&'static str> {
 
 fn accent(base: &Expr, mark: &str) -> String {
     let stretches = matches!(mark, "¯" | "_" | "⏞" | "⏟" | "⎴");
-    let is_group = matches!(base, Expr::Group(inner) if inner.len() != 1);
+    let is_group = matches!(base, Expr::Group(_));
     match mark {
         "⎵" => return format!("{}_bracket.b", script_base(base)),
         "⏜" => return format!("{}^paren.t", script_base(base)),
@@ -290,12 +291,9 @@ fn delimited(open: &str, close: &str, content: &[Expr]) -> String {
     if let [Expr::Array(Array { rows, columns, .. })] = content {
         let cells = |separator: &str, row: &[Vec<Expr>], is_matrix: bool| {
             row.iter()
-                .map(|cell| {
-                    if cell.is_empty() && is_matrix {
-                        "#none".into()
-                    } else {
-                        glued(cell)
-                    }
+                .map(|cell| match glued(cell) {
+                    content if content.is_empty() && is_matrix => "#none".into(),
+                    content => content,
                 })
                 .collect::<Vec<_>>()
                 .join(separator)
@@ -386,14 +384,22 @@ pub(crate) fn string(text: &str) -> String {
 fn word(ch: char) -> String {
     match ch {
         '−' => "-".into(),
-        '′' => "'".into(),
         '″' => "''".into(),
         '‴' => "'''".into(),
+        _ if ch.is_ascii() || ch == '′' => escaped(ch),
+        _ => name_of(ch).map_or_else(|| ch.to_string(), str::to_owned),
+    }
+}
+
+/// A character of a symbol that has more than one, which Typst must not take
+/// for markup.
+fn escaped(ch: char) -> String {
+    match ch {
+        '′' => "'".into(),
         '#' | '$' | '(' | ')' | ',' | '/' | ';' | '[' | ']' | '\\' | '^' | '_' | '|' | '"' => {
             format!("\\{ch}")
         }
-        _ if ch.is_ascii() => ch.to_string(),
-        _ => name_of(ch).map_or_else(|| ch.to_string(), str::to_owned),
+        _ => ch.to_string(),
     }
 }
 
