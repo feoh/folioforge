@@ -1339,7 +1339,7 @@
     ],
     "expected_exit": 0,
     "expected_errors": [],
-    "expected_warnings": [],
-    "known_gap": "A division of class columns that holds only a section: Pandoc writes a fence for the division around the heading, Folioforge puts the attributes of the division on the heading and writes no fence. No text of the document is lost. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
-  }
+    "expected_warnings": []
+  },
+  {"id": "djot-writer-fence-in-section-in-columns", "reader": "json", "writer": "djot", "input": "crates/folio-formats/tests/compat/djot/writer/fence-in-section-in-columns.json", "json_document": "crates/folio-formats/tests/compat/djot/writer/fence-in-section-in-columns.json", "compare_as": "text", "feature_ids": ["djot-writer-fence-in-section-in-columns"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "deliberate: Pandoc does not count the fence of a div in a section in a div of class columns, column or cell, so the outer and the inner fence are both `:::`. The inner one then closes the outer div: Pandoc reads its own output as the columns with the heading alone, and `s` is no longer in the inner div nor `u` in the columns. Folioforge makes the outer fence longer. The same cause as djot-writer-fence-in-section-in-div-in-list."}
 ]

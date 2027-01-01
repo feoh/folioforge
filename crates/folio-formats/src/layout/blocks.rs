@@ -3,7 +3,7 @@
 use crate::layout::{Doc, cr, space};
 use crate::registry::FormatOptions;
 use crate::writer::{OrderedListCounter, WrapMode};
-use folio_core::model::{Block, Cell, Inline, ListAttributes, ListNumberStyle, Row, Table};
+use folio_core::model::{Attr, Block, Cell, Inline, ListAttributes, ListNumberStyle, Row, Table};
 
 /// Whether no item of the list starts with a paragraph. An item that starts
 /// with another list is as tight as that list.
@@ -52,6 +52,16 @@ pub fn stays_in_section(level: i64, blocks: &[Block]) -> bool {
         Block::Div(_, inner) => stays_in_section(level, inner),
         _ => true,
     })
+}
+
+/// Whether a division never becomes the section in it: notebook cells and
+/// columns, unless they claim to be a section.
+pub(crate) fn stays_container(attr: &Attr) -> bool {
+    let has_class = |names: &[&str]| {
+        let mut classes = attr.classes.iter();
+        classes.any(|class| names.contains(&class.as_str()))
+    };
+    has_class(&["cell", "column", "columns"]) && !has_class(&["section"])
 }
 
 pub fn list_markers(mut attributes: ListAttributes, count: usize) -> Vec<String> {

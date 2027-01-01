@@ -68,9 +68,6 @@
     "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
       "html-writer-highlighted-c-csharp-and-r-rare-forms"
     ],
-    "crates/folio-formats/tests/compat/html/writer/heading-and-text-in-columns.json": [
-      "html-writer-heading-and-text-in-columns"
-    ],
     "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json": [
       "chunkedhtml-writer-links-to-figures-and-code-in-other-files"
     ],
@@ -90,11 +87,6 @@
     ],
     "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
       "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ]
-  },
-  "djot": {
-    "crates/folio-formats/tests/compat/html/writer/heading-and-text-in-columns.json": [
-      "djot-writer-heading-alone-in-columns"
     ]
   },
   "docx": {

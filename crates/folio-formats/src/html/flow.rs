@@ -1,5 +1,6 @@
 //! Document blocks arranged into the sections their headings open.
 
+use crate::layout::blocks::stays_container;
 use folio_core::model::{Attr, Block, Inline};
 use std::collections::HashSet;
 
@@ -262,12 +263,6 @@ fn close_from<'a>(level: i64, open: &mut Vec<Section<'a>>, root: &mut Vec<Flow<'
             current(open, root).push(Flow::Section(section));
         }
     }
-}
-
-/// Whether a Div never becomes the section in it: notebook cells and columns.
-pub(crate) fn stays_container(attr: &Attr) -> bool {
-    let mut classes = attr.classes.iter();
-    classes.any(|class| matches!(class.as_str(), "cell" | "column" | "columns"))
 }
 
 /// A Div around exactly one section becomes that section, or disappears when

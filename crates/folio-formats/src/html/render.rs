@@ -124,22 +124,38 @@ impl<'a> Renderer<'a> {
         };
         let mut section_ends = section_ends.iter().peekable();
         let mut items = Vec::with_capacity(flows.len());
+        // The headings without an element whose sections are open.
+        let mut open = OpenHeadings::default();
         for (index, flow) in flows.iter().enumerate() {
             while let Some((_, notes)) = section_ends.next_if(|(end, _)| *end == index) {
-                items.push(notes);
+                items.push((notes, spacing));
             }
-            if matches!(flow, Flow::SectionEnd) && !self.in_slide {
-                continue;
+            if let Some(level) = flow.leading_level() {
+                open.close_from(level);
             }
-            items.push(flow);
-            if let Flow::Heading(heading) = flow
-                && self.is_section_blank(heading.level, &flows[index + 1..])
-            {
-                items.push(&Flow::Empty);
+            // Only the sections of a container are laid out as it says, not
+            // what is in them.
+            let spacing = if open.0.is_empty() {
+                spacing
+            } else {
+                Spacing::Lines
+            };
+            if matches!(flow, Flow::SectionEnd) {
+                open.close_merged();
+                if !self.in_slide {
+                    continue;
+                }
+            }
+            items.push((flow, spacing));
+            if let Flow::Heading(heading) = flow {
+                open.0.push(heading);
+                if self.is_section_blank(heading.level, &flows[index + 1..]) {
+                    items.push((&Flow::Empty, Spacing::Lines));
+                }
             }
         }
-        items.extend(section_ends.map(|(_, notes)| notes));
-        self.join(&items, spacing, out, |renderer, flow, out| {
+        items.extend(section_ends.map(|(_, notes)| (notes, spacing)));
+        self.join(&items, out, |renderer, flow, out| {
             // Only blocks that are not inside another have their notes there.
             // Sections do not count as blocks around others.
             let position = renderer.note_position;
@@ -255,8 +271,10 @@ impl<'a> Renderer<'a> {
 
     fn blocks_spaced(&mut self, blocks: &[Block], spacing: Spacing, out: &mut Markup) {
         self.join(
-            &blocks.iter().collect::<Vec<_>>(),
-            spacing,
+            &blocks
+                .iter()
+                .map(|block| (block, spacing))
+                .collect::<Vec<_>>(),
             out,
             |renderer, block, out| {
                 let after_sections = renderer.has_notes_after_sections;
@@ -272,13 +290,12 @@ impl<'a> Renderer<'a> {
         );
     }
 
-    /// Render items one per line. On slides, what follows a pause gets a
-    /// container that is revealed separately, up to the end of the section that
-    /// the pause is in.
+    /// Render items, each set off from the one before it as its spacing says.
+    /// On slides, what follows a pause gets a container that is revealed
+    /// separately, up to the end of the section that the pause is in.
     fn join<T: Item>(
         &mut self,
-        items: &[&T],
-        spacing: Spacing,
+        items: &[(&T, Spacing)],
         out: &mut Markup,
         mut render: impl FnMut(&mut Self, &T, &mut Markup),
     ) {
@@ -292,7 +309,7 @@ impl<'a> Renderer<'a> {
             .filter(|_| self.in_slide)
             .map(SlideFormat::pause_class);
         let mut first = true;
-        let mut separate = |item: &T, out: &mut Markup| {
+        let mut separate = |item: &T, spacing: Spacing, out: &mut Markup| {
             let is_apart = spacing == Spacing::Lines || item.is_place_for_notes();
             if !std::mem::take(&mut first) && is_apart {
                 out.newline();
@@ -303,16 +320,16 @@ impl<'a> Renderer<'a> {
             out.newline();
             out.close("div");
         };
-        for (index, item) in items.iter().enumerate() {
+        for (index, &(item, spacing)) in items.iter().enumerate() {
             let Some(class) = pause_class else {
-                if self.is_hidden(*item) {
-                    if self.discard(*item, &mut render) {
-                        separate(item, out);
+                if self.is_hidden(item) {
+                    if self.discard(item, &mut render) {
+                        separate(item, spacing, out);
                         out.newline();
                         self.notes_after_section(out);
                     }
                 } else {
-                    separate(item, out);
+                    separate(item, spacing, out);
                     render(self, item, out);
                 }
                 continue;
@@ -332,7 +349,7 @@ impl<'a> Renderer<'a> {
                     close_pause(out);
                 }
                 // A pause before another one or before nothing has no part.
-                let has_part = items.get(index + 1).is_some_and(|next| {
+                let has_part = items.get(index + 1).is_some_and(|(next, _)| {
                     !next.block().is_some_and(is_pause)
                         && !next.ends_section()
                         && !next.leading_level().is_some_and(|level| {
@@ -341,7 +358,7 @@ impl<'a> Renderer<'a> {
                         })
                 });
                 if has_part {
-                    separate(item, out);
+                    separate(item, spacing, out);
                     out.open("div", &[("class".into(), class.into())]);
                     open.push(Open::Pause);
                 }
@@ -360,14 +377,14 @@ impl<'a> Renderer<'a> {
                     }
                 }
             }
-            if self.is_hidden(*item) {
-                if self.discard(*item, &mut render) {
-                    separate(item, out);
+            if self.is_hidden(item) {
+                if self.discard(item, &mut render) {
+                    separate(item, spacing, out);
                     out.newline();
                     self.notes_after_section(out);
                 }
             } else {
-                separate(item, out);
+                separate(item, spacing, out);
                 render(self, item, out);
             }
             if item.is_heading()
@@ -1698,6 +1715,27 @@ impl Item for Flow<'_> {
     }
 }
 
+/// The headings without an element whose sections are open, outermost first.
+#[derive(Default)]
+struct OpenHeadings<'h, 'a>(Vec<&'h Heading<'a>>);
+
+impl OpenHeadings<'_, '_> {
+    /// End the sections that an item of this level does not belong to, and
+    /// tell whether there were any.
+    fn close_from(&mut self, level: i64) -> bool {
+        let outer = self.0.partition_point(|heading| heading.level < level);
+        let closes = outer < self.0.len();
+        self.0.truncate(outer);
+        closes
+    }
+
+    /// End the section whose heading came out of a Div.
+    fn close_merged(&mut self) {
+        let merged = self.0.iter().rposition(|heading| heading.merged);
+        self.0.truncate(merged.unwrap_or(self.0.len()));
+    }
+}
+
 /// Where sections end among items, as the index of the item after them, with
 /// the place for their notes. An item can be a section as a whole.
 fn section_ends<'a>(
@@ -1705,28 +1743,24 @@ fn section_ends<'a>(
     is_section: impl Fn(&Flow<'_>) -> bool,
 ) -> Vec<(usize, Flow<'a>)> {
     let mut ends = Vec::new();
-    // The headings without an element whose sections are open.
-    let mut open: Vec<&Heading<'_>> = Vec::new();
+    let mut open = OpenHeadings::default();
     for (index, flow) in flows.iter().enumerate() {
-        if let Some(level) = flow.leading_level() {
-            let outer = open.partition_point(|heading| heading.level < level);
-            if outer < open.len() {
-                open.truncate(outer);
-                ends.push((index, Flow::SectionNotes(level)));
-            }
+        if let Some(level) = flow.leading_level()
+            && open.close_from(level)
+        {
+            ends.push((index, Flow::SectionNotes(level)));
         }
         match flow {
-            Flow::Heading(heading) => open.push(heading),
+            Flow::Heading(heading) => open.0.push(heading),
             Flow::SectionEnd => {
-                let merged = open.iter().rposition(|heading| heading.merged);
-                open.truncate(merged.unwrap_or(open.len()));
+                open.close_merged();
                 ends.push((index + 1, Flow::SectionNotes(i64::MAX)));
             }
             _ if is_section(flow) => ends.push((index + 1, Flow::SectionNotes(i64::MAX))),
             _ => {}
         }
     }
-    if !open.is_empty() {
+    if !open.0.is_empty() {
         ends.push((flows.len(), Flow::SectionNotes(i64::MIN)));
     }
     ends

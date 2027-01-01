@@ -3,7 +3,7 @@
 use super::reader::identifier;
 use crate::layout::blocks::{
     breaks_lines, full_rows, is_tight_list, list_markers, row_sections, soft_break,
-    stays_in_section, stringify,
+    stays_container, stays_in_section, stringify,
 };
 use crate::layout::{
     Doc, Node, after_break, blankline, cat, cr, hang_after_space, nest, prefixed, space, text,
@@ -401,10 +401,7 @@ impl State<'_> {
             return self.wrapper(blocks, &[attr]);
         }
         if let [Block::Header(level, header, title), rest @ ..] = blocks {
-            if self.outermost
-                && stays_in_section(*level, rest)
-                && !attr.classes.iter().any(|class| class == "cell")
-            {
+            if self.outermost && stays_in_section(*level, rest) && !stays_container(attr) {
                 let mut section = heading_attributes(
                     header,
                     &attr.identifier,
@@ -463,7 +460,7 @@ impl State<'_> {
         fenced(
             attr,
             contents,
-            ":".repeat(3 + fence_count(blocks, self.outermost)),
+            ":".repeat(3 + fence_count_in(attr, blocks, self.outermost)),
         )
     }
 
@@ -1026,6 +1023,9 @@ fn fence_count(blocks: &[Block], outermost: bool) -> usize {
         .iter()
         .take_while(|block| !(outermost && matches!(block, Block::Header(..))))
         .map(|block| match block {
+            Block::Div(attr, inner) if outermost && holds_sections_apart(attr, inner) => {
+                1 + fence_count_in(attr, inner, outermost)
+            }
             Block::Div(_, inner)
                 if outermost && matches!(inner.first(), Some(Block::Header(..))) =>
             {
@@ -1048,6 +1048,36 @@ fn fence_count(blocks: &[Block], outermost: bool) -> usize {
             _ => 0,
         })
         .sum()
+}
+
+/// How many fences the blocks of a div open. Pandoc does not count those in the
+/// sections of a container, whose fence then closes the container.
+fn fence_count_in(attr: &Attr, blocks: &[Block], outermost: bool) -> usize {
+    if outermost && holds_sections_apart(attr, blocks) {
+        nested_fence_count(blocks)
+    } else {
+        fence_count(blocks, outermost)
+    }
+}
+
+/// Whether a div starts with a heading, but keeps its fence around it.
+fn holds_sections_apart(attr: &Attr, blocks: &[Block]) -> bool {
+    stays_container(attr) && matches!(blocks.first(), Some(Block::Header(..)))
+}
+
+/// Like [`fence_count`], but with the fences in sections.
+fn nested_fence_count(blocks: &[Block]) -> usize {
+    let count = |block: &Block| match block {
+        Block::Div(attr, inner) => {
+            let has_fence = !is_wrapper(attr) && (stays_container(attr) || !is_section(inner));
+            usize::from(has_fence) + nested_fence_count(inner)
+        }
+        Block::Figure(_, caption, content) => {
+            2 + nested_fence_count(content) + nested_fence_count(&caption.long)
+        }
+        _ => 0,
+    };
+    blocks.iter().map(count).sum()
 }
 
 /// Whether the blocks are one heading and what belongs to it.
