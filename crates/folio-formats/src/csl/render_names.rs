@@ -736,7 +736,7 @@ impl Evaluator<'_> {
             let abbreviate = options.initialize != Some(false) && level != Some(GivenLevel::Full);
             given = initials(&given, mark, self.style.initialize_with_hyphen, abbreviate);
         }
-        if !self.sorts_variable && text(&name.family).is_empty() {
+        if text(&name.family).is_empty() {
             // Particles and suffixes only show with a family name.
             if name.given.is_none() || short {
                 return Node::Empty;

@@ -78,7 +78,7 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
     evaluator.sort_names = key.names.clone();
     let entry = evaluator.entry;
     let budget = evaluator.budget;
-    let (text, is_macro) = match &key.target {
+    let (text, is_there) = match &key.target {
         SortTarget::Variable(name) if name == "citation-number" => {
             return Ok((Some(Key::Number(entry.number)), 0));
         }
@@ -97,7 +97,9 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
             } else {
                 evaluator.value(name).unwrap_or_default()
             };
-            (text, false)
+            // Names that show nothing sort as empty text, not as missing ones.
+            let is_there = entry.item.names(name).is_some() || !text.is_empty();
+            (text, is_there)
         }
         SortTarget::Macro(name) => {
             evaluator.sorts_macro = true;
@@ -117,8 +119,7 @@ fn sort_key(mut evaluator: Evaluator<'_>, key: &SortKey) -> Result<(Option<Key>,
     budget.hold(size);
     budget.check()?;
     let language = &evaluator.locales.sort_language;
-    let shown = is_macro || !text.is_empty();
-    let key = shown.then(|| Key::Text(collation::key(&text, language)));
+    let key = is_there.then(|| Key::Text(collation::key(&text, language)));
     Ok((key, size))
 }
 

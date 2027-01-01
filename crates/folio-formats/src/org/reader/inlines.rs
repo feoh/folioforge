@@ -172,9 +172,23 @@ struct Below<'a> {
 }
 
 /// Parts of the text that are read by themselves: by the place of their object in all
-/// of the text, the mark around it, the count of line ends before them and whether it
-/// is in single quotes, the count after them.
-type Parts = HashMap<(usize, Option<char>, usize, bool), usize>;
+/// of the text, the mark around it, the count of line ends before them, whether it
+/// is in single quotes and the last place after a space; then the count after them and
+/// the last such place.
+type Parts = HashMap<PartStart, (usize, Option<AfterSpace>)>;
+type PartStart = (usize, Option<char>, usize, bool, Option<AfterSpace>);
+
+/// A place right after white space, an apostrophe or a quotation in double quotes,
+/// where markup cannot close. Pandoc does not tell apart the texts that it reads by
+/// themselves at one depth: after `{b }`, nothing closes at the third character of
+/// the next such text either, unless a space comes before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct AfterSpace {
+    /// The depth of the text that it is in.
+    depth: usize,
+    /// The place in that text or, once all of it is read, the column in its line.
+    at: usize,
+}
 
 /// Where the parser is and what came directly before.
 #[derive(Clone, Debug, Default)]
@@ -182,9 +196,7 @@ struct Place {
     at: usize,
     /// Markup may open here, or anywhere as long as this is not known.
     after_opening: Option<usize>,
-    /// White space, an apostrophe or a quotation in double quotes came last, so
-    /// markup cannot close here.
-    after_space: Option<usize>,
+    after_space: Option<AfterSpace>,
     /// A word ended here, so scripts may follow but markup may not open.
     after_word: Option<usize>,
     /// The markup around this point, outermost first.
@@ -212,6 +224,8 @@ struct Search {
     after_opening: Option<bool>,
     after_space: bool,
     after_word: bool,
+    /// The last place after a space if it is in another text.
+    space_elsewhere: Option<AfterSpace>,
     /// How deep the search is in markup, quotations and notes, if it failed where
     /// something was nested too deeply to be read.
     nesting: Option<(usize, usize, usize)>,
@@ -255,6 +269,9 @@ struct Parser<'a> {
     /// By the mark and the end of the text, a place and the next one after it
     /// where that could close, or the end, and whether anything could.
     closings: HashMap<(char, usize), (usize, usize, bool)>,
+    /// By the end of the text, the places in a line that were searched, and where
+    /// the next line closes a label that starts with a bracket at any of them.
+    bracket_labels: HashMap<usize, (Range<usize>, Option<usize>)>,
     note_depth: usize,
     source: OnceCell<Source>,
     /// The same for the text that was read before, with the end of that. Texts
@@ -308,6 +325,36 @@ fn is_space(ch: char) -> bool {
     ch.is_ascii_whitespace()
 }
 
+/// The column after this text, from 0. Pandoc counts tabs in a text that it reads by
+/// itself with a tab stop of 4, whatever the options say.
+fn column(text: &[char]) -> usize {
+    text.iter().fold(0, |column, ch| next_column(column, *ch))
+}
+
+fn next_column(column: usize, ch: char) -> usize {
+    match ch {
+        '\t' => (column / 4 + 1) * 4,
+        _ => column + 1,
+    }
+}
+
+/// The place in the first line of a text where its column is this one.
+fn place_of_column(text: &[char], wanted: usize) -> Option<usize> {
+    let mut column = 0;
+    let line = text.iter().take_while(|ch| **ch != '\n');
+    let passed = line.take_while(|ch| {
+        let is_before = column < wanted;
+        column = if is_before {
+            next_column(column, **ch)
+        } else {
+            column
+        };
+        is_before
+    });
+    let place = passed.count();
+    (column == wanted).then_some(place)
+}
+
 fn is_blank(ch: Option<char>) -> bool {
     ch.is_none_or(is_space)
 }
@@ -342,6 +389,7 @@ impl<'a> Parser<'a> {
             absent: HashMap::new(),
             code_ends: HashMap::new(),
             closings: HashMap::new(),
+            bracket_labels: HashMap::new(),
             note_depth: 0,
             source: OnceCell::new(),
             other_source: (0, OnceCell::new()),
@@ -652,6 +700,14 @@ impl<'a> Parser<'a> {
         parser.place.in_single_quotes = self.place.in_single_quotes && !is_affix;
         parser.mark_around = self.innermost_mark();
         parser.place.lines = self.place.lines;
+        parser.place.after_space = self.place.after_space;
+        if let Some(space) = self.place.after_space
+            && space.depth == depth
+        {
+            let place = place_of_column(&chars, space.at);
+            parser.place.after_space = place.map(|at| AfterSpace { depth, at });
+        }
+        let space_before = parser.place.after_space;
         let mut out = Inlines::default();
         // The text of an affix ends where a paragraph would.
         while parser.place.at < chars.len() {
@@ -664,6 +720,19 @@ impl<'a> Parser<'a> {
             }
         }
         self.place.lines = parser.place.lines;
+        if let Some(space) = parser.place.after_space
+            && parser.place.after_space != space_before
+        {
+            // A place in a later line counts for nothing: the next text that has such
+            // a line comes to another space before.
+            let text = &chars[..space.at.min(chars.len())];
+            self.place.after_space = if space.depth == depth {
+                let at = (!text.contains(&'\n')).then(|| column(text));
+                at.map(|at| AfterSpace { depth, at })
+            } else {
+                Some(space)
+            };
+        }
         out
     }
 
@@ -672,22 +741,26 @@ impl<'a> Parser<'a> {
     /// markup around it would double the work at every level.
     fn check_parts(&mut self, sources: &[&str], from: Option<usize>, is_affix: bool) {
         let around = self.innermost_mark();
-        let changes_nothing = |source: &&str| !source.contains(['*', '/', '+', '_', '{', '\n']);
+        let changes = |ch: char| is_space(ch) || "*/+_{'\"".contains(ch);
+        let changes_nothing = |source: &&str| !source.contains(changes);
         if around.is_none() || self.depth >= MAX_DEPTH || sources.iter().all(changes_nothing) {
             return;
         }
         let before = self.place.lines;
         let at = self.origin + self.place.at;
-        let key = (at, around, before, self.place.in_single_quotes);
+        let after_space = self.place.after_space;
+        let key = (at, around, before, self.place.in_single_quotes, after_space);
         let known = self.parts.borrow().get(&key).copied();
-        if let Some(lines) = known {
+        if let Some((lines, after_space)) = known {
             self.place.lines = lines;
+            self.place.after_space = after_space;
             return;
         }
         for source in sources {
             self.part(source, from, is_affix);
         }
-        self.parts.borrow_mut().insert(key, self.place.lines);
+        let end = (self.place.lines, self.place.after_space);
+        self.parts.borrow_mut().insert(key, end);
     }
 
     /// Read all of the text.
@@ -705,8 +778,24 @@ impl<'a> Parser<'a> {
             self.place.after_opening = Some(self.place.at);
         }
         if is_space(ch) {
-            self.place.after_space = Some(self.place.at);
+            self.note_space();
         }
+    }
+
+    /// Markup cannot close here.
+    fn note_space(&mut self) {
+        self.place.after_space = Some(AfterSpace {
+            depth: self.depth,
+            at: self.place.at,
+        });
+    }
+
+    fn is_after_space(&self) -> bool {
+        self.place.after_space
+            == Some(AfterSpace {
+                depth: self.depth,
+                at: self.place.at,
+            })
     }
 
     fn object(&mut self) -> Option<Inlines> {
@@ -739,13 +828,13 @@ impl<'a> Parser<'a> {
                 }
             }
             self.place.after_opening = Some(self.place.at);
-            self.place.after_space = Some(self.place.at);
+            self.note_space();
             return Some(Inlines::one(Inline::SoftBreak));
         }
         if ch == '\t' && self.extensions.preserve_tabs {
             self.place.at += 1;
             self.place.after_opening = Some(self.place.at);
-            self.place.after_space = Some(self.place.at);
+            self.note_space();
             return Some(Inlines::str("\t"));
         }
         if is_space(ch) {
@@ -753,7 +842,7 @@ impl<'a> Parser<'a> {
                 self.place.at += 1;
             }
             self.place.after_opening = Some(self.place.at);
-            self.place.after_space = Some(self.place.at);
+            self.note_space();
             return Some(Inlines::one(Inline::Space));
         }
         if !self.is_exhausted()
@@ -799,7 +888,7 @@ impl<'a> Parser<'a> {
         self.place.at += 1;
         self.note_character(ch);
         if ch == '\'' && self.extensions.smart_quotes() {
-            self.place.after_space = Some(self.place.at);
+            self.note_space();
             return Some(Inlines::str("’"));
         }
         Some(Inlines::str(ch))
@@ -876,7 +965,7 @@ impl<'a> Parser<'a> {
     /// Whether `mark`, the innermost open markup, closes here.
     fn closes(&self, mark: char) -> bool {
         self.peek(0) == Some(mark)
-            && self.place.after_space != Some(self.place.at)
+            && !self.is_after_space()
             && self.peek(1).is_none_or(|next| {
                 let around = match self.place.open.as_slice() {
                     [.., around, _] => Some(*around),
@@ -964,8 +1053,9 @@ impl<'a> Parser<'a> {
             },
             in_single_quotes: place.in_single_quotes,
             after_opening: place.after_opening.map(|after| after == place.at),
-            after_space: place.after_space == Some(place.at),
+            after_space: self.is_after_space(),
             after_word: place.after_word == Some(place.at),
+            space_elsewhere: place.after_space.filter(|space| space.depth != self.depth),
             nesting: None,
         }
     }
@@ -1061,6 +1151,7 @@ impl<'a> Parser<'a> {
             after_opening: Some(true),
             after_space: false,
             after_word: false,
+            space_elsewhere: None,
             ..self.search(mark, around)
         };
         self.failed.contains(&first)
@@ -1122,6 +1213,7 @@ impl<'a> Parser<'a> {
                 self.place.at = end.at;
                 self.place.lines = end.lines;
                 self.place.after_opening = end.after_opening;
+                self.place.after_space = end.after_space;
                 self.set_chars(chars);
                 break true;
             }
@@ -1207,7 +1299,7 @@ impl<'a> Parser<'a> {
             self.place.at += 1;
             if ch == '\n' {
                 line_end = Some(self.place.at);
-                self.place.after_space = Some(self.place.at);
+                self.note_space();
                 content.push(' ');
             } else {
                 self.note_character(ch);
@@ -1552,6 +1644,36 @@ impl<'a> Parser<'a> {
         None
     }
 
+    /// The closing bracket of a label that starts with one at `from`. Such a label
+    /// takes in all of its line, also other brackets, and ends in the next one.
+    fn end_of_bracket_label(&mut self, from: usize) -> Option<usize> {
+        let text_end = self.chars.len();
+        if let Some((starts, close)) = self.bracket_labels.get(&text_end)
+            && starts.contains(&from)
+        {
+            let close = *close;
+            if close.is_some_and(|close| close >= text_end) {
+                self.take_line_with(']');
+            }
+            return close;
+        }
+        let line_end = self.chars[from..].iter().position(|ch| *ch == '\n');
+        let line_end = line_end.map_or(text_end, |length| from + length);
+        self.spend((line_end - from) / SCAN);
+        if line_end == text_end {
+            self.take_line_with(']');
+        }
+        let below = self.chars.get(line_end + 1..).unwrap_or_default();
+        let length = below.iter().position(|ch| matches!(ch, ']' | '\n'));
+        self.spend(length.unwrap_or(below.len()) / SCAN);
+        let close = length
+            .filter(|length| *length > 0 && below[*length..].starts_with(&[']', ']']))
+            .map(|length| line_end + 1 + length);
+        self.bracket_labels
+            .insert(text_end, (from..line_end, close));
+        close
+    }
+
     fn link(&mut self) -> Option<Inlines> {
         if !self.starts("[[") {
             return None;
@@ -1566,13 +1688,17 @@ impl<'a> Parser<'a> {
                 plain_target(&target)
             }
             '[' => {
-                if !self.chars[after + 1..].contains(&'\n')
-                    && !self.chars[after + 1..].contains(&']')
-                {
-                    self.take_line_with(']');
-                }
-                let end = self.bracketed(after + 1, true)?;
-                if end == after + 1 || self.chars.get(end + 1) != Some(&']') {
+                let end = if self.chars.get(after + 1) == Some(&']') {
+                    self.end_of_bracket_label(after + 1)?
+                } else {
+                    if !self.chars[after + 1..].contains(&'\n')
+                        && !self.chars[after + 1..].contains(&']')
+                    {
+                        self.take_line_with(']');
+                    }
+                    self.bracketed(after + 1, true)?
+                };
+                if self.chars.get(end + 1) != Some(&']') {
                     return None;
                 }
                 let label = self.slice(after + 1, end).replace('\n', " ");
@@ -1732,7 +1858,7 @@ impl<'a> Parser<'a> {
             if self.chars.get(end) == Some(&'\n') {
                 self.place.at = end + 1;
                 self.place.after_opening = Some(self.place.at);
-                self.place.after_space = Some(self.place.at);
+                self.note_space();
                 return Some(Inlines::one(Inline::LineBreak));
             }
         }
@@ -1924,7 +2050,7 @@ impl<'a> Parser<'a> {
                 self.place.after_opening = Some(self.place.at);
                 QuoteType::SingleQuote
             } else {
-                self.place.after_space = Some(self.place.at);
+                self.note_space();
                 QuoteType::DoubleQuote
             };
             return Some(Inlines::one(Inline::Quoted(kind, contents.trimmed().0)));
@@ -2305,6 +2431,15 @@ mod tests {
             ("*a [[u][b ", ""),
             ("*a_{/b/} ", ""),
             ("*a [cite:/b/ @k] ", ""),
+            ("*a_{b } ", ""),
+            ("a_{b }", ""),
+            ("*a_{b }c_{/d/}", ""),
+            ("*[cite:b @k;/c/ @j]", ""),
+            ("[[u][]] a ", "\nb]]"),
+            ("[[u][]] a ", ""),
+            ("[[u][]] a\n", ""),
+            ("[[u][]] a\nb]] ", ""),
+            ("*[[u][]] a\nb]] ", ""),
         ] {
             let limit = std::time::Duration::from_secs(10);
             crate::linear_time::assert_linear(unit, 2_000, limit, |size| {

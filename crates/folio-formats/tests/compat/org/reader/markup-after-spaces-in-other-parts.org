@@ -1,0 +1,9 @@
+a_{b }c_{/d/} a_{b }c_{/dd/} a_{bb }c_{=dd=} a_{b }c_{/d/ e/}
+
+[[u][b ]][[v][x]][[w][/d/]] [cite:b @k;/c/ @j] [cite:@k  ][cite:/e/ @k]
+
+a_{d_{b }e_{/c/}} a_{b d_{e}}c_{/f/} a_{b c_{/d/}} a_{d_{b }}c_{/d/}
+
+a_{b }$x y$,c_{/d/} a_{b }=x y=,c_{/d/} a_{b } c_{/d/}
+
+*a_{b }c_{/d/} e*
