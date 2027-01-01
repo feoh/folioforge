@@ -861,10 +861,8 @@ fn collect_sections(
                 output.push(Block::Div(section, content));
             }
             Block::Div(attr, children) => {
-                let becomes_section = is_single_section(&children)
-                    && !attr.classes.iter().any(|class| {
-                        matches!(class.as_str(), "cell" | "column" | "columns" | "fragment")
-                    });
+                let becomes_section =
+                    is_single_section(&children) && !crate::layout::blocks::stays_container(&attr);
                 let mut children = collect_sections(&mut children.into(), None, depth + 1)?;
                 if becomes_section && let Some(Block::Div(section, _)) = children.first_mut() {
                     if !attr.identifier.is_empty() {
@@ -909,7 +907,7 @@ fn is_single_section(blocks: &[Block]) -> bool {
 }
 
 /// Whether `block` starts a section at `level` or shallower.
-fn ends_section(mut block: &Block, level: i64) -> bool {
+pub(crate) fn ends_section(mut block: &Block, level: i64) -> bool {
     loop {
         match block {
             Block::Header(other, _, _) => return *other <= level,

@@ -459,5 +459,6 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "opml-writer-classes-without-a-name", "reader": "json", "writer": "opml", "input": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "compare_as": "text", "feature_ids": ["classes-without-a-name"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "opml-writer-classes-without-a-name", "reader": "json", "writer": "opml", "input": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/classes-without-a-name.json", "compare_as": "text", "feature_ids": ["classes-without-a-name"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "opml-writer-divisions-that-stay-around-sections", "reader": "json", "writer": "opml", "input": "crates/folio-formats/tests/compat/asciidoc/writer/divisions-that-stay-around-sections.json", "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/divisions-that-stay-around-sections.json", "compare_as": "text", "feature_ids": ["opml-writer-divisions-that-stay-around-sections"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

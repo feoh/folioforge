@@ -585,5 +585,6 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "jats-writer-attributes-of-division-and-heading", "reader": "json", "writer": "jats", "input": "crates/folio-formats/tests/compat/html/writer/attributes-of-division-and-heading.json", "json_document": "crates/folio-formats/tests/compat/html/writer/attributes-of-division-and-heading.json", "compare_as": "text", "feature_ids": ["jats-writer-attributes-of-division-and-heading"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "jats-writer-attributes-of-division-and-heading", "reader": "json", "writer": "jats", "input": "crates/folio-formats/tests/compat/html/writer/attributes-of-division-and-heading.json", "json_document": "crates/folio-formats/tests/compat/html/writer/attributes-of-division-and-heading.json", "compare_as": "text", "feature_ids": ["jats-writer-attributes-of-division-and-heading"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "jats-writer-divisions-that-stay-around-sections", "reader": "json", "writer": "jats", "input": "crates/folio-formats/tests/compat/asciidoc/writer/divisions-that-stay-around-sections.json", "json_document": "crates/folio-formats/tests/compat/asciidoc/writer/divisions-that-stay-around-sections.json", "compare_as": "text", "feature_ids": ["jats-writer-divisions-that-stay-around-sections"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

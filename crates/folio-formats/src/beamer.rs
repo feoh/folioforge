@@ -1,6 +1,6 @@
 //! Native Beamer slide writer built on the LaTeX engine.
 use crate::latex::engine::{
-    Engine, Section, Slides, attribute, has_class, in_language, sets_language,
+    Engine, Section, Slides, attribute, column, has_class, in_language, sets_language,
 };
 use crate::latex::escape::{decompose_text, label};
 use crate::passes::effective_slide_level;
@@ -153,7 +153,9 @@ impl Engine<'_> {
             is_framed = true;
             is_open = true;
             match boundary {
-                Block::Header(found, attr, heading) if *found < level && sets_language(attr) => {
+                Block::Header(found, attr, heading)
+                    if *found < level && applies_to_slides(attr) =>
+                {
                     let count = rest
                         .iter()
                         .position(|next| {
@@ -163,10 +165,9 @@ impl Engine<'_> {
                         .unwrap_or(rest.len());
                     let (content, following) = rest.split_at(count);
                     rest = following;
-                    let start = self.heading(*found, attr, heading);
-                    let slides =
-                        self.slides_from(content, Some((attr, heading)), true, false, rules_split);
-                    result = result.above_blank(in_language(attr, start.above_blank(slides)));
+                    let rendered =
+                        self.heading_with_slides(*found, attr, attr, heading, content, rules_split);
+                    result = result.above_blank(rendered);
                     is_open = false;
                 }
                 Block::Header(found, attr, heading) if *found < level => {
@@ -222,15 +223,35 @@ impl Engine<'_> {
             classes: section.heading.classes.clone(),
             ..attr.clone()
         };
-        let heading = self.heading(section.level, &heading_attr, section.title);
-        let slides = self.slides_from(
+        start.above(self.heading_with_slides(
+            section.level,
+            &heading_attr,
+            &attr,
+            section.title,
             section.content,
-            Some((&attr, section.title)),
-            true,
             false,
-            false,
-        );
-        start.above(in_language(&attr, heading.above_blank(slides)))
+        ))
+    }
+
+    /// A heading above the slide level and the slides of its section, to which
+    /// the attributes of the section apply.
+    fn heading_with_slides(
+        &mut self,
+        level: i64,
+        heading_attr: &Attr,
+        section_attr: &Attr,
+        title: &[Inline],
+        content: &[Block],
+        rules_split: bool,
+    ) -> Doc {
+        let incremental = self.slides.is_some_and(|slides| slides.incremental);
+        let incremental = crate::writer::div_incremental(section_attr, incremental);
+        self.with_incremental(incremental, |engine| {
+            let heading = engine.heading(level, heading_attr, title);
+            let section = Some((section_attr, title));
+            let slides = engine.slides_from(content, section, true, false, rules_split);
+            in_language(section_attr, heading.above_blank(slides))
+        })
     }
 
     /// Attributes of a frame or box for a Div that is a section. A section
@@ -281,14 +302,35 @@ impl Engine<'_> {
             }
         }
         let is_nested = std::mem::replace(&mut self.is_in_frame, true);
-        let mut body = self.slide_body(frame.content);
+        // Columns around a frame do not define `column` for what is in it.
+        let is_in_columns = std::mem::take(&mut self.is_in_columns);
+        let body = match frame.title {
+            Some((attr, _)) => {
+                self.section_body(attr, frame.content, |body| in_language(attr, body))
+            }
+            None => self.slide_body(frame.content),
+        };
+        self.is_in_columns = is_in_columns;
         self.is_in_frame = is_nested;
-        if let Some((attr, _)) = frame.title.filter(|_| !frame.is_section) {
-            body = in_language(attr, body);
-        }
         start
             .above(body.chomp_keeping_line_ends())
             .above("\\end{frame}")
+    }
+
+    /// The content of a section, in columns if it is marked so and holds any.
+    /// Pandoc puts all content and even whole blocks and slides in them, which
+    /// Beamer then sets beside the slide or cannot read.
+    fn section_body(
+        &mut self,
+        attr: &Attr,
+        content: &[Block],
+        finish: impl FnOnce(Doc) -> Doc,
+    ) -> Doc {
+        if has_class(attr, "columns") && holds_column(content) {
+            self.in_columns(attr, |engine| finish(engine.slide_body(content)))
+        } else {
+            finish(self.slide_body(content))
+        }
     }
 
     /// Slide content. Headings open titled boxes that nest by level.
@@ -335,9 +377,7 @@ impl Engine<'_> {
             };
             let attr = &attr;
             let rendered = if level < slides.level {
-                let heading = self.heading(level, attr, title);
-                let inner = self.slides_from(content, Some((attr, title)), true, false, false);
-                in_language(attr, heading.above_blank(inner))
+                self.heading_with_slides(level, attr, attr, title, content, false)
             } else if level == slides.level && slides.level > 0 {
                 self.frame(&Frame {
                     title: Some((attr, title)),
@@ -354,18 +394,45 @@ impl Engine<'_> {
                 };
                 self.line_has_text = false;
                 let title = self.inlines(title);
-                let content = self.slide_body(content);
+                let content = self.section_body(attr, content, |body| body);
                 let block = title
                     .inside(format!("\\begin{{{name}}}{{"), "}")
                     .above(target(attr))
                     .above(content.chomp_keeping_line_ends())
                     .above(format!("\\end{{{name}}}"));
-                in_language(attr, block)
+                let block = in_language(attr, block);
+                // TeX stops at a column outside of columns.
+                if self.is_in_columns && has_class(attr, "column") {
+                    column(attr, block)
+                } else {
+                    block
+                }
             };
             result = result.above_blank(rendered);
         }
         result
     }
+}
+
+/// Whether the attributes of a heading above the slide level say something about
+/// the slides of its section.
+fn applies_to_slides(attr: &Attr) -> bool {
+    sets_language(attr) || has_class(attr, "incremental") || has_class(attr, "nonincremental")
+}
+
+/// Whether one of the blocks is a column, and not only a part of a section in
+/// them.
+fn holds_column(blocks: &[Block]) -> bool {
+    for block in blocks {
+        match block {
+            Block::Div(attr, _) | Block::Header(_, attr, _) if has_class(attr, "column") => {
+                return true;
+            }
+            Block::Header(..) => return false,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether a Div says that it is a section.

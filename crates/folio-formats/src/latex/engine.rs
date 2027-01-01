@@ -49,6 +49,11 @@ pub(crate) struct Engine<'a> {
     pub(crate) is_in_frame: bool,
     /// Whether the slides are those of a Div with class `section` inside a block.
     pub(crate) is_marked_section: bool,
+    /// Whether a `columns` environment is open, which defines `column`.
+    pub(crate) is_in_columns: bool,
+    /// Whether this is in a list, a quotation, a table, a note or any other
+    /// block than a Div.
+    is_in_block: bool,
     /// How text is escaped, by the `smart` extension.
     text: Context,
     pub(super) features: BTreeSet<Feature>,
@@ -121,7 +126,7 @@ fn starts_nested_section(block: &Block, level: i64) -> bool {
     let Block::Div(attr, children) = block else {
         return false;
     };
-    if has_class(attr, "cell") || has_class(attr, "column") || has_class(attr, "columns") {
+    if crate::layout::blocks::stays_container(attr) {
         return false;
     }
     match children.first() {
@@ -217,6 +222,8 @@ impl<'a> Engine<'a> {
             is_div_on_slide: false,
             is_in_frame: false,
             is_marked_section: false,
+            is_in_columns: false,
+            is_in_block: false,
             text: if Extensions::of_writer("latex", options).has("smart") {
                 Context::Text
             } else {
@@ -400,6 +407,14 @@ impl<'a> Engine<'a> {
     }
 
     pub fn block(&mut self, block: &Block) -> Doc {
+        let outer = self.is_in_block;
+        self.is_in_block |= !matches!(block, Block::Div(..));
+        let content = self.block_content(block);
+        self.is_in_block = outer;
+        content
+    }
+
+    fn block_content(&mut self, block: &Block) -> Doc {
         match block {
             Block::Plain(inlines) => self.inlines(inlines),
             Block::Para(inlines)
@@ -475,7 +490,7 @@ impl<'a> Engine<'a> {
         environment("quote", content.chomp_keeping_line_ends())
     }
 
-    fn with_incremental(
+    pub(crate) fn with_incremental(
         &mut self,
         incremental: bool,
         render: impl FnOnce(&mut Self) -> Doc,
@@ -489,15 +504,44 @@ impl<'a> Engine<'a> {
         result
     }
 
+    /// Render content in a `columns` environment.
+    pub(crate) fn in_columns(&mut self, attr: &Attr, render: impl FnOnce(&mut Self) -> Doc) -> Doc {
+        let outer = std::mem::replace(&mut self.is_in_columns, true);
+        let content = render(self);
+        self.is_in_columns = outer;
+        columns(attr, content)
+    }
+
+    /// The content of a Div in the environments for its columns on slides, its
+    /// direction and its language, outermost first.
+    fn div_environments(&mut self, attr: &Attr, render: impl FnOnce(&mut Self) -> Doc) -> Doc {
+        let is_on_slides = self.slides.is_some();
+        let render = |engine: &mut Self| {
+            let content = in_language(attr, render(engine));
+            if is_on_slides && has_class(attr, "column") {
+                column(attr, content)
+            } else {
+                content
+            }
+        };
+        if is_on_slides && has_class(attr, "columns") {
+            self.in_columns(attr, render)
+        } else {
+            render(self)
+        }
+    }
+
     fn div(&mut self, attr: &Attr, children: &[Block]) -> Doc {
         if self.slides.is_some() && has_class(attr, "notes") {
             let is_slide_flow = std::mem::take(&mut self.is_div_on_slide);
             let is_in_frame = std::mem::take(&mut self.is_in_frame);
-            let content = if is_slide_flow {
-                self.slide_body(children)
-            } else {
-                self.blocks(children)
-            };
+            let content = self.div_environments(attr, |engine| {
+                if is_slide_flow {
+                    engine.slide_body(children)
+                } else {
+                    engine.blocks(children)
+                }
+            });
             self.is_in_frame = is_in_frame;
             return command("note", content.chomp_nested_blank());
         }
@@ -536,19 +580,22 @@ impl<'a> Engine<'a> {
         if convert_section
             && !is_slide_flow
             && !attr.identifier.is_empty()
-            && let Some(section) = Section::of_div(attr, children)
-            && (section.heading.identifier.is_empty()
-                || section.heading.identifier == attr.identifier)
+            && let Some((Block::Header(level, heading, title), content)) = children.split_first()
+            // In other blocks, the heading need not be the only one.
+            && (self.is_in_block && heading.identifier.is_empty()
+                || Section::of_div(attr, children).is_some()
+                    && (heading.identifier.is_empty()
+                        || heading.identifier == attr.identifier))
         {
             let mut children = vec![Block::Header(
-                section.level,
+                *level,
                 Attr {
                     identifier: attr.identifier.clone(),
-                    ..section.heading.clone()
+                    ..heading.clone()
                 },
-                section.title.to_vec(),
+                title.clone(),
             )];
-            children.extend_from_slice(section.content);
+            children.extend_from_slice(content);
             let attr = Attr {
                 identifier: String::new(),
                 ..attr.clone()
@@ -575,41 +622,17 @@ impl<'a> Engine<'a> {
         let has_slide_body = self
             .slides
             .is_some_and(|slides| has_slide_body_after_heading(children, slides.level));
-        let mut content =
-            if self.is_in_frame && !is_slide_section && has_slide_heading && !has_slide_body {
+        let content = self.div_environments(attr, |engine| {
+            if engine.is_in_frame && !is_slide_section && has_slide_heading && !has_slide_body {
                 // Headings without a slide body stay ordinary sections, because
                 // TeX stops at a frame inside the open one.
-                self.blocks(children)
+                engine.blocks(children)
             } else if is_slide_flow {
-                self.slide_body(children)
+                engine.slide_body(children)
             } else {
-                self.blocks(children)
-            };
-        if self.slides.is_some() {
-            if has_class(attr, "columns") {
-                let mut options = vec![column_alignment(attr).unwrap_or("T").to_owned()];
-                if let Some(width) = attribute(attr, "totalwidth") {
-                    options.push(format!("totalwidth={}", dimension_or_raw(width)));
-                }
-                if has_class(attr, "onlytextwidth") {
-                    options.push("onlytextwidth".into());
-                }
-                content = Doc::from(format!("\\begin{{columns}}[{}]", options.join(",")))
-                    .above(content.chomp_keeping_line_ends())
-                    .above("\\end{columns}");
-            } else if has_class(attr, "column") {
-                let width = attribute(attr, "width")
-                    .and_then(|value| dimension(value, "linewidth"))
-                    .unwrap_or_else(|| "0.48\\linewidth".into());
-                let align = column_alignment(attr)
-                    .map(|align| format!("[{align}]"))
-                    .unwrap_or_default();
-                content = Doc::from(format!("\\begin{{column}}{align}{{{width}}}"))
-                    .above(content.chomp_keeping_line_ends())
-                    .above("\\end{column}");
+                engine.blocks(children)
             }
-        }
-        content = in_language(attr, content);
+        });
         phantom_label(&attr.identifier).above(content)
     }
 
@@ -1787,6 +1810,31 @@ fn bookmark_text(inlines: &[Inline], context: Context, ascii: bool) -> String {
         }
     }
     out
+}
+
+fn columns(attr: &Attr, content: Doc) -> Doc {
+    let mut options = vec![column_alignment(attr).unwrap_or("T").to_owned()];
+    if let Some(width) = attribute(attr, "totalwidth") {
+        options.push(format!("totalwidth={}", dimension_or_raw(width)));
+    }
+    if has_class(attr, "onlytextwidth") {
+        options.push("onlytextwidth".into());
+    }
+    Doc::from(format!("\\begin{{columns}}[{}]", options.join(",")))
+        .above(content.chomp_keeping_line_ends())
+        .above("\\end{columns}")
+}
+
+pub(crate) fn column(attr: &Attr, content: Doc) -> Doc {
+    let width = attribute(attr, "width")
+        .and_then(|value| dimension(value, "linewidth"))
+        .unwrap_or_else(|| "0.48\\linewidth".into());
+    let align = column_alignment(attr)
+        .map(|align| format!("[{align}]"))
+        .unwrap_or_default();
+    Doc::from(format!("\\begin{{column}}{align}{{{width}}}"))
+        .above(content.chomp_keeping_line_ends())
+        .above("\\end{column}")
 }
 
 fn column_alignment(attr: &Attr) -> Option<&'static str> {

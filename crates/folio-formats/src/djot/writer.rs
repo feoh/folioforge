@@ -11,6 +11,7 @@ use crate::layout::{
 };
 use crate::registry::{ArtifactSink, FormatError, FormatOptions, Writer};
 use crate::template;
+use crate::xml_doc::ends_section;
 use folio_core::model::{
     Alignment, Attr, Block, Caption, Cell, Document, Inline, ListNumberStyle, MathType, QuoteType,
     Row, Table, Target,
@@ -1016,12 +1017,25 @@ fn fenced(attr: &Attr, contents: Doc, fence: String) -> Doc {
 
 /// How many fences the blocks open at the start of a line. The fence around
 /// them must be longer than any fence inside it. A heading opens a section,
-/// and what is in a section does not count.
+/// and what is in a section does not count. A div that starts with a heading
+/// of the same level ends it.
 /// In lists and quotations headings open none.
 fn fence_count(blocks: &[Block], outermost: bool) -> usize {
+    let mut section = None;
     blocks
         .iter()
-        .take_while(|block| !(outermost && matches!(block, Block::Header(..))))
+        .filter(|block| {
+            if let Block::Header(level, ..) = block
+                && outermost
+            {
+                section = Some(section.map_or(*level, |open: i64| open.min(*level)));
+                return false;
+            }
+            if section.is_some_and(|level| ends_section(block, level)) {
+                section = None;
+            }
+            section.is_none()
+        })
         .map(|block| match block {
             Block::Div(attr, inner) if outermost && holds_sections_apart(attr, inner) => {
                 1 + fence_count_in(attr, inner, outermost)
@@ -1029,7 +1043,11 @@ fn fence_count(blocks: &[Block], outermost: bool) -> usize {
             Block::Div(_, inner)
                 if outermost && matches!(inner.first(), Some(Block::Header(..))) =>
             {
-                usize::from(!is_section(inner))
+                if is_section(inner) {
+                    0
+                } else {
+                    1 + fence_count(inner, outermost)
+                }
             }
             // A section is written as its heading, without a fence.
             Block::Div(attr, inner)
