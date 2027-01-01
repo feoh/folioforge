@@ -1,7 +1,8 @@
 //! Document properties (`meta.xml`).
-use super::content::{Language, escape};
+use super::content::escape;
 use crate::docx::writer::package::keywords;
 use crate::docx::writer::package::{authors, name_text};
+use crate::language::Language;
 use crate::registry::FormatOptions;
 use folio_core::model::*;
 use std::time::{SystemTime, UNIX_EPOCH};

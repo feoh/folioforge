@@ -38,6 +38,7 @@ pub mod jats;
 pub mod jira;
 /// Versioned Pandoc JSON interchange reader and writer.
 pub mod json;
+mod language;
 pub mod latex;
 pub mod layout;
 #[cfg(test)]

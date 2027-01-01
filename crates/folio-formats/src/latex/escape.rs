@@ -1,5 +1,6 @@
 //! Character escaping, labels and language names for LaTeX output.
 
+use crate::language::Language;
 use crate::tex_layout::Doc;
 use crate::walk::{self, Part};
 use folio_core::model::{Attr, Document, Inline};
@@ -337,11 +338,9 @@ pub(crate) fn babel_language(attr: &Attr) -> Option<&'static str> {
 }
 
 pub(crate) fn babel_name(tag: &str) -> Option<&'static str> {
-    let mut parts = tag.split(['-', '_']);
-    let language = parts.next()?.to_ascii_lowercase();
-    let rest: Vec<&str> = parts.collect();
-    let has = |wanted: &str| rest.iter().any(|part| part.eq_ignore_ascii_case(wanted));
-    Some(match language.as_str() {
+    let language = Language::parse(tag)?;
+    let has = |part: &str| language.has(part);
+    Some(match language.code.as_str() {
         "de" if has("1901") && has("AT") => "austrian",
         "de" if has("1901") && has("CH") => "swissgerman",
         "de" if has("1901") => "german",

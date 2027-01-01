@@ -1,11 +1,12 @@
 //! The parts of an OpenDocument text package, and their flat XML form.
 use super::{
-    content::{ContentWriter, Language, Objects, Picture, escape},
+    content::{ContentWriter, Objects, Picture, escape},
     fail, highlight_styles, metadata, standalone,
 };
 use crate::{
     highlight::looks::Palette,
     image_size::{ImageSize, Length, pdf::Budget, round_number, show_number, unknown_size_reason},
+    language::Language,
     package::{Package, PackageLimits, ReferenceError},
     registry::{FormatError, FormatOptions, SyntaxHighlighting},
     texmath,

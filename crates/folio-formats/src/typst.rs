@@ -3,6 +3,7 @@ pub(crate) mod reader;
 
 use crate::extensions::Extensions;
 use crate::highlight::{CustomSyntaxDefinition, Token};
+use crate::language::Language;
 use crate::latex::engine::{attribute, has_class, token_lines};
 use crate::math::UnconvertedMath;
 use crate::registry::{
@@ -101,18 +102,14 @@ fn define_variables(variables: &mut TemplateContext, document: &Document, option
         "figure-caption-position",
         side(markup.figure_caption_position, "bottom"),
     );
-    let language = variables.text("lang").map(|language| language.render(None));
-    if let Some(language) = language.filter(|tag| primary_language(tag).is_some()) {
-        // The value is escaped text, in which `_` has a backslash.
-        let language = language.replace('\\', "");
-        let mut parts = language.split(['-', '_']);
-        variables.insert("lang", parts.next().unwrap_or_default().to_lowercase());
-        // A region has two letters or three digits; scripts have four letters.
-        if let Some(region) = parts.find(|part| {
-            part.len() == 2 && part.bytes().all(|byte| byte.is_ascii_alphabetic())
-                || part.len() == 3 && part.bytes().all(|byte| byte.is_ascii_digit())
-        }) {
-            variables.define("region", region.to_uppercase());
+    // The value is escaped text, in which `_` has a backslash.
+    let language = variables
+        .text("lang")
+        .and_then(|language| Language::parse(&language.render(None).replace('\\', "")));
+    if let Some(language) = language {
+        variables.insert("lang", language.code);
+        if let Some(region) = language.country {
+            variables.define("region", region);
         }
     }
     // Pandoc translates the word for the language in the metadata.
@@ -875,18 +872,8 @@ fn language(attr: &Attr) -> Option<String> {
     attr.key_values
         .iter()
         .find(|(key, _)| key == "lang")
-        .and_then(|(_, tag)| primary_language(tag))
-}
-
-/// The language that a tag starts with, or `None` when it cannot be one.
-fn primary_language(tag: &str) -> Option<String> {
-    tag.split(['-', '_', '\\'])
-        .next()
-        .filter(|primary| {
-            (2..=8).contains(&primary.len())
-                && primary.bytes().all(|byte| byte.is_ascii_alphabetic())
-        })
-        .map(str::to_ascii_lowercase)
+        .and_then(|(_, tag)| Language::parse(tag))
+        .map(|language| language.code)
 }
 
 /// Arguments given as `typst:` attributes: those for the element itself and

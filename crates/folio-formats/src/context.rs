@@ -2,6 +2,7 @@
 
 use crate::extensions::Extensions;
 use crate::highlight::{Token, TokenKind};
+use crate::language::Language;
 use crate::latex::engine::{Section, attribute, has_class, short_decimal, token_lines};
 use crate::registry::{
     ArtifactSink, FormatError, FormatOptions, SyntaxHighlighting, TopLevelDivision, Writer,
@@ -779,21 +780,9 @@ fn references(blocks: &[Block]) -> Option<&Attr> {
 
 /// ConTeXt's name for a language tag.
 fn language(tag: &str) -> Option<String> {
-    let mut parts = tag.split(['-', '_']);
-    let primary = parts.next()?;
-    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
-    {
-        return None;
-    }
-    let primary = primary.to_ascii_lowercase();
-    let rest: Vec<&str> = parts
-        .take_while(|part| {
-            !part.is_empty()
-                && part.len() <= 8
-                && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
-        })
-        .collect();
-    let has = |part: &str| rest.iter().any(|found| found.eq_ignore_ascii_case(part));
+    let language = Language::parse(tag)?;
+    let has = |part: &str| language.has(part);
+    let primary = language.code.clone();
     let with_region = |region: &str| format!("{primary}-{}", region.to_ascii_lowercase());
     Some(match primary.as_str() {
         "de" if has("1901") => "deo".into(),
