@@ -28,10 +28,12 @@ const TASK_HIGHLIGHTING: &str = "tk-match-the-last-odd-differences-from-pandoc-f
 const TASK_OVERLAPPING_CITATIONS: &str =
     "tk-match-the-given-names-pandoc-leaves-out-when-gro-ab6cc9";
 
-/// Rare differences that three closed tasks left, and the missing PDF features.
+/// Rare differences that closed tasks left.
 const TASK_RARE_LEFTOVERS: &str = "tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07";
 const TASK_FORMULA_WARNINGS: &str = "tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07";
 const TASK_ORG_CODE_BELOW: &str = "tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07";
+/// The PDF features that are missing.
+const TASK_PDF_LIMITS: &str = "tk-settle-the-documented-limits-of-folioforge-s-pdf-f5291c";
 const TASK_CHUNKED_ROLES: &str = "tk-warn-of-repeated-heading-roles-in-chunked-html-a-59b1f4";
 
 /// The feature of the by-cite case that had a task of its own.
@@ -53,6 +55,7 @@ const OWNERS: &[&str] = &[
     TASK_CROSS_FORMAT_OPTIONS,
     TASK_PACKAGE_WRITERS,
     TASK_PDF,
+    TASK_PDF_LIMITS,
     TASK_HIGHLIGHTING,
     TASK_OVERLAPPING_CITATIONS,
     TASK_RARE_LEFTOVERS,
@@ -90,7 +93,7 @@ fn option_task(option: &str) -> Option<&'static str> {
             TASK_CITATIONS
         }
         "--ipynb-output" => TASK_BIB_FAMILY,
-        "--pdf-engine" | "--pdf-engine-opt" => TASK_RARE_LEFTOVERS,
+        "--pdf-engine" | "--pdf-engine-opt" => TASK_PDF_LIMITS,
         "--toc/--table-of-contents/--toc-depth"
         | "--math-method/--mathml/--webtex/--katex/--mathjax/--gladtex" => TASK_MARKDOWN_FAMILY,
         "--tab-stop/--preserve-tabs" => TASK_LIGHTWEIGHT_FAMILY,
