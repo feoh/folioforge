@@ -62,25 +62,45 @@ pub(super) fn is_known(language: &str) -> bool {
 /// Tokens for a language by its reference name, if it has a lexer here.
 pub(super) fn tokenize(language: &str, source: &str) -> Option<Vec<Token>> {
     let comments = Rc::new(RefCell::new(CommentMarks::new(source.len())));
-    lex(language, source, comments).map(|(tokens, _)| tokens)
+    lex(language, source, Before::default(), comments).map(|(tokens, _)| tokens)
 }
 
-/// The same, with the strings, comments and other parts in which only rules of
-/// their own count, in order. Only lexers that stand for a definition which is not
-/// bundled tell of all of them.
+/// What comes before the code on its first line.
+#[derive(Clone, Copy)]
+pub(super) struct Before {
+    pub(super) length: usize,
+    /// Whether it is only white space.
+    pub(super) is_blank: bool,
+}
+
+impl Default for Before {
+    fn default() -> Self {
+        Self {
+            length: 0,
+            is_blank: true,
+        }
+    }
+}
+
+/// The same for code in a line, with the strings, comments and other parts in which
+/// only rules of their own count, in order. Only lexers that stand for a definition
+/// which is not bundled tell of all of them. The source begins with what comes before
+/// the code on its line, which can matter to rules.
 pub(super) fn lex(
     language: &str,
     source: &str,
+    before: Before,
     comments: Rc<RefCell<CommentMarks>>,
 ) -> Option<(Vec<Token>, Vec<Range<usize>>)> {
     let mut lexer = Lexer::new(source, comments);
+    lexer.position = before.length;
+    lexer.line_start.set((before.length, before.is_blank));
     match language {
         "bash" => bash::run(&mut lexer),
         "c" => c::run(&mut lexer, false),
         "c++" | "iso c++" => c::run(&mut lexer, true),
         "css" => css::run(&mut lexer),
-        "diff" => diff::run(&mut lexer, true),
-        "diff in a line" => diff::run(&mut lexer, false),
+        "diff" => diff::run(&mut lexer),
         "go" => go::run(&mut lexer),
         "haskell" => haskell::run(&mut lexer),
         "html" => html::run(&mut lexer),
@@ -93,6 +113,7 @@ pub(super) fn lex(
         "perl" => perl::run(&mut lexer),
         "php" => php::run(&mut lexer, php::Start::Code),
         "php page" => php::run(&mut lexer, php::Start::BorrowedPage),
+        "php start" => php::run(&mut lexer, php::Start::MovedTo),
         "php source" => php::run(&mut lexer, php::Start::BorrowedCode),
         "python" => python::run(&mut lexer),
         "r script" => r::run(&mut lexer),
@@ -132,7 +153,7 @@ pub(super) fn lex(
         "sed" => sed::run(&mut lexer),
         "terraform" => table::run(&mut lexer, &config::TERRAFORM),
         "zig" => table::run(&mut lexer, &zig::ZIG),
-        ".desktop" => table::run(&mut lexer, &config::DESKTOP),
+        ".desktop" | ".desktop start" => table::run(&mut lexer, &config::DESKTOP),
         "ada" => table::run(&mut lexer, &ada::ADA),
         "coldfusion" => table::run(&mut lexer, &coldfusion::COLDFUSION),
         "debiancontrol" => table::run(&mut lexer, &config::DEBIAN_CONTROL),
@@ -1150,7 +1171,7 @@ mod tests {
         let mut last = Vec::new();
         for _ in 0..200 {
             let source = line.repeat(100);
-            let (tokens, _) = lex("lua", &source, marks.clone()).unwrap();
+            let (tokens, _) = lex("lua", &source, super::Before::default(), marks.clone()).unwrap();
             let text: String = tokens.iter().map(|token| token.text.as_str()).collect();
             assert_eq!(text, source);
             last = tokens;

@@ -25,12 +25,14 @@ pub(super) static REST: Grammar = Grammar::new(&[
             rule(r"^\s*\.\. _[\w.:+ -]+?:(?:\s|$)", Type).enter("text"),
             rule(r"^\s*\.\. [\w.-]+(?::[\w.-]+)*::(?:\s|$)", Type).enter("text"),
             rule(r"^\s+__ ", Type).enter("text"),
-            embed(comment_length, comment),
+            look(r"^\s*\.\.(?:\s|$)", Go::Enter("comment")),
             look(r"^\s*::$", Go::Enter("text")),
             look(r"^\s*:(?:[^:]|\\:)*:(?:\s|$)", Go::Enter("field")),
             look("", Go::Enter("text")),
         ],
     ),
+    context("comment", Normal, &[embed(comment_length, comment).leave()])
+        .otherwise(Go::Swap("text")),
     context(
         "field",
         Normal,

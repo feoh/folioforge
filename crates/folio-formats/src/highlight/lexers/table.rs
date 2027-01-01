@@ -448,9 +448,11 @@ pub(super) fn run(lexer: &mut Lexer<'_>, grammar: &Grammar) {
     let mut stack = vec![0usize];
     // Where the string or comment begins that is open, and its place in the stack.
     let mut open: Option<(usize, usize)> = None;
+    // The first line begins with the source, even if the lexer starts in it.
+    let mut first_line = Some(0);
     while !lexer.rest().is_empty() {
-        let line_start = lexer.position;
-        let line_end = line_start + lexer.line_length();
+        let line_start = first_line.take().unwrap_or(lexer.position);
+        let line_end = lexer.position + lexer.line_length();
         let mut joins_lines = false;
         let mut idle_moves = 0;
         while lexer.position < line_end {

@@ -160,12 +160,9 @@ fn word(lexer: &mut Lexer<'_>, in_call: bool) {
         return lexer.take(TokenKind::Normal, length);
     }
     let is_joined = lexer.previous().is_some_and(|last| JOINING.contains(&last));
-    let is_keyword = CONTROL.contains(&word) || CONSTANTS.contains(&word);
-    let kind = if is_joined && is_keyword {
-        TokenKind::Normal
-    } else if CONTROL.contains(&word) {
+    let kind = if CONTROL.contains(&word) && !is_joined {
         TokenKind::ControlFlow
-    } else if CONSTANTS.contains(&word) {
+    } else if CONSTANTS.contains(&word) && !is_joined {
         TokenKind::Constant
     } else if after[spaces..].starts_with('(') && word.is_ascii() {
         TokenKind::Function

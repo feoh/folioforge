@@ -343,9 +343,7 @@ pub(super) static DEBIAN_CONTROL: Grammar = Grammar::new(&[
         Normal,
         &[
             rule(
-                "^(?:Breaks|Build-Conflicts|Build-Conflicts-Indep|Build-Depends|\
-                 Build-Depends-Indep|Conflicts|Depends|Enhances|Pre-Depends|Provides|Recommends|\
-                 Replaces|Suggests):",
+                r"\b(?:Breaks|Build-Conflicts|Build-Conflicts-Indep|Build-Depends|Build-Depends-Indep|Conflicts|Depends|Enhances|Pre-Depends|Provides|Recommends|Replaces|Suggests):",
                 Keyword,
             )
             .enter("relations"),
