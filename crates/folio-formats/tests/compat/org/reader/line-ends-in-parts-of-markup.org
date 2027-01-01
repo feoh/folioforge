@@ -1,0 +1,44 @@
+#+MACRO: m /q/
+
+x *b
+a_{=c=}
+d*
+
+x *b
+[[u][/e
+f/]]
+d*
+
+x *b [cite:e
+f @k]
+d*
+
+x *b [cite:e
+f
+/g/ @k]
+d*
+
+x *b
+[cite:e
+h /g/ @k] d*
+
+x *b
+[cite:@k;@j; /e/]
+d*
+
+x *b
+{{{m}}}
+d*
+
+x *b
+a_{e_{*c*}}
+d*
+
+x *b
+[cite:
+/e/ @k]
+d*
+
+a_{ b } and a^{ }
+
+a_{*b* } *c*

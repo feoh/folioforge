@@ -2606,8 +2606,18 @@ fn collect_anchors(blocks: &[Block], anchors: &mut HashSet<String>) {
     }
     crate::layout::blocks::visit_inlines(blocks, &mut |inlines| {
         for inline in inlines {
-            if let Inline::Span(attr, _) = inline {
-                anchors.insert(attr.identifier.clone());
+            match inline {
+                Inline::Span(attr, _) => {
+                    anchors.insert(attr.identifier.clone());
+                }
+                Inline::Cite(citations, _) => {
+                    for citation in citations {
+                        for text in [&citation.prefix, &citation.suffix] {
+                            collect_anchors(&[Block::Plain(text.clone())], anchors);
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     });
@@ -2621,6 +2631,12 @@ fn resolve_names(blocks: &mut [Block], anchors: &HashSet<String>) {
                 resolve_names(blocks, anchors);
             } else if let Some(inner) = children_mut(inline) {
                 resolve(inner, anchors);
+            }
+            if let Inline::Cite(citations, _) = inline {
+                for citation in citations {
+                    resolve(&mut citation.prefix, anchors);
+                    resolve(&mut citation.suffix, anchors);
+                }
             }
             let Inline::Link(attr, label, target) = inline else {
                 continue;

@@ -8,9 +8,10 @@ use crate::md::parser::InlineCommands;
 use crate::repetition;
 use crate::rst::is_uri;
 use folio_core::model::{Attr, Block, Citation, CitationMode, Inline, MathType, QuoteType, Target};
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::rc::Rc;
 
 /// Markup nested deeper than this is read as text.
 const MAX_DEPTH: usize = 48;
@@ -73,7 +74,10 @@ pub(super) fn parse_above(
     let mut parser = Parser::new(&chars[..own_end], opening, extensions, notes, 0);
     parser.below = below.map(|below| Below {
         chars: &chars,
-        marks: below.chars().filter(|ch| MARKS.contains(*ch)).collect(),
+        marks: below
+            .chars()
+            .filter(|ch| *ch == ']' || MARKS.contains(*ch))
+            .collect(),
         least_steps: notes.steps.get() / 2,
     });
     parser.elements = elements;
@@ -161,31 +165,16 @@ pub(super) fn cells(source: &str, extensions: Extensions, notes: &Notes<'_>) -> 
 struct Below<'a> {
     /// The paragraph with this line.
     chars: &'a [char],
-    /// The marks that are in this line.
+    /// The marks and closing brackets that are in this line.
     marks: HashSet<char>,
     /// With fewer steps left than this, it is not looked at any more.
     least_steps: usize,
 }
 
-/// Text before or after the key of a citation. Pandoc reads it like a paragraph
-/// and leaves out what comes after the end of that.
-fn parse_affix(
-    source: &str,
-    mark_around: Option<char>,
-    extensions: Extensions,
-    notes: &Notes<'_>,
-    depth: usize,
-) -> Inlines {
-    let chars: Vec<char> = source.chars().collect();
-    let mut parser = Parser::new(&chars, Opening::Anywhere, extensions, notes, depth);
-    parser.is_affix = true;
-    parser.mark_around = mark_around;
-    let mut out = Inlines::default();
-    while let Some(object) = parser.object() {
-        out.append(object);
-    }
-    out
-}
+/// Parts of the text that are read by themselves: by the place of their object in all
+/// of the text, the mark around it, the count of line ends before them and whether it
+/// is in single quotes, the count after them.
+type Parts = HashMap<(usize, Option<char>, usize, bool), usize>;
 
 /// Where the parser is and what came directly before.
 #[derive(Clone, Debug, Default)]
@@ -252,6 +241,12 @@ struct Parser<'a> {
     /// The same for markup that was tried by itself. It can hold more markup
     /// than where it stands, so its end can be another one.
     closed_alone: HashMap<Search, (Place, &'a [char])>,
+    /// What was found out about parts of the text while markup was checked.
+    parts: Rc<RefCell<Parts>>,
+    /// Where this text starts in the one that `parts` has the places of.
+    origin: usize,
+    /// By the end of the text, its last closing bracket.
+    last_brackets: HashMap<usize, Option<usize>>,
     /// By the end of the text, what does not occur in it from a place on.
     absent: HashMap<usize, HashMap<String, usize>>,
     /// What is known of code, by its mark, the one around it and the end of the
@@ -272,6 +267,8 @@ struct Parser<'a> {
     elements: HashSet<usize>,
     /// The innermost markup around the text, if this is a part of another one.
     mark_around: Option<char>,
+    /// The text is a part of another one that is read by itself.
+    is_part: bool,
     /// The text ends where a paragraph would.
     is_affix: bool,
 }
@@ -339,6 +336,9 @@ impl<'a> Parser<'a> {
             is_checking: false,
             closed: HashMap::new(),
             closed_alone: HashMap::new(),
+            parts: Rc::default(),
+            origin: 0,
+            last_brackets: HashMap::new(),
             absent: HashMap::new(),
             code_ends: HashMap::new(),
             closings: HashMap::new(),
@@ -349,6 +349,7 @@ impl<'a> Parser<'a> {
             below: None,
             elements: HashSet::new(),
             mark_around: None,
+            is_part: false,
             is_affix: false,
         }
     }
@@ -621,23 +622,72 @@ impl<'a> Parser<'a> {
         self.notes.steps.get() == 0
     }
 
-    /// Read a part of the text that Pandoc reads by itself.
-    fn nested(&mut self, source: &str) -> Inlines {
+    /// Read a part of the text that Pandoc reads by itself. It starts at `from`, if
+    /// it stands in the text like this.
+    fn nested(&mut self, source: &str, from: Option<usize>) -> Inlines {
         self.place.after_opening = None;
         if self.is_checking {
-            // To read it here as well would double the work at every level.
+            self.check_parts(&[source], from, false);
             return Inlines::default();
         }
         if self.depth >= MAX_DEPTH {
             return Inlines::str(source);
         }
+        self.part(source, from, false)
+    }
+
+    fn part(&mut self, source: &str, from: Option<usize>, is_affix: bool) -> Inlines {
         let chars: Vec<char> = source.chars().collect();
         let depth = self.depth + 1;
         let opening = Opening::Anywhere;
         let mut parser = Parser::new(&chars, opening, self.extensions, self.notes, depth);
-        parser.place.in_single_quotes = self.place.in_single_quotes;
+        if let Some(from) = from {
+            parser.parts = Rc::clone(&self.parts);
+            parser.origin = self.origin + from;
+        }
+        parser.is_part = true;
+        parser.is_affix = is_affix;
+        parser.is_checking = self.is_checking;
+        // The text around a key has its own quotations.
+        parser.place.in_single_quotes = self.place.in_single_quotes && !is_affix;
         parser.mark_around = self.innermost_mark();
-        parser.objects()
+        parser.place.lines = self.place.lines;
+        let mut out = Inlines::default();
+        // The text of an affix ends where a paragraph would.
+        while parser.place.at < chars.len() {
+            if !is_affix {
+                parser.advance(&mut out);
+            } else if let Some(object) = parser.object() {
+                out.append(object);
+            } else {
+                break;
+            }
+        }
+        self.place.lines = parser.place.lines;
+        out
+    }
+
+    /// Count the line ends in parts of the object here without reading them for
+    /// good. Each object is looked at only once for that: to do it again for the
+    /// markup around it would double the work at every level.
+    fn check_parts(&mut self, sources: &[&str], from: Option<usize>, is_affix: bool) {
+        let around = self.innermost_mark();
+        let changes_nothing = |source: &&str| !source.contains(['*', '/', '+', '_', '{', '\n']);
+        if around.is_none() || self.depth >= MAX_DEPTH || sources.iter().all(changes_nothing) {
+            return;
+        }
+        let before = self.place.lines;
+        let at = self.origin + self.place.at;
+        let key = (at, around, before, self.place.in_single_quotes);
+        let known = self.parts.borrow().get(&key).copied();
+        if let Some(lines) = known {
+            self.place.lines = lines;
+            return;
+        }
+        for source in sources {
+            self.part(source, from, is_affix);
+        }
+        self.parts.borrow_mut().insert(key, self.place.lines);
     }
 
     /// Read all of the text.
@@ -675,7 +725,10 @@ impl<'a> Parser<'a> {
             }
             self.place.lines += 1;
             let ends_markup = self.place.lines > 1 || self.elements.contains(&start.at);
-            if !self.place.open.is_empty() && ends_markup {
+            // The text around a key is in the markup around the citation.
+            let is_marked_up =
+                !self.place.open.is_empty() || self.is_affix && self.mark_around.is_some();
+            if is_marked_up && ends_markup {
                 self.place = start;
                 return None;
             }
@@ -758,7 +811,11 @@ impl<'a> Parser<'a> {
         let length = below.iter().position(|ch| *ch == '\n');
         let line: String = below[..length.unwrap_or(below.len())].iter().collect();
         self.spend(line.len() / SCAN);
-        if length.is_none() && line.trim().is_empty() {
+        // A marker at the very end of the text has no space or line end after it.
+        let is_marker = line
+            .chars()
+            .all(|ch| ch.is_alphanumeric() || "+-#:.)".contains(ch));
+        if length.is_none() && (line.trim().is_empty() || is_marker) {
             return false;
         }
         starts_element(&line, self.extensions)
@@ -832,7 +889,7 @@ impl<'a> Parser<'a> {
     fn open(&mut self, mark: char) {
         // The markup around it can go on over one more line end after this, but
         // code changes nothing for that.
-        if self.place.open.is_empty() || !matches!(mark, '=' | '~') {
+        if !matches!(mark, '=' | '~') {
             self.place.lines = 0;
         }
         self.place.open.push(mark);
@@ -1205,12 +1262,10 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
-                let content = if next == '{' {
-                    self.slice(start + 1, start + length - 1)
-                } else {
-                    self.slice(start, start + length)
-                };
-                (self.nested(&content).trimmed().0, start + length)
+                let braces = usize::from(next == '{');
+                let from = start + braces;
+                let content = self.slice(from, start + length - braces);
+                (self.nested(&content, Some(from)).0, start + length)
             } else if self.extensions.braced_scripts_only {
                 return None;
             } else if next == '*' {
@@ -1286,6 +1341,9 @@ impl<'a> Parser<'a> {
         if self.chars.get(text - 1) != Some(&':') || is_empty {
             return None;
         }
+        if !self.has_bracket(text) {
+            return None;
+        }
         if self.note_depth >= MAX_DEPTH {
             self.too_deep = true;
             return None;
@@ -1321,15 +1379,53 @@ impl<'a> Parser<'a> {
         Inline::Str(format!("[{label}]"))
     }
 
+    /// Whether a closing bracket comes at all after this place, which can be in the
+    /// lines below.
+    fn has_bracket(&mut self, from: usize) -> bool {
+        let is_below = |below: &Below<'_>| below.marks.contains(&']');
+        if self.below.as_ref().is_some_and(is_below) {
+            return true;
+        }
+        let chars = self.chars;
+        let last = self.last_brackets.entry(chars.len());
+        let last = last.or_insert_with(|| chars.iter().rposition(|ch| *ch == ']'));
+        if last.is_some_and(|last| last >= from) {
+            return true;
+        }
+        self.beyond.is_some_and(|(beyond, start)| {
+            let last = beyond.ends.get("]").and_then(|places| places.last());
+            last.is_some_and(|last| *last >= start + from)
+        })
+    }
+
     fn note_text(&mut self) -> Option<Inlines> {
+        let nesting = self.nesting();
+        let was_too_deep = std::mem::take(&mut self.too_deep);
+        let mut points = Vec::new();
         let mut contents = Inlines::default();
-        while self.peek(0) != Some(']') {
-            contents.append(self.object()?);
+        let is_closed = loop {
+            if self.peek(0) == Some(']') {
+                break true;
+            }
+            // Many notes can start in a text without an end for any of them.
+            let point = self.search(']', self.innermost_mark());
+            if self.failed_from(&point) {
+                break false;
+            }
+            points.push(point);
+            match self.object() {
+                Some(object) => contents.append(object),
+                None => break false,
+            }
             if self.is_exhausted() {
                 return None;
             }
+        };
+        if !is_closed {
+            self.fail(points, nesting);
         }
-        Some(contents)
+        self.too_deep |= was_too_deep;
+        is_closed.then_some(contents)
     }
 
     /// Citations keep their source text until a citation processor runs.
@@ -1342,19 +1438,18 @@ impl<'a> Parser<'a> {
         }
         let close = self.citation_end()?;
         let source = self.slice(self.place.at, close + 1);
-        let affix = |text: &str| {
-            if self.is_checking {
-                return Inlines::default();
-            }
-            parse_affix(
-                text,
-                self.innermost_mark(),
-                self.extensions,
-                self.notes,
-                self.depth + 1,
-            )
+        let citations = if self.is_checking {
+            let mut affixes = Vec::new();
+            let citations = citations(&source, |text| {
+                affixes.push(text.to_owned());
+                Inlines::default()
+            })?;
+            let affixes: Vec<&str> = affixes.iter().map(String::as_str).collect();
+            self.check_parts(&affixes, None, true);
+            citations
+        } else {
+            citations(&source, |text| self.part(text, None, true))?
         };
-        let citations = citations(&source, affix)?;
         let cite = Inline::Cite(citations, text(&source).0);
         self.place.at = close + 1;
         self.place.after_opening = None;
@@ -1424,7 +1519,8 @@ impl<'a> Parser<'a> {
             citations.push(citation_for(key, mode));
             end = from + key.chars().count();
         }
-        if citations.is_empty() {
+        // In a part that is read by itself, Pandoc finds no end of the last key.
+        if citations.is_empty() || self.is_part && end == self.chars.len() {
             return None;
         }
         let source = self.slice(self.place.at, end);
@@ -1496,7 +1592,7 @@ impl<'a> Parser<'a> {
                             title: String::new(),
                         },
                     ),
-                    None => link_to(&target, self.nested(&label).0),
+                    None => link_to(&target, self.nested(&label, Some(after + 1)).0),
                 }
             }
             _ => return None,
@@ -1620,7 +1716,7 @@ impl<'a> Parser<'a> {
             return None;
         }
         self.place.at = end + 3;
-        Some(self.nested(&expansion))
+        Some(self.nested(&expansion, None))
     }
 
     fn command(&mut self) -> Option<Inlines> {
@@ -1922,8 +2018,24 @@ fn citation_for(key: &str, mode: CitationMode) -> Citation {
     }
 }
 
+/// Whether this can stand around the key of a citation: its brackets are closed in
+/// it, and it has no superscript.
+fn is_affix(text: &str) -> bool {
+    let mut level = 0_usize;
+    for ch in text.chars() {
+        match ch {
+            '^' => return false,
+            '[' => level += 1,
+            ']' if level == 0 => return false,
+            ']' => level -= 1,
+            _ => {}
+        }
+    }
+    level == 0
+}
+
 /// The citations in `source`, with the text around their keys read by `affix`.
-fn citations(source: &str, affix: impl Fn(&str) -> Inlines) -> Option<Vec<Citation>> {
+fn citations(source: &str, mut affix: impl FnMut(&str) -> Inlines) -> Option<Vec<Citation>> {
     let (style, rest) = source
         .strip_prefix("[cite")?
         .strip_suffix(']')?
@@ -1940,11 +2052,12 @@ fn citations(source: &str, affix: impl Fn(&str) -> Inlines) -> Option<Vec<Citati
     if rest[..start].matches('\n').count() > 1 {
         return None;
     }
+    let ends_key = |ch: char| !ch.is_alphanumeric() && !"-.:?!`'/*@+|(){}<>&_^$#%~".contains(ch);
     let parts: Vec<(&str, Option<&str>)> = rest
         .split(';')
         .map(|part| match part.split_once('@') {
-            Some((prefix, key)) => (prefix, Some(key)),
-            None => (part, None),
+            Some((prefix, key)) if is_affix(prefix) => (prefix, Some(key)),
+            _ => (part, None),
         })
         .collect();
     // Text without a key belongs to all citations, before or after them.
@@ -1953,8 +2066,11 @@ fn citations(source: &str, affix: impl Fn(&str) -> Inlines) -> Option<Vec<Citati
         .iter()
         .enumerate()
         .all(|(index, (text, key))| match key {
-            Some(key) => !key.is_empty() && !key.starts_with(is_space),
-            None => !text.is_empty() && (index == 0 || index == last),
+            Some(key) => {
+                let end = key.find(ends_key).unwrap_or(key.len());
+                end > 0 && is_affix(&key[end..])
+            }
+            None => (index == 0 || index == last) && is_affix(text),
         });
     if !is_valid || parts.iter().all(|(_, key)| key.is_none()) {
         return None;
@@ -1967,20 +2083,14 @@ fn citations(source: &str, affix: impl Fn(&str) -> Inlines) -> Option<Vec<Citati
         }
         let Some(key) = key else {
             match result.last_mut() {
-                Some(last) => {
-                    let mut suffix = Inlines(std::mem::take(&mut last.suffix));
-                    suffix.append(affix(prefix));
-                    last.suffix = suffix.0;
-                }
+                Some(last) => last.suffix.extend(affix(prefix).0),
                 None => common_prefix = affix(prefix).trimmed().0,
             }
             continue;
         };
-        let end = key
-            .find(|ch: char| is_space(ch) || ch == ',')
-            .unwrap_or(key.len());
+        let end = key.find(ends_key).unwrap_or(key.len());
         let (key, suffix) = key.split_at(end);
-        let mode = if index > 0 && mode == CitationMode::AuthorInText {
+        let mode = if !result.is_empty() && mode == CitationMode::AuthorInText {
             CitationMode::NormalCitation
         } else {
             mode
@@ -2177,6 +2287,46 @@ mod tests {
                 let taken = usize::MAX - steps.get();
                 let allowed = (text.len() + below.len()) * 16 + 100_000;
                 assert!(taken < allowed, "{unit}: {taken} of {allowed}");
+            });
+        }
+    }
+
+    #[test]
+    fn open_notes_and_markup_in_parts_take_linear_time() {
+        for (unit, end) in [
+            ("[fn:: ", ""),
+            ("[fn:x: b ", ""),
+            ("[fn:: *b ", ""),
+            ("[fn:: 'b \"c /d ", ""),
+            ("[fn:: *a_{b /c/} ", ""),
+            ("[fn:: a ", "]"),
+            ("*a\n[fn:: b_{/c/}\n", ""),
+            ("*a_{", "}*"),
+            ("*a [[u][b ", ""),
+            ("*a_{/b/} ", ""),
+            ("*a [cite:/b/ @k] ", ""),
+        ] {
+            let limit = std::time::Duration::from_secs(10);
+            crate::linear_time::assert_linear(unit, 2_000, limit, |size| {
+                let steps = Cell::new(usize::MAX);
+                let notes = Notes {
+                    definitions: &HashMap::new(),
+                    later: None,
+                    links: &HashMap::new(),
+                    macros: &HashMap::new(),
+                    steps: &steps,
+                };
+                let extensions = Extensions {
+                    emphasis: true,
+                    scripts: true,
+                    notes: true,
+                    citations: true,
+                    smart: true,
+                    smart_quotes: true,
+                    ..Extensions::default()
+                };
+                let text = unit.repeat(size) + &end.repeat(size);
+                parse(&text, Opening::AtStart, extensions, &notes);
             });
         }
     }

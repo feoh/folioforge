@@ -1,0 +1,41 @@
+<<y>> Anchor.
+
+[cite:@k a;b]
+
+[cite:@k;]
+
+[cite:;@k a; ]
+
+[cite/t:;@k b; @j c]
+
+[cite:@k a^{b}]
+
+[cite:@k^b]
+
+[cite:see [a;b] @k]
+
+[cite:@k [a@b] c]
+
+[cite:a [b @k] c]
+
+[cite:@k ;[a@c] d]
+
+[cite:@k[1]]
+
+[cite:@a=b]
+
+[cite:@k [[http://a.b/;c][d]]]
+
+[cite:@k a
++]
+
+[cite:@k a
+-----]
+
+[cite:@k cite:a]
+
+a_{cite:a} a_{cite:a b}
+
+[cite:@k <<x>>] [[x]]
+
+[cite:[[y]] @k [[y][z]] [[q][z]]]

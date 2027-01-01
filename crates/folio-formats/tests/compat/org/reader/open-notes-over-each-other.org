@@ -1,0 +1,6 @@
+a [fn:: b [fn:: b [fn:: b [fn:: b [fn:: b [fn:: b [fn:: b [fn:: b [fn:: b [fn:: b [fn:: b [fn:: b 
+
+c [fn:: *d [fn:: *d [fn:: *d [fn:: *d [fn:: *d [fn:: *d ]
+
+_=_=a
+- * ==[fn:: [fn:: [fn:: [fn:: [fn:: [fn:: [fn:: [fn:: [fn:: [fn:: [fn:: [fn:: [fn:: 
