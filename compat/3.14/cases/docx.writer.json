@@ -2452,7 +2452,10 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A division of class columns with an identifier that holds only a heading: Pandoc sets the bookmark around the paragraph of the heading, Folioforge inside of it. A link leads to the same heading. No text of the document is lost. 0.1.1 did the same. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
+    "writer_options": [
+      "--reference-doc=tests/compat/docx/writer/reference.docx"
+    ]
   },
-  {"id": "docx-writer-classed-content-and-negative-spaces-in-formulas", "reader": "json", "writer": "docx", "input": "crates/folio-formats/tests/compat/html/writer/classed-content-and-negative-spaces-in-formulas.json", "json_document": "crates/folio-formats/tests/compat/html/writer/classed-content-and-negative-spaces-in-formulas.json", "compare_as": "zip", "feature_ids": ["docx-writer-classed-content-and-negative-spaces-in-formulas"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--reference-doc=tests/compat/docx/writer/reference.docx"], "normalization_exceptions": ["docx-core-created-modified-timestamps"]}
+  {"id": "docx-writer-classed-content-and-negative-spaces-in-formulas", "reader": "json", "writer": "docx", "input": "crates/folio-formats/tests/compat/html/writer/classed-content-and-negative-spaces-in-formulas.json", "json_document": "crates/folio-formats/tests/compat/html/writer/classed-content-and-negative-spaces-in-formulas.json", "compare_as": "zip", "feature_ids": ["docx-writer-classed-content-and-negative-spaces-in-formulas"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--reference-doc=tests/compat/docx/writer/reference.docx"], "normalization_exceptions": ["docx-core-created-modified-timestamps"]},
+  {"id": "docx-writer-divisions-with-a-heading-in-other-blocks", "reader": "json", "writer": "docx", "input": "crates/folio-formats/tests/compat/docx/writer/divisions-with-a-heading-in-other-blocks.json", "json_document": "crates/folio-formats/tests/compat/docx/writer/divisions-with-a-heading-in-other-blocks.json", "compare_as": "zip", "feature_ids": ["docx-writer-divisions-with-a-heading-in-other-blocks"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--reference-doc=tests/compat/docx/writer/reference.docx"], "normalization_exceptions": ["docx-core-created-modified-timestamps"]}
 ]

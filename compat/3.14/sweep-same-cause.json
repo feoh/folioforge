@@ -56,9 +56,6 @@
     ]
   },
   "chunkedhtml": {
-    "crates/folio-formats/tests/compat/html/writer/heading-and-text-in-columns.json": [
-      "html-writer-heading-and-text-in-columns"
-    ],
     "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json": [
       "chunkedhtml-writer-links-to-figures-and-code-in-other-files"
     ],
@@ -75,11 +72,6 @@
   "context": {
     "crates/folio-formats/tests/compat/epub/reader/links-and-identifiers.expected.json": [
       "context-writer-sweep-2150bac4"
-    ]
-  },
-  "djot": {
-    "crates/folio-formats/tests/compat/html/writer/heading-and-text-in-columns.json": [
-      "djot-writer-heading-alone-in-columns"
     ]
   },
   "docx": {

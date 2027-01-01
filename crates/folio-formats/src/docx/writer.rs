@@ -12,7 +12,7 @@ use crate::extensions::Extensions;
 use crate::html::terms::caption_labels;
 use crate::xml_doc::metadata_text;
 use crate::{
-    layout::blocks::task_item,
+    layout::blocks::{stays_container, task_item},
     registry::{
         ArtifactSink, FormatError, FormatOptions, OutputKind, SyntaxHighlighting, TopLevelDivision,
         Writer,
@@ -896,10 +896,13 @@ impl DocumentWriter<'_> {
         if attr.identifier == "refs" || has_class("csl-bib-body") {
             inner.set_bibliography(attr);
         }
-        // The name of a Div that is one section belongs on its heading.
+        // The name of a Div that is one section belongs on its heading. In lists,
+        // quotations, tables and notes only a Div that claims to be one is.
+        let can_be_section = has_class("section") || self.containers == 0 && !stays_container(attr);
         let named_heading = match children.first() {
             Some(Block::Header(level, heading, content))
-                if heading.identifier.is_empty()
+                if can_be_section
+                    && heading.identifier.is_empty()
                     && !attr.identifier.is_empty()
                     && !has_heading_up_to(&children[1..], *level) =>
             {

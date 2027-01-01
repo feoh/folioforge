@@ -52,11 +52,7 @@ impl Writer for TexinfoWriter {
 }
 
 struct Node {
-    /// The title as a menu shows it next to a numbered name: every space stays.
-    label: String,
     name: String,
-    /// Whether the name is the title without a number.
-    is_first: bool,
 }
 
 impl template::FragmentWriter for Renderer {
@@ -111,15 +107,10 @@ impl Renderer {
         collect_headings(blocks, &mut headings);
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
         for (attr, title) in headings {
-            renderer.in_node_name = true;
-            let title = renderer.inlines(title);
-            let label = title.clone().nowrap_preserving_spaces().render(None);
-            let title = crate::layout::Doc::from(title).render(None);
-            renderer.in_node_name = false;
+            let (_, title) = renderer.node_title(title);
             let count = seen.entry(title.clone()).or_default();
             *count += 1;
-            let is_first = *count == 1;
-            let name = if is_first {
+            let name = if *count == 1 {
                 title
             } else {
                 format!("{title} {count}")
@@ -129,13 +120,19 @@ impl Renderer {
                     .by_identifier
                     .insert(attr.identifier.clone(), renderer.nodes.len());
             }
-            renderer.nodes.push(Node {
-                label,
-                name,
-                is_first,
-            });
+            renderer.nodes.push(Node { name });
         }
         renderer
+    }
+
+    /// A title as a menu shows it next to another name, with every space, and
+    /// as the name of a node.
+    fn node_title(&mut self, title: &[Inline]) -> (String, String) {
+        let outer = std::mem::replace(&mut self.in_node_name, true);
+        let title = self.inlines(title);
+        self.in_node_name = outer;
+        let label = title.clone().nowrap_preserving_spaces().render(None);
+        (label, crate::layout::Doc::from(title).render(None))
     }
 
     /// Links to the headings of `level` that come before one above it.
@@ -143,17 +140,19 @@ impl Renderer {
         let mut index = self.next_node;
         let mut lines = Vec::new();
         for block in blocks {
-            if let Block::Header(found, _, _) = block {
+            if let Block::Header(found, _, title) = block {
                 if *found < level {
                     break;
                 }
-                if *found == level
-                    && let Some(node) = self.nodes.get(index)
-                {
-                    lines.push(Doc::text(&if node.is_first {
-                        format!("* {}::", node.name)
+                if *found == level && index < self.nodes.len() {
+                    // Names were made before links could find their nodes, so
+                    // a title with a link can read otherwise here.
+                    let (label, short) = self.node_title(title);
+                    let name = &self.nodes[index].name;
+                    lines.push(Doc::text(&if short == *name {
+                        format!("* {name}::")
                     } else {
-                        format!("* {}: {}.", node.label, node.name)
+                        format!("* {label}: {name}.")
                     }));
                 }
             }

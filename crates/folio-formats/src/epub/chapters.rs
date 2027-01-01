@@ -8,9 +8,10 @@ use crate::{
     html::{
         book::{Place, PlaceNaming},
         contents::Entry,
-        flow::{Flow, Heading, Section, stays_container},
+        flow::{Flow, Heading, Section},
         output_identifier,
     },
+    layout::blocks::stays_container,
     registry::FormatOptions,
     tiki::identifiers::{IdentifierOptions, IdentifierRegistry, inline_list_to_identifier},
 };
