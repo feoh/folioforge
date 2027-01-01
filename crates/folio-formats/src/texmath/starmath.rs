@@ -340,7 +340,8 @@ impl StarMath<'_> {
             let after_operator = previous
                 .as_ref()
                 .is_some_and(|previous| matches!(previous.trail, Trail::Operator | Trail::Limits));
-            if piece.text.is_empty() || piece.text == " " && after_operator {
+            if piece.text.is_empty() || piece.text == " " && (after_operator || out.ends_with(' '))
+            {
                 return;
             }
             let apart = previous
@@ -616,7 +617,7 @@ impl StarMath<'_> {
         second: &Option<Box<Expr>>,
     ) -> Piece {
         let mut text = match base {
-            Expr::Identifier(name) if name.is_empty() => "{}".to_owned(),
+            Expr::Identifier(name) | Expr::Symbol(_, name) if name.is_empty() => "{}".to_owned(),
             Expr::Group(children) if children.is_empty() => "{}".to_owned(),
             Expr::Function(_) | Expr::Symbol(..) => self.piece(base).text,
             Expr::Script { .. } => format!("{{{}}}", self.group(base)),

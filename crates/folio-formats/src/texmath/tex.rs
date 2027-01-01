@@ -735,6 +735,29 @@ impl Parser {
         argument
     }
 
+    /// What comes after `\bmod` and its kind: a whole number or another item, with
+    /// its scripts.
+    fn modulus(&mut self) -> Parsed<Expr> {
+        let mut items = Vec::new();
+        loop {
+            self.skip_space();
+            let is_missing = self
+                .peek()
+                .is_none_or(|next| next != '{' && is_reserved(next));
+            if is_missing || self.depth >= MAX_DEPTH {
+                return self.argument_of(Argument::Item);
+            }
+            self.depth += 1;
+            let item = self.item(&mut items);
+            self.depth -= 1;
+            item?;
+            // A label is no item.
+            if let Some(modulus) = items.pop() {
+                return Ok(modulus);
+            }
+        }
+    }
+
     fn argument_token(&mut self, kind: Argument) -> Parsed<Expr> {
         self.skip_space();
         let is_token = kind == Argument::Token;
@@ -781,6 +804,7 @@ impl Parser {
                 self.position += 1;
                 Expr::from_sequence(self.braced()?)
             }
+            _ if next.is_ascii_digit() && kind == Argument::Classed => Expr::Number(self.number()),
             _ if next.is_ascii_digit() => {
                 self.position += 1;
                 Expr::Number(next.to_string())
@@ -1198,7 +1222,7 @@ impl Parser {
                 }
             }
             "bmod" | "mod" => {
-                let modulus = self.argument_of(Argument::Item)?;
+                let modulus = self.modulus()?;
                 Expr::Group(vec![
                     Expr::Space(if name == "mod" { 444 } else { 222 }),
                     Expr::Function("mod".into()),
@@ -1207,7 +1231,7 @@ impl Parser {
                 ])
             }
             "pmod" => {
-                let modulus = self.argument_of(Argument::Item)?;
+                let modulus = self.modulus()?;
                 Expr::Group(vec![
                     Expr::Space(222),
                     Expr::Symbol(Class::Open, "(".into()),
@@ -1220,7 +1244,7 @@ impl Parser {
             "pod" => Expr::Group(vec![
                 Expr::Space(222),
                 Expr::Symbol(Class::Open, "(".into()),
-                self.argument_of(Argument::Item)?,
+                self.modulus()?,
                 Expr::Symbol(Class::Close, ")".into()),
             ]),
             "boxed" => Expr::Boxed(self.boxed_argument()?),
