@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language name="Moves" section="Markup" extensions="*.moves">
+<highlighting><contexts>
+<context name="Top" attribute="T" lineEndContext="#stay"><StringDetect attribute="K" context="##PHP/PHP" String="@0@"/><StringDetect attribute="K" context="##MediaWiki" String="@1@"/><StringDetect attribute="K" context="##Debian Control" String="@2@"/><StringDetect attribute="K" context="##.desktop" String="@3@"/></context>
+</contexts><itemDatas><itemData name="T" defStyleNum="dsNormal"/><itemData name="K" defStyleNum="dsKeyword"/></itemDatas></highlighting>
+</language>

@@ -7013,5 +7013,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "options-html-syntax-definition-moves-to-left-out-languages", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/options/moves-to-left-out-languages.json", "json_document": "crates/folio-formats/tests/compat/options/moves-to-left-out-languages.json", "compare_as": "text", "feature_ids": ["left-out-syntax-definition", "syntax-definition"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--syntax-definition=moves-to-left-out-languages.xml"]},
+  {"id": "options-html-syntax-definition-moves-to-left-out-languages-in-a-line", "reader": "json", "writer": "html", "input": "crates/folio-formats/tests/compat/options/moves-to-left-out-languages-in-a-line.json", "json_document": "crates/folio-formats/tests/compat/options/moves-to-left-out-languages-in-a-line.json", "compare_as": "text", "feature_ids": ["left-out-syntax-definition", "syntax-definition"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "writer_options": ["--syntax-definition=moves-to-left-out-languages-in-a-line.xml"], "known_gap": "The code starts in the middle of a line, behind the mark that moves to a language whose definition is not bundled for its license. Pandoc reads `<?php` in PHP/PHP as operators, marks the emphasis of MediaWiki, leaves the first field of Debian Control plain and gives the text of .desktop its own color; the lexers of Folioforge do not. Only colors differ. Task: tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07."}
 ]

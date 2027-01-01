@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language name="Moves" section="Markup" extensions="*.moves">
+<highlighting><contexts>
+<context name="Top" attribute="T" lineEndContext="#stay"><StringDetect attribute="K" context="##C" String="@0@"/><StringDetect attribute="K" context="##R Script" String="@1@"/><StringDetect attribute="K" context="##Lua" String="@2@"/><StringDetect attribute="K" context="##C#" String="@3@"/><StringDetect attribute="K" context="##Diff" String="@4@"/><StringDetect attribute="K" context="##Jira" String="@5@"/><StringDetect attribute="K" context="##reStructuredText" String="@6@"/><StringDetect attribute="K" context="##Ada" String="@7@"/><StringDetect attribute="K" context="##ColdFusion" String="@8@"/><StringDetect attribute="K" context="##IDL" String="@9@"/><StringDetect attribute="K" context="##Objective-C" String="@10@"/><StringDetect attribute="K" context="##OpenCL" String="@11@"/><StringDetect attribute="K" context="##PostScript" String="@12@"/><StringDetect attribute="K" context="##scilab" String="@13@"/><StringDetect attribute="K" context="##SGML" String="@14@"/></context>
+</contexts><itemDatas><itemData name="T" defStyleNum="dsNormal"/><itemData name="K" defStyleNum="dsKeyword"/></itemDatas></highlighting>
+</language>

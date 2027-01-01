@@ -128,8 +128,8 @@ number; another value counts as 1.
   and of the bundled definitions (`##Python`); a given file hides a bundled one
   of the same name from the given files, but not from the bundled ones. The
   own lexer of a language stands for its rules if Pandoc has the language but
-  its definition is not bundled (`##C`). A move into a context of such a
-  language counts as absent.
+  its definition is not bundled (`##C`), and for a move to its first context.
+  A move into a context of it by name counts as absent.
 
 ## Limits
 

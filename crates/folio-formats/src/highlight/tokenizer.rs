@@ -216,6 +216,26 @@ fn definition_of_code_in_jira(name: &str) -> Language {
     read_language(&definition, "code-in-jira").expect("the definition is right")
 }
 
+/// A language that Pandoc has, but whose definition is not bundled, with one context
+/// that includes its rules.
+fn definition_of_left_out(name: &str) -> Language {
+    let definition = format!(
+        r###"<language name="Start of {name}" section="Sources" extensions="">
+  <highlighting>
+    <contexts>
+      <context name="Start" attribute="Text" lineEndContext="#stay">
+        <IncludeRules context="##{name}"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Text" defStyleNum="dsNormal"/>
+    </itemDatas>
+  </highlighting>
+</language>"###
+    );
+    read_language(&definition, "left-out").expect("the definition is right")
+}
+
 /// A language that the code uses.
 struct Origin {
     language: Arc<Language>,
@@ -229,8 +249,8 @@ struct Origin {
 enum Resolved {
     Context(Place),
     /// A context of a language that Pandoc has, but whose definition is not
-    /// bundled. A lexer stands for its rules where they are included; a move to
-    /// it counts as absent.
+    /// bundled. A lexer stands for its rules where they are included and for its
+    /// first context; a move to another one counts as absent.
     LeftOut,
     Missing,
 }
@@ -270,7 +290,8 @@ type ListName = (usize, String);
 struct Tokenizer<'a> {
     definitions: &'a [CustomSyntaxDefinition],
     origins: Vec<Origin>,
-    targets: HashMap<(usize, Target), Resolved>,
+    /// What targets stand for where rules are included, and where they are moved to.
+    targets: HashMap<(usize, Target, bool), Resolved>,
     rules: HashMap<Place, Rc<Rules>>,
     /// The lists of a keyword rule: its own and those that it includes.
     lists: HashMap<ListName, Rc<[ListName]>>,
@@ -628,19 +649,30 @@ impl<'a> Tokenizer<'a> {
         self.origins[index].language.clone()
     }
 
-    fn resolve(&mut self, from: usize, target: &Target) -> Resolved {
-        let key = (from, target.clone());
+    fn resolve(&mut self, from: usize, target: &Target, includes: bool) -> Resolved {
+        let key = (from, target.clone(), includes);
         if let Some(resolved) = self.targets.get(&key) {
             return *resolved;
         }
-        let resolved = self.find(from, target);
+        let resolved = self.find(from, target, includes);
         self.targets.insert(key, resolved);
         resolved
     }
 
-    fn find(&mut self, from: usize, target: &Target) -> Resolved {
+    fn find(&mut self, from: usize, target: &Target, includes: bool) -> Resolved {
         let name = &target.language;
         let Some(language) = self.find_language(from, name) else {
+            // In its first context only the rules of its lexer count.
+            if !includes && target.context.is_empty() && bundled::is_left_out(name) {
+                self.origins.push(Origin {
+                    language: Arc::new(definition_of_left_out(name)),
+                    is_custom: false,
+                });
+                return Resolved::Context(Place {
+                    language: self.origins.len() - 1,
+                    context: 0,
+                });
+            }
             return if bundled::is_left_out(name) {
                 Resolved::LeftOut
             } else {
@@ -711,7 +743,7 @@ impl<'a> Tokenizer<'a> {
                     language: from,
                     context: *context,
                 },
-                Move::Elsewhere(target) => match self.resolve(from, target) {
+                Move::Elsewhere(target) => match self.resolve(from, target, false) {
                     Resolved::Context(place) => place,
                     Resolved::LeftOut => continue,
                     Resolved::Missing => {
@@ -954,7 +986,7 @@ impl<'a> Tokenizer<'a> {
                     context: *context,
                 }),
                 Matcher::Rules(Move::Elsewhere(target), _) => {
-                    match self.resolve(language, target) {
+                    match self.resolve(language, target, true) {
                         Resolved::Context(place) => Some(place),
                         Resolved::LeftOut => {
                             output.lexer = output.lexer.or_else(|| {

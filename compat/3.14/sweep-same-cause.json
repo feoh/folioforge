@@ -1,8 +1,5 @@
 {
   "ansi": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json": [
       "plain-writer-control-character"
     ],
@@ -41,9 +38,6 @@
     ]
   },
   "beamer": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/html/writer/speaker-notes-with-a-heading-after-a-note.json": [
       "beamer-writer-heading-in-speaker-notes"
     ],
@@ -65,9 +59,6 @@
     ]
   },
   "chunkedhtml": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/html/writer/heading-and-text-in-columns.json": [
       "html-writer-heading-and-text-in-columns"
     ],
@@ -87,9 +78,6 @@
   "context": {
     "crates/folio-formats/tests/compat/epub/reader/links-and-identifiers.expected.json": [
       "context-writer-sweep-2150bac4"
-    ],
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
     ]
   },
   "djot": {
@@ -100,9 +88,6 @@
   "docx": {
     "crates/folio-formats/tests/compat/epub/writer/links-to-text-that-is-left-out.json": [
       "docx-writer-note-inside-note"
-    ],
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
     ],
     "crates/folio-formats/tests/compat/latex/writer/notes-in-figure-caption.json": [
       "docx-writer-sweep-3278d75c"
@@ -136,9 +121,6 @@
     ]
   },
   "dzslides": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "dzslides-writer-attribute-name-with-space"
     ]
@@ -161,9 +143,6 @@
     ],
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
-    ],
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
     ],
     "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json": [
       "epub3-writer-links-to-figures-and-code-in-other-files"
@@ -194,9 +173,6 @@
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
     ],
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json": [
       "epub2-writer-links-to-figures-and-code-in-other-files"
     ],
@@ -219,9 +195,6 @@
     ],
     "crates/folio-formats/tests/compat/fb2/reader/structure.expected.json": [
       "epub-writer-sweep-0c2ac8da"
-    ],
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
     ],
     "crates/folio-formats/tests/compat/latex/reader/heading-numbers.expected.json": [
       "epub3-writer-links-to-figures-and-code-in-other-files"
@@ -260,9 +233,6 @@
     ]
   },
   "fodt": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/markdown/writer/combining-marks-in-table-cells.json": [
       "fodt-writer-formula-joined-accents-in-table"
     ],
@@ -298,25 +268,16 @@
     ]
   },
   "html4": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "html4-writer-attribute-name-with-space"
     ]
   },
   "html5": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "html5-writer-attribute-name-with-space"
     ]
   },
   "latex": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json": [
       "latex-writer-sweep-22a3a9e6"
     ],
@@ -333,15 +294,7 @@
       "latex-writer-sweep-22a3a9e6"
     ]
   },
-  "man": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ]
-  },
   "ms": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/html/writer/math-method-greek.json": [
       "ms-writer-math-omicron"
     ],
@@ -350,9 +303,6 @@
     ]
   },
   "odt": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/latex/writer/line-without-text-before-break.json": [
       "odt-writer-image-data-address-with-space"
     ],
@@ -385,11 +335,6 @@
       "odt-writer-formula-joined-words"
     ]
   },
-  "opendocument": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ]
-  },
   "plain": {
     "crates/folio-formats/tests/compat/latex/reader/latin-1.expected.json": [
       "plain-writer-control-character"
@@ -411,9 +356,6 @@
     ]
   },
   "pptx": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/known-gaps/plain-writer-control-character.json": [
       "pptx-writer-sweep-2ada62fc"
     ],
@@ -431,9 +373,6 @@
     ]
   },
   "revealjs": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "revealjs-writer-attribute-name-with-space"
     ]
@@ -473,25 +412,16 @@
     ]
   },
   "s5": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "s5-writer-attribute-name-with-space"
     ]
   },
   "slideous": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "slideous-writer-attribute-name-with-space"
     ]
   },
   "slidy": {
-    "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
-      "html-writer-highlighted-c-csharp-and-r-rare-forms"
-    ],
     "crates/folio-formats/tests/compat/xmlast/reader/whitespace-spans-and-citations.expected.json": [
       "slidy-writer-attribute-name-with-space"
     ]

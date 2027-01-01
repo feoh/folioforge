@@ -23,15 +23,15 @@ const TASK_CROSS_FORMAT_OPTIONS: &str =
 
 const TASK_PACKAGE_WRITERS: &str = "tk-close-the-open-gaps-of-the-docx-pptx-opendocumen-5e8793";
 const TASK_PDF: &str = "tk-close-the-pdf-route-gaps-that-a-run-with-pdflate-4167b6";
-const TASK_HIGHLIGHTING: &str = "tk-match-rare-highlighting-differences-from-pandoc--ff889f";
+const TASK_HIGHLIGHTING: &str = "tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07";
 
 const TASK_OVERLAPPING_CITATIONS: &str =
     "tk-match-the-given-names-pandoc-leaves-out-when-gro-ab6cc9";
 
 /// Rare differences that three closed tasks left, and the missing PDF features.
-const TASK_RARE_LEFTOVERS: &str = "tk-match-six-rare-differences-from-pandoc-in-citati-327ee0";
-const TASK_FORMULA_WARNINGS: &str = "tk-match-the-last-formula-differences-from-pandoc-n-7c93cd";
-const TASK_ORG_CODE_BELOW: &str = "tk-read-the-last-org-markup-differences-from-pandoc-6acac6";
+const TASK_RARE_LEFTOVERS: &str = "tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07";
+const TASK_FORMULA_WARNINGS: &str = "tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07";
+const TASK_ORG_CODE_BELOW: &str = "tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07";
 const TASK_CHUNKED_ROLES: &str = "tk-warn-of-repeated-heading-roles-in-chunked-html-a-59b1f4";
 
 /// The feature of the by-cite case that had a task of its own.
