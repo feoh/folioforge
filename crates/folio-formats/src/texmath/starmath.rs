@@ -533,7 +533,9 @@ impl StarMath<'_> {
     /// A lone operator used as a script or fraction part needs empty operands.
     fn completed_operator(self, expression: &Expr) -> Option<String> {
         let text = self.lone_operator_text(expression)?;
-        Some(if matches!(text.as_str(), "+" | "-") {
+        Some(if text.is_empty() {
+            "{} {}".to_owned()
+        } else if matches!(text.as_str(), "+" | "-") {
             format!("{{}}{text}{{}}")
         } else {
             format!("{{}} {} {{}}", text.trim())

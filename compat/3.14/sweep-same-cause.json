@@ -249,6 +249,9 @@
     ],
     "tests/compat/docx/reader/math.expected.json": [
       "fodt-writer-formula-joined-words"
+    ],
+    "crates/folio-formats/tests/compat/html/writer/classed-groups-and-words.json": [
+      "odt-writer-classed-words-with-parentheses-or-digits"
     ]
   },
   "html": {
