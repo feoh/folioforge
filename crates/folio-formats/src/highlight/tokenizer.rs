@@ -650,7 +650,9 @@ impl<'a> Tokenizer<'a> {
     fn find(&mut self, from: usize, target: &Target, includes: bool) -> Resolved {
         let name = &target.language;
         let Some(language) = self.find_language(from, name) else {
-            if !includes && let Some(place) = self.find_left_out(target) {
+            // Included rules of its first contexts are those of its lexer.
+            let counts = !includes || left_out::has_rules(name, &target.context);
+            if counts && let Some(place) = self.find_left_out(target) {
                 return Resolved::Context(place);
             }
             return if bundled::is_left_out(name) {

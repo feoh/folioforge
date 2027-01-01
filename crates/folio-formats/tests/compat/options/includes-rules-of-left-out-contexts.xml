@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language name="Includer" section="Markup" extensions="*.includer">
+<highlighting><contexts>
+<context name="Top" attribute="T" lineEndContext="#stay"><StringDetect attribute="K" context="In0" String="@0@"/><StringDetect attribute="K" context="In1" String="@1@"/><StringDetect attribute="K" context="In2" String="@2@"/><StringDetect attribute="K" context="In3" String="@3@"/><StringDetect attribute="K" context="In4" String="@4@"/><StringDetect attribute="K" context="In5" String="@5@"/><StringDetect attribute="K" context="In6" String="@6@"/><StringDetect attribute="K" context="In7" String="@7@"/><StringDetect attribute="K" context="In8" String="@8@"/><StringDetect attribute="K" context="In9" String="@9@"/><StringDetect attribute="K" context="In10" String="@10@"/><StringDetect attribute="K" context="In11" String="@11@"/><StringDetect attribute="K" context="In12" String="@12@"/></context>
+<context name="In0" attribute="T" lineEndContext="#stay"><IncludeRules context="Commentar 1##C"/></context>
+<context name="In1" attribute="T" lineEndContext="#stay"><IncludeRules context="Commentar 2##C"/></context>
+<context name="In2" attribute="T" lineEndContext="#stay"><IncludeRules context="String##C#"/></context>
+<context name="In3" attribute="T" lineEndContext="#stay"><IncludeRules context="Commentar 2##IDL"/></context>
+<context name="In4" attribute="T" lineEndContext="#stay"><IncludeRules context="String##OpenCL"/></context>
+<context name="In5" attribute="T" lineEndContext="#stay"><IncludeRules context="singlequotestring##PHP/PHP"/></context>
+<context name="In6" attribute="T" lineEndContext="#stay"><IncludeRules context="start##PHP/PHP"/></context>
+<context name="In7" attribute="T" lineEndContext="#stay"><IncludeRules context="String##PostScript"/></context>
+<context name="In8" attribute="T" lineEndContext="#stay"><IncludeRules context="string##R Script"/></context>
+<context name="In9" attribute="T" lineEndContext="#stay"><IncludeRules context="String##Ada"/></context>
+<context name="In10" attribute="T" lineEndContext="#stay"><IncludeRules context="String##IDL"/></context>
+<context name="In11" attribute="T" lineEndContext="#stay"><IncludeRules context="Some Context##IDL"/></context>
+<context name="In12" attribute="T" lineEndContext="#stay"><IncludeRules context="Value##.desktop"/></context>
+</contexts><itemDatas><itemData name="T" defStyleNum="dsNormal"/><itemData name="K" defStyleNum="dsKeyword"/></itemDatas></highlighting>
+</language>

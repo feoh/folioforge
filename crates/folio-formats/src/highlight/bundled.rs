@@ -84,7 +84,7 @@ pub(super) fn is_left_out(name: &str) -> bool {
 /// the first if it has no name.
 pub(super) fn lexer_of_context(name: &str, context: &str) -> Option<&'static str> {
     match (name, context) {
-        ("PHP/PHP", "") => Some("php page"),
+        ("PHP/PHP", "" | "start") => Some("php page"),
         ("PHP/PHP", _) => Some("php source"),
         _ => lexer(name),
     }

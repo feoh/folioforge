@@ -169,6 +169,12 @@ pub(super) fn context_of_move(language: &str, context: &str) -> Option<&'static 
         .map(|text| text.name)
 }
 
+/// Whether the definition below has the rules of this context.
+pub(super) fn has_rules(language: &str, context: &str) -> bool {
+    let mut texts = TEXTS.iter();
+    texts.any(|text| text.language == language && text.name == context)
+}
+
 /// The lexer that takes all text in a context of the definition below.
 pub(super) fn lexer_after_move(language: &str, context: &str) -> Option<&'static str> {
     match (language, context) {
