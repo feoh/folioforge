@@ -116,6 +116,11 @@ names can only be guessed, so Folioforge cannot tell a context that it does not 
 one that Pandoc lacks too. Pandoc leaves code plain with a warning in the second case;
 Folioforge gives no warning in either.
 
+A custom definition that includes the rules of such a context, as in
+`<IncludeRules context="Commentar 1##C"/>`, gets just those rules if the context is a comment,
+a string or a plain line of that list. With the first context or one that is not known, the
+lexer of the whole language stands for them.
+
 ## Writers
 
 These writers mark the tokens: ansi, beamer, chunkedhtml, context, docx,

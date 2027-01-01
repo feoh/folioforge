@@ -89,6 +89,9 @@ const fn string(
 }
 
 const SPECIAL_ESCAPES: &str = r##"<HlCStringChar attribute="Special" context="#stay"/>"##;
+/// Where the rules are included, a backslash at the end of a line ends them.
+const CSHARP_ESCAPES: &str = r##"<LineContinue attribute="String" context="#pop"/>
+    <HlCStringChar attribute="Special" context="#stay"/>"##;
 const CHARACTER_ESCAPES: &str = r##"<HlCStringChar attribute="Character" context="#stay"/>"##;
 /// The line after a backslash is plain.
 const IDL_ESCAPES: &str = r##"<LineContinue attribute="String" context="Some Context"/>
@@ -121,7 +124,7 @@ const TEXTS: &[Text] = &[
     block_comment("PHP/PHP", "twolinecomment", "*/"),
     block_comment("SGML", "Comment", "-->"),
     string("Ada", "String", None, LineEnd::Ends, ""),
-    string("C#", "String", Some("\""), LineEnd::Ends, SPECIAL_ESCAPES),
+    string("C#", "String", Some("\""), LineEnd::Ends, CSHARP_ESCAPES),
     string("IDL", "String", Some("\""), LineEnd::Stays, IDL_ESCAPES),
     string(
         "Objective-C",
@@ -232,6 +235,12 @@ fn write_context(text: &Text, output: &mut String) {
             r##"<LineContinue attribute="{attribute}" context="#stay"/>"##
         );
     }
+    if (text.language, *name) == ("reStructuredText", "Comment") {
+        // Where the rules are included, the start of a line ends them.
+        output.push_str(
+            r##"<RegExpr attribute="Comment" context="#pop" String="^." lookAhead="true"/>"##,
+        );
+    }
     output.push_str(text.escapes);
     if let Some(end) = text.end {
         let end = end.replace('"', "&quot;").replace('>', "&gt;");
@@ -241,7 +250,14 @@ fn write_context(text: &Text, output: &mut String) {
         );
     }
     if *attribute == "Comment" {
+        // This shows where another context includes the rules and has its own color.
+        if !matches!(text.language, "C" | "C#" | "reStructuredText") {
+            output.push_str(r##"<DetectSpaces attribute="Comment" context="#stay"/>"##);
+        }
         output.push_str(r###"<IncludeRules context="##Comments"/>"###);
+        if matches!(text.language, "Ada" | "Lua" | "MediaWiki") {
+            output.push_str(r##"<DetectIdentifier attribute="Comment" context="#stay"/>"##);
+        }
     }
     output.push_str("</context>");
 }
