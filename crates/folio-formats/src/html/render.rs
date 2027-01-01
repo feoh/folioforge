@@ -571,6 +571,9 @@ impl<'a> Renderer<'a> {
                     _ => attr,
                 };
                 self.div(attr, out, |renderer, spacing, out| {
+                    // A section has its blocks on lines of their own, also one
+                    // of columns.
+                    let spacing = if has_heading { Spacing::Lines } else { spacing };
                     renderer.blocks_spaced(blocks, spacing, out);
                     if has_heading {
                         renderer.section_notes(out);

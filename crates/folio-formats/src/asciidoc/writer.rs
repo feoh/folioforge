@@ -354,7 +354,7 @@ impl State<'_> {
             && if self.outermost {
                 !attr.identifier.is_empty()
                     && stays_in_section(*level, rest)
-                    && !attr.classes.iter().any(|class| class == "cell")
+                    && !crate::layout::blocks::stays_container(attr)
             } else {
                 attr.classes.first().is_some_and(|class| class == "section")
             }
