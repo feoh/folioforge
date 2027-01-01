@@ -578,8 +578,11 @@ impl State<'_> {
         let read = read.into_iter().map(|(_, label, blocks)| (label, blocks));
         self.notes.extend(read);
         for (name, source) in inline_notes(&elements) {
-            let contents = vec![Block::Para(self.inlines(&source, Opening::AtStart))];
-            self.notes.entry(format!("fn:{name}")).or_insert(contents);
+            let label = format!("fn:{name}");
+            if !self.notes.contains_key(&label) {
+                let contents = vec![Block::Para(self.inlines(source, Opening::AtStart))];
+                self.notes.insert(label, contents);
+            }
         }
         self.extensions = extensions;
         (self.todo, self.done) = words;
@@ -2146,18 +2149,27 @@ fn is_list(block: &Block) -> bool {
 }
 
 /// Notes defined where they are used, as `[fn:name: text]`.
-fn inline_notes(lines: &[&str]) -> Vec<(String, String)> {
+fn inline_notes<'a>(lines: &[&'a str]) -> Vec<(&'a str, &'a str)> {
     let mut found = Vec::new();
     for line in lines {
+        // Many notes can end at the same bracket, or at none.
+        let mut close = 0;
         for (start, _) in line.match_indices("[fn:") {
-            let rest = &line[start + 4..];
-            if let Some((name, text)) = rest.split_once(':')
-                && let Some((text, _)) = text.split_once(']')
-                && !name.is_empty()
-                && !name.contains([']', ' '])
-            {
-                found.push((name.to_owned(), text.trim().to_owned()));
+            let start = start + "[fn:".len();
+            let Some((name, _)) = line[start..].split_once(':') else {
+                break;
+            };
+            if name.is_empty() || name.contains([']', ' ']) {
+                continue;
             }
+            let text = start + name.len() + 1;
+            if close < text {
+                match line[text..].find(']') {
+                    Some(length) => close = text + length,
+                    None => break,
+                }
+            }
+            found.push((name, line[text..close].trim()));
         }
     }
     found

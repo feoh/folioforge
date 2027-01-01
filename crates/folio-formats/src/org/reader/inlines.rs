@@ -1474,6 +1474,12 @@ impl<'a> Parser<'a> {
     /// Whether a closing bracket comes at all after this place, which can be in the
     /// lines below.
     fn has_bracket(&mut self, from: usize) -> bool {
+        if let Some((beyond, start)) = self.beyond {
+            // This knows the places in all of the text. To search the text again each
+            // time that it takes in more would take quadratic time.
+            let last = beyond.ends.get("]").and_then(|places| places.last());
+            return last.is_some_and(|last| *last >= start + from);
+        }
         let is_below = |below: &Below<'_>| below.marks.contains(&']');
         if self.below.as_ref().is_some_and(is_below) {
             return true;
@@ -1481,13 +1487,7 @@ impl<'a> Parser<'a> {
         let chars = self.chars;
         let last = self.last_brackets.entry(chars.len());
         let last = last.or_insert_with(|| chars.iter().rposition(|ch| *ch == ']'));
-        if last.is_some_and(|last| last >= from) {
-            return true;
-        }
-        self.beyond.is_some_and(|(beyond, start)| {
-            let last = beyond.ends.get("]").and_then(|places| places.last());
-            last.is_some_and(|last| *last >= start + from)
-        })
+        last.is_some_and(|last| last >= from)
     }
 
     fn note_text(&mut self) -> Option<Inlines> {
@@ -1697,9 +1697,9 @@ impl<'a> Parser<'a> {
                 let end = if self.chars.get(after + 1) == Some(&']') {
                     self.end_of_bracket_label(after + 1)?
                 } else {
-                    if !self.chars[after + 1..].contains(&'\n')
-                        && !self.chars[after + 1..].contains(&']')
-                    {
+                    // Each link looks only as far as the first of them.
+                    let mut label = self.chars[after + 1..].iter();
+                    if !label.any(|ch| matches!(ch, '\n' | ']')) {
                         self.take_line_with(']');
                     }
                     self.bracketed(after + 1, true)?
