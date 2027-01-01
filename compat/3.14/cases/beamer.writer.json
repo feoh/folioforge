@@ -1399,7 +1399,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "deliberate: a division that starts with other content ends in a heading of the slide level without text below it: Pandoc writes an empty frame inside the open frame. Beamer cannot nest frames: pdflatex stops with \"Extra }, or forgotten \\endgroup\". Folioforge writes a sectioning command, and pdflatex prints all of it. The same as beamer-writer-sweep-b2167d92. With text below the heading Folioforge still nests the frames as Pandoc does, and that file does not compile either. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
+    "known_gap": "deliberate: a division that starts with other content ends in a heading of the slide level without text below it: Pandoc writes an empty frame inside the open frame. Beamer cannot nest frames: pdflatex stops with \"Extra }, or forgotten \\endgroup\". Folioforge writes a sectioning command, and pdflatex prints all of it. The same as beamer-writer-sweep-b2167d92. With text below the heading Folioforge still nests the frames as Pandoc does, and that file does not compile either. Task: tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07."
   },
   {
     "id": "beamer-writer-headings-and-rules-in-divisions",
@@ -1434,7 +1434,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "deliberate: a rule and text after an inner division with a slide, in a division that is a section: Pandoc writes them outside of all frames. Beamer prints nothing there: pdflatex runs, but pdftotext does not show the word \"after\". Folioforge starts a frame at the rule, where the text is printed. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
+    "known_gap": "deliberate: a rule and text after an inner division with a slide, in a division that is a section: Pandoc writes them outside of all frames. Beamer prints nothing there: pdflatex runs, but pdftotext does not show the word \"after\". Folioforge starts a frame at the rule, where the text is printed. Task: tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07."
   },
   {
     "id": "beamer-writer-speaker-notes-that-start-with-a-section",
@@ -1452,7 +1452,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "deliberate: a division of class notes that starts with a heading above the slide level: Pandoc writes \\note{\\section{Section} \\begin{frame}...} outside of all frames. pdftotext shows neither the heading nor the text, and with \\setbeameroption{show notes} pdflatex stops with \"You can't use `\\end' in internal vertical mode\". Folioforge writes the section and its frame without \\note, as both do for a heading of the slide level. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
+    "known_gap": "deliberate: a division of class notes that starts with a heading above the slide level: Pandoc writes \\note{\\section{Section} \\begin{frame}...} outside of all frames. pdftotext shows neither the heading nor the text, and with \\setbeameroption{show notes} pdflatex stops with \"You can't use `\\end' in internal vertical mode\". Folioforge writes the section and its frame without \\note, as both do for a heading of the slide level. Task: tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07."
   },
   {
     "id": "beamer-writer-language-of-heading-above-slide-level",
@@ -1470,6 +1470,7 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": [],
-    "known_gap": "A heading above the slide level that has a language, with text right below it: Pandoc puts the text in a second otherlanguage environment inside of the frame, Folioforge only the whole section in one. The environment around the section applies to the text too. The same happens outside of divisions. Found while closing beamer-writer-rule-after-heading-in-division; no fix tried. Task: tk-match-six-rare-differences-from-pandoc-in-citati-327ee0."
-  }
+    "known_gap": "A heading above the slide level that has a language, with text right below it: Pandoc puts the text in a second otherlanguage environment inside of the frame, Folioforge only the whole section in one. The environment around the section applies to the text too. The same happens outside of divisions. Found while closing beamer-writer-rule-after-heading-in-division; no fix tried. Task: tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07."
+  },
+  {"id": "beamer-writer-columns-marked-as-a-section", "reader": "json", "writer": "beamer", "input": "crates/folio-formats/tests/compat/html/writer/sections-in-columns.json", "json_document": "crates/folio-formats/tests/compat/html/writer/sections-in-columns.json", "compare_as": "text", "feature_ids": ["beamer-writer-columns-marked-as-a-section"], "expected_exit": 0, "expected_errors": [], "expected_warnings": [], "known_gap": "A division with the classes columns and section that starts with a heading: Pandoc puts the heading and its text into the columns environment, Folioforge takes the division for the section and writes a block. No text of the document is lost, and such a division is rare. Task: tk-match-the-last-odd-differences-from-pandoc-formu-d1ee07."}
 ]

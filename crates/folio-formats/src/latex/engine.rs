@@ -146,9 +146,7 @@ impl<'b> Section<'b> {
             return None;
         };
         // Notebook cells keep their own target.
-        let is_section = !has_class(attr, "cell")
-            && !has_class(attr, "column")
-            && !has_class(attr, "columns")
+        let is_section = !crate::layout::blocks::stays_container(attr)
             && content.iter().all(|block| !starts_section(block, *level));
         is_section.then_some(Self {
             level: *level,

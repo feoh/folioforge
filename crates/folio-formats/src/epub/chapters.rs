@@ -505,8 +505,14 @@ impl FileIndex {
                 | Inline::Superscript(children)
                 | Inline::Subscript(children)
                 | Inline::SmallCaps(children)
-                | Inline::Quoted(_, children)
-                | Inline::Cite(_, children) => self.add_inlines(children, file, inside),
+                | Inline::Quoted(_, children) => self.add_inlines(children, file, inside),
+                Inline::Cite(citations, children) => {
+                    for citation in citations {
+                        self.add_inlines(&citation.prefix, file, inside);
+                        self.add_inlines(&citation.suffix, file, inside);
+                    }
+                    self.add_inlines(children, file, inside);
+                }
                 Inline::Span(attr, children) | Inline::Link(attr, children, _) => {
                     self.add(&attr.identifier, file, PlaceNaming::File, inside);
                     self.add_inlines(children, file, inside);
