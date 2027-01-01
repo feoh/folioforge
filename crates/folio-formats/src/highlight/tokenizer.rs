@@ -4,10 +4,10 @@ use super::definition::{
     Context, CustomSyntaxDefinition, CustomSyntaxError, Language, List, Matcher, Move, Rule,
     Target, find_custom_syntax, read_language,
 };
-use super::lexers::is_word_character;
+use super::lexers::{Before, is_word_character};
 use super::pattern::{FirstCharacters, Pattern, is_alphanumeric};
 use super::{MAX_CODE_TOKENS, MAX_LINE_BYTES, Token, TokenKind, prefix_length};
-use super::{bundled, lexers};
+use super::{bundled, left_out, lexers};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -216,26 +216,6 @@ fn definition_of_code_in_jira(name: &str) -> Language {
     read_language(&definition, "code-in-jira").expect("the definition is right")
 }
 
-/// A language that Pandoc has, but whose definition is not bundled, with one context
-/// that includes its rules.
-fn definition_of_left_out(name: &str) -> Language {
-    let definition = format!(
-        r###"<language name="Start of {name}" section="Sources" extensions="">
-  <highlighting>
-    <contexts>
-      <context name="Start" attribute="Text" lineEndContext="#stay">
-        <IncludeRules context="##{name}"/>
-      </context>
-    </contexts>
-    <itemDatas>
-      <itemData name="Text" defStyleNum="dsNormal"/>
-    </itemDatas>
-  </highlighting>
-</language>"###
-    );
-    read_language(&definition, "left-out").expect("the definition is right")
-}
-
 /// A language that the code uses.
 struct Origin {
     language: Arc<Language>,
@@ -249,8 +229,8 @@ struct Origin {
 enum Resolved {
     Context(Place),
     /// A context of a language that Pandoc has, but whose definition is not
-    /// bundled. A lexer stands for its rules where they are included and for its
-    /// first context; a move to another one counts as absent.
+    /// bundled. A lexer stands for its rules where they are included; a move to a
+    /// context of which nothing is known counts as absent.
     LeftOut,
     Missing,
 }
@@ -315,6 +295,8 @@ struct Tokenizer<'a> {
 struct Borrowed {
     lexer: &'static str,
     place: Place,
+    /// What comes before `start` on its line.
+    before: Before,
     start: usize,
     /// How much of the code the lexer has seen.
     window: usize,
@@ -352,11 +334,13 @@ impl Borrowed {
         place: Place,
         source: &str,
         start: usize,
+        before: Before,
         comments: &Rc<RefCell<CommentMarks>>,
     ) -> Self {
         let mut borrowed = Self {
             lexer,
             place,
+            before,
             start,
             window: 0,
             tokens: Vec::new(),
@@ -376,14 +360,15 @@ impl Borrowed {
         self.window = (window..code.len())
             .find(|end| code.is_char_boundary(*end))
             .unwrap_or(code.len());
-        let is_in_line = !source[..self.start].is_empty() && !source[..self.start].ends_with('\n');
-        let lexer = match self.lexer {
-            // Only whole lines count.
-            "diff" if is_in_line => "diff in a line",
-            lexer => lexer,
-        };
-        (self.tokens, self.enclosed) =
-            lexers::lex(lexer, &code[..self.window], self.comments.clone()).unwrap_or_default();
+        let before = self.before.length;
+        let seen = &source[self.start - before..self.start + self.window];
+        let (tokens, enclosed) =
+            lexers::lex(self.lexer, seen, self.before, self.comments.clone()).unwrap_or_default();
+        self.tokens = tokens;
+        let enclosed = enclosed.into_iter();
+        self.enclosed = enclosed
+            .map(|part| part.start - before..part.end - before)
+            .collect();
         self.current = 0;
         self.taken = 0;
         self.advance(self.position - self.start);
@@ -444,7 +429,8 @@ impl Borrowed {
             Some(part) => rest.len().min(part.start - position),
             None => rest.len(),
         };
-        // The text of a desktop entry that no rule matches is a key.
+        // The text of a desktop entry that no rule matches is a key, unless the rules
+        // are in a context of another language.
         let kind = match token.kind {
             TokenKind::Type if self.lexer == ".desktop" => TokenKind::Normal,
             kind => kind,
@@ -468,7 +454,7 @@ impl Borrowed {
         let code = &source.as_bytes()[self.start..];
         // A piece at the end of what the lexer has seen may go on after it.
         let least = match self.lexer {
-            "restructuredtext" | "php page" | "php source" => LOOK_AHEAD,
+            "restructuredtext" | "php page" | "php source" | "php start" => LOOK_AHEAD,
             // What follows a word, after a space, can decide what it is.
             _ => 64,
         };
@@ -505,7 +491,9 @@ impl Borrowed {
 fn forgets_groups(lexer: &str, kind: TokenKind, text: &str) -> bool {
     match (lexer, kind) {
         // But not a fraction after a name, such as `.5` in `$a.5`.
-        ("php page" | "php source", TokenKind::Number | TokenKind::Float) => !text.starts_with('.'),
+        ("php page" | "php source" | "php start", TokenKind::Number | TokenKind::Float) => {
+            !text.starts_with('.')
+        }
         // References, but neither those to notes nor addresses.
         ("restructuredtext", TokenKind::Tag) => {
             text.starts_with('`') || text.chars().all(is_word_character)
@@ -662,16 +650,8 @@ impl<'a> Tokenizer<'a> {
     fn find(&mut self, from: usize, target: &Target, includes: bool) -> Resolved {
         let name = &target.language;
         let Some(language) = self.find_language(from, name) else {
-            // In its first context only the rules of its lexer count.
-            if !includes && target.context.is_empty() && bundled::is_left_out(name) {
-                self.origins.push(Origin {
-                    language: Arc::new(definition_of_left_out(name)),
-                    is_custom: false,
-                });
-                return Resolved::Context(Place {
-                    language: self.origins.len() - 1,
-                    context: 0,
-                });
+            if !includes && let Some(place) = self.find_left_out(target) {
+                return Resolved::Context(place);
             }
             return if bundled::is_left_out(name) {
                 Resolved::LeftOut
@@ -688,6 +668,37 @@ impl<'a> Tokenizer<'a> {
         context.map_or(Resolved::Missing, |context| {
             Resolved::Context(Place { language, context })
         })
+    }
+
+    /// The context that a move leads to in a language whose definition is not bundled,
+    /// if what Pandoc does there is known.
+    fn find_left_out(&mut self, target: &Target) -> Option<Place> {
+        let name = &target.language;
+        if !bundled::is_left_out(name) {
+            return None;
+        }
+        let context = left_out::context_of_move(name, &target.context)?;
+        // No given or bundled language has the name, or it would count.
+        let known = (self.origins.iter())
+            .position(|origin| !origin.is_custom && origin.language.name == *name);
+        let language = known.unwrap_or_else(|| {
+            self.origins.push(Origin {
+                language: Arc::new(left_out::definition(name)),
+                is_custom: false,
+            });
+            self.origins.len() - 1
+        });
+        let names = &self.origins[language].language.context_names;
+        let place = Place {
+            language,
+            context: names[context],
+        };
+        if let Some(lexer) = left_out::lexer_after_move(name, context) {
+            let mut rules = Rules::new(Vec::new());
+            rules.lexer = Some(lexer);
+            self.rules.insert(place, Rc::new(rules));
+        }
+        Some(place)
     }
 
     /// The number of the language with a name, or of the one that asks.
@@ -849,17 +860,16 @@ impl<'a> Tokenizer<'a> {
                 continue;
             }
             if let Some(lexer) = rules.lexer {
-                let (kind, length, is_enclosed) =
-                    self.borrow(lexer, source, line_start + position, line.len() - position);
+                let (kind, length, is_enclosed) = self.borrow(lexer, source, line_start, cursor);
                 let text = &line[position..position + length];
                 // The end of PHP leaves the context that has borrowed its rules.
                 if !is_inside_token
                     && kind == TokenKind::Keyword
                     && text == "?>"
-                    && matches!(lexer, "php page" | "php source")
+                    && matches!(lexer, "php page" | "php source" | "php start")
                 {
                     self.borrowed = None;
-                    if lexer == "php page" {
+                    if lexer != "php source" {
                         super::push_token(&mut self.tokens, kind, text);
                         cursor.position += length;
                         idle = 0;
@@ -911,22 +921,27 @@ impl<'a> Tokenizer<'a> {
         &mut self,
         lexer: &'static str,
         source: &str,
-        position: usize,
-        rest_of_line: usize,
+        line_start: usize,
+        cursor: Cursor<'_>,
     ) -> (TokenKind, usize, bool) {
         let place = self.place();
+        let position = line_start + cursor.position;
         let known = self
             .borrowed
             .take()
             .and_then(|mut known| known.reaches(source, place, position).then_some(known));
         let mut borrowed = known.unwrap_or_else(|| {
             self.spend(FIRST_WINDOW);
-            Borrowed::new(lexer, place, source, position, &self.comments)
+            let before = Before {
+                length: cursor.position,
+                is_blank: cursor.position <= cursor.first_non_space,
+            };
+            Borrowed::new(lexer, place, source, position, before, &self.comments)
         });
         let window = borrowed.window;
         borrowed.look_ahead(source);
         let is_enclosed = borrowed.is_enclosed();
-        let (kind, length) = borrowed.next(position + rest_of_line);
+        let (kind, length) = borrowed.next(line_start + cursor.line.len());
         self.spend(borrowed.window - window);
         self.borrowed = Some(borrowed);
         (kind, length, is_enclosed)
@@ -1437,8 +1452,10 @@ fn escape_length(text: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Token, TokenKind, tokenize};
-    use super::{CommentMarks, MAX_LINE_BYTES, MAX_STEPS, tokenize_bundled};
+    use super::super::{Token, TokenKind, parse_custom_syntax, tokenize};
+    use super::{
+        CommentMarks, MAX_LINE_BYTES, MAX_STEPS, tokenize_bundled, tokenize_custom_definitions,
+    };
     use crate::linear_time::assert_linear;
     use std::time::Duration;
 
@@ -1500,6 +1517,87 @@ mod tests {
             assert_eq!(text(&tokens), source);
             let close = tokens.iter().rfind(|token| token.text.contains("```"));
             assert_eq!(close.unwrap().kind, end, "{source:?}: {tokens:?}");
+        }
+    }
+
+    fn moved(context: &str, source: &str) -> Vec<Token> {
+        let definition = format!(
+            r##"<language name="Moves" section="Markup" extensions="">
+<highlighting><contexts><context name="Top" attribute="T" lineEndContext="#stay">
+<DetectChar attribute="M" context="{context}" char="@"/>
+</context></contexts><itemDatas>
+<itemData name="T" defStyleNum="dsNormal"/><itemData name="M" defStyleNum="dsAnnotation"/>
+</itemDatas></highlighting></language>"##
+        );
+        let definition = parse_custom_syntax(&definition, "moves.xml").unwrap();
+        let tokens = tokenize_custom_definitions(&[definition], "moves", source);
+        let tokens = tokens.unwrap().unwrap();
+        assert_eq!(text(&tokens), source);
+        tokens
+    }
+
+    #[test]
+    fn rules_for_the_start_of_a_line_do_not_count_after_a_move_in_it() {
+        for (context, source, part, kind) in [
+            ("##PHP/PHP", "@<?php if", "<?php", TokenKind::Keyword),
+            ("##PHP/PHP", "@ <?php if", "<", TokenKind::Operator),
+            ("##MediaWiki", "@== a ==", "==", TokenKind::Normal),
+            ("##MediaWiki", "@\n== a ==", "==", TokenKind::Attribute),
+            (
+                "##Debian Control",
+                "@Package: a",
+                "Package",
+                TokenKind::Normal,
+            ),
+            (
+                "##Debian Control",
+                "@Depends: a",
+                "Depends",
+                TokenKind::Keyword,
+            ),
+            ("##.desktop", "@#a", "#a", TokenKind::Type),
+            ("##.desktop", "@\n#a", "#a", TokenKind::Comment),
+            ("##C", "@#if 0", "#", TokenKind::Normal),
+            ("##reStructuredText", "@.. a", "..", TokenKind::Normal),
+        ] {
+            let tokens = moved(context, source);
+            let token = tokens.iter().find(|token| token.text.contains(part));
+            assert_eq!(token.unwrap().kind, kind, "{source:?}: {tokens:?}");
+        }
+    }
+
+    #[test]
+    fn a_move_by_name_leads_into_a_comment_or_string_of_a_left_out_language() {
+        for (context, source, part, kind) in [
+            ("Normal##C", "@ int", "int", TokenKind::Type),
+            ("Commentar 1##C", "@ a \\\nb\nc", "b", TokenKind::Comment),
+            ("Commentar 1##C", "@ a\nb", "b", TokenKind::Normal),
+            ("Commentar 2##C", "@ a\nb */ c", "b", TokenKind::Comment),
+            ("Commentar 2##C", "@ a\nb */ c", "c", TokenKind::Normal),
+            ("String##IDL", "@ a\\\nb\nc", "b", TokenKind::Normal),
+            ("String##IDL", "@ a\\\nb\nc", "c", TokenKind::String),
+            ("nosuch##C", "@ int", "int", TokenKind::Normal),
+        ] {
+            let tokens = moved(context, source);
+            let token = tokens.iter().find(|token| token.text.contains(part));
+            assert_eq!(token.unwrap().kind, kind, "{source:?}: {tokens:?}");
+        }
+    }
+
+    #[test]
+    fn moves_to_left_out_languages_take_linear_time() {
+        for (context, open, unit) in [
+            ("##PHP/PHP", "", "@?>"),
+            ("##.desktop", " ", "@[a]"),
+            ("Commentar 2##C", "", "@*/"),
+            ("String##C#", "", "@\""),
+        ] {
+            assert_linear(context, 60_000, Duration::from_secs(5), |size| {
+                moved(
+                    context,
+                    &format!("{open}{}", unit.repeat(size / unit.len())),
+                );
+            });
         }
     }
 

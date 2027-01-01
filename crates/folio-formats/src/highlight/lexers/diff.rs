@@ -22,12 +22,12 @@ enum Part {
     ChangeOfCommand,
 }
 
-/// Take the lines of a list of differences. Where the text goes on in a line, `is_line`
-/// is false, and the rest of that line is plain.
-pub(super) fn run(lexer: &mut Lexer<'_>, is_line: bool) {
+/// Take the lines of a list of differences. The rest of a line that it
+/// starts in is plain.
+pub(super) fn run(lexer: &mut Lexer<'_>) {
     let mut part = Part::Outside;
     let mut start = 0;
-    if !is_line {
+    if lexer.position > 0 {
         lexer.take(TokenKind::Normal, lexer.line_length());
         lexer.take(TokenKind::Normal, usize::from(!lexer.rest().is_empty()));
     }

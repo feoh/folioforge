@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language name="Moves" section="Markup" extensions="*.moves">
+<highlighting><contexts>
+<context name="Top" attribute="T" lineEndContext="#stay"><StringDetect attribute="K" context="String8##C" String="@0@"/><StringDetect attribute="K" context="Preprocessor##C" String="@1@"/><StringDetect attribute="K" context="doublequotestring##PHP/PHP" String="@2@"/><StringDetect attribute="K" context="parenthesis##R Script" String="@3@"/><StringDetect attribute="K" context="nosuch##C" String="@4@"/></context>
+</contexts><itemDatas><itemData name="T" defStyleNum="dsNormal"/><itemData name="K" defStyleNum="dsKeyword"/></itemDatas></highlighting>
+</language>

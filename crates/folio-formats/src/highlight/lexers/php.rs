@@ -51,6 +51,8 @@ const CONDITIONAL: &[&str] = &["for", "foreach", "if", "switch", "while"];
 pub(super) enum Start {
     /// Code, unless a mark such as `<?php` comes first.
     Code,
+    /// The same, where the rules of another language lead to this one.
+    MovedTo,
     /// Code in the rules of another language.
     BorrowedCode,
     /// Text of another language up to a mark such as `<?php`.
@@ -86,7 +88,7 @@ pub(super) fn run(lexer: &mut Lexer<'_>, start_of_source: Start) {
         opening_mark(lexer);
     }
     // Whether a mark such as `<?php` counts, which it does only where no code is.
-    let mut is_page = start_of_source == Start::Code;
+    let mut is_page = matches!(start_of_source, Start::Code | Start::MovedTo);
     // How many brackets are open in an attribute, with its own.
     let mut attribute = 0_usize;
     let mut attribute_start = 0;

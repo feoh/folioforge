@@ -12,6 +12,7 @@ use two_face::re_exports::syntect::parsing::{
 mod bundled;
 pub(crate) mod css;
 mod definition;
+mod left_out;
 mod lexers;
 mod listing;
 pub(crate) mod looks;

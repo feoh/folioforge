@@ -102,6 +102,20 @@ objectivec, opencl, php, postscript, r, rest, sci and sgml. What Pandoc calls
 `idl` is the interface language of CORBA, not the Interactive Data Language, and
 a block `{code}` of Jira without the name of a language counts as Java.
 
+A custom definition can move into a context of these languages by name, as in
+`context="Commentar 1##C"`. Which names Pandoc has, and what it does there, was found by
+moving to them with definitions of our own. `highlight/left_out.rs` lists those that
+Folioforge knows: the first context of each but Debian Control and scilab, whose names were
+not found, the PHP code `phpsource`, and comments and strings that only an end mark, a line
+end and simple escapes make up. All other moves by
+name count as absent, and the text stays in the context that it is in. Pandoc has more such
+contexts, for instance the formats in a string of C, directives or the suffix of a number.
+They stay out for two reasons. Each is a part of the rules of its language, so its tokens
+say little about what comes after it, and a full copy would need the definition. And the
+names can only be guessed, so Folioforge cannot tell a context that it does not know from
+one that Pandoc lacks too. Pandoc leaves code plain with a warning in the second case;
+Folioforge gives no warning in either.
+
 ## Writers
 
 These writers mark the tokens: ansi, beamer, chunkedhtml, context, docx,
@@ -128,8 +142,9 @@ number; another value counts as 1.
   and of the bundled definitions (`##Python`); a given file hides a bundled one
   of the same name from the given files, but not from the bundled ones. The
   own lexer of a language stands for its rules if Pandoc has the language but
-  its definition is not bundled (`##C`), and for a move to its first context.
-  A move into a context of it by name counts as absent.
+  its definition is not bundled (`##C`), and for a move to its first context,
+  with or without its name (`##C`, `Normal##C`). A move by name into a comment
+  or a plain string of such a language works too (see below).
 
 ## Limits
 
