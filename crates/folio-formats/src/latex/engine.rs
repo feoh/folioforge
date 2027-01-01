@@ -602,6 +602,28 @@ impl<'a> Engine<'a> {
             };
             return self.div_content(&attr, &children);
         }
+        if self.slides.is_none()
+            && !self.is_in_block
+            && Section::of_div(attr, children).is_some()
+            && let Some((Block::Header(level, heading, title), content)) = children.split_first()
+            && sets_language(heading)
+        {
+            // Both are one section, for which the attributes of the heading count
+            // before those of the Div.
+            let is_language = |name: &str| matches!(name, "lang" | "dir");
+            let (own, rest): (Vec<_>, Vec<_>) =
+                (heading.key_values.iter().cloned()).partition(|(name, _)| is_language(name));
+            let mut attr = attr.clone();
+            (attr.key_values).retain(|(name, _)| own.iter().all(|(own, _)| own != name));
+            attr.key_values.extend(own);
+            let heading = Attr {
+                key_values: rest,
+                ..heading.clone()
+            };
+            let mut children = vec![Block::Header(*level, heading, title.clone())];
+            children.extend_from_slice(content);
+            return self.div_content_with_section_conversion(&attr, &children, convert_section);
+        }
         if attr.identifier == "refs" || has_class(attr, "csl-bib-body") {
             return self.reference_list(attr, children);
         }
@@ -629,6 +651,8 @@ impl<'a> Engine<'a> {
                 engine.blocks(children)
             } else if is_slide_flow {
                 engine.slide_body(children)
+            } else if engine.slides.is_none() && !engine.is_in_block {
+                engine.sections(children)
             } else {
                 engine.blocks(children)
             }
