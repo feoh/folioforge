@@ -3,6 +3,7 @@
 
 use super::builder::{Inlines, is_space};
 use super::parser::Parser;
+use crate::math_ends::MathEnds;
 use folio_core::model::{Inline, QuoteType};
 use std::collections::HashSet;
 
@@ -17,6 +18,7 @@ pub(super) fn read(parser: &Parser<'_>, text: &str) -> Inlines {
         text,
         unclosed: HashSet::new(),
         budget: text.len().saturating_mul(MAX_REREAD_FACTOR),
+        math_ends: MathEnds::new(text),
     };
     smart
         .content(0, None, 0)
@@ -30,6 +32,7 @@ struct Smart<'p, 'a, 't> {
     /// Positions of opening quotes that nothing closes.
     unclosed: HashSet<usize>,
     budget: usize,
+    math_ends: MathEnds,
 }
 
 /// Characters that may stand between a word and an opening quote.
@@ -111,7 +114,10 @@ impl Smart<'_, '_, '_> {
                     length
                 }
                 _ => {
-                    if let Some((math, length)) = self.parser.math_at(rest) {
+                    if let Some((math, length)) =
+                        self.parser
+                            .math_at(self.text, position, &mut self.math_ends)
+                    {
                         after_word = false;
                         inlines.push(math);
                         length

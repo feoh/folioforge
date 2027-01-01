@@ -1687,5 +1687,6 @@
     "expected_exit": 0,
     "expected_errors": [],
     "expected_warnings": []
-  }
+  },
+  {"id": "markdown-reader-formula-ends", "reader": "markdown+tex_math_single_backslash", "writer": "json", "input": "crates/folio-formats/tests/compat/md/reader/formula-ends.md", "json_document": "crates/folio-formats/tests/compat/md/reader/formula-ends.json", "compare_as": "json", "feature_ids": ["math"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

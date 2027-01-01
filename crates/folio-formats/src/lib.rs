@@ -46,6 +46,7 @@ mod linear_time;
 pub mod man;
 pub mod markdown;
 pub mod math;
+mod math_ends;
 pub mod md;
 pub mod mdoc;
 pub mod mediawiki;

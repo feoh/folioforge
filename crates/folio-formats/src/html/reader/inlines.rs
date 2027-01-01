@@ -4,6 +4,7 @@ use super::super::tags::{Open, Tag, render, render_separately};
 use super::builder::Inlines;
 use super::elements::{is_block_element, is_embedded_element};
 use super::parser::{Parser, attributes, epub_type, matching_end, style_property};
+use crate::math_ends::{self, MathEnds};
 use crate::texmath::MathmlNode;
 use base64::Engine as _;
 use folio_core::model::{Attr, Inline, MathType, QuoteType, Target};
@@ -141,20 +142,18 @@ impl<'a> Parser<'a> {
     }
 
     fn text_with_math(&self, text: &str, out: &mut Inlines) {
-        let mut rest = text;
-        'text: while !rest.is_empty() {
-            for (index, _) in rest.match_indices(['$', '\\']) {
-                let escaped = rest[..index].ends_with('\\') && !rest[index..].starts_with('$');
-                if !escaped && let Some((math, length)) = self.math_at(&rest[index..]) {
-                    out.push_text(&rest[..index]);
-                    out.push(math);
-                    rest = &rest[index + length..];
-                    continue 'text;
-                }
+        let mut ends = MathEnds::new(text);
+        let mut from = 0;
+        for (at, _) in text.match_indices(['$', '\\']) {
+            if at >= from
+                && let Some((math, length)) = self.math_at(text, at, &mut ends)
+            {
+                out.push_text(&text[from..at]);
+                out.push(math);
+                from = at + length;
             }
-            out.push_text(rest);
-            return;
         }
+        out.push_text(&text[from..]);
     }
 
     /// A reference or a math environment, for the `raw_tex` extension.
@@ -182,7 +181,9 @@ impl<'a> Parser<'a> {
     }
 
     /// TeX between delimiters or in environments that an extension enables.
-    pub fn math_at(&self, source: &str) -> Option<(Inline, usize)> {
+    /// Returns what starts at this byte of the text, and its length.
+    pub fn math_at(&self, text: &str, at: usize, ends: &mut MathEnds) -> Option<(Inline, usize)> {
+        let source = &text[at..];
         if let Some(raw) = self.raw_tex_at(source) {
             return Some(raw);
         }
@@ -221,18 +222,22 @@ impl<'a> Parser<'a> {
             if !self.has_extension(extension) {
                 continue;
             }
-            let Some((tex, after)) = split_at_delimiter(body, close) else {
+            let start = text.len() - body.len();
+            let Some(end) = ends.end(text, start, close) else {
                 continue;
             };
+            let (tex, after) = (&text[start..end], &text[end + close.len()..]);
             let is_money = open == "$"
                 && (tex.starts_with(char::is_whitespace)
-                    || tex.ends_with(char::is_whitespace)
                     || after.starts_with(|next: char| next.is_ascii_digit()));
             if tex.is_empty() || is_money {
                 continue;
             }
             let length = open.len() + tex.len() + close.len();
-            return Some((Inline::Math(kind, tex.trim().to_owned()), length));
+            return Some((
+                Inline::Math(kind, math_ends::trimmed(tex).to_owned()),
+                length,
+            ));
         }
         None
     }
@@ -494,22 +499,6 @@ impl<'a> Parser<'a> {
 }
 
 /// Elements with a meaning in text. One that has no end stops the text.
-/// Split at a delimiter. A backslash keeps a dollar sign from being one, and
-/// math does not go past a blank line.
-fn split_at_delimiter<'s>(body: &'s str, close: &str) -> Option<(&'s str, &'s str)> {
-    let mut start = 0;
-    loop {
-        let end = start + body[start..].find(close)?;
-        let backslashes = body[..end].bytes().rev().take_while(|byte| *byte == b'\\');
-        if close.starts_with('$') && backslashes.count() % 2 == 1 {
-            start = end + 1;
-            continue;
-        }
-        let is_split = close.starts_with('$') && body[..end].contains("\n\n");
-        return (!is_split).then(|| (&body[..end], &body[end + close.len()..]));
-    }
-}
-
 fn is_text_element(name: &str) -> bool {
     matches!(
         name,

@@ -3,10 +3,11 @@ use super::attributes::{attributes, raw_attribute};
 use super::blocks::{html_attr, note_label};
 use super::scan::{self, TagKind};
 use super::{
-    Checkpoint, CodeMarks, Construct, DollarMarks, MAX_REPEATED_SEARCHES, NOTE_MARKER, Origin,
-    Parser, QuoteContext, macros, sequence, tex,
+    Checkpoint, CodeMarks, Construct, MAX_REPEATED_SEARCHES, NOTE_MARKER, Origin, Parser,
+    QuoteContext, macros, sequence, tex,
 };
 use crate::common::emoji::EMOJI;
+use crate::math_ends;
 use folio_core::model::{Attr, Block, Citation, CitationMode, Inline, MathType, QuoteType, Target};
 use std::collections::HashMap;
 
@@ -742,26 +743,17 @@ impl Parser<'_> {
     /// Kind, content bounds and end of dollar math at `at`.
     fn dollar_math_at(&self, at: usize) -> Option<(MathType, (usize, usize), usize)> {
         let text = &self.source.text;
-        let limit = self.source.paragraph_end(at);
-        let mut marks = self.source.dollar_marks.borrow_mut();
-        let marks = match &mut *marks {
-            Some(marks) if marks.limit == limit && marks.from <= at => marks,
-            marks => marks.insert(DollarMarks::new(text, at, limit)),
-        };
         if text[at..].starts_with("$$") {
             let start = at + 2;
-            let close = marks.closing(at + 1)?.double?;
+            let close = self.source.math_end(start, "$$")?;
             return (close > start).then_some((MathType::DisplayMath, (start, close), close + 2));
         }
         let start = at + 1;
         if text[start..].starts_with(|ch: char| scan::is_space(ch) || ch == '$') {
             return None;
         }
-        let close = marks.closing(at)?.single?;
-        // Other spaces, such as a no-break space, can end it.
-        if text[..close].ends_with([' ', '\t', '\n']) && !marks.follows_comment(close)
-            || text[close + 1..].starts_with(|ch: char| ch.is_ascii_digit())
-        {
+        let close = self.source.math_end(start, "$")?;
+        if text[close + 1..].starts_with(|ch: char| ch.is_ascii_digit()) {
             return None;
         }
         Some((MathType::InlineMath, (start, close), close + 1))
@@ -771,8 +763,8 @@ impl Parser<'_> {
         let Some((kind, (start, close), end)) = self.dollar_math_at(self.source.pos) else {
             return false;
         };
-        let source = trim_math(&self.source.text[start..close]);
-        let source = self.math(&source);
+        let source = math_ends::trimmed(&self.source.text[start..close]);
+        let source = self.math(source);
         self.source.pos = end;
         sequence::push(out, Inline::Math(kind, source));
         true
@@ -1787,16 +1779,15 @@ impl Parser<'_> {
             _ => return false,
         };
         let start = self.source.pos + slashes + 1;
-        let limit = self.source.paragraph_end(start);
         let Some(end) = self
             .source
-            .next_mark(close, start)
-            .filter(|end| end + close.len() <= limit)
+            .math_end(start, close)
+            .filter(|end| *end > start)
         else {
             return false;
         };
-        let source = trim_math(&self.source.text[start..end]);
-        let source = self.math(&source);
+        let source = math_ends::trimmed(&self.source.text[start..end]);
+        let source = self.math(source);
         self.source.pos = end + close.len();
         sequence::push(out, Inline::Math(kind, source));
         true
@@ -1811,17 +1802,6 @@ fn has_blank(text: &str) -> bool {
         escaped = ch == '\\' && !escaped;
         blank
     })
-}
-
-fn trim_math(source: &str) -> String {
-    let trimmed = source.trim_start_matches(scan::BLANK);
-    let end = trimmed.trim_end_matches(scan::BLANK);
-    // An escaped trailing space is part of the formula.
-    if end.ends_with('\\') && !end.ends_with("\\\\") && end.len() < trimmed.len() {
-        trimmed[..=end.len()].to_owned()
-    } else {
-        end.to_owned()
-    }
 }
 
 /// Words and blanks of `text` without interpreting any markup.

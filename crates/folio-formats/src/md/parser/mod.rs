@@ -16,6 +16,7 @@ mod tables;
 pub(crate) mod tex;
 
 use crate::markdown::{MarkdownError, MarkdownOptions, MarkdownWarning};
+use crate::math_ends::MathEnds;
 use crate::repetition;
 use crate::tiki::identifiers::{IdentifierOptions, IdentifierRegistry};
 use folio_core::model::{Attr, Block, Inline, MetaValue, Target};
@@ -265,9 +266,6 @@ struct Source {
     unclosed_code: HashMap<(char, usize), usize>,
     /// The last place of each mark that ends a comment or declaration.
     last_marks: RefCell<HashMap<&'static str, Option<usize>>>,
-    /// For each mark that ends math, where the last search for it began and
-    /// where that found it.
-    next_marks: RefCell<HashMap<&'static str, (usize, Option<usize>)>>,
     /// Where TeX environments begin, and how each of them ends.
     environments: OnceCell<HashMap<usize, tex::EnvironmentEnd>>,
     environment_searches: OnceCell<tex::EnvironmentSearches>,
@@ -283,8 +281,8 @@ struct Source {
     backticks: Cell<(usize, usize)>,
     /// The backticks of the paragraph that was last searched for them.
     code_marks: RefCell<Option<CodeMarks>>,
-    /// The dollar signs of the paragraph that was last searched for them.
-    dollar_marks: RefCell<Option<DollarMarks>>,
+    /// Where formulas end, once one was looked for.
+    math_ends: RefCell<Option<MathEnds>>,
 }
 
 /// Text without a space, which can consist of any number of words.
@@ -326,100 +324,6 @@ struct CodeMarks {
     breaks: Vec<usize>,
 }
 
-/// The dollar signs in a paragraph, each with those that can close math that
-/// starts there. Going through the paragraph for each of them would take
-/// quadratic time.
-struct DollarMarks {
-    from: usize,
-    limit: usize,
-    dollars: Vec<(usize, Closing)>,
-    /// The line ends of comments.
-    comment_ends: Vec<usize>,
-}
-
-/// The first `$` and the first `$$` after a place that are outside braces
-/// opened after it.
-#[derive(Clone, Copy, Default)]
-struct Closing {
-    single: Option<usize>,
-    double: Option<usize>,
-}
-
-impl DollarMarks {
-    fn new(text: &str, from: usize, limit: usize) -> Self {
-        let bytes = &text.as_bytes()[..limit];
-        let mut marks = Vec::new();
-        let mut comment_ends = Vec::new();
-        let mut at = from;
-        while at < limit {
-            match bytes[at] {
-                b'%' => {
-                    let length = bytes[at..].iter().position(|byte| *byte == b'\n');
-                    // A comment without an end is none.
-                    if let Some(length) = length {
-                        at += length;
-                        comment_ends.push(at);
-                    }
-                }
-                b'\\' => {
-                    // Only some dialects escape a dollar sign, so it may open math.
-                    if bytes.get(at + 1) == Some(&b'$') {
-                        marks.push((at + 1, b'\\'));
-                    }
-                    at += 1;
-                }
-                mark @ (b'$' | b'{' | b'}') => marks.push((at, mark)),
-                _ => {}
-            }
-            at += 1;
-        }
-        let mut dollars = Vec::new();
-        // From the end back: what follows here, last, and what follows outside
-        // each pair of braces around it.
-        let mut following = vec![Closing::default()];
-        for (at, mark) in marks.into_iter().rev() {
-            let mut here = following.pop().unwrap_or_default();
-            match mark {
-                b'}' => following.extend([here, here]),
-                // Math does not end after a brace that stays open.
-                b'{' if following.is_empty() => following.push(Closing::default()),
-                b'{' => {}
-                _ => {
-                    dollars.push((at, here));
-                    if mark == b'$' {
-                        here.single = Some(at);
-                        if bytes.get(at + 1) == Some(&b'$') {
-                            here.double = Some(at);
-                        }
-                    }
-                    following.push(here);
-                }
-            }
-        }
-        dollars.reverse();
-        Self {
-            from,
-            limit,
-            dollars,
-            comment_ends,
-        }
-    }
-
-    /// Whether the line before `at` ends in a comment.
-    fn follows_comment(&self, at: usize) -> bool {
-        at.checked_sub(1)
-            .is_some_and(|end| self.comment_ends.binary_search(&end).is_ok())
-    }
-
-    fn closing(&self, at: usize) -> Option<Closing> {
-        let index = self
-            .dollars
-            .binary_search_by_key(&at, |(place, _)| *place)
-            .ok()?;
-        Some(self.dollars[index].1)
-    }
-}
-
 impl Source {
     fn new(text: Rc<str>, origin: Origin) -> Self {
         Self {
@@ -436,7 +340,6 @@ impl Source {
             element_ends: RefCell::default(),
             unclosed_code: HashMap::new(),
             last_marks: RefCell::default(),
-            next_marks: RefCell::default(),
             environments: OnceCell::new(),
             environment_searches: OnceCell::new(),
             open_brace: OnceCell::new(),
@@ -445,7 +348,7 @@ impl Source {
             unbroken: Cell::new(None),
             backticks: Cell::new((0, 0)),
             code_marks: RefCell::default(),
-            dollar_marks: RefCell::default(),
+            math_ends: RefCell::default(),
         }
     }
 
@@ -559,18 +462,11 @@ impl Source {
         last.is_some_and(|last| last >= at)
     }
 
-    /// The first place of `mark` from `at` on.
-    fn next_mark(&self, mark: &'static str, at: usize) -> Option<usize> {
-        let mut marks = self.next_marks.borrow_mut();
-        if let Some((from, found)) = marks.get(mark)
-            && *from <= at
-            && found.is_none_or(|found| at <= found)
-        {
-            return *found;
-        }
-        let found = self.text[at..].find(mark).map(|length| at + length);
-        marks.insert(mark, (at, found));
-        found
+    /// Where `close` ends the formula whose content starts at `start`.
+    fn math_end(&self, start: usize, close: &'static str) -> Option<usize> {
+        let mut ends = self.math_ends.borrow_mut();
+        ends.get_or_insert_with(|| MathEnds::new(&self.text))
+            .end(&self.text, start, close)
     }
 
     fn searches_from(&self, from: usize) -> tex::SearchesFrom<'_> {
