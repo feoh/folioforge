@@ -44,9 +44,6 @@
     "crates/folio-formats/tests/compat/highlighting/c-csharp-and-r-rare-forms.json": [
       "html-writer-highlighted-c-csharp-and-r-rare-forms"
     ],
-    "crates/folio-formats/tests/compat/html/writer/speaker-notes-with-a-heading-after-a-note.json": [
-      "beamer-writer-heading-in-speaker-notes"
-    ],
     "crates/folio-formats/tests/compat/known-gaps/docx-writer-heading-below-level-one.json": [
       "latex-writer-sweep-22a3a9e6"
     ],
