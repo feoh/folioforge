@@ -8,7 +8,6 @@
 //! the packages that the default LaTeX template loads. The executable,
 //! command-line options, templates and includes remain trusted.
 
-use crate::latex::{escape::babel_name, variables::is_loaded_on_demand};
 use folio_core::model::{Inline, MathType, MetaValue};
 
 const MAX_GROUP_DEPTH: u8 = 32;
@@ -1122,7 +1121,7 @@ const COMMANDS: &[(&str, u8, u32)] = &[
 ];
 
 /// Commands whose argument is plain text, perhaps with formulas in it.
-const TEXT_COMMANDS: &[&str] = &[
+pub(super) const TEXT_COMMANDS: &[&str] = &[
     "mbox",
     "text",
     "textbf",
@@ -1249,16 +1248,6 @@ const CLASS_KEYS: &[&str] = &[
     "twocolumn",
     "twoside",
 ];
-/// The definitions of these in `babel` declare no shorthands and change no
-/// character.
-const ENGLISH: &[&str] = &[
-    "american",
-    "australian",
-    "british",
-    "canadian",
-    "english",
-    "newzealand",
-];
 const FONT_PACKAGES: &[&str] = &[
     "arev",
     "avant",
@@ -1311,7 +1300,10 @@ pub(super) fn is_safe_setting(name: &str, value: &MetaValue) -> bool {
         "fontfamily" => every_word(value, &|package| FONT_PACKAGES.contains(&package)),
         // Babel can make punctuation active. The template turns that off.
         "shorthands" => matches!(value, MetaValue::Bool(false)),
-        "babeloptions" => every_word(value, &|option| option.starts_with("provide")),
+        // `provide+=*` would load the older definition of the main language.
+        "babeloptions" => every_word(value, &|option| {
+            matches!(option, "provide=*" | "provide*=*")
+        }),
         "classoption" => every_word(value, &|option| match option.split_once('=') {
             Some((key, _)) => CLASS_KEYS.contains(&key),
             None => {
@@ -1324,16 +1316,6 @@ pub(super) fn is_safe_setting(name: &str, value: &MetaValue) -> bool {
         }),
         _ => true,
     }
-}
-
-/// Whether formulas keep their meaning in a language, which is a tag or a name
-/// of `babel`. Many definitions of languages come with shorthands or change
-/// characters and operators in formulas. The English ones do not, and neither
-/// do the data files that `babel` loads for others. The one for Hebrew loads
-/// more code.
-pub(super) fn is_safe_language(language: &str) -> bool {
-    let name = babel_name(language).unwrap_or(language);
-    ENGLISH.contains(&name) || is_loaded_on_demand(name) && name != "hebrew"
 }
 
 /// The words of a setting, or nothing that is a word if it holds more than
@@ -2421,6 +2403,8 @@ mod tests {
             ("classoption", value("twocolumn, 12pt"), true),
             ("classoption", value("activeacute"), false),
             ("babeloptions", value("activegrave"), false),
+            ("babeloptions", value("provide=*"), true),
+            ("babeloptions", value("provide+=*"), false),
             ("shorthands", MetaValue::Bool(true), false),
             ("shorthands", MetaValue::Bool(false), true),
             ("classoption", value("a5paper DIV=12"), true),
@@ -2447,19 +2431,6 @@ mod tests {
                 "{name} {setting:?}"
             );
         }
-    }
-
-    #[test]
-    fn only_languages_that_leave_formulas_alone_go_with_them() {
-        for language in ["en", "en-GB", "en_US", "ru", "zh-Hans", "ar", "british"] {
-            assert!(is_safe_language(language), "{language}");
-        }
-        for language in [
-            "fr", "de-AT", "es", "tr", "he", "french", "ngerman", "xx", "",
-        ] {
-            assert!(!is_safe_language(language), "{language}");
-        }
-        assert_eq!(words(&MetaValue::Map(Default::default())), [""]);
     }
 
     #[test]

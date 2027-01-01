@@ -605,7 +605,7 @@ fn metadata_that_the_template_does_not_read_is_not_judged() {
         ("include-before", raw(), true),
         ("geometry", MetaValue::String("margin=1in".into()), false),
         ("lang", MetaValue::String("ru".into()), false),
-        ("lang", MetaValue::String("fr".into()), true),
+        ("lang", MetaValue::String("gl".into()), true),
         ("documentclass", MetaValue::String("ltxdoc".into()), true),
     ] {
         let scratch = Scratch::new();
@@ -889,9 +889,9 @@ fn a_language_that_may_change_formulas_is_refused_wherever_it_is_named() {
             };
             let mut document = Document::empty();
             let mut attr = Attr::empty();
-            attr.key_values.push(("lang".into(), "fr".into()));
+            attr.key_values.push(("lang".into(), "gl".into()));
             let span = Inline::Span(attr.clone(), vec![Inline::Str("mot".into())]);
-            let french = MetaValue::String("fr".into());
+            let galician = MetaValue::String("gl".into());
             match place {
                 "span" => document.blocks.push(Block::Para(vec![span])),
                 "heading" => document.blocks.push(Block::Header(1, attr, vec![])),
@@ -899,11 +899,11 @@ fn a_language_that_may_change_formulas_is_refused_wherever_it_is_named() {
                     let title = MetaValue::Inlines(vec![span]);
                     document.metadata.insert("title".into(), title);
                 }
-                "variable" => options.template.variables.insert("lang", "fr"),
-                "language" => options.template.language = Some("fr".into()),
+                "variable" => options.template.variables.insert("lang", "gl"),
+                "language" => options.template.language = Some("gl".into()),
                 _ => {
-                    document.metadata.insert("lang".into(), french.clone());
-                    options.template.metadata = vec![("lang".into(), french)];
+                    document.metadata.insert("lang".into(), galician.clone());
+                    options.template.metadata = vec![("lang".into(), galician)];
                 }
             }
             if has_formula {
@@ -915,9 +915,131 @@ fn a_language_that_may_change_formulas_is_refused_wherever_it_is_named() {
             let result = PdfWriter.write(&document, &options, &mut context, &mut output);
             assert_eq!(result.is_err(), has_formula, "{place}: {result:?}");
             if let Err(error) = result {
-                assert!(error.to_string().contains("language \"fr\""), "{error}");
+                assert!(error.to_string().contains("language \"gl\""), "{error}");
             }
         }
+    }
+}
+
+/// A document in a language with a formula, and the source that an engine gets.
+fn source_in_language(
+    language: &str,
+    formula: &str,
+    change: impl Fn(&mut Document, &mut FormatOptions),
+) -> Result<String, crate::registry::FormatError> {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "success");
+    let mut options = FormatOptions {
+        pdf_engine: Some(executable.to_string_lossy().into_owned()),
+        ..FormatOptions::default()
+    };
+    let mut document = Document::empty();
+    let mut attr = Attr::empty();
+    attr.key_values.push(("lang".into(), language.into()));
+    let formula = Inline::Math(MathType::InlineMath, formula.into());
+    document.blocks.push(Block::Para(vec![formula.clone()]));
+    document
+        .blocks
+        .push(Block::Para(vec![Inline::Span(attr, vec![formula])]));
+    document
+        .metadata
+        .insert("lang".into(), MetaValue::String(language.into()));
+    change(&mut document, &mut options);
+    let mut context = empty_conversion_context();
+    let mut output = BufferedOutput::default();
+    let result = PdfWriter.write(&document, &options, &mut context, &mut output);
+    let source = fs::read_to_string(scratch.0.join("input.log"));
+    match result {
+        Ok(()) => Ok(source.unwrap()),
+        Err(error) => {
+            assert!(source.is_err(), "{language}: an engine ran");
+            Err(error)
+        }
+    }
+}
+
+#[test]
+fn a_formula_reaches_the_engine_in_every_language_as_in_english() {
+    let formula = r#"\lim_{x \to 0.5} f'(x) < 3,14 : \text{"a; b! ~c 'd}"#;
+    for language in [
+        "en", "de", "fr", "es", "it", "pt", "nl", "pl", "cs", "tr", "he", "xx",
+    ] {
+        let source = source_in_language(language, formula, |_, _| {}).unwrap();
+        let (preamble, body) = source.split_once("\\begin{document}").unwrap();
+        let written = r#"\(\lim_{x \to 0.5} f'(x) < 3,14 : \text{"a; b! ~c 'd}\)"#;
+        assert_eq!(body.matches(written).count(), 2, "{language}: {body}");
+        if language != "xx" {
+            assert!(preamble.contains("shorthands=off"), "{language}");
+        }
+        for hostile in [
+            r"\input{/etc/passwd}",
+            r"\text{\input{/etc/passwd}}",
+            r"\text{^^5cinput x}",
+            r"\text{a}}\input x",
+            r"\useshorthands{!}",
+            r"\shorthandon{:}",
+            r"\declare@shorthand{french}{:}{x}",
+            r"\selectlanguage{galician}",
+            r"\foreignlanguage{galician}{0.5}",
+            r"\es@period@code",
+            r"\decimalpoint",
+            r"\DecimalMathComma",
+            "\"a",
+            "`a",
+        ] {
+            let result = source_in_language(language, hostile, |_, _| {});
+            assert!(result.is_err(), "{language}: {hostile}");
+        }
+    }
+}
+
+#[test]
+fn a_document_cannot_turn_the_shorthands_of_a_language_on() {
+    type Change = fn(&mut Document, &mut FormatOptions);
+    let changes: [(Change, bool); 6] = [
+        (
+            |_, options| options.template.variables.insert("shorthands", true),
+            true,
+        ),
+        (
+            |document, _| {
+                let on = MetaValue::Bool(true);
+                document.metadata.insert("shorthands".into(), on);
+            },
+            true,
+        ),
+        (
+            |document, _| {
+                let options = MetaValue::String("activeacute".into());
+                document.metadata.insert("babeloptions".into(), options);
+            },
+            true,
+        ),
+        (
+            |document, _| {
+                let options = MetaValue::String("provide+=*".into());
+                document.metadata.insert("babeloptions".into(), options);
+            },
+            true,
+        ),
+        (
+            |document, _| {
+                let options = MetaValue::String("provide*=*".into());
+                document.metadata.insert("babeloptions".into(), options);
+            },
+            false,
+        ),
+        (
+            |_, options| {
+                let source = r"\usepackage{babel}\begin{document}$body$\end{document}";
+                options.template.template = Some(source.into());
+            },
+            true,
+        ),
+    ];
+    for (case, (change, is_refused)) in changes.into_iter().enumerate() {
+        let result = source_in_language("fr", "x : y", change);
+        assert_eq!(result.is_err(), is_refused, "{case}: {result:?}");
     }
 }
 

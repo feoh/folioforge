@@ -81,6 +81,33 @@
     "expected_warnings": []
   },
   {
+    "id": "pdf-writer-formulas-in-languages",
+    "reader": "markdown",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/formulas-in-languages.md",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/formulas-in-languages.json",
+    "writer_options": ["-V", "babeloptions=provide*=*"],
+    "pdf_engines": ["pdflatex", "pdflatex-dev", "xelatex", "lualatex", "lualatex-dev", "latexmk", "tectonic"],
+    "compare_as": "pdf",
+    "feature_ids": ["pdf-writer", "inline-math", "display-math", "math-in-metadata", "languages"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "pdf-writer-formulas-in-hebrew",
+    "reader": "markdown",
+    "writer": "pdf",
+    "input": "crates/folio-formats/tests/compat/pdf/writer/formulas-in-hebrew.md",
+    "json_document": "crates/folio-formats/tests/compat/pdf/writer/formulas-in-hebrew.json",
+    "pdf_engines": ["pdflatex", "pdflatex-dev", "xelatex", "lualatex", "lualatex-dev", "latexmk", "tectonic"],
+    "compare_as": "pdf",
+    "feature_ids": ["pdf-writer", "inline-math", "display-math", "languages"],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
     "id": "pdf-writer-images-as-descriptions",
     "reader": "json",
     "writer": "pdf",

@@ -6,10 +6,12 @@
 
 mod copied_strings;
 mod images;
+mod math_languages;
 mod svg;
 mod tex_math;
 mod untrusted;
 
+use self::math_languages::{Formulas, Language};
 use crate::registry::{
     ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, OutputKind,
     PdfEngineOption, Writer,
@@ -560,10 +562,10 @@ fn check_engine_source(
     route: EngineRoute,
     context: &mut ConversionContext,
 ) -> Result<(), FormatError> {
-    let has_tex_math = route.intermediate.is_latex() && has_math(&document, route);
+    let formulas = formulas(&document, intermediate, route);
     let mut problem = None;
     document.metadata.retain(|name, value| {
-        let checked = check_field(name, value, has_tex_math, options, route);
+        let checked = check_field(name, value, &formulas, options, route);
         let is_safe = checked.is_ok();
         if let Err(error) = checked {
             problem.get_or_insert(error);
@@ -571,21 +573,28 @@ fn check_engine_source(
         is_safe
     });
     check_raw_and_math(&document, route)?;
-    if has_tex_math {
+    if formulas.exist {
         let template = &options.template;
         // The writer reads these also without the field of the document.
-        let from_metadata = template
-            .metadata
-            .iter()
-            .filter(|(name, _)| LANGUAGE_FIELDS.contains(&name.as_str()))
-            .flat_map(|(_, value)| tex_math::words(value));
-        let languages = LANGUAGE_FIELDS
-            .iter()
-            .flat_map(|name| template.variables.texts(name))
-            .map(|language| language.render(None))
-            .chain(template.language.clone())
-            .chain(from_metadata);
-        check_languages(languages.chain(attribute_languages(&document)))?;
+        let languages = LANGUAGE_FIELDS.iter().flat_map(|name| {
+            let from_variables = template.variables.texts(name);
+            let from_metadata = template
+                .metadata
+                .iter()
+                .filter(move |(field, _)| field == name);
+            from_variables
+                .into_iter()
+                .map(|language| language.render(None))
+                .chain(from_metadata.flat_map(|(_, value)| tex_math::words(value)))
+                .map(|language| named_language(name, language))
+        });
+        let language = template.language.clone().map(Language::Tag);
+        check_languages(
+            &formulas,
+            languages
+                .chain(language)
+                .chain(attribute_languages(&document)),
+        )?;
     }
     let Some(error) = problem else {
         return Ok(());
@@ -609,25 +618,27 @@ fn check_engine_source(
 fn check_field(
     name: &str,
     value: &MetaValue,
-    has_tex_math: bool,
+    formulas: &Formulas,
     options: &FormatOptions,
     route: EngineRoute,
 ) -> Result<(), FormatError> {
     let mut field = Document::empty();
     field.metadata.insert(name.to_owned(), value.clone());
     check_raw_and_math(&field, route)?;
-    if has_tex_math {
-        check_languages(attribute_languages(&field).into_iter())?;
-        if LANGUAGE_FIELDS.contains(&name) {
-            check_languages(tex_math::words(value).into_iter())?;
-        }
+    check_languages(formulas, attribute_languages(&field).into_iter())?;
+    if LANGUAGE_FIELDS.contains(&name) {
+        let languages = tex_math::words(value).into_iter();
+        check_languages(
+            formulas,
+            languages.map(|language| named_language(name, language)),
+        )?;
     }
     let is_trusted = options
         .template
         .metadata
         .iter()
         .any(|(field, _)| field == name);
-    if has_tex_math && !is_trusted && !tex_math::is_safe_setting(name, value) {
+    if formulas.exist && !is_trusted && !tex_math::is_safe_setting(name, value) {
         return Err(FormatError::new(
             "pdf",
             format!(
@@ -641,8 +652,17 @@ fn check_field(
 /// Settings of the template that hold languages.
 const LANGUAGE_FIELDS: &[&str] = &["lang", "babel-lang", "babel-otherlangs"];
 
+/// Only `lang` has a tag. The others go to `babel` as they are.
+fn named_language(field: &str, language: String) -> Language {
+    if field == "lang" {
+        Language::Tag(language)
+    } else {
+        Language::BabelName(language)
+    }
+}
+
 /// The languages that parts of the document name.
-fn attribute_languages(document: &Document) -> Vec<String> {
+fn attribute_languages(document: &Document) -> Vec<Language> {
     let mut languages = Vec::new();
     walk::document(&mut document.clone(), &mut |part| {
         let (Part::Inline(Inline::Span(attr, _)) | Part::BlockAttributes(attr)) = part else {
@@ -652,34 +672,37 @@ fn attribute_languages(document: &Document) -> Vec<String> {
             attr.key_values
                 .iter()
                 .filter(|(name, _)| name == "lang")
-                .map(|(_, language)| language.clone()),
+                .map(|(_, language)| Language::Tag(language.clone())),
         );
     });
     languages
 }
 
-fn check_languages(mut languages: impl Iterator<Item = String>) -> Result<(), FormatError> {
-    match languages.find(|language| !tex_math::is_safe_language(language)) {
+fn check_languages(
+    formulas: &Formulas,
+    mut languages: impl Iterator<Item = Language>,
+) -> Result<(), FormatError> {
+    match languages.find_map(|language| formulas.problem_with(&language)) {
         None => Ok(()),
-        Some(language) => Err(FormatError::new(
-            "pdf",
-            format!(
-                "math is unsupported with the language {language:?}, whose babel definition could change what a formula means"
-            ),
-        )),
+        Some(problem) => Err(FormatError::new("pdf", problem)),
     }
 }
 
-fn has_math(document: &Document, route: EngineRoute) -> bool {
-    let mut found = false;
-    walk::document(&mut document.clone(), &mut |part| match part {
-        Part::Inline(Inline::Math(..)) => found = true,
-        Part::RawBlock(format, source) | Part::Inline(Inline::RawInline(format, source)) => {
-            found |= is_serialized_environment(route, format, source);
-        }
-        _ => {}
-    });
-    found
+/// The formulas that `babel` could change. Only LaTeX engines load it.
+fn formulas(document: &Document, intermediate: &[u8], route: EngineRoute) -> Formulas {
+    let mut formulas = Formulas::new(route.engine, intermediate);
+    if route.intermediate.is_latex() {
+        walk::document(&mut document.clone(), &mut |part| match part {
+            Part::Inline(Inline::Math(_, source)) => formulas.add(source),
+            Part::RawBlock(format, source) | Part::Inline(Inline::RawInline(format, source))
+                if is_serialized_environment(route, format, source) =>
+            {
+                formulas.add(source);
+            }
+            _ => {}
+        });
+    }
+    formulas
 }
 
 fn check_raw_and_math(document: &Document, route: EngineRoute) -> Result<(), FormatError> {
