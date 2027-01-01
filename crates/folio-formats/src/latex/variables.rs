@@ -20,7 +20,7 @@ const BOOK_CLASSES: [&str; 6] = [
 ];
 
 /// Languages that `babel` loads when they are first used.
-const LOADED_ON_DEMAND: [&str; 38] = [
+const LOADED_ON_DEMAND: [&str; 40] = [
     "amharic",
     "ancientgreek",
     "arabic",
@@ -30,8 +30,10 @@ const LOADED_ON_DEMAND: [&str; 38] = [
     "bengali",
     "chinese",
     "chinese-hans",
+    "chinese-hans-hk",
     "chinese-hant",
     "chinese-hant-hk",
+    "chinese-hant-mo",
     "coptic",
     "divehi",
     "ethiopic",
