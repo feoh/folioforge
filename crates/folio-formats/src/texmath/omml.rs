@@ -320,7 +320,7 @@ impl Writer {
             Expr::Function(text) | Expr::Symbol(_, text)
                 if text == ":="
                     || text == TIMES
-                    || is_name(text)
+                    || (text.is_empty() || is_name(text))
                         && matches!(
                             expression,
                             Expr::Symbol(Class::Operator | Class::Binary | Class::Relation, _)
