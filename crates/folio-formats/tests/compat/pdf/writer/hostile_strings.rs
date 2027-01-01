@@ -9,7 +9,7 @@ use crate::registry::{
     CiteMethod, ExtensionOverride, FormatError, FormatOptions, SyntaxHighlighting,
 };
 use folio_core::model::{
-    Attr, Block, Document, Inline, MathType, MediaReference, MetaValue, Target,
+    Attr, Block, Document, Inline, MathType, MediaReference, MetaValue, QuoteType, Target,
 };
 use folio_core::resource::{ConversionContext, ResourceOptions};
 use serde_json::{Value, json};
@@ -1126,6 +1126,30 @@ fn metadata_reaches_the_places_of_settings_only_as_plain_words() {
                 }
             }
         }
+    }
+}
+
+/// Babel takes the backticks of TeX quotes for commands in Hungarian.
+#[test]
+fn tex_gets_quotes_and_dashes_as_characters_unless_its_path_is_given() {
+    let quoted = Inline::Quoted(QuoteType::DoubleQuote, vec![Inline::Str("a—b".into())]);
+    let document = Document {
+        blocks: vec![Block::Para(vec![quoted])],
+        ..Document::empty()
+    };
+    for (engine, path, expected) in [
+        ("pdflatex", None, "“a—b”"),
+        ("xelatex", Some("xelatex"), "“a—b”"),
+        ("xelatex", Some("/usr/bin/xelatex"), "``a---b''"),
+        ("context", Some("context"), "\\quotation{a—b}"),
+        ("context", Some("/usr/bin/context"), "\\quotation{a---b}"),
+    ] {
+        let options = FormatOptions {
+            pdf_engine: path.map(str::to_owned),
+            ..FormatOptions::default()
+        };
+        let source = source_for(&document, &options, engine).unwrap();
+        assert!(source.contains(expected), "{engine} {path:?}: {source}");
     }
 }
 

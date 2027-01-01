@@ -14,8 +14,8 @@ mod untrusted;
 
 use self::math_languages::{Formulas, Language};
 use crate::registry::{
-    ArtifactSink, BufferedOutput, FormatError, FormatOptions, FormatRegistry, OutputKind,
-    PdfEngineOption, Writer,
+    ArtifactSink, BufferedOutput, ExtensionOverride, FormatError, FormatOptions, FormatRegistry,
+    OutputKind, PdfEngineOption, Writer,
 };
 use crate::walk::{self, Part};
 use crate::writer::{InlineEvent, InlineStart, walk_document_inlines};
@@ -505,6 +505,18 @@ fn render_intermediate(
     let mut intermediate_options = options.clone();
     intermediate_options.standalone = true;
     intermediate_options.project_section_options(name);
+    // As in Pandoc, TeX gets quotes and dashes as characters, whatever the
+    // format asks for, unless the engine is named with its path. Babel takes
+    // the backticks of TeX quotes for commands in some languages.
+    let is_path = |engine: &String| engine.contains(std::path::is_separator);
+    if (route.intermediate.is_latex() || route.intermediate == Intermediate::Context)
+        && !options.pdf_engine.as_ref().is_some_and(is_path)
+    {
+        intermediate_options.extensions.push(ExtensionOverride {
+            name: "smart".to_owned(),
+            enabled: false,
+        });
+    }
     intermediate_options.pdf_engine =
         (route.intermediate == Intermediate::Ms).then(|| route.engine.to_owned());
     let mut output = BufferedOutput::default();

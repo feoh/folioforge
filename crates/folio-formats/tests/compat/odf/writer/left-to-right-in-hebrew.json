@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{"dir":{"t":"MetaInlines","c":[{"t":"Str","c":"ltr"}]},"lang":{"t":"MetaInlines","c":[{"t":"Str","c":"he"}]}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"a"}]},{"t":"Div","c":[["",[],[["dir","rtl"]]],[{"t":"Para","c":[{"t":"Str","c":"b"}]}]]}]}

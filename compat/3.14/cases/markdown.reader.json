@@ -1658,5 +1658,34 @@
   {"id": "markdown-reader-tex-undefined-toggle-places", "reader": "markdown", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/tex-undefined-toggle-places.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/tex-undefined-toggle-places.expected.json", "compare_as": "json", "feature_ids": ["tex-undefined-toggle-places"], "expected_exit": 0, "expected_errors": [], "expected_warnings": ["Undefined toggle '\\p' at ", "Undefined toggle 'q' at ", "Undefined toggle 'u' at ", "Undefined toggle 'v w' at ", "Undefined toggle 's' at ", " line 3 column 20", " line 3 column 41", " line 6 column 40", " line 9 column 30"]},
   {"id": "markdown-reader-math-environments-with-and-without-star", "reader": "markdown", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/math-environments-with-and-without-star.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/math-environments-with-and-without-star.expected.json", "compare_as": "json", "feature_ids": ["math-environments-with-and-without-star"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
   {"id": "markdown-reader-attributes-with-odd-quotes-and-line-ends", "reader": "markdown", "writer": "json", "input": "crates/folio-formats/tests/compat/markdown/reader/attributes-with-odd-quotes-and-line-ends.md", "json_document": "crates/folio-formats/tests/compat/markdown/reader/attributes-with-odd-quotes-and-line-ends.expected.json", "compare_as": "json", "feature_ids": ["markdown-reader-attributes-with-odd-quotes-and-line-ends"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
-  {"id": "markdown-reader-attributes-over-several-lines", "reader": "markdown", "writer": "json", "input": "crates/folio-formats/tests/compat/commonmark/reader/attributes-over-several-lines.md", "json_document": "crates/folio-formats/tests/compat/commonmark/reader/attributes-over-several-lines.markdown.expected.json", "compare_as": "json", "feature_ids": ["markdown-reader-attributes-over-several-lines"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "markdown-reader-attributes-over-several-lines", "reader": "markdown", "writer": "json", "input": "crates/folio-formats/tests/compat/commonmark/reader/attributes-over-several-lines.md", "json_document": "crates/folio-formats/tests/compat/commonmark/reader/attributes-over-several-lines.markdown.expected.json", "compare_as": "json", "feature_ids": ["markdown-reader-attributes-over-several-lines"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {
+    "id": "markdown-reader-pipe-table-widths",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/pipe-table-widths.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/pipe-table-widths.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "pipe-tables",
+      "column-widths"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  },
+  {
+    "id": "markdown-reader-indented-code-trailing-space",
+    "reader": "markdown",
+    "writer": "json",
+    "input": "crates/folio-formats/tests/compat/md/reader/indented-code-trailing-space.md",
+    "json_document": "crates/folio-formats/tests/compat/md/reader/indented-code-trailing-space.json",
+    "compare_as": "json",
+    "feature_ids": [
+      "indented-code"
+    ],
+    "expected_exit": 0,
+    "expected_errors": [],
+    "expected_warnings": []
+  }
 ]

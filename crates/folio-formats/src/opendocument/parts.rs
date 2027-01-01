@@ -1,6 +1,6 @@
 //! The parts of an OpenDocument text package, and their flat XML form.
 use super::{
-    content::{ContentWriter, Objects, Picture, escape},
+    content::{ContentWriter, Language, Objects, Picture, escape},
     fail, highlight_styles, metadata, standalone,
 };
 use crate::{
@@ -554,7 +554,7 @@ pub(crate) fn build(
     };
     let metadata = metadata_with_formulas(&document.metadata, &mut objects)?;
     let mut writer = ContentWriter::new(&options, &mut objects);
-    standalone::set_locale(&mut writer, &document.metadata);
+    standalone::set_locale(&mut writer, document, &options);
     writer.find_link_targets(&blocks);
     let content = standalone::content_document(&mut writer, blocks, &metadata, &options)?;
     let PackagedObjects {
@@ -850,7 +850,7 @@ fn read_attributes(
 
 impl StyleSheet {
     /// Split a part, declaring `language` wherever the part sets one.
-    fn parse(xml: &[u8], language: Option<&metadata::Language>) -> Result<Self, FormatError> {
+    fn parse(xml: &[u8], language: Option<&Language>) -> Result<Self, FormatError> {
         let malformed = |error: String| fail(format!("malformed OpenDocument part: {error}"));
         let mut reader = XmlReader::from_reader(xml);
         reader.config_mut().trim_text(false);
@@ -878,7 +878,7 @@ impl StyleSheet {
                         depth = usize::from(opens);
                         continue;
                     }
-                    if let Some((code, country)) = language {
+                    if let Some(Language { code, country, .. }) = language {
                         for (name, value) in &mut attributes {
                             match name.as_str() {
                                 "fo:language" => value.clone_from(code),

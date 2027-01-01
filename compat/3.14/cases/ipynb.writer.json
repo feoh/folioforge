@@ -597,5 +597,6 @@
     "expected_errors": [],
     "expected_warnings": []
   },
-  {"id": "ipynb-writer-task-items-that-look-like-markers", "reader": "json", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "compare_as": "ipynb", "feature_ids": ["task-items-that-look-like-markers"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
+  {"id": "ipynb-writer-task-items-that-look-like-markers", "reader": "json", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "json_document": "crates/folio-formats/tests/compat/markdown/writer/task-items-that-look-like-markers.json", "compare_as": "ipynb", "feature_ids": ["task-items-that-look-like-markers"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []},
+  {"id": "ipynb-writer-postscript-attachment", "reader": "json", "writer": "ipynb", "input": "crates/folio-formats/tests/compat/pdf/writer/postscript-image.json", "json_document": "crates/folio-formats/tests/compat/pdf/writer/postscript-image.json", "compare_as": "ipynb", "feature_ids": ["postscript-attachment"], "expected_exit": 0, "expected_errors": [], "expected_warnings": []}
 ]

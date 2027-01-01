@@ -354,19 +354,21 @@ impl Parser<'_> {
             at = end;
         }
         self.source.pos = at;
-        let head_lines = text[start..separator].lines().count();
-        let longest = text[start..at]
-            .lines()
-            .enumerate()
-            .filter(|(index, _)| *index != head_lines)
-            .map(|(_, line)| line.trim_end_matches(scan::BLANK).width())
+        // A row counts with a bar on each side of every cell, whether it has
+        // them or not, and without the cells that the table has no column for.
+        let longest = std::iter::once(&head)
+            .chain(&rows)
+            .map(|cells| {
+                let cells = &cells[..cells.len().min(count)];
+                cells.iter().map(|cell| cell.width() + 1).sum::<usize>() + 1
+            })
             .max()
             .unwrap_or(0);
         let convert = |parser: &mut Self, cells: Vec<String>| {
             let cells = cells
                 .into_iter()
                 .take(count)
-                .map(|text| parser.pipe_cell(text))
+                .map(|text| parser.pipe_cell(text.trim_matches(scan::BLANK).to_owned()))
                 .collect();
             simple_row(count, cells)
         };
@@ -409,7 +411,8 @@ impl Parser<'_> {
     }
 
     /// Split a row at the bars that no inline construct protects; code or math
-    /// may carry a row over a line end. Returns the start of the next line.
+    /// may carry a row over a line end. Returns the cells with the space around
+    /// them, and the start of the next line.
     fn pipe_cells(&mut self, start: usize) -> Option<(Vec<String>, usize)> {
         let text = self.text();
         let mut end = self.line_end(start);
@@ -419,11 +422,13 @@ impl Parser<'_> {
         let mut at = start + scan::spaces(&text[start..]);
         let open = text[at..].starts_with('|');
         at += usize::from(open);
+        let mut has_bar = open;
         let mut cells = Vec::new();
         let mut cell = at;
         while at < end {
             if text[at..].starts_with('|') {
-                cells.push(text[cell..at].trim_matches(scan::BLANK).to_owned());
+                cells.push(text[cell..at].to_owned());
+                has_bar = true;
                 at += 1;
                 cell = at;
             } else {
@@ -435,10 +440,11 @@ impl Parser<'_> {
                 }
             }
         }
-        if !text[cell..end].trim_matches(scan::BLANK).is_empty() {
-            cells.push(text[cell..end].trim_matches(scan::BLANK).to_owned());
+        // Space after the last bar is a cell, too, if the table has room for it.
+        if cell < end {
+            cells.push(text[cell..end].to_owned());
         }
-        (open || cells.len() > 1).then(|| (cells, (end + 1).min(text.len())))
+        has_bar.then(|| (cells, (end + 1).min(text.len())))
     }
 
     // Simple and multiline tables

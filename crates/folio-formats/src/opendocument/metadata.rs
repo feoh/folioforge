@@ -1,5 +1,5 @@
 //! Document properties (`meta.xml`).
-use super::content::{escape, split_language};
+use super::content::{Language, escape};
 use crate::docx::writer::package::keywords;
 use crate::docx::writer::package::{authors, name_text};
 use crate::registry::FormatOptions;
@@ -110,19 +110,16 @@ fn indent_metadata_lines(text: &str) -> String {
     output
 }
 
-/// A language and a country.
-pub(super) type Language = (String, Option<String>);
-
 /// The language that a variable or the document declares, if it is valid.
 pub(super) fn language(document: &Document, options: &FormatOptions) -> Option<Language> {
     if let Some(tag) = options.template.variables.text("lang") {
-        return split_language(&tag.render(None));
+        return Language::parse(&tag.render(None));
     }
     document
         .metadata
         .get("lang")
         .filter(|value| !matches!(value, MetaValue::Bool(_)))
-        .and_then(|value| split_language(&plain(value)))
+        .and_then(|value| Language::parse(&plain(value)))
 }
 
 /// The `office:meta` element, two spaces deep.
@@ -171,12 +168,9 @@ pub(super) fn office_meta(document: &Document, language: Option<&Language>) -> S
         format!("<dc:subject>{}</dc:subject>", escape(&subject)),
         format!("<meta:keyword>{}</meta:keyword>", escape(&keywords)),
     ];
-    if let Some((language, country)) = language {
-        let tag = match country {
-            Some(country) => format!("{language}-{country}"),
-            None => language.clone(),
-        };
-        lines.push(format!("<dc:language>{}</dc:language>", escape(&tag)));
+    if let Some(language) = language {
+        let tag = escape(&language.tag);
+        lines.push(format!("<dc:language>{tag}</dc:language>"));
     }
     lines.extend([
         format!(

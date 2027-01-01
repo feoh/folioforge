@@ -1,0 +1,1 @@
+{"pandoc-api-version":[1,23,1,2],"meta":{"lang":{"t":"MetaInlines","c":[{"t":"Str","c":"zh-hant-TW-x-CH-D"}]}},"blocks":[{"t":"Para","c":[{"t":"Str","c":"a"},{"t":"Space"},{"t":"Span","c":[["",[],[["lang","de_AT-1901"]]],[{"t":"Str","c":"b"}]]},{"t":"Space"},{"t":"Span","c":[["",[],[["lang","de-x-CH"]]],[{"t":"Str","c":"c"}]]}]}]}

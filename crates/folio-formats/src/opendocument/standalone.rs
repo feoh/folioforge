@@ -1,5 +1,8 @@
 //! Complete OpenDocument content documents around the text itself.
-use super::content::{ContentWriter, Direction};
+use super::{
+    content::{ContentWriter, Direction},
+    metadata,
+};
 use crate::{
     layout::{Doc, Node, text},
     registry::{FormatError, FormatOptions},
@@ -28,11 +31,25 @@ impl FragmentWriter for ContentWriter<'_> {
 }
 
 /// Write in the direction and the language that the document asks for.
-pub(crate) fn set_locale(writer: &mut ContentWriter<'_>, metadata: &BTreeMap<String, MetaValue>) {
-    writer.direction = match metadata.get("dir") {
+pub(crate) fn set_locale(
+    writer: &mut ContentWriter<'_>,
+    document: &Document,
+    options: &FormatOptions,
+) {
+    let metadata = &document.metadata;
+    let given = match metadata.get("dir") {
         Some(MetaValue::String(name)) => Direction::parse(name),
         Some(MetaValue::Inlines(name)) => Direction::parse(&text_of(name)),
         _ => None,
+    };
+    let is_right_to_left = || {
+        metadata::language(document, options).is_some_and(|language| language.is_right_to_left())
+    };
+    // From left to right is the usual direction, which needs no style.
+    writer.direction = match given {
+        Some(Direction::LeftToRight) => None,
+        Some(Direction::RightToLeft) => given,
+        None => is_right_to_left().then_some(Direction::RightToLeft),
     };
     if let Some(language) = metadata.get("lang") {
         writer.caption_labels = crate::html::terms::caption_labels(&metadata_text(language));

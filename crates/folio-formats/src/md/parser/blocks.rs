@@ -385,6 +385,10 @@ impl Parser<'_> {
             // the last one of a string in the metadata lacks.
             let is_code = self.options.tab_stop > 0 || text[..next].ends_with('\n');
             if self.blank_at(at) {
+                // What is deeper than the indentation belongs to the code.
+                let start = self.after_indent(at).unwrap_or(next);
+                let line = text.get(start..next).unwrap_or_default();
+                code.push_str(line.trim_end_matches('\n'));
                 code.push('\n');
             } else if let Some(start) = self.after_indent(at).filter(|_| is_code) {
                 code.push_str(&text[start..next]);
@@ -403,7 +407,7 @@ impl Parser<'_> {
                 classes: self.options.reading.indented_code_classes.clone(),
                 ..Attr::empty()
             },
-            code.trim_end_matches('\n').trim_end_matches(' ').to_owned(),
+            code.trim_end_matches('\n').to_owned(),
         ));
         true
     }
