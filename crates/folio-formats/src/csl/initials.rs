@@ -33,6 +33,12 @@ impl Initials<'_> {
         self.output.push_str(text);
     }
 
+    /// The initials mark behind a word.
+    fn mark(&mut self) {
+        self.output.push_str(self.mark);
+        self.after_word = false;
+    }
+
     fn hyphen(&mut self) {
         self.output.truncate(self.output.trim_end().len());
         self.output.push('-');
@@ -40,8 +46,17 @@ impl Initials<'_> {
     }
 
     /// A word without periods, with only the first letters of its parts.
-    fn abbreviated(&mut self, word: &str, hyphen: bool, joined: bool) {
-        let compound = word.contains('-');
+    fn abbreviated(&mut self, word: &str, hyphen: bool) {
+        self.abbreviated_parts(word, word.contains('-'), hyphen);
+        // A hyphen with nothing behind it has a mark like an initial.
+        if word.ends_with('-') {
+            self.hyphen();
+            self.mark();
+        }
+    }
+
+    /// The parts of a word, or with `compound` of the start of a longer one.
+    fn abbreviated_parts(&mut self, word: &str, compound: bool, hyphen: bool) {
         for (index, part) in word.split('-').enumerate() {
             let mut characters = part.chars();
             let Some(first) = characters.next() else {
@@ -57,9 +72,6 @@ impl Initials<'_> {
                 if hyphen {
                     self.hyphen();
                 }
-            } else if joined && first.is_lowercase() && !single {
-                self.word(part);
-                continue;
             }
             let caseless = |c: char| c.is_alphabetic() && !c.is_lowercase() && !c.is_uppercase();
             if first.is_uppercase() {
@@ -73,6 +85,9 @@ impl Initials<'_> {
                     initial.extend(second.to_lowercase());
                 }
                 self.marked(&initial);
+            } else if compound && single && caseless(first) {
+                self.unmarked(part);
+                self.after_word = true;
             } else if is_whole_word(part) || (compound && single && first.is_alphabetic()) {
                 self.word(part);
             } else if part.chars().all(caseless) {
@@ -86,11 +101,25 @@ impl Initials<'_> {
 
     /// A word without periods when names are not abbreviated.
     fn whole(&mut self, word: &str) {
+        if let Some(rest) = word.strip_prefix('-') {
+            self.hyphen();
+            self.unmarked(rest);
+            self.after_word = true;
+        } else {
+            self.whole_part(word);
+        }
+        if word.ends_with('-') {
+            self.mark();
+        }
+    }
+
+    fn whole_part(&mut self, word: &str) {
         let mut characters = word.chars();
+        let start = word.split('-').next().unwrap_or_default();
         match (characters.next(), characters.next()) {
             // Whatever the one character is, it looks like an initial.
             (Some(_), None) => self.marked(word),
-            (Some(first), _) if first.is_lowercase() => self.word(word),
+            _ if start.chars().all(char::is_lowercase) => self.word(word),
             _ => {
                 self.unmarked(word);
                 self.after_word = true;
@@ -117,23 +146,29 @@ pub(super) fn initials(given: &str, mark: &str, hyphen: bool, abbreviate: bool) 
     for word in given.split_whitespace() {
         let mut rest = word;
         while let Some((piece, after)) = rest.split_once('.') {
-            if piece.starts_with('-') && !initials.output.is_empty() {
+            if let Some((before, last)) = piece.rsplit_once('-').filter(|_| abbreviate) {
+                // Only the part with the period is an initial already.
+                initials.abbreviated_parts(before, true, hyphen);
                 initials.hyphen();
-                initials.marked(&piece[1..]);
+                initials.marked(last);
+            } else if let Some(piece) = piece.strip_prefix('-') {
+                initials.hyphen();
+                initials.marked(piece);
+            } else if piece.contains('-') {
+                initials.whole(piece);
+                if !piece.ends_with('-') {
+                    initials.mark();
+                }
             } else if !piece.is_empty() {
                 initials.marked(piece);
             }
             rest = after;
         }
-        let joined = rest.len() < word.len();
         if rest.is_empty() {
             continue;
         }
         if abbreviate {
-            initials.abbreviated(rest, hyphen, joined);
-        } else if joined && rest.starts_with('-') {
-            initials.hyphen();
-            initials.unmarked(&rest[1..]);
+            initials.abbreviated(rest, hyphen);
         } else {
             initials.whole(rest);
         }
@@ -198,6 +233,39 @@ mod tests {
             ("עמר בן", ". ", "ע. ב."),
         ] {
             assert_eq!(initials(given, mark, true, true), expected, "{given}");
+        }
+    }
+
+    #[test]
+    fn a_hyphen_with_nothing_behind_it_has_a_mark() {
+        for (given, abbreviate, expected) in [
+            ("P-", true, "P.-."),
+            ("P.-", true, "P.-."),
+            ("P---", true, "P.-."),
+            ("Ann- - Bo", true, "A.-.-. B."),
+            ("ann-", true, "ann-."),
+            ("-P-", true, "-P.-."),
+            ("P-.Q", true, "P.-. Q."),
+            ("P-", false, "P-."),
+            ("Ann - Bo", false, "Ann-. Bo"),
+            ("Q.ab-", false, "Q. ab-."),
+        ] {
+            assert_eq!(initials(given, ". ", true, abbreviate), expected, "{given}");
+        }
+    }
+
+    #[test]
+    fn a_period_makes_an_initial_of_the_last_part_only() {
+        for (given, abbreviate, expected) in [
+            ("Jean-Paul.", true, "J.-Paul."),
+            ("Q.a-b-c.", true, "Q. a-c."),
+            ("Q.a3-b.", true, "Q.a3.-b."),
+            ("P.王-B", true, "P.王-B."),
+            ("Q.ab-c.", false, "Q. ab-c."),
+            ("Q.a3-b.", false, "Q.a3-b."),
+            ("P -Q Bo", false, "P.-Q Bo"),
+        ] {
+            assert_eq!(initials(given, ".", true, abbreviate), expected, "{given}");
         }
     }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0" demote-non-dropping-particle="display-and-sort">
+<info><title>spaces-and-delimiters-between-name-parts</title><id>spaces-and-delimiters-between-name-parts</id><updated>2020-01-01T00:00:00+00:00</updated></info>
+<citation><layout delimiter="; "><names variable="author"><name initialize-with=". " and="text"><name-part name="given" prefix="+" suffix="*"/></name></names></layout></citation>
+<bibliography><layout><text variable="title" suffix=": "/><names variable="author"><name and="text"/></names><names variable="author" prefix=" = "><name and="text" initialize-with="." delimiter-precedes-last="after-inverted-name" name-as-sort-order="all"/></names><names variable="author" prefix=" = "><name et-al-min="3" et-al-use-first="2" et-al-use-last="true"><name-part name="given" font-style="italic"/></name></names></layout></bibliography>
+</style>

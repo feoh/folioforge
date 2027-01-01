@@ -498,7 +498,7 @@ impl Evaluator<'_> {
         self.lists.push(self.people.len());
         self.people.extend(people[..shown].iter().map(Rc::clone));
         let inverted = |index: usize| match options.sort_order {
-            _ if list[index].literal.is_some() => false,
+            _ if list[index].literal.is_some() || list[index].family.is_none() => false,
             Some(SortOrder::All) => true,
             Some(SortOrder::First) => index == 0,
             None => false,
@@ -527,9 +527,8 @@ impl Evaluator<'_> {
                     let inverted = inverted(index);
                     self.name(names, options, name, inverted, level(index), marks_empty)
                 };
-                (self.styled(node, format).tagged(Tag::Name), index)
+                self.styled(node, format).tagged(Tag::Name)
             })
-            .filter(|(name, _)| !name.is_empty())
             .collect::<Vec<_>>();
         let substitutes = &self.style.bibliography_options.subsequent_author_substitute;
         let mut empty_parts = Vec::new();
@@ -577,9 +576,14 @@ impl Evaluator<'_> {
         };
         let count = rendered.len();
         let mut parts = Vec::new();
-        for (position, (name, index)) in rendered.into_iter().enumerate() {
-            if position > 0 {
-                let last = position + 1 == count && !truncated;
+        for (index, name) in rendered.into_iter().enumerate() {
+            // A name that shows nothing takes only the separator before it
+            // along. It still has its place in the list.
+            if name.is_empty() {
+                continue;
+            }
+            if index > 0 {
+                let last = index + 1 == count && !truncated;
                 let and = options.and.filter(|_| last).map(|and| match and {
                     And::Text => self.term("and", TermForm::Long).to_owned(),
                     And::Symbol => "&".to_owned(),
@@ -619,9 +623,8 @@ impl Evaluator<'_> {
                 }));
             } else if options.et_al_use_last == Some(true) {
                 parts.push(separator);
-                parts.push(Node::text("…"));
+                parts.push(Node::text("… "));
                 if list.len() > shown + 1 {
-                    parts.push(Node::text(" "));
                     let index = list.len() - 1;
                     let (last, inverted) = (&list[index], inverted(index));
                     let last = self.name(names, options, last, inverted, level(index), marks_empty);
@@ -725,18 +728,22 @@ impl Evaluator<'_> {
             return affixed(family_node(literal), &family_format);
         }
         let short = options.form == Some(NameForm::Short) && level.is_none();
+        let mut given = text(&name.given).to_owned();
+        if let Some(mark) = options.initialize_with.as_deref()
+            && name.family.is_some()
+        {
+            // A name that is spelled out still has the mark after initials.
+            let abbreviate = options.initialize != Some(false) && level != Some(GivenLevel::Full);
+            given = initials(&given, mark, self.style.initialize_with_hyphen, abbreviate);
+        }
         if !self.sorts_variable && text(&name.family).is_empty() {
             // Particles and suffixes only show with a family name.
-            return match name.given.as_deref() {
-                Some(given) if !short => {
-                    let given = affixed(given_node(given), &given_format);
-                    Node::Join(
-                        String::new(),
-                        vec![given, marked(Node::Empty, &name.family)],
-                    )
-                }
-                _ => Node::Empty,
-            };
+            if name.given.is_none() || short {
+                return Node::Empty;
+            }
+            let given = affixed(given_node(&given), &given_format);
+            let family = marked(Node::Empty, &name.family);
+            return Node::Join(String::new(), vec![given, family]);
         }
         let family = text(&name.family);
         let non_dropping = text(&name.non_dropping_particle);
@@ -753,11 +760,13 @@ impl Evaluator<'_> {
             let rest = [&name.given, &name.suffix].map(|value| part(text(value)));
             return Node::Join(" ".into(), parts.into_iter().chain(rest).collect());
         }
-        let with_particle = || {
-            let particle = marked(family_node(non_dropping), &name.non_dropping_particle);
-            let parts = vec![particle, family_node(family)];
-            spaced(parts, non_dropping, &bare(&family_format), false)
+        let family_part = || Part::new(family, &bare(&family_format), family_node(family));
+        let non_dropping_part = || {
+            let node = marked(family_node(non_dropping), &name.non_dropping_particle);
+            let part = Part::new(non_dropping, &bare(&family_format), node);
+            name.non_dropping_particle.is_some().then_some(part)
         };
+        let with_particle = || spaced([non_dropping_part(), Some(family_part())]);
         if short {
             let shown = if is_unspaced_name(name) {
                 family_node(family)
@@ -766,20 +775,13 @@ impl Evaluator<'_> {
             };
             return affixed(shown, &family_format);
         }
-        let mut given = text(&name.given).to_owned();
-        if let Some(mark) = options.initialize_with.as_deref()
-            && !family.is_empty()
-        {
-            // A name that is spelled out still has the mark after initials.
-            let abbreviate = options.initialize != Some(false) && level != Some(GivenLevel::Full);
-            given = initials(&given, mark, self.style.initialize_with_hyphen, abbreviate);
-        }
         let suffix = text(&name.suffix);
         let dropping = text(&name.dropping_particle);
         let given_node = |value: &str| marked(given_node(value), &name.given);
-        let dropping_node = || {
-            let node = part_node(dropping, &given_format);
-            marked(node, &name.dropping_particle)
+        let dropping_part = || {
+            let node = marked(part_node(dropping, &given_format), &name.dropping_particle);
+            let part = Part::new(dropping, &bare(&given_format), node);
+            name.dropping_particle.is_some().then_some(part)
         };
         let suffix_node = || marked(self.literal(suffix), &name.suffix);
         if is_unspaced_name(name) {
@@ -790,55 +792,65 @@ impl Evaluator<'_> {
             return Node::Join(String::new(), parts);
         }
         if !inverted {
-            let given_ends_with_hyphen = given.ends_with('-');
-            let given_parts = vec![given_node(&given), dropping_node()];
-            let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
-            let mut family = with_particle();
+            // The particles belong to the family name here.
+            let parts = [dropping_part(), non_dropping_part(), Some(family_part())];
+            let mut family = spaced(parts);
             if name.suffix.is_some() {
                 let separator = if name.comma_suffix { ", " } else { " " };
                 family = Node::Join(separator.into(), vec![family, suffix_node()]);
             }
-            let family = affixed(family, &family_format);
-            let initialize_with_hyphen = options
-                .initialize_with
-                .as_deref()
-                .is_some_and(|mark| mark.ends_with('-'))
-                && (options.initialize != Some(false) || given_ends_with_hyphen);
-            return spaced(
-                vec![given, family],
-                dropping,
-                &bare(&given_format),
-                initialize_with_hyphen,
-            );
+            let given_node = affixed(given_node(&given), &given_format);
+            let given = Part::new(&given, &given_format, given_node);
+            let family = Part::new("", &family_format, affixed(family, &family_format));
+            return spaced([Some(given), Some(family)]);
         }
         let demoted = match self.style.demote {
             DemoteParticle::Never => false,
             DemoteParticle::SortOnly => self.mode == Mode::Sort,
             DemoteParticle::DisplayAndSort => true,
         };
-        let mut given_parts = vec![given_node(&given), dropping_node()];
-        let family = if demoted {
-            let particle = family_node(non_dropping);
-            given_parts.push(marked(particle, &name.non_dropping_particle));
-            family_node(family)
+        let (family, particle) = if demoted {
+            (family_node(family), non_dropping_part())
         } else {
-            with_particle()
+            (with_particle(), None)
         };
-        let given = affixed(Node::Join(" ".into(), given_parts), &given_format);
+        let given_part = Part::new(&given, &bare(&given_format), given_node(&given));
+        let given_part = name.given.is_some().then_some(given_part);
+        let given = spaced([given_part, dropping_part(), particle]);
+        let given = affixed(given, &given_format);
         let family = affixed(family, &family_format);
         let separator = options.sort_separator.as_deref().unwrap_or(", ");
         Node::Join(separator.to_owned(), vec![family, given, suffix_node()])
     }
 }
 
-/// Two parts with a space between them unless the first ends in an elision.
-/// The reference overlooks the elision in a particle with a format.
-fn spaced(parts: Vec<Node>, particle: &str, format: &Format, join: bool) -> Node {
-    let elided = particle.ends_with(['’', '\'', '-', '–']);
-    let separator = if join || (elided && *format == Format::default()) {
-        ""
-    } else {
-        " "
+/// A part of a name.
+struct Part {
+    node: Node,
+    /// Whether the part ends in an elision or a hyphen, which joins it to the
+    /// next one. The reference overlooks that in a part with a format.
+    is_joined: bool,
+}
+
+impl Part {
+    fn new(text: &str, format: &Format, node: Node) -> Self {
+        let is_joined = text.ends_with(['’', '\'', '-', '–']) && *format == Format::default();
+        Self { node, is_joined }
+    }
+}
+
+/// The parts that a name has, with spaces between them. Only the first one can
+/// be joined to the next. An empty part is not the same as none here.
+fn spaced<const COUNT: usize>(parts: [Option<Part>; COUNT]) -> Node {
+    let mut parts = parts.into_iter().flatten();
+    let Some(first) = parts.next() else {
+        return Node::Empty;
     };
-    Node::Join(separator.into(), parts)
+    let separator = if first.is_joined { "" } else { " " };
+    let start = [first.node]
+        .into_iter()
+        .chain(parts.next().map(|part| part.node));
+    let start = Node::Join(separator.into(), start.collect());
+    let rest = parts.map(|part| part.node);
+    Node::Join(" ".into(), [start].into_iter().chain(rest).collect())
 }

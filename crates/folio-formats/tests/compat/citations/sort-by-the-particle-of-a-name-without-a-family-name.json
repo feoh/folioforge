@@ -1,0 +1,24 @@
+[
+  {
+    "id": "r0",
+    "type": "book",
+    "title": "T0",
+    "author": [
+      {
+        "given": "Pat",
+        "dropping-particle": "d'"
+      }
+    ]
+  },
+  {
+    "id": "r1",
+    "type": "book",
+    "title": "T1",
+    "author": [
+      {
+        "family": "Lee",
+        "given": "Ann"
+      }
+    ]
+  }
+]
