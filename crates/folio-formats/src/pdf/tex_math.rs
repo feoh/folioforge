@@ -5,8 +5,12 @@
 //!
 //! No token may end the surrounding math, start a comment, define, expand or
 //! read anything, or scan arguments beyond its own. Every name is defined by
-//! the packages that the default LaTeX template loads. The executable,
-//! command-line options, templates and includes remain trusted.
+//! the packages that the default LaTeX template loads, some of them only with
+//! the engines that load `unicode-math`. Definitions and comments of a formula
+//! are carried out in `macros` and never written. The executable, command-line
+//! options, templates and includes remain trusted.
+
+mod macros;
 
 use folio_core::model::{Inline, MathType, MetaValue};
 
@@ -16,11 +20,15 @@ const MAX_SOURCE_BYTES: usize = 64 * 1024;
 /// their argument several times, so that nesting them takes exponential time.
 const MAX_TYPESET_PIECES: u32 = 200_000;
 const MAX_ARRAY_COLUMNS: usize = 64;
+/// How long the columns of an array may be with what stands between them.
+const MAX_COLUMNS_BYTES: usize = 4_096;
 
 /// Symbols that `\not` can strike out.
 const RELATIONS: &[&str] = &[
     "Bumpeq",
+    "Doteq",
     "Downarrow",
+    "Join",
     "Leftarrow",
     "Leftrightarrow",
     "Lleftarrow",
@@ -28,6 +36,7 @@ const RELATIONS: &[&str] = &[
     "Longleftrightarrow",
     "Longrightarrow",
     "Lsh",
+    "Relbar",
     "Rightarrow",
     "Rrightarrow",
     "Rsh",
@@ -40,18 +49,25 @@ const RELATIONS: &[&str] = &[
     "approx",
     "approxeq",
     "asymp",
+    "backepsilon",
     "backsim",
     "backsimeq",
     "because",
     "between",
+    "blacktriangleleft",
+    "blacktriangleright",
     "bowtie",
     "bumpeq",
     "circeq",
     "circlearrowleft",
     "circlearrowright",
+    "coloneq",
     "cong",
+    "curlyeqprec",
+    "curlyeqsucc",
     "curvearrowleft",
     "curvearrowright",
+    "dasharrow",
     "dashleftarrow",
     "dashrightarrow",
     "dashv",
@@ -62,8 +78,13 @@ const RELATIONS: &[&str] = &[
     "downharpoonleft",
     "downharpoonright",
     "eqcirc",
+    "eqdef",
+    "eqsim",
+    "eqslantgtr",
+    "eqslantless",
     "equiv",
     "exists",
+    "fallingdotseq",
     "frown",
     "ge",
     "geq",
@@ -72,12 +93,18 @@ const RELATIONS: &[&str] = &[
     "gets",
     "gg",
     "ggg",
+    "gggtr",
+    "gnapprox",
     "gneq",
     "gneqq",
     "gnsim",
     "gtrapprox",
+    "gtrdot",
+    "gtreqless",
+    "gtreqqless",
     "gtrless",
     "gtrsim",
+    "gvertneqq",
     "hookleftarrow",
     "hookrightarrow",
     "iff",
@@ -99,10 +126,16 @@ const RELATIONS: &[&str] = &[
     "leqq",
     "leqslant",
     "lessapprox",
+    "lessdot",
+    "lesseqgtr",
+    "lesseqqgtr",
     "lessgtr",
     "lesssim",
+    "lhd",
     "ll",
     "lll",
+    "llless",
+    "lnapprox",
     "lneq",
     "lneqq",
     "lnsim",
@@ -112,6 +145,7 @@ const RELATIONS: &[&str] = &[
     "longrightarrow",
     "looparrowleft",
     "looparrowright",
+    "lvertneqq",
     "mapsto",
     "mid",
     "models",
@@ -119,28 +153,42 @@ const RELATIONS: &[&str] = &[
     "nLeftarrow",
     "nLeftrightarrow",
     "nRightarrow",
+    "nVDash",
+    "nVdash",
     "ncong",
     "ne",
     "nearrow",
     "neq",
     "ngeq",
+    "ngeqq",
+    "ngeqslant",
     "ngtr",
     "ni",
     "nleftarrow",
     "nleftrightarrow",
     "nleq",
+    "nleqq",
+    "nleqslant",
     "nless",
     "nmid",
     "notin",
     "nparallel",
     "nprec",
+    "npreceq",
     "nrightarrow",
+    "nshortmid",
+    "nshortparallel",
     "nsim",
     "nsubseteq",
+    "nsubseteqq",
     "nsucc",
+    "nsucceq",
     "nsupseteq",
+    "nsupseteqq",
     "ntriangleleft",
+    "ntrianglelefteq",
     "ntriangleright",
+    "ntrianglerighteq",
     "nvDash",
     "nvdash",
     "nwarrow",
@@ -149,11 +197,17 @@ const RELATIONS: &[&str] = &[
     "perp",
     "pitchfork",
     "prec",
+    "precapprox",
     "preccurlyeq",
     "preceq",
+    "precnapprox",
+    "precneqq",
+    "precnsim",
     "precsim",
     "propto",
+    "relbar",
     "restriction",
+    "rhd",
     "rightarrow",
     "rightarrowtail",
     "rightharpoondown",
@@ -162,9 +216,14 @@ const RELATIONS: &[&str] = &[
     "rightleftharpoons",
     "rightrightarrows",
     "rightsquigarrow",
+    "risingdotseq",
     "searrow",
+    "shortmid",
+    "shortparallel",
     "sim",
     "simeq",
+    "smallfrown",
+    "smallsmile",
     "smile",
     "sqsubset",
     "sqsubseteq",
@@ -174,14 +233,20 @@ const RELATIONS: &[&str] = &[
     "subseteq",
     "subseteqq",
     "subsetneq",
+    "subsetneqq",
     "succ",
+    "succapprox",
     "succcurlyeq",
     "succeq",
+    "succnapprox",
+    "succneqq",
+    "succnsim",
     "succsim",
     "supset",
     "supseteq",
     "supseteqq",
     "supsetneq",
+    "supsetneqq",
     "swarrow",
     "therefore",
     "thickapprox",
@@ -192,6 +257,8 @@ const RELATIONS: &[&str] = &[
     "trianglerighteq",
     "twoheadleftarrow",
     "twoheadrightarrow",
+    "unlhd",
+    "unrhd",
     "uparrow",
     "updownarrow",
     "upharpoonleft",
@@ -199,6 +266,10 @@ const RELATIONS: &[&str] = &[
     "upuparrows",
     "vDash",
     "varpropto",
+    "varsubsetneq",
+    "varsubsetneqq",
+    "varsupsetneq",
+    "varsupsetneqq",
     "vartriangleleft",
     "vartriangleright",
     "vdash",
@@ -211,20 +282,26 @@ const SYMBOLS: &[&str] = &[
     "Cup",
     "Delta",
     "Diamond",
+    "Finv",
+    "Game",
     "Gamma",
     "Im",
     "Lambda",
     "Omega",
+    "P",
     "Phi",
     "Pi",
     "Psi",
     "Re",
+    "S",
     "Sigma",
     "Theta",
     "Upsilon",
     "Vert",
     "Xi",
+    "adots",
     "aleph",
+    "allowbreak",
     "alpha",
     "amalg",
     "angle",
@@ -257,12 +334,15 @@ const SYMBOLS: &[&str] = &[
     "checkmark",
     "chi",
     "circ",
+    "circledR",
+    "circledS",
     "circledast",
     "circledcirc",
     "circleddash",
     "clubsuit",
     "colon",
     "complement",
+    "copyright",
     "cup",
     "curlyvee",
     "curlywedge",
@@ -288,6 +368,9 @@ const SYMBOLS: &[&str] = &[
     "dotsi",
     "dotsm",
     "dotso",
+    "doublebarwedge",
+    "doublecap",
+    "doublecup",
     "ell",
     "emptyset",
     "enspace",
@@ -299,13 +382,17 @@ const SYMBOLS: &[&str] = &[
     "gamma",
     "gimel",
     "hbar",
+    "hdots",
     "heartsuit",
+    "hfil",
+    "hfill",
     "hslash",
     "imath",
     "infty",
     "intercal",
     "iota",
     "jmath",
+    "joinrel",
     "kappa",
     "lVert",
     "lambda",
@@ -318,14 +405,23 @@ const SYMBOLS: &[&str] = &[
     "ldots",
     "leftthreetimes",
     "lfloor",
+    "lhook",
     "llcorner",
     "lnot",
     "lor",
     "lozenge",
+    "lq",
     "lrcorner",
     "ltimes",
     "lvert",
     "maltese",
+    "mathdollar",
+    "mathellipsis",
+    "mathparagraph",
+    "mathsection",
+    "mathsterling",
+    "mathstrut",
+    "mathunderscore",
     "measuredangle",
     "medspace",
     "mho",
@@ -338,6 +434,8 @@ const SYMBOLS: &[&str] = &[
     "negthickspace",
     "negthinspace",
     "nexists",
+    "nobreak",
+    "nobreakspace",
     "nu",
     "odot",
     "omega",
@@ -349,6 +447,7 @@ const SYMBOLS: &[&str] = &[
     "phi",
     "pi",
     "pm",
+    "pounds",
     "prime",
     "psi",
     "qquad",
@@ -360,7 +459,9 @@ const SYMBOLS: &[&str] = &[
     "rceil",
     "rfloor",
     "rho",
+    "rhook",
     "rightthreetimes",
+    "rq",
     "rtimes",
     "rvert",
     "scriptscriptstyle",
@@ -368,12 +469,15 @@ const SYMBOLS: &[&str] = &[
     "setminus",
     "sharp",
     "sigma",
+    "slash",
+    "smallsetminus",
     "spadesuit",
     "sphericalangle",
     "sqcap",
     "sqcup",
     "square",
     "star",
+    "strut",
     "surd",
     "tau",
     "textstyle",
@@ -401,6 +505,8 @@ const SYMBOLS: &[&str] = &[
     "varTheta",
     "varUpsilon",
     "varXi",
+    "varbigtriangledown",
+    "varbigtriangleup",
     "varepsilon",
     "varkappa",
     "varnothing",
@@ -418,6 +524,7 @@ const SYMBOLS: &[&str] = &[
     "wp",
     "wr",
     "xi",
+    "yen",
     "zeta",
 ];
 
@@ -433,6 +540,7 @@ const OPERATORS: &[&str] = &[
     "bigodot",
     "bigoplus",
     "bigotimes",
+    "bigsqcap",
     "bigsqcup",
     "biguplus",
     "bigvee",
@@ -456,6 +564,7 @@ const OPERATORS: &[&str] = &[
     "inf",
     "injlim",
     "int",
+    "intop",
     "ker",
     "lg",
     "lim",
@@ -465,7 +574,10 @@ const OPERATORS: &[&str] = &[
     "log",
     "max",
     "min",
+    "oiiint",
+    "oiint",
     "oint",
+    "ointop",
     "prod",
     "projlim",
     "sec",
@@ -489,11 +601,14 @@ const CONTROL_SYMBOLS: &[&str] = &[
 
 const DELIMITER_CHARACTERS: &[&str] = &["(", ")", "[", "]", "/", "|", ".", "<", ">"];
 const DELIMITERS: &[&str] = &[
+    "Arrowvert",
     "Downarrow",
     "Uparrow",
     "Updownarrow",
     "Vert",
+    "arrowvert",
     "backslash",
+    "bracevert",
     "downarrow",
     "lVert",
     "langle",
@@ -501,7 +616,9 @@ const DELIMITERS: &[&str] = &[
     "lbrack",
     "lceil",
     "lfloor",
+    "lgroup",
     "llcorner",
+    "lmoustache",
     "lrcorner",
     "lvert",
     "rVert",
@@ -510,6 +627,8 @@ const DELIMITERS: &[&str] = &[
     "rbrack",
     "rceil",
     "rfloor",
+    "rgroup",
+    "rmoustache",
     "rvert",
     "ulcorner",
     "uparrow",
@@ -1056,10 +1175,22 @@ const DELIMITER_SIZES: &[&str] = &[
 /// Commands whose arguments are formulas: the name, the number of arguments,
 /// and how often TeX typesets them, as measured with nested commands.
 const COMMANDS: &[(&str, u8, u32)] = &[
+    ("Acute", 1, 1),
+    ("Bar", 1, 1),
+    ("Bbb", 1, 1),
+    ("Breve", 1, 1),
+    ("Check", 1, 1),
+    ("Ddot", 1, 1),
+    ("Dot", 1, 1),
+    ("Grave", 1, 1),
+    ("Hat", 1, 1),
+    ("Tilde", 1, 1),
+    ("Vec", 1, 1),
     ("acute", 1, 1),
     ("bar", 1, 1),
     ("bcancel", 1, 4),
     ("binom", 2, 1),
+    ("bold", 1, 1),
     ("boldsymbol", 1, 9),
     ("boxed", 1, 1),
     ("breve", 1, 1),
@@ -1072,19 +1203,27 @@ const COMMANDS: &[(&str, u8, u32)] = &[
     ("ddot", 1, 1),
     ("dfrac", 2, 2),
     ("dot", 1, 1),
+    ("ensuremath", 1, 1),
     ("frac", 2, 1),
+    ("frak", 1, 1),
     ("grave", 1, 1),
     ("hat", 1, 1),
     ("hphantom", 1, 4),
+    ("lefteqn", 1, 1),
     ("mathbb", 1, 1),
-    ("mathbin", 1, 1),
     ("mathbf", 1, 1),
+    ("mathbin", 1, 1),
     ("mathcal", 1, 1),
+    ("mathchoice", 4, 1),
+    ("mathclose", 1, 1),
     ("mathfrak", 1, 1),
+    ("mathinner", 1, 1),
     ("mathit", 1, 1),
     ("mathnormal", 1, 1),
     ("mathop", 1, 1),
+    ("mathopen", 1, 1),
     ("mathord", 1, 1),
+    ("mathpunct", 1, 1),
     ("mathrel", 1, 1),
     ("mathring", 1, 1),
     ("mathrm", 1, 1),
@@ -1097,9 +1236,13 @@ const COMMANDS: &[(&str, u8, u32)] = &[
     ("overline", 1, 1),
     ("overrightarrow", 1, 4),
     ("overset", 2, 3),
+    ("overunderset", 3, 3),
     ("phantom", 1, 4),
+    ("pmb", 1, 12),
     ("pmod", 1, 1),
     ("pod", 1, 1),
+    ("shoveleft", 1, 2),
+    ("shoveright", 1, 2),
     ("smash", 1, 4),
     ("stackrel", 2, 3),
     ("tbinom", 2, 1),
@@ -1122,19 +1265,261 @@ const COMMANDS: &[(&str, u8, u32)] = &[
 
 /// Commands whose argument is plain text, perhaps with formulas in it.
 pub(super) const TEXT_COMMANDS: &[&str] = &[
+    "clap",
+    "emph",
+    "fbox",
+    "hbox",
+    "llap",
     "mbox",
+    "rlap",
     "text",
     "textbf",
     "textit",
+    "textmd",
     "textnormal",
     "textrm",
+    "textsc",
     "textsf",
+    "textsl",
+    "textsubscript",
+    "textsuperscript",
     "texttt",
+    "textup",
 ];
 
 /// How often TeX typesets the text of the commands above: `\text` prepares it
 /// for all four sizes.
 const TEXT_REPETITIONS: u32 = 4;
+
+/// Alphabets and brackets of `unicode-math`, each with one argument. The
+/// template loads that package only for the engines that read Unicode; with
+/// pdfTeX these are undefined and end the run, as they do from Pandoc.
+const UNICODE_MATH_COMMANDS: &[&str] = &[
+    "mathbbit",
+    "mathbfcal",
+    "mathbffrak",
+    "mathbfit",
+    "mathbfscr",
+    "mathbfsf",
+    "mathbfsfit",
+    "mathbfsfup",
+    "mathbfup",
+    "mathscr",
+    "mathsfit",
+    "mathsfup",
+    "mathup",
+    "overbracket",
+    "overparen",
+    "symbb",
+    "symbbit",
+    "symbf",
+    "symbfcal",
+    "symbffrak",
+    "symbfit",
+    "symbfscr",
+    "symbfsf",
+    "symbfsfit",
+    "symbfsfup",
+    "symbfup",
+    "symcal",
+    "symfrak",
+    "symit",
+    "symliteral",
+    "symnormal",
+    "symrm",
+    "symscr",
+    "symsf",
+    "symsfit",
+    "symsfup",
+    "symtt",
+    "symup",
+    "underbracket",
+    "underparen",
+    "widecheck",
+    "wideutilde",
+];
+
+/// Commands that change the font of the rest of their group, in a formula. The
+/// sizes change nothing there.
+const FORMULA_SWITCHES: &[&str] = &["bf", "cal", "it", "mit", "rm", "sc", "sf", "sl", "tt"];
+const SIZE_SWITCHES: &[&str] = &[
+    "Huge",
+    "LARGE",
+    "Large",
+    "footnotesize",
+    "huge",
+    "large",
+    "normalsize",
+    "scriptsize",
+    "small",
+    "tiny",
+];
+const TEXT_SWITCHES: &[&str] = &[
+    "bf",
+    "bfseries",
+    "em",
+    "it",
+    "itshape",
+    "mdseries",
+    "normalfont",
+    "rm",
+    "rmfamily",
+    "sc",
+    "scshape",
+    "sf",
+    "sffamily",
+    "sl",
+    "slshape",
+    "tt",
+    "ttfamily",
+    "upshape",
+];
+
+/// Characters and spaces that are commands in text.
+const TEXT_SYMBOLS: &[&str] = &[
+    "!",
+    ",",
+    "-",
+    "/",
+    ":",
+    ";",
+    ">",
+    "AA",
+    "AE",
+    "DH",
+    "DJ",
+    "L",
+    "LaTeX",
+    "LaTeXe",
+    "NG",
+    "O",
+    "OE",
+    "P",
+    "S",
+    "TH",
+    "TeX",
+    "aa",
+    "ae",
+    "copyright",
+    "dag",
+    "ddag",
+    "dh",
+    "dj",
+    "dots",
+    "enspace",
+    "guillemotleft",
+    "guillemotright",
+    "hfil",
+    "hfill",
+    "i",
+    "j",
+    "l",
+    "ldots",
+    "lq",
+    "ng",
+    "nobreakspace",
+    "o",
+    "oe",
+    "pounds",
+    "qquad",
+    "quad",
+    "rq",
+    "slash",
+    "ss",
+    "strut",
+    "textasciicircum",
+    "textasciitilde",
+    "textasteriskcentered",
+    "textbackslash",
+    "textbar",
+    "textbraceleft",
+    "textbraceright",
+    "textbullet",
+    "textcent",
+    "textcopyright",
+    "textdagger",
+    "textdaggerdbl",
+    "textdegree",
+    "textdiv",
+    "textdollar",
+    "textellipsis",
+    "textemdash",
+    "textendash",
+    "texteuro",
+    "textexclamdown",
+    "textgreater",
+    "textless",
+    "textmu",
+    "textonehalf",
+    "textonequarter",
+    "textparagraph",
+    "textperiodcentered",
+    "textpm",
+    "textquestiondown",
+    "textquotedbl",
+    "textquotedblleft",
+    "textquotedblright",
+    "textquoteleft",
+    "textquoteright",
+    "textquotesingle",
+    "textregistered",
+    "textsection",
+    "textsterling",
+    "textthreequarters",
+    "texttimes",
+    "texttrademark",
+    "textunderscore",
+    "textvisiblespace",
+    "textyen",
+    "th",
+    "thinspace",
+];
+
+/// Commands that put an accent on a letter of text.
+const TEXT_ACCENTS: &[&str] = &[
+    "\"", "'", ".", "=", "H", "^", "`", "b", "c", "d", "k", "r", "t", "u", "v", "~",
+];
+
+/// What LaTeX defines under short names that formulas like to give to macros
+/// of their own. `\newcommand` refuses these.
+const LATEX_NAMES: &[&str] = &[
+    "AA", "AE", "DH", "DJ", "H", "L", "NG", "O", "OE", "P", "S", "SS", "TH", "a", "aa", "ae", "b",
+    "c", "d", "dh", "dj", "em", "i", "j", "k", "l", "ng", "o", "oe", "r", "ss", "t", "th", "u",
+    "v",
+];
+
+/// The colors that `xcolor` knows without options. A document names one of
+/// them: an expression or a list of numbers is more than a name.
+const COLORS: &[&str] = &[
+    "black",
+    "blue",
+    "brown",
+    "cyan",
+    "darkgray",
+    "gray",
+    "green",
+    "lightgray",
+    "lime",
+    "magenta",
+    "olive",
+    "orange",
+    "pink",
+    "purple",
+    "red",
+    "teal",
+    "violet",
+    "white",
+    "yellow",
+];
+
+const LENGTH_UNITS: &[&str] = &[
+    "bp", "cc", "cm", "dd", "em", "ex", "in", "mm", "pc", "pt", "sp",
+];
+const MATH_UNITS: &[&str] = &["mu"];
+
+/// Commands that stand between the two parts of a fraction. They split
+/// everything in their group, and the groups are written as they are read.
+const INFIX_FRACTIONS: &[&str] = &["atop", "brace", "brack", "choose", "over"];
 
 /// Parts of a formula. `&` and `\\` are allowed only in these and in
 /// `DISPLAY_ENVIRONMENTS`. `array` and `alignedat` also have an argument.
@@ -1151,7 +1536,22 @@ const ENVIRONMENTS: &[&str] = &[
     "pmatrix",
     "smallmatrix",
     "split",
+    "subarray",
     "vmatrix",
+];
+
+/// Environments that are made of an `array`.
+const ARRAYS: &[&str] = &[
+    "Bmatrix", "Vmatrix", "array", "bmatrix", "cases", "matrix", "pmatrix", "vmatrix",
+];
+
+/// Where `\\` takes a distance in brackets also after a space. `line` stands
+/// for a formula outside of every environment.
+const DISTANCE_AFTER_SPACE: &[&str] = &["array", "eqnarray", "eqnarray*", "line"];
+
+/// Displays with lines of text between their rows.
+const DISPLAYS_WITH_TEXT: &[&str] = &[
+    "align", "align*", "alignat", "alignat*", "flalign", "flalign*", "gather", "gather*",
 ];
 
 /// Environments that are a formula of their own. The LaTeX writer copies a
@@ -1362,17 +1762,24 @@ fn every_word(value: &MetaValue, is_safe: &dyn Fn(&str) -> bool) -> bool {
 
 /// The formula written anew, or what in it is not supported.
 pub(super) fn serialized(kind: MathType, source: &str) -> Result<String, String> {
-    if kind == MathType::DisplayMath && display_environment_name(source).is_some() {
+    if display_environment_name(source).is_some() {
         return serialized_environment(source);
     }
-    serialized_formula(kind, Formula::new(source)?)
+    check_length(source)?;
+    let source = macros::expanded(source, false)?;
+    serialized_formula(kind, Formula::new(&source)?)
 }
 
 fn serialized_formula(kind: MathType, mut formula: Formula) -> Result<String, String> {
     formula.numbered_depth = (kind == MathType::DisplayMath).then_some(0);
-    let end = formula.contents(0)?;
-    if end != End::Source {
-        return Err(end.unexpected());
+    loop {
+        match formula.contents(0)? {
+            End::Source => break,
+            // LaTeX breaks the line of a formula in text there, and does
+            // nothing in a displayed one.
+            End::Row if !formula.is_for_context => formula.row_end("line")?,
+            end => return Err(end.unexpected()),
+        }
     }
     if formula.output.trim().is_empty() {
         // Two dollar signs without anything between them start a display.
@@ -1384,7 +1791,9 @@ fn serialized_formula(kind: MathType, mut formula: Formula) -> Result<String, St
 /// The formula written anew for ConTeXt, which is not LaTeX: only commands
 /// that both have, with the same meaning.
 pub(super) fn serialized_for_context(kind: MathType, source: &str) -> Result<String, String> {
-    let mut formula = Formula::new(source)?;
+    check_length(source)?;
+    let source = macros::expanded(source, true)?;
+    let mut formula = Formula::new(&source)?;
     formula.is_for_context = true;
     let formula = serialized_formula(kind, formula)?;
     let mut rest = formula.as_str();
@@ -1407,10 +1816,19 @@ pub(super) fn serialized_for_context(kind: MathType, source: &str) -> Result<Str
 
 /// Raw TeX written anew, if it is one displayed environment and nothing else.
 pub(super) fn serialized_environment(source: &str) -> Result<String, String> {
-    let mut formula = Formula::new(source)?;
+    check_length(source)?;
+    let source = macros::expanded(source, false)?;
+    let mut formula = Formula::new(&source)?;
     formula.numbered_depth = Some(1);
     formula.display_environment()?;
     Ok(formula.output)
+}
+
+fn check_length(source: &str) -> Result<(), String> {
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err("the formula is too long".to_owned());
+    }
+    Ok(())
 }
 
 /// The name of the environment that the LaTeX writer copies as it is.
@@ -1433,6 +1851,8 @@ enum End {
     Cell,
     Row,
     Environment,
+    Parenthesis,
+    Infix,
 }
 
 impl End {
@@ -1446,6 +1866,8 @@ impl End {
             Self::Cell => "& outside of an environment",
             Self::Row => "\\\\ outside of an environment",
             Self::Environment => "\\end without \\begin",
+            Self::Parenthesis => "\\) is not a supported command",
+            Self::Infix => "\\over or \\of without \\buildrel or \\root",
         }
         .to_owned()
     }
@@ -1460,7 +1882,21 @@ struct Formula<'a> {
     /// The depth of what has an equation number, where `\tag` and `\label`
     /// are allowed.
     numbered_depth: Option<u8>,
+    /// The displayed environment around it all.
+    display: Option<&'static str>,
+    /// What ends the first argument of `\buildrel` or `\root`, and where.
+    infix: Option<(&'static str, u8)>,
     is_for_context: bool,
+}
+
+/// The columns of an array.
+#[derive(Default)]
+struct Columns {
+    output: String,
+    /// Whether each holds text, as `p` does, and not a formula.
+    are_text: Vec<bool>,
+    /// What TeX typesets between the columns of each row.
+    pieces_between: u32,
 }
 
 fn unsupported_command(name: &str) -> String {
@@ -1471,28 +1907,142 @@ fn listed(list: &[&'static str], name: &str) -> Option<&'static str> {
     list.iter().find(|entry| **entry == name).copied()
 }
 
+/// Whether the grammar gives this name a meaning.
+fn is_known_command(name: &str) -> bool {
+    [
+        RELATIONS,
+        SYMBOLS,
+        OPERATORS,
+        DELIMITERS,
+        DELIMITER_SIZES,
+        TEXT_COMMANDS,
+        UNICODE_MATH_COMMANDS,
+        FORMULA_SWITCHES,
+        SIZE_SWITCHES,
+        TEXT_SWITCHES,
+        TEXT_SYMBOLS,
+        INFIX_FRACTIONS,
+        &[
+            "color",
+            "eqref",
+            "href",
+            "hspace",
+            "kern",
+            "label",
+            "not",
+            "operatorname",
+            "ref",
+            "rule",
+            "sqrt",
+            "substack",
+            "tag",
+            "textcolor",
+            "url",
+        ],
+    ]
+    .iter()
+    .any(|list| list.contains(&name))
+        || COMMANDS.iter().any(|(command, ..)| *command == name)
+}
+
+/// A command whose arguments are formulas: its name, their number, and how
+/// often TeX typesets them.
+fn formula_command(name: &str) -> Option<(&'static str, u8, u32)> {
+    let command = COMMANDS.iter().find(|(command, ..)| *command == name);
+    command
+        .copied()
+        .or_else(|| listed(UNICODE_MATH_COMMANDS, name).map(|name| (name, 1, 1)))
+}
+
 fn is_plain_character(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || "+-=*/(),.<>[]|:;!?'".contains(ch)
+    ch.is_ascii_alphanumeric()
+        || "+-=*/(),.<>[]|:;!?'\"`@".contains(ch)
+        || is_character_beyond_ascii(ch)
+}
+
+/// A letter, digit, sign or symbol of Unicode, but nothing invisible. pdfTeX
+/// sets only a few of them and ends with an error at the others, with the same
+/// message as from Pandoc.
+fn is_character_beyond_ascii(ch: char) -> bool {
+    !ch.is_ascii()
+        && (ch.is_alphanumeric()
+            || matches!(ch,
+                '\u{a1}'..='\u{ac}' | '\u{ae}'..='\u{bf}' | '×' | '÷'
+                // Punctuation, without the marks of direction and line ends.
+                | '\u{2010}'..='\u{2027}' | '\u{2030}'..='\u{205e}'
+                // Raised and lowered signs, currencies.
+                | '\u{207a}'..='\u{207e}' | '\u{208a}'..='\u{208e}' | '\u{20a0}'..='\u{20c0}'
+                // Letters as symbols, arrows, operators, shapes.
+                | '\u{2100}'..='\u{23ff}' | '\u{2500}'..='\u{2bff}'
+                | '\u{1d400}'..='\u{1d7ff}'
+                // Punctuation of Chinese, Japanese and Korean.
+                | '\u{3001}'..='\u{3020}' | '\u{ff01}'..='\u{ff5e}'))
 }
 
 /// Text is typeset like the prose of the document, so that letters of every
 /// script may stand in it.
 fn is_text_character(ch: char) -> bool {
-    ch.is_alphanumeric() || " +-=*/(),.<>[]|:;!?'`\"@“”‘’–—…".contains(ch)
+    ch.is_ascii_alphanumeric()
+        || " +-=*/(),.<>[]|:;!?'`\"@".contains(ch)
+        || is_character_beyond_ascii(ch)
 }
 
-/// A number with a unit, such as `-1.5ex`.
-fn is_distance(text: &str) -> bool {
-    let number = ["cm", "em", "ex", "in", "mm", "pt"]
-        .iter()
-        .find_map(|unit| text.strip_suffix(unit));
-    number.is_some_and(|number| {
-        let digits = number.strip_prefix('-').unwrap_or(number);
-        digits.len() <= 8
-            && digits.starts_with(|ch: char| ch.is_ascii_digit())
-            && digits.matches('.').count() <= 1
-            && digits.bytes().all(|ch| ch.is_ascii_digit() || ch == b'.')
-    })
+/// A number with a unit, such as `-1.5ex`, and what follows it. It is written
+/// in one way, with a digit before the point.
+fn distance<'s>(source: &'s str, units: &[&str]) -> Option<(String, &'s str)> {
+    let source = source.trim_start_matches(' ');
+    let (sign, number) = match source.strip_prefix('-') {
+        Some(number) => ("-", number),
+        None => ("", source.strip_prefix('+').unwrap_or(source)),
+    };
+    let end = number.find(|ch: char| !ch.is_ascii_digit() && ch != '.')?;
+    let (number, rest) = number.split_at(end);
+    let (whole, part) = number.split_once('.').unwrap_or((number, ""));
+    if number.len() > 8 || part.contains('.') || whole.len() + part.len() == 0 {
+        return None;
+    }
+    let rest = rest.trim_start_matches(' ');
+    let unit = units.iter().find(|unit| rest.starts_with(**unit))?;
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let point = if part.is_empty() { "" } else { "." };
+    Some((
+        format!("{sign}{whole}{point}{part}{unit}"),
+        &rest[unit.len()..],
+    ))
+}
+
+/// A distance with nothing else.
+fn whole_distance(source: &str, units: &[&str]) -> Option<String> {
+    let (distance, rest) = distance(source, units)?;
+    rest.trim_matches(' ').is_empty().then_some(distance)
+}
+
+/// A web or mail address written anew. Nothing else can be linked: `hyperref`
+/// makes other schemes open files and start programs. TeX reads `#`, `%` and
+/// `&` in an address only after a backslash in every place.
+fn address(source: &str) -> Option<String> {
+    let schemes = ["http://", "https://", "mailto:"];
+    if !schemes.iter().any(|scheme| source.starts_with(scheme)) {
+        return None;
+    }
+    let mut output = String::with_capacity(source.len());
+    let mut characters = source.chars();
+    while let Some(ch) = characters.next() {
+        match ch {
+            '\\' => {
+                let escaped = characters.next().filter(|ch| "#%&_".contains(*ch))?;
+                output.push('\\');
+                output.push(escaped);
+            }
+            '#' | '&' => {
+                output.push('\\');
+                output.push(ch);
+            }
+            _ if ch.is_ascii_alphanumeric() || "-._~:/?=+,;@!()*'".contains(ch) => output.push(ch),
+            _ => return None,
+        }
+    }
+    Some(output)
 }
 
 /// Letters of a label go through the auxiliary file of the engine.
@@ -1502,21 +2052,26 @@ fn is_label_character(ch: char) -> bool {
 
 impl<'a> Formula<'a> {
     fn new(source: &'a str) -> Result<Self, String> {
-        if source.len() > MAX_SOURCE_BYTES {
-            return Err("the formula is too long".to_owned());
-        }
+        check_length(source)?;
         Ok(Self {
             rest: source,
             output: String::with_capacity(source.len() * 2),
             pieces: 0,
             repetitions: 1,
             numbered_depth: None,
+            display: None,
+            infix: None,
             is_for_context: false,
         })
     }
 
     fn count_piece(&mut self) -> Result<(), String> {
-        self.pieces = self.pieces.saturating_add(self.repetitions);
+        self.count_pieces(1)
+    }
+
+    fn count_pieces(&mut self, pieces: u32) -> Result<(), String> {
+        let pieces = pieces.saturating_mul(self.repetitions);
+        self.pieces = self.pieces.saturating_add(pieces);
         if self.pieces > MAX_TYPESET_PIECES {
             return Err("the formula is too complex".to_owned());
         }
@@ -1556,8 +2111,16 @@ impl<'a> Formula<'a> {
         Ok(!spaces.is_empty())
     }
 
+    /// What stands in the braces that come next, which holds no others.
+    fn plain_group(&mut self) -> Option<&'a str> {
+        let rest = self.rest.trim_start_matches([' ', '\t', '\r', '\n']);
+        let (content, rest) = rest.strip_prefix('{')?.split_once('}')?;
+        self.rest = rest;
+        Some(content)
+    }
+
     /// The name after a backslash: letters, or one other character.
-    fn name(&mut self) -> Result<&str, String> {
+    fn name(&mut self) -> Result<&'a str, String> {
         let end = self
             .rest
             .find(|ch: char| !ch.is_ascii_alphabetic())
@@ -1671,11 +2234,12 @@ impl<'a> Formula<'a> {
                 .rest
                 .chars()
                 .next()
-                .filter(|ch| ch.is_ascii_alphanumeric() || "+-*/=".contains(*ch))
+                .filter(|ch| is_plain_character(*ch) && !"[]'`".contains(*ch))
                 .ok_or_else(missing)?;
             self.rest = &self.rest[ch.len_utf8()..];
-            // Without braces, an alphabet of ConTeXt goes on to the end.
-            if self.is_for_context && command.starts_with('\\') {
+            // Without braces, an alphabet of ConTeXt goes on to the end, and
+            // pdfTeX takes the first byte for the argument.
+            if self.is_for_context && command.starts_with('\\') || !ch.is_ascii() {
                 self.output.push('{');
                 self.output.push(ch);
                 self.output.push('}');
@@ -1690,11 +2254,13 @@ impl<'a> Formula<'a> {
     fn script(&mut self, depth: u8) -> Result<(), String> {
         self.copy_spaces()?;
         if let Some(rest) = self.rest.strip_prefix('\\') {
-            let mut ahead = Formula::new(rest)?;
-            let name = ahead.name()?;
+            let end = rest
+                .find(|ch: char| !ch.is_ascii_alphabetic())
+                .unwrap_or(rest.len());
+            let name = &rest[..end];
             if listed(TEXT_COMMANDS, name).is_some()
                 || name == "operatorname"
-                || COMMANDS.iter().any(|(command, ..)| *command == name)
+                || formula_command(name).is_some()
             {
                 if depth >= MAX_GROUP_DEPTH {
                     return Err("the formula is nested too deeply".to_owned());
@@ -1711,11 +2277,22 @@ impl<'a> Formula<'a> {
 
     /// A command whose backslash has been read. Some end the part they are in.
     fn command(&mut self, depth: u8) -> Result<Option<End>, String> {
-        let name = self.name()?.to_owned();
-        let name = name.as_str();
-        if let Some(name) = [RELATIONS, SYMBOLS, CONTROL_SYMBOLS]
-            .iter()
-            .find_map(|list| listed(list, name))
+        let name = self.name()?;
+        if let Some((infix, at)) = self.infix
+            && (infix, at) == (name, depth)
+        {
+            return Ok(Some(End::Infix));
+        }
+        if let Some(name) = [
+            RELATIONS,
+            SYMBOLS,
+            CONTROL_SYMBOLS,
+            FORMULA_SWITCHES,
+            SIZE_SWITCHES,
+            INFIX_FRACTIONS,
+        ]
+        .iter()
+        .find_map(|list| listed(list, name))
         {
             self.push_command(name)?;
         } else if let Some(name) = listed(OPERATORS, name) {
@@ -1727,11 +2304,12 @@ impl<'a> Formula<'a> {
             {
                 self.output.push_str("{}");
             }
-        } else if let Some(&(name, arguments, repetitions)) =
-            COMMANDS.iter().find(|(command, ..)| *command == name)
-        {
+        } else if let Some((name, arguments, repetitions)) = formula_command(name) {
             self.output.push('\\');
             self.output.push_str(name);
+            if name == "smash" {
+                self.one_of(&["[t]", "[b]"])?;
+            }
             let is_arrow = matches!(name, "xleftarrow" | "xrightarrow");
             if is_arrow && self.option(name, depth)? && self.is_for_context {
                 return Err(format!(
@@ -1746,6 +2324,20 @@ impl<'a> Formula<'a> {
                     "\\{name} with a group after it, which context would put under the arrow"
                 ));
             }
+            // These are operators, so that the limits belong to them.
+            let is_operator = matches!(
+                name,
+                "mathop"
+                    | "overbrace"
+                    | "overbracket"
+                    | "overparen"
+                    | "underbrace"
+                    | "underbracket"
+                    | "underparen"
+            );
+            if is_operator && !self.is_for_context {
+                self.limits()?;
+            }
         } else if let Some(name) = listed(TEXT_COMMANDS, name) {
             self.text(name, depth)?;
         } else if let Some(name) = listed(DELIMITER_SIZES, name) {
@@ -1758,12 +2350,43 @@ impl<'a> Formula<'a> {
                 "middle" => return Ok(Some(End::Middle)),
                 "right" => return Ok(Some(End::Right)),
                 "end" => return Ok(Some(End::Environment)),
+                ")" => return Ok(Some(End::Parenthesis)),
                 "begin" => self.environment(depth)?,
                 "left" => self.fence(depth)?,
-                "not" => self.negation()?,
-                "operatorname" => {
+                "not" => self.negation(depth)?,
+                "sp" | "sb" => {
+                    self.output.push(if name == "sp" { '^' } else { '_' });
+                    self.script(depth)?;
+                }
+                "above" => {
+                    self.output.push_str("\\above");
+                    self.bare_distance(name, LENGTH_UNITS)?;
+                }
+                "overwithdelims" | "atopwithdelims" => {
+                    self.output.push('\\');
+                    self.output.push_str(name);
+                    self.delimiter(name)?;
+                    self.delimiter(name)?;
+                }
+                "buildrel" => self.infix_command(name, "over", 1, depth)?,
+                "root" => self.infix_command(name, "of", 4, depth)?,
+                "genfrac" => self.general_fraction(depth)?,
+                "sideset" => self.side_scripts(depth)?,
+                "mspace" => {
+                    let distance = self.distance_in_braces(name, MATH_UNITS)?;
+                    self.output.push_str(&format!("\\mspace{{{distance}}}"));
+                }
+                "mkern" => {
+                    self.output.push_str("\\mkern");
+                    self.bare_distance(name, MATH_UNITS)?;
+                }
+                "mskip" => {
+                    let distance = self.bare_distance_of(name, MATH_UNITS)?;
+                    self.output.push_str(&format!("\\mspace{{{distance}}}"));
+                }
+                "operatorname" | "operatornamewithlimits" => {
                     self.output.push_str("\\operatorname");
-                    if self.take("*") {
+                    if name == "operatornamewithlimits" || self.take("*") {
                         self.output.push('*');
                     }
                     self.argument("\\operatorname", depth)?;
@@ -1777,6 +2400,33 @@ impl<'a> Formula<'a> {
                 "substack" => self.substack(depth)?,
                 "hline" => {
                     return Err("\\hline that does not start a row of an array".to_owned());
+                }
+                "cline" | "multicolumn" | "hdotsfor" => {
+                    return Err(format!("\\{name} that is not at its place in an array"));
+                }
+                "eqno" | "leqno" => {
+                    if (self.numbered_depth, depth) != (Some(0), 0) {
+                        return Err(format!(
+                            "\\{name} that is not directly in a displayed formula"
+                        ));
+                    }
+                    self.push_command(if name == "eqno" { "eqno" } else { "leqno" })?;
+                }
+                "intertext" | "displaybreak" => {
+                    let is_between_rows = self.numbered_depth == Some(depth)
+                        && self
+                            .display
+                            .is_some_and(|display| DISPLAYS_WITH_TEXT.contains(&display));
+                    if !is_between_rows {
+                        return Err(format!("\\{name} that is not directly in an align"));
+                    }
+                    if name == "intertext" {
+                        self.text("intertext", depth)?;
+                    } else {
+                        self.output.push_str("\\displaybreak");
+                        self.one_of(&["[0]", "[1]", "[2]", "[3]", "[4]"])?;
+                        self.copy_spaces()?;
+                    }
                 }
                 "tag" | "label" | "notag" | "nonumber" => {
                     if self.numbered_depth != Some(depth) {
@@ -1792,17 +2442,277 @@ impl<'a> Formula<'a> {
                         _ => self.push_command("nonumber")?,
                     }
                 }
-                "limits" | "nolimits" => {
+                "limits" | "nolimits" | "displaylimits" => {
                     return Err(format!("\\{name} without an operator before it"));
                 }
+                _ if self.command_of_both(name, depth, false)? => {}
                 _ => return Err(unsupported_command(name)),
             }
         }
         Ok(None)
     }
 
+    /// An argument in brackets that is one of these, if there is one.
+    fn one_of(&mut self, options: &[&str]) -> Result<(), String> {
+        self.skip_spaces()?;
+        if let Some(option) = options
+            .iter()
+            .find(|option| self.rest.starts_with(**option))
+        {
+            self.output.push_str(option);
+            self.rest = &self.rest[option.len()..];
+        }
+        Ok(())
+    }
+
+    /// A command that is the same in a formula and in text. Says whether it is
+    /// one.
+    fn command_of_both(
+        &mut self,
+        name: &'a str,
+        depth: u8,
+        is_in_text: bool,
+    ) -> Result<bool, String> {
+        match name {
+            "hspace" | "vspace" => {
+                let star = if self.take("*") { "*" } else { "" };
+                let distance = self.distance_in_braces(name, LENGTH_UNITS)?;
+                self.output
+                    .push_str(&format!("\\{name}{star}{{{distance}}}"));
+            }
+            "kern" => {
+                self.output.push_str("\\kern");
+                self.bare_distance(name, LENGTH_UNITS)?;
+            }
+            // Without braces, TeX would take a word such as `plus` after the
+            // distance for a part of it.
+            "hskip" => {
+                let distance = self.bare_distance_of(name, LENGTH_UNITS)?;
+                self.output.push_str(&format!("\\hspace{{{distance}}}"));
+            }
+            "rule" => {
+                self.output.push_str("\\rule");
+                self.distance_in_brackets(name)?;
+                for _ in 0..2 {
+                    let distance = self.distance_in_braces(name, LENGTH_UNITS)?;
+                    self.output.push_str(&format!("{{{distance}}}"));
+                }
+            }
+            "raisebox" => {
+                let distance = self.distance_in_braces(name, LENGTH_UNITS)?;
+                self.output.push_str(&format!("\\raisebox{{{distance}}}"));
+                if self.distance_in_brackets(name)? {
+                    self.distance_in_brackets(name)?;
+                }
+                self.text_in(name, depth, is_in_text)?;
+            }
+            "framebox" | "makebox" => {
+                self.output.push_str(&format!("\\{name}"));
+                if self.distance_in_brackets(name)? {
+                    self.one_of(&["[l]", "[c]", "[r]", "[s]"])?;
+                }
+                self.text_in(name, depth, is_in_text)?;
+            }
+            "color" => {
+                self.output.push_str("\\color");
+                self.color(name)?;
+                self.copy_spaces()?;
+            }
+            "textcolor" => {
+                self.output.push_str("\\textcolor");
+                self.color(name)?;
+                self.formula_or_text(name, depth, is_in_text)?;
+            }
+            "colorbox" | "fcolorbox" => {
+                self.output.push_str(&format!("\\{name}"));
+                self.color(name)?;
+                if name == "fcolorbox" {
+                    self.color(name)?;
+                }
+                self.text_in(name, depth, is_in_text)?;
+            }
+            "href" => {
+                let address = self
+                    .plain_group()
+                    .and_then(address)
+                    .ok_or("\\href without a plain http, https or mailto address")?;
+                self.output.push_str(&format!("\\href{{{address}}}"));
+                self.formula_or_text(name, depth, is_in_text)?;
+            }
+            "ref" | "eqref" | "pageref" => {
+                let label = self.label_name(name)?;
+                self.output.push_str(&format!("\\{name}{{{label}}}"));
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+
+    fn formula_or_text(&mut self, name: &str, depth: u8, is_text: bool) -> Result<(), String> {
+        if is_text {
+            self.text_argument(name, depth)
+        } else {
+            self.argument(&format!("\\{name}"), depth)
+        }
+    }
+
+    /// An argument that is text. A formula may have to prepare it for all
+    /// sizes.
+    fn text_in(&mut self, name: &str, depth: u8, is_in_text: bool) -> Result<(), String> {
+        let repetitions = if is_in_text { 1 } else { TEXT_REPETITIONS };
+        self.repeated(repetitions, |formula| formula.text_argument(name, depth))
+    }
+
+    fn color(&mut self, command: &str) -> Result<(), String> {
+        let color = self
+            .plain_group()
+            .and_then(|name| listed(COLORS, name))
+            .ok_or_else(|| format!("\\{command} without the name of a basic color"))?;
+        self.output.push_str(&format!("{{{color}}}"));
+        Ok(())
+    }
+
+    fn distance_in_braces(&mut self, command: &str, units: &[&str]) -> Result<String, String> {
+        self.plain_group()
+            .and_then(|content| whole_distance(content, units))
+            .ok_or_else(|| format!("\\{command} without a plain distance in braces"))
+    }
+
+    /// Says whether there was one.
+    fn distance_in_brackets(&mut self, command: &str) -> Result<bool, String> {
+        self.skip_spaces()?;
+        let Some(rest) = self.rest.strip_prefix('[') else {
+            return Ok(false);
+        };
+        let (distance, rest) = rest
+            .split_once(']')
+            .and_then(|(content, rest)| Some((whole_distance(content, LENGTH_UNITS)?, rest)))
+            .ok_or_else(|| format!("\\{command} without a plain distance in brackets"))?;
+        self.output.push_str(&format!("[{distance}]"));
+        self.rest = rest;
+        Ok(true)
+    }
+
+    fn bare_distance_of(&mut self, command: &str, units: &[&str]) -> Result<String, String> {
+        self.skip_spaces()?;
+        let (distance, rest) = distance(self.rest, units)
+            .ok_or_else(|| format!("\\{command} without a plain distance"))?;
+        self.rest = rest;
+        // What may follow in a distance that can stretch.
+        let next = self.rest.trim_start_matches([' ', '\t', '\r', '\n']);
+        if matches!(command, "hskip" | "mskip")
+            && ["plus", "minus"].iter().any(|word| next.starts_with(word))
+        {
+            return Err(format!("\\{command} without a plain distance"));
+        }
+        Ok(distance)
+    }
+
+    /// Write a distance without braces. The space ends it for TeX.
+    fn bare_distance(&mut self, command: &str, units: &[&str]) -> Result<(), String> {
+        let distance = self.bare_distance_of(command, units)?;
+        self.output.push_str(&distance);
+        self.output.push(' ');
+        self.skip_spaces()?;
+        Ok(())
+    }
+
+    /// `\buildrel a \over b` and `\root 3 \of x`. The first argument is not
+    /// written in braces, because it would get more of them each time.
+    fn infix_command(
+        &mut self,
+        name: &str,
+        infix: &'static str,
+        repetitions: u32,
+        depth: u8,
+    ) -> Result<(), String> {
+        self.output.push('\\');
+        self.output.push_str(name);
+        self.copy_spaces()?;
+        let outer = self.infix.replace((infix, depth + 1));
+        let end = self.contents(depth + 1)?;
+        self.infix = outer;
+        if end != End::Infix {
+            return Err(format!("\\{name} without \\{infix}"));
+        }
+        self.output.push('\\');
+        self.output.push_str(infix);
+        self.repeated(repetitions, |formula| {
+            formula.argument(&format!("\\{name}"), depth)
+        })
+    }
+
+    /// `\genfrac` with its delimiters, the thickness of its line, its style
+    /// and two formulas.
+    fn general_fraction(&mut self, depth: u8) -> Result<(), String> {
+        let problem = || "\\genfrac with arguments that are not plain".to_owned();
+        self.output.push_str("\\genfrac");
+        for _ in 0..2 {
+            self.skip_spaces()?;
+            let in_braces = self.take("{");
+            self.skip_spaces()?;
+            self.output.push('{');
+            if !(in_braces && self.rest.starts_with('}')) {
+                self.delimiter("genfrac")?;
+                self.skip_spaces()?;
+            }
+            self.output.push('}');
+            if in_braces && !self.take("}") {
+                return Err(problem());
+            }
+        }
+        let thickness = self.plain_group().ok_or_else(problem)?;
+        let thickness = if thickness.trim_matches(' ').is_empty() {
+            String::new()
+        } else {
+            whole_distance(thickness, LENGTH_UNITS).ok_or_else(problem)?
+        };
+        let style = self
+            .plain_group()
+            .filter(|style| matches!(*style, "" | "0" | "1" | "2" | "3"))
+            .ok_or_else(problem)?;
+        self.output.push_str(&format!("{{{thickness}}}{{{style}}}"));
+        self.repeated(2, |formula| {
+            (0..2).try_for_each(|_| formula.argument("\\genfrac", depth))
+        })
+    }
+
+    /// Scripts at the corners of an operator, which must follow them.
+    fn side_scripts(&mut self, depth: u8) -> Result<(), String> {
+        self.output.push_str("\\sideset");
+        for _ in 0..2 {
+            self.skip_spaces()?;
+            if !self.take("{") {
+                return Err("\\sideset without two arguments in braces".to_owned());
+            }
+            self.group(depth)?;
+        }
+        self.skip_spaces()?;
+        let operator = self
+            .rest
+            .strip_prefix('\\')
+            .map(|rest| {
+                let end = rest
+                    .find(|ch: char| !ch.is_ascii_alphabetic())
+                    .unwrap_or(rest.len());
+                rest.split_at(end)
+            })
+            .and_then(|(name, rest)| Some((listed(OPERATORS, name)?, rest)));
+        let Some((operator, rest)) = operator else {
+            return Err("\\sideset without an operator after it".to_owned());
+        };
+        self.rest = rest;
+        self.push_command(operator)?;
+        self.limits()
+    }
+
     fn limits(&mut self) -> Result<(), String> {
-        for name in ["limits", "nolimits"] {
+        let names: &[&'static str] = if self.is_for_context {
+            &["limits", "nolimits"]
+        } else {
+            &["limits", "nolimits", "displaylimits"]
+        };
+        for name in names {
             let rest = self.rest.trim_start_matches([' ', '\t', '\r', '\n']);
             if let Some(rest) = rest
                 .strip_prefix('\\')
@@ -1833,6 +2743,9 @@ impl<'a> Formula<'a> {
             .unwrap_or(option);
         self.rest = option;
         self.output.push_str("[{");
+        if command == "sqrt" {
+            self.root_shifts()?;
+        }
         let end = self.repeated(4, |formula| formula.contents(depth + 1))?;
         if end != End::Source {
             return Err(not_simple());
@@ -1842,21 +2755,62 @@ impl<'a> Formula<'a> {
         Ok(true)
     }
 
-    fn negation(&mut self) -> Result<(), String> {
+    /// `\leftroot{1}` and `\uproot{1}`, which move the index of a root.
+    fn root_shifts(&mut self) -> Result<(), String> {
+        loop {
+            self.skip_spaces()?;
+            let Some(name) = ["leftroot", "uproot"].into_iter().find(|name| {
+                self.rest
+                    .strip_prefix('\\')
+                    .and_then(|rest| rest.strip_prefix(name))
+                    .is_some_and(|rest| rest.starts_with(['{', ' ']))
+            }) else {
+                return Ok(());
+            };
+            self.rest = &self.rest[1 + name.len()..];
+            let shift = self
+                .plain_group()
+                .filter(|shift| {
+                    let digits = shift.strip_prefix('-').unwrap_or(shift);
+                    matches!(digits.len(), 1 | 2) && digits.bytes().all(|ch| ch.is_ascii_digit())
+                })
+                .ok_or_else(|| format!("\\{name} without a small number in braces"))?;
+            self.output.push_str(&format!("\\{name}{{{shift}}}"));
+        }
+    }
+
+    /// A line through what comes next: one character, symbol or group.
+    fn negation(&mut self, depth: u8) -> Result<(), String> {
         self.output.push_str("\\not");
         self.skip_spaces()?;
-        for relation in ["=", "<", ">"] {
-            if self.take(relation) {
-                self.output.push_str(relation);
-                return Ok(());
-            }
-        }
         let missing = || "\\not without a relation after it".to_owned();
-        if !self.take("\\") {
-            return Err(missing());
+        if let Some(rest) = self.rest.strip_prefix('\\') {
+            self.rest = rest;
+            let name = self.name()?;
+            let name = listed(RELATIONS, name)
+                .or_else(|| listed(SYMBOLS, name).filter(|_| !self.is_for_context))
+                .ok_or_else(missing)?;
+            return self.push_command(name);
         }
-        let name = listed(RELATIONS, self.name()?).ok_or_else(missing)?;
-        self.push_command(name)
+        if !self.is_for_context && self.take("{") {
+            return self.group(depth);
+        }
+        let ch = self
+            .rest
+            .chars()
+            .next()
+            .filter(|ch| {
+                "=<>".contains(*ch)
+                    || !self.is_for_context && is_plain_character(*ch) && !"[]'`".contains(*ch)
+            })
+            .ok_or_else(missing)?;
+        self.rest = &self.rest[ch.len_utf8()..];
+        if ch.is_ascii_alphabetic() || !ch.is_ascii() {
+            self.output.push_str(&format!("{{{ch}}}"));
+        } else {
+            self.output.push(ch);
+        }
+        Ok(())
     }
 
     fn delimiter(&mut self, command: &str) -> Result<(), String> {
@@ -1866,6 +2820,14 @@ impl<'a> Formula<'a> {
                 self.output.push_str(delimiter);
                 return Ok(());
             }
+        }
+        if !self.is_for_context
+            && let Some(ch) = self.rest.chars().next()
+            && "⟨⟩⌈⌉⌊⌋‖⟦⟧⟮⟯".contains(ch)
+        {
+            self.rest = &self.rest[ch.len_utf8()..];
+            self.output.push(ch);
+            return Ok(());
         }
         let missing = || format!("\\{command} without a supported delimiter");
         if !self.take("\\") {
@@ -1897,84 +2859,175 @@ impl<'a> Formula<'a> {
     }
 
     fn label(&mut self) -> Result<(), String> {
-        self.skip_spaces()?;
-        let label = self
-            .rest
-            .strip_prefix('{')
-            .and_then(|rest| rest.split_once('}'));
-        let Some((label, rest)) = label
-            .filter(|(label, _)| label.chars().all(is_label_character) && !label.trim().is_empty())
-        else {
-            return Err("\\label without a plain name in braces".to_owned());
-        };
-        self.output.push_str("\\label{");
-        self.output.push_str(label);
-        self.output.push('}');
-        self.rest = rest;
+        let label = self.label_name("label")?;
+        self.output.push_str(&format!("\\label{{{label}}}"));
         Ok(())
     }
 
-    fn text(&mut self, command: &'static str, depth: u8) -> Result<(), String> {
-        self.repeated(TEXT_REPETITIONS, |formula| {
-            formula.repeated_text(command, depth)
-        })
+    fn label_name(&mut self, command: &str) -> Result<&'a str, String> {
+        self.skip_spaces()?;
+        self.plain_group()
+            .filter(|label| label.chars().all(is_label_character) && !label.trim().is_empty())
+            .ok_or_else(|| format!("\\{command} without a plain name in braces"))
     }
 
-    fn repeated_text(&mut self, command: &'static str, depth: u8) -> Result<(), String> {
+    /// A command whose argument is text, in a formula.
+    fn text(&mut self, command: &str, depth: u8) -> Result<(), String> {
+        self.output.push('\\');
+        self.output.push_str(command);
+        self.text_in(command, depth, false)
+    }
+
+    fn text_argument(&mut self, command: &str, depth: u8) -> Result<(), String> {
         self.skip_spaces()?;
         if !self.take("{") {
             return Err(format!("\\{command} without an argument in braces"));
         }
-        self.output.push('\\');
-        self.output.push_str(command);
+        self.text_group(&format!("the text of \\{command}"), depth)
+    }
+
+    /// Text whose opening brace has been read.
+    fn text_group(&mut self, place: &str, depth: u8) -> Result<(), String> {
         self.output.push('{');
+        match self.text_contents(place, depth + 1)? {
+            End::Brace => self.output.push('}'),
+            End::Cell => return Err(format!("the character '&' in {place}")),
+            End::Row => return Err(format!("\\\\ in {place}")),
+            End::Environment => return Err(format!("\\end in {place}")),
+            end => return Err(end.unexpected()),
+        }
+        Ok(())
+    }
+
+    /// Read text until something ends it, and say what. `place` names it in
+    /// messages.
+    fn text_contents(&mut self, place: &str, depth: u8) -> Result<End, String> {
+        if depth > MAX_GROUP_DEPTH {
+            return Err("the formula is nested too deeply".to_owned());
+        }
         loop {
             if self.skip_spaces()? {
                 self.output.push(' ');
             }
             self.count_piece()?;
             let Some(ch) = self.rest.chars().next() else {
-                return Err(End::Source.unexpected());
+                return Ok(End::Source);
             };
             self.rest = &self.rest[ch.len_utf8()..];
             match ch {
-                '}' => {
-                    self.output.push('}');
-                    return Ok(());
-                }
-                '$' => {
-                    self.output.push('$');
-                    let start = self.output.len();
-                    match self.contents(depth + 1)? {
-                        End::Dollar => {}
-                        // The brace would end the text.
-                        End::Brace | End::Source => {
-                            return Err(format!("a single '$' in the text of \\{command}"));
-                        }
-                        end => return Err(end.unexpected()),
-                    }
-                    if self.output[start..].trim().is_empty() {
-                        self.output.truncate(start);
-                        self.output.push_str("{}");
-                    }
-                    self.output.push('$');
-                }
+                '}' => return Ok(End::Brace),
+                '&' => return Ok(End::Cell),
+                '{' => self.text_group(place, depth)?,
+                '$' => self.formula_in_text(End::Dollar, place, depth)?,
                 '\\' => {
-                    let name = self.name()?;
-                    let name = listed(&["{", "}", "%", "&", "#", "_", "$", " "], name)
-                        .ok_or_else(|| format!("\\{name} in the text of \\{command}"))?;
-                    self.push_command(name)?;
+                    if let Some(end) = self.text_command(place, depth)? {
+                        return Ok(end);
+                    }
                 }
                 // Two of these mark a hyphen there and do not print.
                 '|' if self.is_for_context => {
-                    return Err(format!(
-                        "the character '|' in the text of \\{command} with context"
-                    ));
+                    return Err(format!("the character '|' in {place} with context"));
                 }
                 _ if ch == '~' || is_text_character(ch) => self.output.push(ch),
-                _ => return Err(format!("the character {ch:?} in the text of \\{command}")),
+                _ => return Err(format!("the character {ch:?} in {place}")),
             }
         }
+    }
+
+    /// A formula in text, until this ends it.
+    fn formula_in_text(&mut self, end: End, place: &str, depth: u8) -> Result<(), String> {
+        self.output.push('$');
+        let start = self.output.len();
+        match self.contents(depth + 1)? {
+            found if found == end => {}
+            // The brace would end the text.
+            End::Brace | End::Source => return Err(format!("a single '$' in {place}")),
+            found => return Err(found.unexpected()),
+        }
+        if self.output[start..].trim().is_empty() {
+            self.output.truncate(start);
+            self.output.push_str("{}");
+        }
+        self.output.push('$');
+        Ok(())
+    }
+
+    /// A command in text whose backslash has been read. Some end the text.
+    fn text_command(&mut self, place: &str, depth: u8) -> Result<Option<End>, String> {
+        let name = self.name()?;
+        if let Some(name) = listed(&["{", "}", "%", "&", "#", "_", "$", " "], name) {
+            self.push_command(name)?;
+            return Ok(None);
+        }
+        if name == "(" {
+            self.formula_in_text(End::Parenthesis, place, depth)?;
+            return Ok(None);
+        }
+        let unsupported = || format!("\\{name} in {place}");
+        if self.is_for_context {
+            return Err(unsupported());
+        }
+        if let Some(name) = [TEXT_SYMBOLS, TEXT_SWITCHES, SIZE_SWITCHES]
+            .iter()
+            .find_map(|list| listed(list, name))
+        {
+            self.push_command(name)?;
+        } else if let Some(name) = listed(TEXT_ACCENTS, name) {
+            self.accent(name)?;
+        } else if listed(TEXT_COMMANDS, name).is_some() || name == "underline" {
+            self.output.push('\\');
+            self.output.push_str(name);
+            self.text_argument(name, depth)?;
+        } else {
+            match name {
+                "\\" => return Ok(Some(End::Row)),
+                "end" => return Ok(Some(End::Environment)),
+                "ensuremath" => {
+                    self.output.push_str("\\ensuremath");
+                    self.argument("\\ensuremath", depth)?;
+                }
+                "url" => {
+                    // It prints a backslash, unlike `\href`.
+                    let address = self
+                        .plain_group()
+                        .filter(|source| !source.contains(['\\', '#']) && address(source).is_some())
+                        .ok_or("\\url without a plain http, https or mailto address")?;
+                    self.output.push_str(&format!("\\url{{{address}}}"));
+                }
+                _ if self.command_of_both(name, depth, true)? => {}
+                _ => return Err(unsupported()),
+            }
+        }
+        Ok(None)
+    }
+
+    /// An accent and the one or two letters under it.
+    fn accent(&mut self, accent: &str) -> Result<(), String> {
+        let problem = || format!("\\{accent} without a plain letter");
+        self.skip_spaces()?;
+        let in_braces = self.take("{");
+        let letters = if self.take("\\") {
+            let name = self.name()?;
+            self.skip_spaces()?;
+            listed(&["i", "j"], name)
+                .map(|name| format!("\\{name}"))
+                .ok_or_else(problem)?
+        } else {
+            let most = if in_braces { 2 } else { 1 };
+            let end = self
+                .rest
+                .find(|ch: char| !ch.is_ascii_alphabetic())
+                .unwrap_or(self.rest.len())
+                .min(most);
+            let (letters, rest) = self.rest.split_at(end);
+            self.rest = rest;
+            letters.to_owned()
+        };
+        if in_braces && !self.take("}") || !in_braces && letters.is_empty() {
+            return Err(problem());
+        }
+        self.output.push_str(&format!("\\{accent}{{{letters}}}"));
+        Ok(())
     }
 
     /// The name of an environment in braces.
@@ -2020,14 +3073,25 @@ impl<'a> Formula<'a> {
 
     fn environment_of(&mut self, names: &[&'static str], depth: u8) -> Result<(), String> {
         let name = self.environment_name(names)?;
+        if listed(DISPLAY_ENVIRONMENTS, name).is_some() {
+            self.display = Some(name);
+        }
         self.output.push_str("\\begin{");
         self.output.push_str(name);
         self.output.push('}');
         if matches!(name, "aligned" | "alignedat" | "array" | "gathered") {
             self.vertical_position()?;
         }
+        let mut columns = Columns::default();
         match name {
-            "array" => self.array_columns()?,
+            "array" | "subarray" => {
+                self.skip_spaces()?;
+                if !self.take("{") {
+                    return Err("array without columns".to_owned());
+                }
+                columns = self.columns(depth + 1)?;
+                self.output.push_str(&format!("{{{}}}", columns.output));
+            }
             "alignat" | "alignat*" | "alignedat" => self.column_count(name)?,
             _ => {}
         }
@@ -2035,7 +3099,7 @@ impl<'a> Formula<'a> {
         let is_measured = matches!(name, "aligned" | "alignedat" | "gathered" | "split")
             || listed(DISPLAY_ENVIRONMENTS, name).is_some();
         let repetitions = if is_measured { 2 } else { 1 };
-        self.repeated(repetitions, |formula| formula.rows(name, depth))?;
+        self.repeated(repetitions, |formula| formula.rows(name, &columns, depth))?;
         if self.environment_name(names)? != name {
             return Err(format!("\\begin{{{name}}} with another \\end"));
         }
@@ -2060,18 +3124,10 @@ impl<'a> Formula<'a> {
     fn column_count(&mut self, name: &str) -> Result<(), String> {
         self.skip_spaces()?;
         let count = self
-            .rest
-            .strip_prefix('{')
-            .and_then(|rest| rest.split_once('}'));
-        let Some((count, rest)) = count.filter(|(count, _)| {
-            matches!(count.len(), 1 | 2) && count.bytes().all(|byte| byte.is_ascii_digit())
-        }) else {
-            return Err(format!("{name} without a number of columns"));
-        };
-        self.output.push('{');
-        self.output.push_str(count);
-        self.output.push('}');
-        self.rest = rest;
+            .plain_group()
+            .filter(|count| small_number(count).is_some())
+            .ok_or_else(|| format!("{name} without a number of columns"))?;
+        self.output.push_str(&format!("{{{count}}}"));
         Ok(())
     }
 
@@ -2093,40 +3149,168 @@ impl<'a> Formula<'a> {
         Ok(())
     }
 
-    fn array_columns(&mut self) -> Result<(), String> {
-        self.skip_spaces()?;
-        let columns = self
-            .rest
-            .strip_prefix('{')
-            .and_then(|rest| rest.split_once('}'));
-        let Some((columns, rest)) = columns else {
-            return Err("array without columns".to_owned());
-        };
-        self.output.push('{');
-        for (count, column) in columns.chars().filter(|ch| *ch != ' ').enumerate() {
-            if !matches!(column, 'l' | 'c' | 'r' | '|') || count == MAX_ARRAY_COLUMNS {
-                return Err("array with columns other than l, c, r and |".to_owned());
-            }
-            self.output.push(column);
+    /// The columns of an array, whose opening brace has been read.
+    fn columns(&mut self, depth: u8) -> Result<Columns, String> {
+        if depth > MAX_GROUP_DEPTH {
+            return Err("the formula is nested too deeply".to_owned());
         }
-        self.output.push('}');
-        self.rest = rest;
-        Ok(())
+        let problem = || "array with columns other than l, c, r, p, @, * and |".to_owned();
+        let mut columns = Columns::default();
+        loop {
+            self.skip_spaces()?;
+            let Some(column) = self.rest.chars().next() else {
+                return Err(End::Source.unexpected());
+            };
+            self.rest = &self.rest[column.len_utf8()..];
+            match column {
+                '}' => return Ok(columns),
+                'l' | 'c' | 'r' => {
+                    columns.output.push(column);
+                    columns.are_text.push(false);
+                }
+                '|' => columns.output.push('|'),
+                'p' => {
+                    let width = self.distance_in_braces("begin{array} with p", LENGTH_UNITS)?;
+                    columns.output.push_str(&format!("p{{{width}}}"));
+                    columns.are_text.push(true);
+                }
+                // What stands between two columns in every row.
+                '@' => {
+                    self.skip_spaces()?;
+                    if !self.take("{") {
+                        return Err(problem());
+                    }
+                    let outer = std::mem::take(&mut self.output);
+                    let before = self.pieces;
+                    self.expect(End::Brace, depth)?;
+                    let between = std::mem::replace(&mut self.output, outer);
+                    columns.output.push_str(&format!("@{{{between}}}"));
+                    columns.pieces_between = columns
+                        .pieces_between
+                        .saturating_add((self.pieces - before) / self.repetitions);
+                }
+                // TeX repeats these columns. They are written out.
+                '*' => {
+                    self.skip_spaces()?;
+                    let count = match self.rest.bytes().next() {
+                        Some(digit) if digit.is_ascii_digit() => {
+                            let (digit, rest) = self.rest.split_at(1);
+                            self.rest = rest;
+                            Some(digit)
+                        }
+                        _ => self.plain_group(),
+                    };
+                    let count = count.and_then(small_number).ok_or_else(problem)?;
+                    self.skip_spaces()?;
+                    if !self.take("{") {
+                        // One column can stand without braces.
+                        let column = self.rest.chars().next().filter(|ch| "lcr|".contains(*ch));
+                        let column = column.ok_or_else(problem)?;
+                        self.rest = &self.rest[1..];
+                        for _ in 0..count {
+                            columns.output.push(column);
+                            if column != '|' {
+                                columns.are_text.push(false);
+                            }
+                        }
+                        columns.check()?;
+                        continue;
+                    }
+                    let repeated = self.columns(depth + 1)?;
+                    for _ in 0..count {
+                        columns.output.push_str(&repeated.output);
+                        columns.are_text.extend(&repeated.are_text);
+                        columns.pieces_between = columns
+                            .pieces_between
+                            .saturating_add(repeated.pieces_between);
+                        columns.check()?;
+                    }
+                }
+                _ => return Err(problem()),
+            }
+            columns.check()?;
+        }
     }
 
-    fn rows(&mut self, environment: &str, depth: u8) -> Result<(), String> {
+    fn rows(&mut self, environment: &str, columns: &Columns, depth: u8) -> Result<(), String> {
         self.row_start(environment)?;
+        let mut column = 0;
         loop {
-            match self.contents(depth + 1)? {
+            if listed(ARRAYS, environment).is_some() {
+                column += self.wide_cell(environment, depth)?;
+            }
+            let is_text = columns.are_text.get(column) == Some(&true);
+            let end = if is_text {
+                self.text_contents("a column of text", depth + 1)?
+            } else {
+                self.contents(depth + 1)?
+            };
+            match end {
                 End::Cell => {
                     self.output.push_str("& ");
                     self.skip_spaces()?;
+                    column += 1;
                 }
-                End::Row => self.row_end(environment)?,
+                End::Row => {
+                    self.count_pieces(columns.pieces_between)?;
+                    column = 0;
+                    self.row_end(environment)?;
+                }
                 End::Environment => return Ok(()),
                 end => return Err(end.unexpected()),
             }
         }
+    }
+
+    /// A cell that goes over several columns. Says how many more than one.
+    fn wide_cell(&mut self, environment: &str, depth: u8) -> Result<usize, String> {
+        let Some(name) = ["multicolumn", "hdotsfor"]
+            .into_iter()
+            .find(|name| self.starts_with_command(name))
+        else {
+            return Ok(0);
+        };
+        self.rest = &self.rest[1 + name.len()..];
+        self.output.push_str(&format!("\\{name}"));
+        if name == "hdotsfor" {
+            self.one_of(&["[1]", "[2]", "[3]", "[4]", "[5]"])?;
+        }
+        let problem = || format!("\\{name} without a small number of columns");
+        let count = self
+            .plain_group()
+            .and_then(small_number)
+            .ok_or_else(problem)?;
+        if count == 0 || count > MAX_ARRAY_COLUMNS {
+            return Err(problem());
+        }
+        self.output.push_str(&format!("{{{count}}}"));
+        if name == "multicolumn" {
+            self.skip_spaces()?;
+            let columns = if self.take("{") {
+                self.columns(depth + 1)?
+            } else {
+                Columns::default()
+            };
+            self.output.push_str(&format!("{{{}}}", columns.output));
+            self.count_pieces(columns.pieces_between)?;
+            self.skip_spaces()?;
+            if columns.are_text.len() != 1 || !self.take("{") {
+                return Err(format!("\\multicolumn in {environment} without one column"));
+            }
+            if columns.are_text[0] {
+                self.text_group("a column of text", depth)?;
+            } else {
+                self.group(depth)?;
+            }
+        }
+        Ok(count - 1)
+    }
+
+    fn starts_with_command(&self, name: &str) -> bool {
+        self.rest
+            .strip_prefix('\\')
+            .and_then(|rest| rest.strip_prefix(name))
+            .is_some_and(|rest| !rest.starts_with(|ch: char| ch.is_ascii_alphabetic()))
     }
 
     /// What follows the `\\` after a row: perhaps a star, which forbids a page
@@ -2136,36 +3320,68 @@ impl<'a> Formula<'a> {
         if self.take("*") {
             self.output.push('*');
         }
-        if let Some((distance, rest)) = self
-            .rest
-            .strip_prefix('[')
-            .and_then(|rest| rest.split_once(']'))
-            && is_distance(distance)
+        let is_after_space = self.skip_spaces()?;
+        if (!is_after_space || listed(DISTANCE_AFTER_SPACE, environment).is_some())
+            && let Some(rest) = self.rest.strip_prefix('[')
         {
-            self.output.push('[');
-            self.output.push_str(distance);
-            self.output.push(']');
+            let (distance, rest) = rest
+                .split_once(']')
+                .and_then(|(content, rest)| Some((whole_distance(content, LENGTH_UNITS)?, rest)))
+                .ok_or("\\\\ before a [ that starts no distance")?;
+            self.output.push_str(&format!("[{distance}]"));
             self.rest = rest;
         }
         self.output.push(' ');
         self.row_start(environment)
     }
 
-    /// `\\` and `\begin` would take a bracket or a star for an argument.
+    /// Lines over a row. `\\` and `\begin` would take a bracket or a star at
+    /// its start for an argument, so that it is written behind or in braces.
     fn row_start(&mut self, environment: &str) -> Result<(), String> {
         self.skip_spaces()?;
-        while environment == "array"
-            && let Some(rest) = self.rest.strip_prefix("\\hline")
-            && !rest.starts_with(|ch: char| ch.is_ascii_alphabetic())
-        {
-            self.rest = rest;
-            self.push_command("hline")?;
+        while listed(ARRAYS, environment).is_some() {
+            if self.starts_with_command("hline") {
+                self.rest = &self.rest["\\hline".len()..];
+                self.push_command("hline")?;
+            } else if self.starts_with_command("cline") {
+                self.rest = &self.rest["\\cline".len()..];
+                let (first, last) = self
+                    .plain_group()
+                    .and_then(|columns| columns.split_once('-'))
+                    .and_then(|(first, last)| Some((small_number(first)?, small_number(last)?)))
+                    .filter(|(first, last)| {
+                        (1..=MAX_ARRAY_COLUMNS).contains(last) && (1..=*last).contains(first)
+                    })
+                    .ok_or("\\cline without two columns")?;
+                self.output.push_str(&format!("\\cline{{{first}-{last}}}"));
+                self.skip_spaces()?;
+            } else {
+                break;
+            }
         }
-        if self.rest.starts_with(['[', '*']) {
-            return Err("[ or * at the start of a row".to_owned());
+        if self.rest.starts_with('[') {
+            self.output.push_str("{}");
+        } else if environment != "line" && self.take("*") {
+            self.count_piece()?;
+            self.output.push_str("{*}");
         }
         Ok(())
     }
+}
+
+impl Columns {
+    fn check(&self) -> Result<(), String> {
+        if self.are_text.len() > MAX_ARRAY_COLUMNS || self.output.len() > MAX_COLUMNS_BYTES {
+            return Err("array with too many columns".to_owned());
+        }
+        Ok(())
+    }
+}
+
+/// A number of one or two digits.
+fn small_number(text: &str) -> Option<usize> {
+    let is_small = matches!(text.len(), 1 | 2) && text.bytes().all(|byte| byte.is_ascii_digit());
+    is_small.then(|| text.parse().ok())?
 }
 
 #[cfg(test)]
@@ -2224,6 +3440,85 @@ mod tests {
             ),
             (r"a~b \text{c~d}", r"a~b \text{c~d}"),
             (r"\text{if $x>0$ or $$}", r"\text{if $x>0$ or ${}$}"),
+            (r"{\rm d}x + {a \over b}", r"{\rm d}x + {a \over b}"),
+            (r"a \overwithdelims[] b", r"a \overwithdelims[] b"),
+            (r"{a \above 1pt b}", r"{a \above1pt b}"),
+            (
+                r"a\hspace{ +.5 em}b\hspace*{1.cm}",
+                r"a\hspace{0.5em}b\hspace*{1cm}",
+            ),
+            (r"a\kern-.5emb\mkern 3mu c", r"a\kern-0.5em b\mkern3mu c"),
+            (r"a\hskip1em b\mskip5mub", r"a\hspace{1em} b\mspace{5mu}b"),
+            (
+                r"\color{red}x \textcolor{blue}y",
+                r"\color{red}x \textcolor{blue}y",
+            ),
+            (r"\colorbox{red}{a $x$}", r"\colorbox{red}{a $x$}"),
+            (
+                r"\href{http://a.b/?c&d#e_f\%20}{x}",
+                r"\href{http://a.b/?c\&d\#e_f\%20}{x}",
+            ),
+            (
+                r"\text{\url{http://a.b/?c&d_e}}",
+                r"\text{\url{http://a.b/?c&d_e}}",
+            ),
+            (r"\ref{a} \eqref{eq:b}", r"\ref{a} \eqref{eq:b}"),
+            (r"\rule[-1ex]{1em}{.4pt}", r"\rule[-1ex]{1em}{0.4pt}"),
+            (r"\raisebox{1pt}[2pt]{a}", r"\raisebox{1pt}[2pt]{a}"),
+            (r"\framebox[2em][l]{a}", r"\framebox[2em][l]{a}"),
+            (r"\genfrac(){0pt}{}ab", r"\genfrac{(}{)}{0pt}{}ab"),
+            (r"\genfrac{}{\}}{}{1}{a}b", r"\genfrac{}{\}}{}{1}{a}b"),
+            (r"\sideset{_a}{'}\sum_i", r"\sideset{_a}{'}\sum_i"),
+            (
+                r"x \buildrel \rm def \over = y",
+                r"x \buildrel \rm def \over = y",
+            ),
+            (r"\root 3 \of {x}", r"\root 3 \of {x}"),
+            (
+                r"\sqrt[\leftroot{-1}\uproot{2}\beta]{k}",
+                r"\sqrt[{\leftroot{-1}\uproot{2}\beta}]{k}",
+            ),
+            (r"\mathop{x}\limits_a", r"\mathop{x}\limits_a"),
+            (r"\mathrel{\mathop:}=", r"\mathrel{\mathop:}="),
+            (r"\not a \not{=} \not\alpha", r"\not{a} \not{=} \not\alpha"),
+            (r"x\sp2\sb{i}", r"x^2_{i}"),
+            (r"x^α ≤ \frac π2", r"x^{α} ≤ \frac {π}2"),
+            (r"\left⟨x\right⟩", r"\left⟨x\right⟩"),
+            (r"\mathscr A \symbf{x}", r"\mathscr A \symbf{x}"),
+            (r"a \\[2pt] b \\ *c \\* d", r"a \\[2pt] b \\ *c \\* d"),
+            (
+                r"\text{a {\bf b} \emph{c $x$ \textbf{d}}}",
+                r"\text{a {\bf b} \emph{c $x$ \textbf{d}}}",
+            ),
+            (
+                r#"\text{\'e \"{o} \^\i \c c\~{}}"#,
+                r#"\text{\'{e} \"{o} \^{\i}\c{c}\~{}}"#,
+            ),
+            (
+                r"\text{\(x\) \ensuremath\alpha}",
+                r"\text{$x$ \ensuremath{\alpha}}",
+            ),
+            (r"\text{5 €, 10 °C}", r"\text{5 €, 10 °C}"),
+            (
+                r"\begin{array}{@{}l@{\,}p{2 cm}|}x^2&if $x$ \\ [2pt]y&no\end{array}",
+                r"\begin{array}{@{}l@{\,}p{2cm}|}x^2& if $x$ \\[2pt] y& no\end{array}",
+            ),
+            (
+                r"\begin{array}{*{2}{c|}*2r}\cline{1-2}a\end{array}",
+                r"\begin{array}{c|c|rr}\cline{1-2}a\end{array}",
+            ),
+            (
+                r"\begin{array}{cc}\multicolumn{2}{|c|}{a}\\b&c\end{array}",
+                r"\begin{array}{cc}\multicolumn{2}{|c|}{a}\\ b& c\end{array}",
+            ),
+            (
+                r"\begin{matrix}[a]&b\\ [c]\\ *d\\\hdotsfor{2}\end{matrix}",
+                r"\begin{matrix}{}[a]& b\\ {}[c]\\ {*}d\\ \hdotsfor{2}\end{matrix}",
+            ),
+            (r"\begin{align}a\end{align}", r"\begin{align}a\end{align}"),
+            ("a % note\n  + b", "a + b"),
+            (r"\newcommand{\R}{\mathbb{R}}x\in\R^n", r"x\in\mathbb{R}^n"),
+            (r"\def\half{\frac12}\sqrt\half x", r"\sqrt{\frac12}x"),
         ] {
             assert_eq!(inline(source).as_deref(), Ok(expected), "{source:?}");
             assert_eq!(inline(expected).as_deref(), Ok(expected));
@@ -2244,50 +3539,47 @@ mod tests {
             (r"\mbox{$x}$}", "a single '$' in the text of"),
             (r"\text{\cancel{x}}", r"\cancel in the text of \text"),
             (
-                r"\begin{align}x\end{align}",
+                r"x\begin{align}x\end{align}",
                 "align that is not a displayed formula of its own",
             ),
             (
                 r"\begin{document}x\end{document}",
                 "document is not a supported",
             ),
-            (r"\begin{array}{p{1cm}}x\end{array}", "array with columns"),
-            (r"\begin{array}{@{}c}x\end{array}", "array with columns"),
+            (r"\begin{array}{m{1cm}}x\end{array}", "array with columns"),
+            (r"\begin{array}{>{\bf}c}x\end{array}", "array with columns"),
+            (r"\begin{array}{p{\input}}x\end{array}", "a plain distance"),
+            (r"\begin{array}{@{\input}c}x\end{array}", r"\input is not"),
+            (r"\begin{array}{*{99}{c}}x\end{array}", "too many columns"),
+            (
+                r"\begin{array}{*{99}{*{99}{*{99}{|}}}}x\end{array}",
+                "too many columns",
+            ),
+            (
+                r"\begin{array}{p{1cm}}x^2\end{array}",
+                "the character '^' in a column",
+            ),
+            (
+                r"\begin{array}{c}x&\multicolumn{0}{c}{y}\end{array}",
+                "small number",
+            ),
+            (
+                r"\begin{array}{c}\multicolumn{2}{cc}{y}\end{array}",
+                "one column",
+            ),
+            (
+                r"\begin{array}{c}x\multicolumn{2}{c}{y}\end{array}",
+                "at its place",
+            ),
+            (r"\begin{array}{c}\cline{1}x\end{array}", r"\cline without"),
+            (r"\begin{array}{c}a\\ [b]\end{array}", "starts no distance"),
             (r"\begin{array}x\end{array}", "array without columns"),
             (
                 r"\begin{matrix}x\end{pmatrix}",
                 r"\begin{matrix} with another \end",
             ),
             (
-                r"\begin{matrix}a \\[\input{x}] b\end{matrix}",
-                "[ or * at the start of a row",
-            ),
-            (
-                r"\begin{matrix}a \\[2pt\input] b\end{matrix}",
-                "[ or * at the start of a row",
-            ),
-            (
-                r"\begin{matrix}a \\*[0,1] b\end{matrix}",
-                "[ or * at the start of a row",
-            ),
-            (
-                r"\begin{matrix}a \\ [0,1] b\end{matrix}",
-                "[ or * at the start of a row",
-            ),
-            (
-                r"\begin{matrix}a \\ * b\end{matrix}",
-                "[ or * at the start of a row",
-            ),
-            (
-                r"\begin{aligned}[x]a\end{aligned}",
-                "[ or * at the start of a row",
-            ),
-            (
-                r"\begin{matrix}[t]a\end{matrix}",
-                "[ or * at the start of a row",
-            ),
-            (
-                r"\begin{matrix}\hline x\end{matrix}",
+                r"\begin{smallmatrix}\hline x\end{smallmatrix}",
                 r"\hline that does not",
             ),
             (
@@ -2295,15 +3587,20 @@ mod tests {
                 r"\hline that does not",
             ),
             (
-                r"\begin{array}{c}\hline[x]\end{array}",
-                "[ or * at the start",
-            ),
-            (
                 r"\begin{alignedat}{x}a\end{alignedat}",
                 "a number of columns",
             ),
             (r"\substack{a & b}", "& outside"),
-            (r"\substack{a \\[1] b}", "[ or * at the start of a row"),
+            (r"\substack{a \\[1] b}", "starts no distance"),
+            (
+                r"\begin{matrix}a \\[\input{x}] b\end{matrix}",
+                "starts no distance",
+            ),
+            (
+                r"\begin{matrix}a \\*[2pt\input] b\end{matrix}",
+                "starts no distance",
+            ),
+            (r"a \\ [\input] b", "starts no distance"),
             (r"x \tag{1}", r"\tag that is not directly"),
             (r"x \label{a}", r"\label that is not directly"),
             (r"\frac{1}", r"\frac without an argument"),
@@ -2315,21 +3612,63 @@ mod tests {
             (r"{\left( x} \right)", "closing brace"),
             (r"\left( {\middle| x} \right)", r"\middle that is not"),
             (r"x \limits_0", r"\limits without an operator"),
-            (r"\not x", r"\not without a relation"),
+            (r"\not'", r"\not without a relation"),
+            (r"\hspace{\textwidth}", "a plain distance"),
+            (r"\hspace{1em plus 1fill}", "a plain distance"),
+            (r"\hskip1em plus 1fill", "a plain distance"),
+            (r"\kern\input", "a plain distance"),
+            (r"\kern1mu", "a plain distance"),
+            (r"\rule{1em}{\input{x}}", "a plain distance"),
+            (r"\color{red!50}x", "a basic color"),
+            (r"\color[rgb]{1,0,0}x", "a basic color"),
+            (r"\textcolor{\input{x}}{y}", "a basic color"),
+            (r"\href{run:calc}{x}", r"\href without a plain"),
+            (r"\href{file:///etc/passwd}{x}", r"\href without a plain"),
+            (r"\href{http://a.b/\input}{x}", r"\href without a plain"),
+            (r"\href{http://a.b/^^5c}{x}", r"\href without a plain"),
+            (r"\href{http://a.b}{\input{x}}", r"\input is not"),
+            (r"\url{http://a.b}", r"\url is not"),
+            (r"\text{\url{file:///x}}", r"\url without a plain"),
+            (r"\text{\url{http://a.b/\%}}", r"\url without a plain"),
+            (r"\eqref{\input}", "a plain name"),
+            (r"\hbox to 1em{x}", "an argument in braces"),
+            (r"\genfrac{x}{)}{}{}ab", "a supported delimiter"),
+            (r"\genfrac(){\input}{}ab", "not plain"),
+            (r"\genfrac(){}{4}ab", "not plain"),
+            (r"\sideset{}{'}x", "an operator after it"),
+            (r"\buildrel a b", r"\buildrel without \over"),
+            (r"\buildrel {a \over} b", r"\buildrel without \over"),
+            (r"\sqrt[\uproot{\input}]{x}", "a small number"),
+            (r"\eqno(1)", "not directly in a displayed"),
+            (r"\intertext{x}", "not directly in an align"),
+            (r"\text{a & b}", "'&' in the text"),
+            (r"\text{a \\ b}", r"\\ in the text"),
+            (r"\text{a \end{matrix} b}", r"\end in the text"),
+            (r"\text{\(x$}", "the character '$'"),
+            (r"\text{$x\)}", r"\) is not"),
+            (r"\text{\alpha}", r"\alpha in the text"),
+            (r"\text{\'\input}", "a plain letter"),
+            (r"\text{\'{abc}}", "a plain letter"),
+            (r"\gdef\q{x}\q", r"\gdef is not"),
+            (r"\def\q{\input{x}}\q", r"\input is not"),
+            (r"\def\q{\q}\q", "too long"),
+            (r"\let\q\input \q{x}", r"\input is not"),
+            ("x % a\n\n y", "a blank line"),
             ("{x", "without its end"),
             ("x}", "closing brace"),
             ("x_", "a subscript or superscript without"),
             ("x^^2", "a subscript or superscript without"),
             ("x^^5cinput", "a subscript or superscript without"),
             ("x & y", "& outside"),
-            (r"x \\ y", r"\\ outside"),
+            (r"{x \\ y}", r"\\ outside"),
             (r"\begin{matrix}{a & b}\end{matrix}", "& outside"),
             (r"\begin{matrix}\frac{a \\ b}{c}\end{matrix}", r"\\ outside"),
             ("x $ y", "the character '$'"),
-            ("x % note", "the character '%'"),
             ("x # y", "the character '#'"),
             ("x\n\ny", "a blank line"),
-            ("café", "the character 'é'"),
+            ("x\u{202e}y", r"the character '\u{202e}'"),
+            ("x\u{a0}y", r"the character '\u{a0}'"),
+            ("x\u{2028}y", r"the character '\u{2028}'"),
             ("x\\", "a backslash at the end"),
         ] {
             let error = inline(source).expect_err(source);
@@ -2351,6 +3690,20 @@ mod tests {
                 r"\begin{alignat*}{2}a& =b\end{alignat*}",
             ),
             (
+                r"\begin{align*}a\\\intertext{b \emph{c}}[d]\displaybreak[1]\end{align*}",
+                r"\begin{align*}a\\ \intertext{b \emph{c}}[d]\displaybreak[1]\end{align*}",
+            ),
+            (
+                r"\begin{align*}[a]&=b\\ [c]&\end{align*}",
+                r"\begin{align*}{}[a]& =b\\ {}[c]& \end{align*}",
+            ),
+            (r"a = b \\ c = d \tag{\bf 1}", r"a = b \\ c = d \tag{\bf 1}"),
+            (r"x \eqno(1)", r"x \eqno(1)"),
+            (
+                "\\begin{align} % a\na % b\n\\end{align}",
+                r"\begin{align}a \end{align}",
+            ),
+            (
                 r"\begin{equation}\begin{split}a\\b\end{split}\end{equation}",
                 r"\begin{equation}\begin{split}a\\ b\end{split}\end{equation}",
             ),
@@ -2367,7 +3720,15 @@ mod tests {
                 "of its own",
             ),
             (r"\begin{align}{a\tag{1}}\end{align}", "not directly in"),
-            (r"\begin{align*}[a]\end{align*}", "[ or * at the start"),
+            (
+                r"\begin{equation}a\intertext{b}\end{equation}",
+                "directly in an align",
+            ),
+            (
+                r"\begin{align}\def\q{x}\q\end{align}",
+                "inside of an environment",
+            ),
+            ("% a\n\\begin{align}x\\end{align}", "of its own"),
             (r"\begin{alignat}a\end{alignat}", "a number of columns"),
             (r"\begin{alignat}{\input}a\end{alignat}", "a number of"),
             (r"\label{a}}b", "closing brace"),
@@ -2384,6 +3745,7 @@ mod tests {
         for source in [
             r"x",
             r"\begin{matrix}x\end{matrix}",
+            r"\def\q{x}\begin{align}\q\end{align}\input{a}",
             r"\begin{align}x\end{align}\input{a}",
             r"\input{a}\begin{align}x\end{align}",
             "\\begin{align}x\n\ny\\end{align}",
@@ -2444,8 +3806,14 @@ mod tests {
             (r"x^\mathrm{", "}"),
             (r"\left(", r"\right)"),
             (r"\begin{matrix}", r"\end{matrix}"),
+            (r"\color{red}{", "}"),
+            (r"\href{http://a.b}{", "}"),
+            (r"\text{{", "}}"),
+            (r"\begin{array}{c@{", "}c}a&b\\end{array}"),
+            (r"\begin{array}{c}\multicolumn{2}{c}{", r"}\end{array}"),
         ] {
-            assert!(nested(open, close, 16).is_ok(), "{open}");
+            let depth = if open == r"\text{{" { 1 } else { 16 };
+            assert!(nested(open, close, depth).is_ok(), "{open}");
             assert!(nested(open, close, 33).is_err(), "{open}");
             assert!(nested(open, close, 5000).is_err(), "{open}");
         }
@@ -2456,6 +3824,11 @@ mod tests {
             (r"\sqrt[3]{", "}"),
             (r"\text{$", "$}"),
             (r"\begin{aligned}", r"\end{aligned}"),
+            (r"\pmb{", "}"),
+            (r"\overunderset{a}{b}{", "}"),
+            (r"\raisebox{1pt}{$", "$}"),
+            (r"\colorbox{red}{$", "$}"),
+            (r"\root 3 \of{", "}"),
         ] {
             assert!(nested(open, close, 4).is_ok(), "{open}");
             assert!(
@@ -2464,54 +3837,243 @@ mod tests {
             );
         }
         assert!(inline(&"x".repeat(MAX_SOURCE_BYTES + 1)).is_err());
+        // What stands between two columns is typeset again in each row.
+        let between = format!(r"\begin{{array}}{{c@{{{}}}c}}", "x".repeat(4_000));
+        let rows = |count| format!("{between}{}\\end{{array}}", r"a\\".repeat(count));
+        assert!(inline(&rows(10)).is_ok());
+        assert!(inline(&rows(1_000)).unwrap_err().contains("too complex"));
+    }
+
+    /// A formula may be long, but what is done for it must not grow faster
+    /// than its length. Nothing here comes near this time.
+    #[test]
+    fn repeated_input_takes_linear_time() {
+        let start = std::time::Instant::now();
+        for part in [
+            "%\n",
+            "x%\n",
+            "\\a%\n",
+            "\\",
+            "\\\\",
+            "\\def",
+            "\\def\\q",
+            "\\def\\q{",
+            "\\def\\q{}",
+            "\\def\\q{\\q}\\q",
+            "{\\def\\q{}",
+            "{\\def\\q{}}",
+            "\\let\\q=",
+            "\\let\\q\\q",
+            "#1",
+            "\\kern",
+            "\\kern1em",
+            "\\color{",
+            "\\color{red}",
+            "\\href{",
+            "\\href{http://a.b}x",
+            "\\rule[",
+            "\\rule{1em}{1em}",
+            "\\begin{array}{",
+            "@{",
+            "*9{",
+            "*9{c",
+            "\\text{",
+            "\\text{\\'",
+            "\\text{\\(",
+            "\\buildrel",
+            "\\root",
+            "\\genfrac{",
+            "\\sideset{",
+            "\\over ",
+            "\\bf ",
+            "\\\\[",
+            "\\ref{a}",
+            "\\sqrt[",
+            "x^\\",
+            "x^\\text{a}",
+            "α",
+            "x^α",
+        ] {
+            for before in ["", "\\def\\q{x}\\q", "\\newcommand\\q[1][x]{#1}"] {
+                let source = format!(
+                    "{before}{}",
+                    part.repeat((MAX_SOURCE_BYTES - 64) / part.len())
+                );
+                for kind in [MathType::InlineMath, MathType::DisplayMath] {
+                    let _ = serialized(kind, &source);
+                    let _ = serialized_for_context(kind, &source);
+                }
+            }
+        }
+        assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
+    }
+
+    /// What a place in a formula holds, for the check below.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    enum Mode {
+        /// Text or, in text, a formula in braces, up to where this many braces
+        /// are open.
+        Text(i32),
+        Braced(i32),
+        /// A formula between `$`, in this many environments.
+        Formula(usize),
+    }
+
+    fn take_group<'s>(rest: &mut &'s str) -> &'s str {
+        let content = rest.strip_prefix('{').expect("a group");
+        let (content, after) = content.split_once('}').expect("its end");
+        *rest = after;
+        content
+    }
+
+    /// What stands in the first braces, with the braces in them.
+    fn balanced_group(text: &str) -> &str {
+        let start = text.find('{').unwrap_or(text.len());
+        let mut depth = 0;
+        let end = text[start..].char_indices().find(|&(at, ch)| {
+            let is_escaped = text[..start + at].ends_with('\\');
+            match ch {
+                '{' if !is_escaped => depth += 1,
+                '}' if !is_escaped => depth -= 1,
+                _ => {}
+            }
+            depth == 0
+        });
+        &text[start..end.map_or(text.len(), |(at, _)| start + at)]
+    }
+
+    /// A distance, without the code above.
+    fn assert_distance(text: &str) {
+        let digits = text.trim_start_matches('-');
+        let unit = digits.trim_start_matches(|ch: char| ch.is_ascii_digit() || ch == '.');
+        assert!(text.len() - digits.len() <= 1, "{text:?}");
+        assert!(
+            digits.starts_with(|ch: char| ch.is_ascii_digit()),
+            "{text:?}"
+        );
+        assert!(
+            [
+                "bp", "cc", "cm", "dd", "em", "ex", "in", "mm", "mu", "pc", "pt", "sp"
+            ]
+            .contains(&unit),
+            "{text:?}"
+        );
     }
 
     /// Check a formula that the serializer wrote without its own parser: every
-    /// control sequence is known, nothing else is special to TeX and the
-    /// braces are balanced.
+    /// control sequence is known where it stands, what follows it holds no
+    /// more than a name, number or address, nothing else is special to TeX and
+    /// the braces are balanced.
     fn check_output(kind: MathType, output: &str) {
         const STRUCTURE: &[&str] = &[
             "\\",
+            "above",
+            "atopwithdelims",
             "begin",
+            "buildrel",
+            "cline",
+            "displaybreak",
+            "displaylimits",
             "end",
+            "eqno",
+            "genfrac",
+            "hdotsfor",
             "hline",
+            "intertext",
             "label",
             "left",
+            "leftroot",
+            "leqno",
             "limits",
             "middle",
+            "mkern",
+            "mspace",
+            "multicolumn",
             "nolimits",
             "nonumber",
             "not",
             "notag",
+            "of",
             "operatorname",
+            "overwithdelims",
             "right",
+            "root",
+            "sideset",
             "sqrt",
             "substack",
             "tag",
+            "uproot",
         ];
-        let is_known = |name: &str| {
-            [
-                RELATIONS,
-                SYMBOLS,
-                OPERATORS,
-                CONTROL_SYMBOLS,
-                DELIMITERS,
-                DELIMITER_SIZES,
-                TEXT_COMMANDS,
-                STRUCTURE,
-            ]
-            .iter()
-            .any(|list| list.contains(&name))
-                || COMMANDS.iter().any(|(command, ..)| *command == name)
+        const BOTH: &[&str] = &[
+            "color",
+            "colorbox",
+            "eqref",
+            "fcolorbox",
+            "framebox",
+            "href",
+            "hspace",
+            "kern",
+            "makebox",
+            "pageref",
+            "raisebox",
+            "ref",
+            "rule",
+            "textcolor",
+            "vspace",
+        ];
+        let is_known = |name: &str, is_text: bool| {
+            let lists: &[&[&str]] = if is_text {
+                &[
+                    TEXT_COMMANDS,
+                    TEXT_SYMBOLS,
+                    TEXT_SWITCHES,
+                    SIZE_SWITCHES,
+                    TEXT_ACCENTS,
+                    BOTH,
+                    &[
+                        "{",
+                        "}",
+                        "%",
+                        "&",
+                        "#",
+                        "_",
+                        "$",
+                        " ",
+                        "ensuremath",
+                        "underline",
+                        "url",
+                    ],
+                ]
+            } else {
+                &[
+                    RELATIONS,
+                    SYMBOLS,
+                    OPERATORS,
+                    CONTROL_SYMBOLS,
+                    DELIMITERS,
+                    DELIMITER_SIZES,
+                    TEXT_COMMANDS,
+                    FORMULA_SWITCHES,
+                    SIZE_SWITCHES,
+                    INFIX_FRACTIONS,
+                    UNICODE_MATH_COMMANDS,
+                    BOTH,
+                    STRUCTURE,
+                ]
+            };
+            lists.iter().any(|list| list.contains(&name))
+                || !is_text && COMMANDS.iter().any(|(command, ..)| *command == name)
         };
-        // `None` stands for a formula in text, `Some` for the braces of a text.
         let mut braces = 0;
-        let mut modes: Vec<Option<i32>> = Vec::new();
+        let mut modes: Vec<Mode> = Vec::new();
         let mut substacks = Vec::new();
-        let mut environments = Vec::new();
+        // Each with whether a column of it holds text.
+        let mut environments: Vec<(&str, bool)> = Vec::new();
         let mut rest = output;
         while let Some(ch) = rest.chars().next() {
             rest = &rest[ch.len_utf8()..];
+            let is_in_text_cell = environments.last().is_some_and(|(_, has_text)| *has_text);
+            let is_text = matches!(modes.last(), Some(Mode::Text(_)));
             match ch {
                 '\\' => {
                     let letters = rest
@@ -2519,50 +4081,147 @@ mod tests {
                         .unwrap_or(rest.len());
                     let end = letters.max(1);
                     let name = &rest[..end];
-                    assert!(is_known(name), "\\{name} in {output:?}");
+                    assert!(
+                        is_known(name, is_text) || is_in_text_cell && is_known(name, true),
+                        "\\{name} in {output:?}"
+                    );
                     rest = &rest[end..];
-                    if matches!(name, "begin" | "end") {
-                        let (environment, _) = rest[1..].split_once('}').unwrap();
-                        let is_display = DISPLAY_ENVIRONMENTS.contains(&environment);
-                        assert!(
-                            is_display && (environments.is_empty() || name == "end")
-                                || ENVIRONMENTS.contains(&environment),
-                            "{output:?}"
-                        );
-                        if name == "begin" {
-                            environments.push(environment);
-                        } else {
-                            assert_eq!(environments.pop(), Some(environment), "{output:?}");
+                    match name {
+                        "begin" | "end" => {
+                            let environment = take_group(&mut rest);
+                            let is_display = DISPLAY_ENVIRONMENTS.contains(&environment);
+                            assert!(
+                                is_display && (environments.is_empty() || name == "end")
+                                    || ENVIRONMENTS.contains(&environment),
+                                "{output:?}"
+                            );
+                            if name == "begin" {
+                                let columns = balanced_group(rest);
+                                let has_text = environment == "array" && columns.contains("p{");
+                                environments.push((environment, has_text));
+                            } else {
+                                let open = environments.pop().map(|(name, _)| name);
+                                assert_eq!(open, Some(environment), "{output:?}");
+                            }
                         }
+                        "label" | "ref" | "eqref" | "pageref" => {
+                            assert!(take_group(&mut rest).chars().all(is_label_character));
+                        }
+                        "hspace" | "vspace" | "mspace" => {
+                            rest = rest.strip_prefix('*').unwrap_or(rest);
+                            assert_distance(take_group(&mut rest));
+                        }
+                        "kern" | "mkern" | "above" => {
+                            let (distance, after) = rest.split_once(' ').unwrap();
+                            assert_distance(distance);
+                            rest = after;
+                        }
+                        "color" | "textcolor" | "colorbox" => {
+                            assert!(COLORS.contains(&take_group(&mut rest)), "{output:?}");
+                        }
+                        "fcolorbox" => {
+                            for _ in 0..2 {
+                                assert!(COLORS.contains(&take_group(&mut rest)), "{output:?}");
+                            }
+                        }
+                        "href" | "url" => {
+                            let address = take_group(&mut rest);
+                            assert!(
+                                ["http://", "https://", "mailto:"]
+                                    .iter()
+                                    .any(|scheme| address.starts_with(scheme)),
+                                "{output:?}"
+                            );
+                            let plain = ["\\#", "\\%", "\\&", "\\_"]
+                                .iter()
+                                .fold(address.to_owned(), |text, escaped| {
+                                    text.replace(escaped, "")
+                                });
+                            let is_plain = |ch: char| {
+                                ch.is_ascii_graphic() && !r##"\{}%#^"<>`$|[]"##.contains(ch)
+                            };
+                            assert!(plain.chars().all(is_plain), "{output:?}");
+                            assert!(name == "href" || plain == address, "{output:?}");
+                        }
+                        "rule" | "raisebox" | "framebox" | "makebox" => {
+                            if name == "raisebox" {
+                                assert_distance(take_group(&mut rest));
+                            }
+                            while let Some(option) = rest.strip_prefix('[') {
+                                let (option, after) = option.split_once(']').unwrap();
+                                if !["l", "c", "r", "s"].contains(&option) {
+                                    assert_distance(option);
+                                }
+                                rest = after;
+                            }
+                            if name == "rule" {
+                                assert_distance(take_group(&mut rest));
+                                assert_distance(take_group(&mut rest));
+                            }
+                        }
+                        "cline" | "hdotsfor" | "leftroot" | "uproot" => {
+                            if let Some(option) = rest.strip_prefix('[') {
+                                rest = &option[2..];
+                            }
+                            let numbers = take_group(&mut rest);
+                            assert!(
+                                numbers.len() <= 5
+                                    && numbers.chars().all(|ch| ch.is_ascii_digit() || ch == '-'),
+                                "{output:?}"
+                            );
+                        }
+                        "multicolumn" => {
+                            assert!(take_group(&mut rest).parse::<u8>().is_ok());
+                            assert!(rest.starts_with('{'));
+                            // A cell of text is checked like a column of it.
+                            if balanced_group(rest).contains("p{")
+                                && let Some((_, has_text)) = environments.last_mut()
+                            {
+                                *has_text = true;
+                            }
+                        }
+                        "ensuremath" if is_text => modes.push(Mode::Braced(braces)),
+                        "substack" => substacks.push(braces),
+                        "\\" => {
+                            assert!(
+                                !environments.is_empty() || !substacks.is_empty() || braces == 0,
+                                "{output:?}"
+                            );
+                            rest = rest.strip_prefix('*').unwrap_or(rest);
+                            if let Some(option) = rest.strip_prefix('[') {
+                                let (distance, after) = option.split_once(']').unwrap();
+                                assert_distance(distance);
+                                rest = after;
+                            } else {
+                                assert!(!rest.trim_start().starts_with('['), "{output:?}");
+                            }
+                        }
+                        _ => {}
                     }
-                    if TEXT_COMMANDS.contains(&name) || name == "tag" {
+                    let has_text = TEXT_COMMANDS.contains(&name)
+                        || name == "underline" && is_text
+                        || [
+                            "colorbox",
+                            "fcolorbox",
+                            "framebox",
+                            "intertext",
+                            "makebox",
+                            "raisebox",
+                            "tag",
+                        ]
+                        .contains(&name);
+                    if has_text {
                         rest = rest.strip_prefix('*').unwrap_or(rest);
                         assert!(rest.starts_with('{'), "{output:?}");
-                        modes.push(Some(braces));
-                    }
-                    if name == "substack" {
-                        substacks.push(braces);
-                    }
-                    if name == "\\" {
-                        assert!(
-                            !environments.is_empty() || !substacks.is_empty(),
-                            "{output:?}"
-                        );
-                        rest = rest.strip_prefix('*').unwrap_or(rest);
-                        if let Some(option) = rest.strip_prefix('[') {
-                            let (distance, after) = option.split_once(']').unwrap();
-                            assert!(is_distance(distance), "{output:?}");
-                            rest = after;
-                        } else {
-                            assert!(!rest.trim_start().starts_with(['[', '*']), "{output:?}");
-                        }
+                        modes.push(Mode::Text(braces));
                     }
                 }
                 '{' => braces += 1,
                 '}' => {
                     braces -= 1;
                     assert!(braces >= 0, "{output:?}");
-                    if modes.last() == Some(&Some(braces)) {
+                    if matches!(modes.last(), Some(Mode::Text(at) | Mode::Braced(at)) if *at == braces)
+                    {
                         modes.pop();
                     }
                     if substacks.last() == Some(&braces) {
@@ -2570,25 +4229,29 @@ mod tests {
                     }
                 }
                 // A formula may only start in a text and end in that formula.
-                '$' => match modes.last() {
-                    Some(Some(_)) => {
-                        assert!(!rest.starts_with('$'), "{output:?}");
-                        modes.push(None);
-                    }
-                    Some(None) => {
+                '$' => {
+                    if modes.last() == Some(&Mode::Formula(environments.len())) {
                         modes.pop();
+                    } else {
+                        assert!(is_text || is_in_text_cell, "{output:?}");
+                        assert!(!rest.starts_with('$'), "{output:?}");
+                        modes.push(Mode::Formula(environments.len()));
                     }
-                    None => panic!("{output:?}"),
-                },
+                }
                 '^' | '_' => assert!(
                     rest.trim_start_matches(' ')
                         .starts_with(|ch: char| ch.is_ascii_alphanumeric()
-                            || "{+-*/=".contains(ch)),
+                            || "{+-*/=.,:;!?()<>|\"@".contains(ch)),
                     "{output:?}"
                 ),
                 '&' => assert!(!environments.is_empty(), "{output:?}"),
                 _ => assert!(
-                    !"%#\n\r\t".contains(ch) && !ch.is_control(),
+                    !"%#".contains(ch)
+                        && !ch.is_control()
+                        && !('\u{2028}'..='\u{202f}').contains(&ch)
+                        && !('\u{2060}'..='\u{206f}').contains(&ch)
+                        && !"\u{a0}\u{ad}\u{200b}\u{200c}\u{200d}\u{200e}\u{200f}\u{feff}"
+                            .contains(ch),
                     "{ch:?} in {output:?}"
                 ),
             }
@@ -2602,49 +4265,121 @@ mod tests {
     #[test]
     fn the_tables_hold_no_command_that_acts() {
         let forbidden = [
+            "AtBeginDocument",
+            "ExplSyntaxOn",
+            "IfFileExists",
+            "InputIfFileExists",
+            "RequirePackage",
+            "XeTeXpdffile",
+            "XeTeXpicfile",
+            "afterassignment",
+            "aftergroup",
+            "batchmode",
             "begingroup",
+            "bibliography",
+            "box",
             "catcode",
             "char",
+            "chardef",
+            "closein",
             "closeout",
+            "copy",
+            "count",
+            "cr",
             "csname",
+            "ctxlua",
             "def",
+            "dimen",
             "directlua",
+            "discretionary",
             "edef",
             "endcsname",
             "endgroup",
-            "ensuremath",
+            "endinput",
+            "errmessage",
+            "errorstopmode",
+            "everycr",
             "everymath",
+            "everypar",
             "expandafter",
+            "font",
+            "footnote",
+            "futurelet",
             "gdef",
-            "hbox",
-            "href",
+            "global",
+            "halign",
+            "hrule",
+            "hypertarget",
             "immediate",
             "include",
             "includegraphics",
             "input",
+            "insert",
             "jobname",
-            "label",
+            "latelua",
             "let",
+            "long",
             "loop",
             "lowercase",
+            "lstinputlisting",
+            "luaexec",
+            "mathaccent",
+            "mathchar",
+            "mathcode",
+            "meaning",
+            "message",
             "newcommand",
+            "newlabel",
+            "newread",
+            "newwrite",
+            "noalign",
+            "noexpand",
+            "number",
+            "omit",
             "openin",
             "openout",
+            "outer",
             "par",
+            "parbox",
+            "pdfcatalog",
+            "pdffiledump",
+            "pdfliteral",
+            "pdfobj",
+            "pdfximage",
+            "primitive",
+            "protected",
+            "providecommand",
+            "radical",
             "read",
-            "ref",
+            "readline",
             "renewcommand",
+            "romannumeral",
             "scantokens",
+            "setbox",
+            "setlength",
+            "shipout",
+            "show",
+            "span",
             "special",
             "string",
-            "tag",
+            "symbol",
             "the",
+            "toks",
+            "unexpanded",
+            "unhbox",
             "uppercase",
-            "url",
+            "usefont",
+            "usepackage",
+            "vadjust",
+            "vbox",
             "verb",
+            "verbatiminput",
+            "vrule",
             "write",
+            "xdef",
         ];
         for name in forbidden {
+            assert!(!is_known_command(name), "{name}");
             for source in [
                 format!(r"\{name}"),
                 format!(r"\{name}{{x}}"),
@@ -2659,10 +4394,38 @@ mod tests {
                 format!(r"\sqrt[\{name}]{{x}}"),
                 format!(r"\begin{{matrix}}\{name}&x\end{{matrix}}"),
                 format!(r"\begin{{{name}}}x\end{{{name}}}"),
+                format!(r"{{\bf \{name} x}}"),
+                format!(r"a \over \{name} b"),
+                format!(r"\text{{\textbf{{a {{\{name} b}}}}}}"),
+                format!(r"\text{{$\{name} x$}}"),
+                format!(r"\text{{\'{{\{name}}}}}"),
+                format!(r"\href{{http://a.b}}{{\{name} x}}"),
+                format!(r"\href{{http://a.b/\{name}}}{{x}}"),
+                format!(r"\color{{\{name}}}x"),
+                format!(r"\hspace{{\{name}}}x"),
+                format!(r"\kern\{name} x"),
+                format!(r"\rule{{1em}}{{\{name}}}"),
+                format!(r"\raisebox{{1em}}{{\{name}}}"),
+                format!(r"\ref{{\{name}}}"),
+                format!(r"\genfrac\{name}){{}}{{}}ab"),
+                format!(r"\begin{{array}}{{@{{\{name}}}c}}x\end{{array}}"),
+                format!(r"\begin{{array}}{{p{{1cm}}}}\{name} x\end{{array}}"),
+                format!(r"\begin{{array}}{{c}}\multicolumn{{1}}{{c}}{{\{name}}}\end{{array}}"),
+                format!("% a\n\\{name} x"),
+                format!("x%\n\\{name}"),
+                format!(r"\def\q{{\{name}}}\q x"),
+                format!(r"\def\q#1{{\{name}#1}}\q{{x}}"),
+                format!(r"\def\q#1{{#1x}}\q\{name}"),
+                format!(r"\let\q\{name} \q x"),
+                format!(r"\newcommand{{\q}}[1][\{name}]{{#1 x}}\q"),
+                format!(r"\renewcommand{{\alpha}}{{\{name} x}}\alpha"),
             ] {
                 assert!(inline(&source).is_err(), "{source}");
-                let is_numbering = matches!(name, "label" | "tag");
-                assert!(display(&source).is_err() || is_numbering, "{source}");
+                assert!(display(&source).is_err(), "{source}");
+                assert!(
+                    serialized_for_context(MathType::DisplayMath, &source).is_err(),
+                    "{source}"
+                );
                 assert!(serialized_environment(&source).is_err(), "{source}");
             }
         }
@@ -2693,7 +4456,68 @@ mod tests {
                         random.formula(depth - 1)
                     }
                 };
-                match self.below(13) {
+                match self.below(24) {
+                    12 => {
+                        let name = self.pick(UNICODE_MATH_COMMANDS);
+                        formula += &format!("\\{name}{{{}}}", inner(self));
+                    }
+                    13 => {
+                        let name = self.pick(&["bf ", "rm ", "small ", "color{red}", "kern-.5em"]);
+                        formula += &format!("{{\\{name}{}}}", inner(self));
+                    }
+                    14 => {
+                        let name = self.pick(&["over", "choose", "atop", "above1pt", "brack"]);
+                        formula += &format!("{{{}\\{name} {}}}", inner(self), inner(self));
+                    }
+                    15 => {
+                        let name = self.pick(&[
+                            "textcolor{blue}",
+                            "href{http://a.b/c?d=e&f#g}",
+                            "ensuremath",
+                            "genfrac(){0pt}{}{x}",
+                            "root 3\\of",
+                            "not",
+                        ]);
+                        formula += &format!("\\{name}{{{}}}", inner(self));
+                    }
+                    16 => {
+                        let name = self.pick(&[
+                            "raisebox{1pt}[2pt]",
+                            "framebox[3em][l]",
+                            "colorbox{red}",
+                            "textbf",
+                            "emph",
+                            "hbox",
+                        ]);
+                        formula += &format!("\\{name}{{a \\'e {{\\bf b}} \\({}\\)}}", inner(self));
+                    }
+                    17 => {
+                        formula += &format!(
+                            "\\begin{{array}}{{@{{{}}}c|p{{2cm}}*{{2}}{{r}}}}{}&if ${}$ \\emph{{so}}&x\\\\\\cline{{1-2}}\\multicolumn{{2}}{{c}}{{{}}}\\end{{array}}",
+                            inner(self),
+                            inner(self),
+                            inner(self),
+                            inner(self)
+                        );
+                    }
+                    18 => {
+                        formula += self.pick(&[
+                            "\\hspace{1em}",
+                            "\\rule{1em}{2pt}",
+                            "\\hskip 1em",
+                            "\\mkern3mu",
+                            "\\eqref{a:b}",
+                            "α",
+                            "≤ ",
+                            "x^π",
+                            "\\mathop:",
+                        ]);
+                    }
+                    19 => formula += &format!("x % {}\n ", self.pick(SYMBOLS)),
+                    20 => {
+                        formula += &format!("{{\\def\\q#1{{#1\\alpha}}\\q{{{}}}}}", inner(self));
+                    }
+                    21 => formula += &format!("\\sideset{{_{{{}}}}}{{'}}\\sum", inner(self)),
                     0 => formula += &format!("\\{} ", self.pick(SYMBOLS)),
                     1 => formula += &format!("\\{}", self.pick(CONTROL_SYMBOLS)),
                     2 => formula += &format!("\\{}\\limits", self.pick(OPERATORS)),
@@ -2810,10 +4634,49 @@ mod tests {
             "\\ ",
             "x",
             "\\alpha",
+            "%\n",
+            "% a\n",
+            "\\def\\q{",
+            "\\def\\q#1{#1\\input}",
+            "\\let\\q\\input ",
+            "\\newcommand{\\q}{\\write}",
+            "\\q",
+            "\\gdef\\q{}",
+            "#1}",
+            "\\href{run:x}{",
+            "\\href{http://a.b}{",
+            "\\href{http://",
+            "\\text{\\url{http://a}",
+            "\\color{",
+            "\\color{red}",
+            "red!50}",
+            "\\kern",
+            "1em",
+            "plus 1fill",
+            "\\hskip1em",
+            "\\rule{1em}{",
+            "\\over",
+            "\\buildrel",
+            "\\root",
+            "\\of",
+            "\\rm",
+            "\\'",
+            "\\begin{array}{p{1cm}}",
+            "@{",
+            "*{9}{",
+            "\\multicolumn{2}{c}{",
+            "\\cline{1-",
+            "\\intertext{",
+            "\\eqno",
+            "\\ref{",
+            "α",
+            "\u{2028}",
+            "\u{200b}",
+            "\u{fffe}",
         ];
         let mut random = Random(0x9e37_79b9_7f4a_7c15);
         let mut accepted = [0, 0];
-        for round in 0..16_000 {
+        for round in 0..24_000 {
             let is_damaged = round % 3 != 0;
             let mut source = random.formula(3);
             let is_display = round % 2 == 0;

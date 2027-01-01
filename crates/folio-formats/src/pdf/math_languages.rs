@@ -175,8 +175,29 @@ fn shorthands_are_off(source: &[u8]) -> bool {
         })
 }
 
+/// Commands whose text is not looked at, and those that could hide text: with
+/// them a formula counts as one that has Latin letters in its text.
+const MORE_TEXT: &[&str] = &[
+    "\\intertext",
+    "\\raisebox",
+    "\\framebox",
+    "\\makebox",
+    "\\colorbox",
+    "\\fcolorbox",
+    "\\multicolumn",
+    "{array}",
+    "\\def",
+    "\\let",
+    "\\newcommand",
+    "\\renewcommand",
+    "\\providecommand",
+];
+
 /// Whether the text inside a formula, not its symbols, has ASCII letters.
 fn has_latin_text(formula: &str) -> bool {
+    if MORE_TEXT.iter().any(|command| formula.contains(command)) {
+        return true;
+    }
     // Whether each open group and pair of dollar signs holds text.
     let mut open = Vec::new();
     let mut starts_text = false;
@@ -333,6 +354,10 @@ mod tests {
             (r"\text{\{ a\}}", true),
             (r"x \tag*{A1}", true),
             (r"\frac{\texttt{a}}{b}", true),
+            (r"\fbox{a}", true),
+            (r"\raisebox{1pt}{a}", true),
+            (r"\begin{array}{p{1cm}}a\end{array}", true),
+            (r"\def\q{\text}\q{a}", true),
         ] {
             assert_eq!(has_latin_text(source), is_latin, "{source}");
             for engine in ["pdflatex", "pdflatex-dev", "latexmk"] {
