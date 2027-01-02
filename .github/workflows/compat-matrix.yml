@@ -5,7 +5,7 @@ on:
   # one by hand with `gh workflow run compat-matrix.yml --ref BRANCH`.
   push:
     branches:
-      - task/bootstrap-rust-workspace
+      - main
   pull_request:
   workflow_dispatch:
 

@@ -1110,7 +1110,7 @@ fn relative_css(input: &Path, root: &Path, path: &str) -> String {
 /// Whether the release line has the document as it is here. Without a release
 /// line to ask, it counts as such.
 fn on_release_line(root: &Path, input: &str) -> bool {
-    const LINE: &str = "origin/task/bootstrap-rust-workspace";
+    const LINE: &str = "origin/main";
     let git = |arguments: &[&str]| {
         std::process::Command::new("git")
             .arg("-C")
