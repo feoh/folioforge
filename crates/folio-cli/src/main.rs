@@ -7,6 +7,8 @@ mod fonts;
 mod formats;
 mod input;
 mod log;
+#[cfg(test)]
+mod man;
 mod media;
 mod options;
 mod repeated_keys;

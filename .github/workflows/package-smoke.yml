@@ -55,7 +55,7 @@ jobs:
           mkdir -p package
           cp "target/release/${{ matrix.binary }}" package/
           cp README.md LICENSE LICENSE-APACHE LICENSE-MIT LICENSE-LGPL-2.0 LICENSE-LGPL-2.1 LICENSES.md package/
-          cp -R docs benchmarks package/
+          cp -R docs benchmarks man package/
           mkdir -p package/compat/3.14
           cp compat/3.14/CONFORMANCE.md compat/3.14/option-gaps.md package/compat/3.14/
           if command -v gtar >/dev/null 2>&1; then tar_cmd=gtar; else tar_cmd=tar; fi
@@ -80,6 +80,7 @@ jobs:
           cmp "$sbom" "$smoke_dir/folioforge.cdx.json"
           binary="$smoke_dir/${{ matrix.binary }}"
           "$binary" --version
+          grep -qF "\"$("$binary" --version)\"" "$smoke_dir/man/man1/folioforge.1"
           "$binary" --help > "$smoke_dir/help.txt"
           grep -q -e '--from=FORMAT' "$smoke_dir/help.txt"
           printf '# Package smoke\n\nHello from the extracted package.\n' > "$smoke_dir/input.md"
@@ -98,7 +99,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
           Copy-Item "target/release/${{ matrix.binary }}", README.md, LICENSE, LICENSE-APACHE, LICENSE-MIT, LICENSE-LGPL-2.0, LICENSE-LGPL-2.1, LICENSES.md package/
-          Copy-Item docs, benchmarks package -Recurse
+          Copy-Item docs, benchmarks, man package -Recurse
           New-Item -ItemType Directory -Force package/compat/3.14 | Out-Null
           Copy-Item compat/3.14/CONFORMANCE.md, compat/3.14/option-gaps.md package/compat/3.14/
           cargo run --locked --offline -p xtask -- package-zip --input-dir package --output "folioforge-${{ matrix.name }}.zip"
@@ -165,6 +166,7 @@ jobs:
             $versionErr = Join-Path $smokeDir 'version.err'
             if ((Invoke-Folioforge -Arguments @('--version') -StdoutPath $versionOut -StderrPath $versionErr) -ne 0) { throw "Packaged --version failed: $(Get-Content -LiteralPath $versionErr -Raw)" }
             if (-not (Select-String -Path $versionOut -SimpleMatch 'folioforge')) { throw "Packaged --version output was unexpected" }
+            if (-not (Test-Path -LiteralPath (Join-Path $smokeDir 'man/man1/folioforge.1'))) { throw "The package lacks the man page" }
             $helpOut = Join-Path $smokeDir 'help.txt'
             $helpErr = Join-Path $smokeDir 'help.err'
             if ((Invoke-Folioforge -Arguments @('--help') -StdoutPath $helpOut -StderrPath $helpErr) -ne 0) { throw "Packaged --help failed: $(Get-Content -LiteralPath $helpErr -Raw)" }

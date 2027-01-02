@@ -30,6 +30,7 @@ Conversions are offline: remote addresses are never fetched. The only program th
 ## Documentation
 
 - [Quickstart](docs/quickstart.md)
+- [Man page](man/man1/folioforge.1): `man ./man/man1/folioforge.1`
 - [Release packages and operating guidance](docs/release-packaging.md)
 - [Design contract](docs/design.md)
 - [Conformance runner](compat/3.14/CONFORMANCE.md)

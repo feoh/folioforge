@@ -10,7 +10,7 @@ The package smoke workflow stages three native targets:
 | `folioforge-macos-arm64` | macOS 15, `aarch64-apple-darwin` | `.tar.gz` |
 | `folioforge-windows-x64` | `x86_64-pc-windows-msvc` | `.zip` |
 
-Each archive contains the `folioforge` executable, this README, the GPL, LGPL, MIT and Apache-2.0 license texts, `LICENSES.md`, the operating documentation, and a target-filtered CycloneDX 1.6 SBOM. The workflow publishes SHA-256 files for both the archive and the standalone SBOM. It builds with the exact Rust version in `rust-toolchain.toml`, `Cargo.lock` and `--locked`; tar packages have sorted paths, fixed timestamps/ownership and deterministic gzip headers, while ZIP packages use sorted paths, fixed timestamps and stored entries. Pandoc and Haskell are not bundled and are not runtime dependencies.
+Each archive contains the `folioforge` executable, this README, the GPL, LGPL, MIT and Apache-2.0 license texts, `LICENSES.md`, the operating documentation, a man page in `man/man1`, and a target-filtered CycloneDX 1.6 SBOM. The workflow publishes SHA-256 files for both the archive and the standalone SBOM. It builds with the exact Rust version in `rust-toolchain.toml`, `Cargo.lock` and `--locked`; tar packages have sorted paths, fixed timestamps/ownership and deterministic gzip headers, while ZIP packages use sorted paths, fixed timestamps and stored entries. Pandoc and Haskell are not bundled and are not runtime dependencies.
 
 These are staged CI artifacts, not signed or published releases. From the workflow run's **Artifacts** section, download the artifact for your OS and architecture. On Linux, verify and extract with:
 
@@ -21,6 +21,15 @@ tar -xzf folioforge-linux-x86_64.tar.gz
 ```
 
 On macOS, use `shasum -a 256 -c folioforge-macos-arm64.tar.gz.sha256` and then extract the tar archive. On Windows PowerShell, compare `(Get-FileHash .\folioforge-windows-x64.zip -Algorithm SHA256).Hash.ToLower()` with the first field in `folioforge-windows-x64.zip.sha256`, then use `Expand-Archive`. Verify the extracted executable with `--version` and `--help` before use. No administrator privileges or installer are required; place the binary in a directory on your `PATH` if desired.
+
+On Linux and macOS, `man ./man/man1/folioforge.1` shows the man page from the extracted directory. If that directory itself is on your `PATH`, `man folioforge` finds it. Otherwise copy the page to where `man` looks:
+
+```sh
+mkdir -p ~/.local/share/man/man1
+cp man/man1/folioforge.1 ~/.local/share/man/man1/
+```
+
+The page is made from the table of options by `crates/folio-cli/src/man.rs`, and has the version in it. After a change of either, a test fails until `UPDATE_MAN_PAGE=1 cargo test -p folio-cli man_page` has written it anew.
 
 ## Supported conversion directions
 
