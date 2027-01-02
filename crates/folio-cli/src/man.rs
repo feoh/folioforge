@@ -9,10 +9,7 @@
 use crate::options::{OPTIONS, OptionSpec, PDF_ENGINES, Value};
 use folio_formats::registry::{Direction, FormatRegistry};
 
-/// Without hyphens at the ends of lines, which would look like a part of a name.
-const INTRODUCTION: &str = r#".nh
-.ad l
-.SH NAME
+const INTRODUCTION: &str = r#".SH NAME
 folioforge \- convert documents between formats
 .SH SYNOPSIS
 .B folioforge
@@ -42,7 +39,7 @@ the endings of the file names tell the formats.
 Where they do not, the input is Markdown and the output HTML.
 .PP
 Extensions of a format are turned on and off behind its name, as in
-.BR markdown\-smart+emoji .
+.BR \%markdown\-smart+emoji .
 .B \-\-list\-extensions
 prints them.
 .PP
@@ -274,7 +271,11 @@ fn option(option: &OptionSpec) -> String {
 fn page() -> String {
     let registry = FormatRegistry::builtins();
     let listed = |names: Vec<&str>| {
-        let names = names.into_iter().map(escaped).collect::<Vec<_>>();
+        // A hyphen at the end of a line would look like a part of the name.
+        let names = names
+            .into_iter()
+            .map(|name| format!("\\%{}", escaped(name)))
+            .collect::<Vec<_>>();
         format!("{}.\n", names.join(",\n"))
     };
     let mut page = format!(
