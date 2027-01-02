@@ -21,6 +21,13 @@ TeX is told its directory in full, also through `latexmk -outdir`. With `-output
 
 `wkhtmltopdf` gets the size of the page and its margins as options, as from Pandoc: `papersize`, `margin-top` and its relatives, or 1.25 inches (1.2 at the bottom). A value that is not a plain number with a unit is not passed on.
 
+## When an engine fails or leaves something out
+
+- If a LaTeX engine fails, the message has the first error of its log and the line of the source, as from Pandoc, not the whole log. For a character that `pdflatex` cannot print, a font or a TeX package that is not installed, and `lualatex` without `luaotfload`, it also says what to do. For another error, run Folioforge with `-t latex -s` and look at that line.
+- XeTeX and LuaTeX succeed if a font lacks a character, and leave it out. A warning names these characters, like Pandoc's `Missing character`, but one for all of them, with the options that help. It is given for the LaTeX engines that leave a log, which Tectonic does not.
+- In both cases the advice names installed fonts that have the characters, if there are any: `fc-list` of fontconfig is asked, without a shell and for at most 5 seconds. It gets only the code points. It runs only when there is such a problem; without it the advice says `FONT`.
+- If an engine is not installed, the message lists the ones that are.
+
 ## Evidence and limitations
 
 - The pinned Pandoc 3.14 differential case `pdf-writer-ordinary-release-summary` compares extracted text, page count, page size and linked URLs. Differential runs passed with `pdflatex` (the default), `xelatex`, `wkhtmltopdf`, and `groff`. The whole matrix passed with `pdflatex-dev`. The next section lists the other engines. PDF bytes and engine metadata are intentionally not compared; extraction normalizes whitespace and discards an isolated trailing page-number footer so engine-specific footer policy is not mistaken for document text.

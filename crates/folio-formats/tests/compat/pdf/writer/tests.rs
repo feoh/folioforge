@@ -55,6 +55,8 @@ fn fake_engine(scratch: &Scratch, engine: &str, mode: &str) -> PathBuf {
             | "empty_pdf"
             | "no_pages"
             | "rerun"
+            | "tex_error"
+            | "missing_character"
             | "contents"
             | "descendant"
             | "leftover"
@@ -683,6 +685,39 @@ fn engine_failures_carry_the_exit_status_of_pandoc() {
         .unwrap_err();
         assert_eq!(error.engine_status, Some(status), "{error}");
     }
+}
+
+/// The stub prints more than is kept of it before the error, as TeX does for
+/// a long document.
+#[test]
+fn a_tex_error_is_shown_alone_with_what_to_do() {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "pdflatex", "tex_error");
+    let mut context = empty_conversion_context();
+    let error = converted(&Document::empty(), &executable, &mut context).unwrap_err();
+    assert_eq!(error.engine_status, Some(43));
+    assert!(
+        error.message.starts_with(
+            "pdflatex could not make the PDF:\n! LaTeX Error: Unicode character ⠵ (U+2835)\n"
+        ),
+        "{error}"
+    );
+    assert!(error.message.contains("l.58 Prints ⠵"), "{error}");
+    assert!(error.message.contains("--pdf-engine=xelatex -V mainfont="));
+    assert!(!error.message.contains("noise"), "{error}");
+}
+
+#[test]
+fn characters_that_tex_leaves_out_give_a_warning() {
+    let scratch = Scratch::new();
+    let executable = fake_engine(&scratch, "xelatex", "missing_character");
+    let mut context = empty_conversion_context();
+    converted(&Document::empty(), &executable, &mut context).unwrap();
+    let warnings = context.take_warnings();
+    assert_eq!(warnings.len(), 1);
+    let message = &warnings[0].message;
+    assert!(message.contains("the PDF lacks ⠵ (U+2835),"), "{message}");
+    assert!(message.contains("\n  Try these options: -V monofont="));
 }
 
 /// What the engine gets for a document, and what the conversion says.

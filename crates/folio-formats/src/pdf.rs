@@ -4,6 +4,7 @@
 //! it never invokes Pandoc. Engines run directly (without a shell) in a private
 //! per-conversion directory, with bounded elapsed time and output size.
 
+mod advice;
 mod copied_strings;
 mod images;
 mod math_languages;
@@ -19,7 +20,7 @@ use crate::registry::{
 };
 use crate::walk::{self, Part};
 use crate::writer::{InlineEvent, InlineStart, walk_document_inlines};
-use folio_core::model::{Document, Inline, MathType, MetaValue};
+use folio_core::model::{DiagnosticCode, Document, Inline, MathType, MetaValue};
 use folio_core::resource::ConversionContext;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
@@ -345,7 +346,8 @@ fn write_within(
             &options.pdf_engine_options,
             &page_arguments,
             deadline.saturating_duration_since(Instant::now()),
-        )?;
+        )
+        .map_err(|error| with_advice(error, route, &temp.path, &intermediate))?;
         if runs >= tex_runs(route, &temp.path) {
             break;
         }
@@ -385,8 +387,46 @@ fn write_within(
             format!("{} produced invalid or oversized PDF output", route.engine),
         ));
     }
+    if route.intermediate.is_latex()
+        && let Some(warning) = advice::for_missing_characters(
+            &tex_log(&temp.path),
+            route,
+            &intermediate,
+            &advice::installed_fonts,
+        )
+    {
+        context.warn(DiagnosticCode::SourceMistake, warning, None);
+    }
     sink.write_main(&pdf)
         .map_err(|error| FormatError::new("pdf", format!("failed writing PDF output: {error}")))
+}
+
+/// Say what the user can do about an engine that failed or is missing. Of the
+/// log of TeX only the error is shown.
+fn with_advice(
+    mut error: FormatError,
+    route: EngineRoute,
+    directory: &Path,
+    intermediate: &[u8],
+) -> FormatError {
+    let advice = match error.engine_status {
+        Some(47) => Some(advice::for_missing_engine(route)),
+        Some(43) if route.intermediate.is_latex() => {
+            // What the engine prints is kept only in part, so that the error
+            // may be missing there.
+            let Some(problem) = advice::tex_error(&tex_log(directory)) else {
+                return error;
+            };
+            error.message = format!("{} could not make the PDF:\n{problem}", route.engine);
+            advice::for_tex_error(&problem, route, intermediate, &advice::installed_fonts)
+        }
+        _ => None,
+    };
+    if let Some(advice) = advice {
+        error.message.push_str("\n\n");
+        error.message.push_str(&advice);
+    }
+    error
 }
 
 fn resolve_route(engine: Option<&str>, format: Option<&str>) -> Result<EngineRoute, FormatError> {

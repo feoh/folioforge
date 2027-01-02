@@ -25,7 +25,7 @@ Folioforge does not run filters or Lua. PDF output needs a separately installed 
 
 ## Safety
 
-Conversions are offline: remote addresses are never fetched. The only program that Folioforge starts is a PDF engine, for PDF output; on Unix it also runs `kill` through `/bin/sh` to end that engine. A document can only bring in files from allowed directories, and sizes, nesting and time are limited. See the [resource policy](docs/resources.md).
+Conversions are offline: remote addresses are never fetched. The only program that Folioforge starts is a PDF engine, for PDF output; on Unix it also runs `kill` through `/bin/sh` to end that engine. If an engine or its fonts lack characters of the document, it asks `fc-list` for a font that has them. A document can only bring in files from allowed directories, and sizes, nesting and time are limited. See the [resource policy](docs/resources.md).
 
 ## Documentation
 
